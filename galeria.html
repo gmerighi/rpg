@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>RPG — artes</title>
+<style>
+  :root { color-scheme: dark; --fundo: #14181f; --cartao: #1e2430; --borda: #2c3442; --texto: #d8dee9; --suave: #8b95a7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, sans-serif; background: var(--fundo); color: var(--texto); }
+  main { max-width: 1500px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 26px; margin: 0 0 8px; }
+  h2 { font-size: 19px; margin: 40px 0 14px; border-bottom: 1px solid var(--borda); padding-bottom: 6px; }
+  nav a { color: var(--suave); margin-right: 16px; }
+  .xadrez { background: repeating-conic-gradient(#262d3a 0 25%, #1c222c 0 50%) 0 0 / 16px 16px; }
+  .videos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .videos figure { margin: 0; background: var(--cartao); border: 1px solid var(--borda); border-radius: 8px; padding: 10px; }
+  .videos img, .videos video { width: 100%; display: block; border-radius: 4px; }
+  figcaption { color: var(--suave); font-size: 13px; margin-top: 6px; }
+  .tabela { display: grid; gap: 8px; align-items: center; }
+  .tabela .cab { color: var(--suave); font-size: 13px; text-align: center; }
+  .tabela .lin { color: var(--suave); font-size: 13px; text-transform: uppercase; }
+  .cel { border-radius: 8px; border: 1px solid var(--borda); aspect-ratio: 1; display: grid; place-items: center; padding: 6px; }
+  .cel img { max-width: 100%; max-height: 100%; }
+  .anim { display: grid; grid-template-columns: 110px repeat(4, 1fr); gap: 8px; align-items: center; }
+  .anim .cel { aspect-ratio: 4 / 5; }
+  .anim img { image-rendering: auto; }
+  .ampliar { cursor: zoom-in; }
+  dialog { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 12px; }
+  dialog img { max-width: 80vw; max-height: 80vh; display: block; }
+  dialog::backdrop { background: #000a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RPG — artes</h1>
+  <nav><a href="#golpes">Golpes</a><a href="#efeitos">Efeitos</a><a href="#projeteis">Projéteis</a><a href="#animacoes">Animações</a><a href="#poses">Poses</a><a href="#armaduras">Armaduras</a><a href="#armas">Armas</a><a href="#inimigos">Inimigos</a><a href="#acoes">Ações dos inimigos</a><a href="#cidades">Cidades</a><a href="#gifs">GIFs</a></nav>
+
+  <h2 id="golpes">Golpes</h2>
+  <div class="anim" id="tab-golpes" style="grid-template-columns: repeat(4, 1fr)"></div>
+
+  <h2 id="efeitos">Efeitos</h2>
+  <div class="tabela" id="tab-efeitos"></div>
+
+  <h2 id="projeteis">Projéteis</h2>
+  <div class="tabela" id="tab-projeteis"></div>
+
+  <h2 id="animacoes">Animações</h2>
+  <div class="anim" id="anim"></div>
+
+  <h2 id="poses">Poses</h2>
+  <div class="tabela" id="tab-poses"></div>
+
+  <h2 id="armaduras">Armaduras</h2>
+  <div class="tabela" id="tab-armaduras"></div>
+
+  <h2 id="armas">Armas</h2>
+  <div class="tabela" id="tab-armas"></div>
+
+  <h2 id="inimigos">Inimigos</h2>
+  <div class="tabela" id="tab-inimigos"></div>
+
+  <h2 id="acoes">Ações dos inimigos</h2>
+  <div class="tabela" id="tab-acoes"></div>
+
+  <h2 id="cidades">Cidades</h2>
+  <div class="videos" id="tab-cidades"></div>
+
+  <h2 id="gifs">GIFs</h2>
+  <div class="videos">
+    <figure><img src="artes/animacao-gemini-1.gif"><figcaption>Original</figcaption></figure>
+    <figure><video src="artes/melhorados/animacao-1.mp4" autoplay loop muted playsinline></video><figcaption>Melhorado</figcaption></figure>
+    <figure><img src="artes/animacao-gemini-2.gif"><figcaption>Original</figcaption></figure>
+    <figure><video src="artes/melhorados/animacao-2.mp4" autoplay loop muted playsinline></video><figcaption>Melhorado</figcaption></figure>
+  </div>
+</main>
+<dialog id="zoom"><img alt=""></dialog>
+<script>
+const CAT = {"armaduras": [{"classe": "warrior", "nivel": 1, "arquivo": "sprites/armaduras/warrior-nivel-01.png"}, {"classe": "warrior", "nivel": 5, "arquivo": "sprites/armaduras/warrior-nivel-05.png"}, {"classe": "warrior", "nivel": 10, "arquivo": "sprites/armaduras/warrior-nivel-10.png"}, {"classe": "warrior", "nivel": 15, "arquivo": "sprites/armaduras/warrior-nivel-15.png"}, {"classe": "warrior", "nivel": 20, "arquivo": "sprites/armaduras/warrior-nivel-20.png"}, {"classe": "warrior", "nivel": 25, "arquivo": "sprites/armaduras/warrior-nivel-25.png"}, {"classe": "warrior", "nivel": 30, "arquivo": "sprites/armaduras/warrior-nivel-30.png"}, {"classe": "mage", "nivel": 1, "arquivo": "sprites/armaduras/mage-nivel-01.png"}, {"classe": "mage", "nivel": 5, "arquivo": "sprites/armaduras/mage-nivel-05.png"}, {"classe": "mage", "nivel": 10, "arquivo": "sprites/armaduras/mage-nivel-10.png"}, {"classe": "mage", "nivel": 15, "arquivo": "sprites/armaduras/mage-nivel-15.png"}, {"classe": "mage", "nivel": 20, "arquivo": "sprites/armaduras/mage-nivel-20.png"}, {"classe": "mage", "nivel": 25, "arquivo": "sprites/armaduras/mage-nivel-25.png"}, {"classe": "mage", "nivel": 30, "arquivo": "sprites/armaduras/mage-nivel-30.png"}, {"classe": "rogue", "nivel": 1, "arquivo": "sprites/armaduras/rogue-nivel-01.png"}, {"classe": "rogue", "nivel": 5, "arquivo": "sprites/armaduras/rogue-nivel-05.png"}, {"classe": "rogue", "nivel": 10, "arquivo": "sprites/armaduras/rogue-nivel-10.png"}, {"classe": "rogue", "nivel": 15, "arquivo": "sprites/armaduras/rogue-nivel-15.png"}, {"classe": "rogue", "nivel": 20, "arquivo": "sprites/armaduras/rogue-nivel-20.png"}, {"classe": "rogue", "nivel": 25, "arquivo": "sprites/armaduras/rogue-nivel-25.png"}, {"classe": "rogue", "nivel": 30, "arquivo": "sprites/armaduras/rogue-nivel-30.png"}, {"classe": "dwarf", "nivel": 1, "arquivo": "sprites/armaduras/dwarf-nivel-01.png"}, {"classe": "dwarf", "nivel": 5, "arquivo": "sprites/armaduras/dwarf-nivel-05.png"}, {"classe": "dwarf", "nivel": 10, "arquivo": "sprites/armaduras/dwarf-nivel-10.png"}, {"classe": "dwarf", "nivel": 15, "arquivo": "sprites/armaduras/dwarf-nivel-15.png"}, {"classe": "dwarf", "nivel": 20, "arquivo": "sprites/armaduras/dwarf-nivel-20.png"}, {"classe": "dwarf", "nivel": 25, "arquivo": "sprites/armaduras/dwarf-nivel-25.png"}, {"classe": "dwarf", "nivel": 30, "arquivo": "sprites/armaduras/dwarf-nivel-30.png"}], "armas": [{"classe": "warrior", "nivel": 1, "arquivo": "sprites/armas/warrior-nivel-01.png"}, {"classe": "warrior", "nivel": 5, "arquivo": "sprites/armas/warrior-nivel-05.png"}, {"classe": "warrior", "nivel": 10, "arquivo": "sprites/armas/warrior-nivel-10.png"}, {"classe": "warrior", "nivel": 15, "arquivo": "sprites/armas/warrior-nivel-15.png"}, {"classe": "warrior", "nivel": 20, "arquivo": "sprites/armas/warrior-nivel-20.png"}, {"classe": "warrior", "nivel": 25, "arquivo": "sprites/armas/warrior-nivel-25.png"}, {"classe": "warrior", "nivel": 30, "arquivo": "sprites/armas/warrior-nivel-30.png"}, {"classe": "mage", "nivel": 1, "arquivo": "sprites/armas/mage-nivel-01.png"}, {"classe": "mage", "nivel": 5, "arquivo": "sprites/armas/mage-nivel-05.png"}, {"classe": "mage", "nivel": 10, "arquivo": "sprites/armas/mage-nivel-10.png"}, {"classe": "mage", "nivel": 15, "arquivo": "sprites/armas/mage-nivel-15.png"}, {"classe": "mage", "nivel": 20, "arquivo": "sprites/armas/mage-nivel-20.png"}, {"classe": "mage", "nivel": 25, "arquivo": "sprites/armas/mage-nivel-25.png"}, {"classe": "mage", "nivel": 30, "arquivo": "sprites/armas/mage-nivel-30.png"}, {"classe": "rogue", "nivel": 1, "arquivo": "sprites/armas/rogue-nivel-01.png"}, {"classe": "rogue", "nivel": 5, "arquivo": "sprites/armas/rogue-nivel-05.png"}, {"classe": "rogue", "nivel": 10, "arquivo": "sprites/armas/rogue-nivel-10.png"}, {"classe": "rogue", "nivel": 15, "arquivo": "sprites/armas/rogue-nivel-15.png"}, {"classe": "rogue", "nivel": 20, "arquivo": "sprites/armas/rogue-nivel-20.png"}, {"classe": "rogue", "nivel": 25, "arquivo": "sprites/armas/rogue-nivel-25.png"}, {"classe": "rogue", "nivel": 30, "arquivo": "sprites/armas/rogue-nivel-30.png"}, {"classe": "dwarf", "nivel": 1, "arquivo": "sprites/armas/dwarf-nivel-01.png"}, {"classe": "dwarf", "nivel": 5, "arquivo": "sprites/armas/dwarf-nivel-05.png"}, {"classe": "dwarf", "nivel": 10, "arquivo": "sprites/armas/dwarf-nivel-10.png"}, {"classe": "dwarf", "nivel": 15, "arquivo": "sprites/armas/dwarf-nivel-15.png"}, {"classe": "dwarf", "nivel": 20, "arquivo": "sprites/armas/dwarf-nivel-20.png"}, {"classe": "dwarf", "nivel": 25, "arquivo": "sprites/armas/dwarf-nivel-25.png"}, {"classe": "dwarf", "nivel": 30, "arquivo": "sprites/armas/dwarf-nivel-30.png"}], "poses": [{"classe": "warrior", "pose": "idle", "quadros": ["sprites/poses/warrior-idle-1.png", "sprites/poses/warrior-idle-2.png"]}, {"classe": "warrior", "pose": "walk", "quadros": ["sprites/poses/warrior-walk-1.png", "sprites/poses/warrior-walk-2.png", "sprites/poses/warrior-walk-3.png"]}, {"classe": "warrior", "pose": "attack", "quadros": ["sprites/poses/warrior-attack-1.png", "sprites/poses/warrior-attack-2.png", "sprites/poses/warrior-attack-3.png"]}, {"classe": "warrior", "pose": "defend", "quadros": ["sprites/poses/warrior-defend-1.png", "sprites/poses/warrior-defend-2.png"]}, {"classe": "mage", "pose": "idle", "quadros": ["sprites/poses/mage-idle-1.png", "sprites/poses/mage-idle-2.png"]}, {"classe": "mage", "pose": "walk", "quadros": ["sprites/poses/mage-walk-1.png", "sprites/poses/mage-walk-2.png", "sprites/poses/mage-walk-3.png"]}, {"classe": "mage", "pose": "attack", "quadros": ["sprites/poses/mage-attack-1.png", "sprites/poses/mage-attack-2.png", "sprites/poses/mage-attack-3.png"]}, {"classe": "mage", "pose": "defend", "quadros": ["sprites/poses/mage-defend-1.png", "sprites/poses/mage-defend-2.png"]}, {"classe": "rogue", "pose": "idle", "quadros": ["sprites/poses/rogue-idle-1.png", "sprites/poses/rogue-idle-2.png"]}, {"classe": "rogue", "pose": "walk", "quadros": ["sprites/poses/rogue-walk-1.png", "sprites/poses/rogue-walk-2.png", "sprites/poses/rogue-walk-3.png"]}, {"classe": "rogue", "pose": "attack", "quadros": ["sprites/poses/rogue-attack-1.png", "sprites/poses/rogue-attack-2.png", "sprites/poses/rogue-attack-3.png"]}, {"classe": "rogue", "pose": "defend", "quadros": ["sprites/poses/rogue-defend-1.png", "sprites/poses/rogue-defend-2.png"]}, {"classe": "dwarf", "pose": "idle", "quadros": ["sprites/poses/dwarf-idle-1.png", "sprites/poses/dwarf-idle-2.png"]}, {"classe": "dwarf", "pose": "walk", "quadros": ["sprites/poses/dwarf-walk-1.png", "sprites/poses/dwarf-walk-2.png", "sprites/poses/dwarf-walk-3.png"]}, {"classe": "dwarf", "pose": "attack", "quadros": ["sprites/poses/dwarf-attack-1.png", "sprites/poses/dwarf-attack-2.png", "sprites/poses/dwarf-attack-3.png"]}, {"classe": "dwarf", "pose": "defend", "quadros": ["sprites/poses/dwarf-defend-1.png", "sprites/poses/dwarf-defend-2.png"]}], "inimigos": [{"nome": "green-slime", "faixa": 1, "arquivo": "sprites/inimigos/green-slime.png"}, {"nome": "blue-slime", "faixa": 1, "arquivo": "sprites/inimigos/blue-slime.png"}, {"nome": "red-slime", "faixa": 1, "arquivo": "sprites/inimigos/red-slime.png"}, {"nome": "goblin-scout", "faixa": 1, "arquivo": "sprites/inimigos/goblin-scout.png"}, {"nome": "goblin-mage", "faixa": 1, "arquivo": "sprites/inimigos/goblin-mage.png"}, {"nome": "hopper-goblin", "faixa": 1, "arquivo": "sprites/inimigos/hopper-goblin.png"}, {"nome": "skeleton-warrior", "faixa": 1, "arquivo": "sprites/inimigos/skeleton-warrior.png"}, {"nome": "two-handed-skeleton", "faixa": 1, "arquivo": "sprites/inimigos/two-handed-skeleton.png"}, {"nome": "skeleton-mage", "faixa": 1, "arquivo": "sprites/inimigos/skeleton-mage.png"}, {"nome": "orc-warrior", "faixa": 11, "arquivo": "sprites/inimigos/orc-warrior.png"}, {"nome": "orc-berserker", "faixa": 11, "arquivo": "sprites/inimigos/orc-berserker.png"}, {"nome": "orc-shaman", "faixa": 11, "arquivo": "sprites/inimigos/orc-shaman.png"}, {"nome": "stone-golem", "faixa": 11, "arquivo": "sprites/inimigos/stone-golem.png"}, {"nome": "moss-golem", "faixa": 11, "arquivo": "sprites/inimigos/moss-golem.png"}, {"nome": "iron-golem", "faixa": 11, "arquivo": "sprites/inimigos/iron-golem.png"}, {"nome": "ghost-wraith", "faixa": 11, "arquivo": "sprites/inimigos/ghost-wraith.png"}, {"nome": "banshee", "faixa": 11, "arquivo": "sprites/inimigos/banshee.png"}, {"nome": "shadow-stalker", "faixa": 11, "arquivo": "sprites/inimigos/shadow-stalker.png"}, {"nome": "dark-knight", "faixa": 21, "arquivo": "sprites/inimigos/dark-knight.png"}, {"nome": "dark-paladin", "faixa": 21, "arquivo": "sprites/inimigos/dark-paladin.png"}, {"nome": "death-reaper", "faixa": 21, "arquivo": "sprites/inimigos/death-reaper.png"}, {"nome": "fire-elemental", "faixa": 21, "arquivo": "sprites/inimigos/fire-elemental.png"}, {"nome": "magma-elemental", "faixa": 21, "arquivo": "sprites/inimigos/magma-elemental.png"}, {"nome": "blue-flame-elemental", "faixa": 21, "arquivo": "sprites/inimigos/blue-flame-elemental.png"}, {"nome": "ice-elemental", "faixa": 21, "arquivo": "sprites/inimigos/ice-elemental.png"}, {"nome": "frost-mage-elemental", "faixa": 21, "arquivo": "sprites/inimigos/frost-mage-elemental.png"}, {"nome": "glacier-golem", "faixa": 21, "arquivo": "sprites/inimigos/glacier-golem.png"}], "golpes": [{"classe": "warrior", "quadros": ["sprites/golpes/warrior-golpe-1.png", "sprites/golpes/warrior-golpe-2.png", "sprites/golpes/warrior-golpe-3.png", "sprites/golpes/warrior-golpe-4.png", "sprites/golpes/warrior-golpe-5.png", "sprites/golpes/warrior-golpe-6.png"]}, {"classe": "mage", "quadros": ["sprites/golpes/mage-golpe-1.png", "sprites/golpes/mage-golpe-2.png", "sprites/golpes/mage-golpe-3.png", "sprites/golpes/mage-golpe-4.png", "sprites/golpes/mage-golpe-5.png", "sprites/golpes/mage-golpe-6.png"]}, {"classe": "rogue", "quadros": ["sprites/golpes/rogue-golpe-1.png", "sprites/golpes/rogue-golpe-2.png", "sprites/golpes/rogue-golpe-3.png", "sprites/golpes/rogue-golpe-4.png", "sprites/golpes/rogue-golpe-5.png", "sprites/golpes/rogue-golpe-6.png"]}, {"classe": "dwarf", "quadros": ["sprites/golpes/dwarf-golpe-1.png", "sprites/golpes/dwarf-golpe-2.png", "sprites/golpes/dwarf-golpe-3.png", "sprites/golpes/dwarf-golpe-4.png", "sprites/golpes/dwarf-golpe-5.png", "sprites/golpes/dwarf-golpe-6.png"]}], "inimigos_acoes": [{"nome": "goblin-scout", "acoes": ["parado", "dano", "preparo", "golpe", "derrotado"], "quadros": ["sprites/inimigos-acoes/goblin-scout-1.png", "sprites/inimigos-acoes/goblin-scout-2.png", "sprites/inimigos-acoes/goblin-scout-3.png", "sprites/inimigos-acoes/goblin-scout-4.png", "sprites/inimigos-acoes/goblin-scout-5.png"]}, {"nome": "orc-warrior", "acoes": ["parado", "dano", "preparo", "golpe", "derrotado"], "quadros": ["sprites/inimigos-acoes/orc-warrior-1.png", "sprites/inimigos-acoes/orc-warrior-2.png", "sprites/inimigos-acoes/orc-warrior-3.png", "sprites/inimigos-acoes/orc-warrior-4.png", "sprites/inimigos-acoes/orc-warrior-5.png"]}, {"nome": "skeleton-warrior", "acoes": ["parado", "dano", "preparo", "golpe", "derrotado"], "quadros": ["sprites/inimigos-acoes/skeleton-warrior-1.png", "sprites/inimigos-acoes/skeleton-warrior-2.png", "sprites/inimigos-acoes/skeleton-warrior-3.png", "sprites/inimigos-acoes/skeleton-warrior-4.png", "sprites/inimigos-acoes/skeleton-warrior-5.png"]}], "efeitos": [{"nome": "corte", "quadros": ["sprites/efeitos/corte-1.png", "sprites/efeitos/corte-2.png", "sprites/efeitos/corte-3.png", "sprites/efeitos/corte-4.png", "sprites/efeitos/corte-5.png"]}, {"nome": "explosao-fogo", "quadros": ["sprites/efeitos/explosao-fogo-1.png", "sprites/efeitos/explosao-fogo-2.png", "sprites/efeitos/explosao-fogo-3.png", "sprites/efeitos/explosao-fogo-4.png", "sprites/efeitos/explosao-fogo-5.png"]}, {"nome": "faisca-flecha", "quadros": ["sprites/efeitos/faisca-flecha-1.png", "sprites/efeitos/faisca-flecha-2.png", "sprites/efeitos/faisca-flecha-3.png", "sprites/efeitos/faisca-flecha-4.png", "sprites/efeitos/faisca-flecha-5.png"]}, {"nome": "impacto-chao", "quadros": ["sprites/efeitos/impacto-chao-1.png", "sprites/efeitos/impacto-chao-2.png", "sprites/efeitos/impacto-chao-3.png", "sprites/efeitos/impacto-chao-4.png", "sprites/efeitos/impacto-chao-5.png"]}], "projeteis": [{"nome": "flecha", "quadros": ["sprites/projeteis/flecha-1.png", "sprites/projeteis/flecha-2.png", "sprites/projeteis/flecha-3.png", "sprites/projeteis/flecha-4.png"]}, {"nome": "bola-de-fogo", "quadros": ["sprites/projeteis/bola-de-fogo-1.png", "sprites/projeteis/bola-de-fogo-2.png", "sprites/projeteis/bola-de-fogo-3.png", "sprites/projeteis/bola-de-fogo-4.png"]}, {"nome": "gelo", "quadros": ["sprites/projeteis/gelo-1.png", "sprites/projeteis/gelo-2.png", "sprites/projeteis/gelo-3.png", "sprites/projeteis/gelo-4.png"]}, {"nome": "veneno", "quadros": ["sprites/projeteis/veneno-1.png", "sprites/projeteis/veneno-2.png", "sprites/projeteis/veneno-3.png", "sprites/projeteis/veneno-4.png"]}], "cidades": [{"n": 2, "de": 6, "ate": 10, "tema": "ruinas", "arquivo": "artes/cidades/cidade-2-niveis-06-10-ruinas.jpeg"}, {"n": 3, "de": 11, "ate": 15, "tema": "mina", "arquivo": "artes/cidades/cidade-3-niveis-11-15-mina.jpeg"}, {"n": 4, "de": 16, "ate": 20, "tema": "montanha", "arquivo": "artes/cidades/cidade-4-niveis-16-20-montanha.jpeg"}, {"n": 5, "de": 21, "ate": 25, "tema": "arcana", "arquivo": "artes/cidades/cidade-5-niveis-21-25-arcana.jpeg"}, {"n": 6, "de": 26, "ate": 30, "tema": "vulcao", "arquivo": "artes/cidades/cidade-6-niveis-26-30-vulcao.jpeg"}]};
+const CLASSES = ["warrior", "mage", "rogue", "dwarf"];
+const NOME = { warrior: "Guerreiro", mage: "Mago", rogue: "Ladino", dwarf: "Anão" };
+const POSE = { idle: "Parado", walk: "Andando", attack: "Atacando", defend: "Defendendo" };
+const POSES = ["idle", "walk", "attack", "defend"];
+
+function el(tag, cls, txt) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt != null) e.textContent = txt;
+  return e;
+}
+function celula(src) {
+  const c = el("div", "cel xadrez");
+  const i = el("img", "ampliar");
+  i.src = src; i.loading = "lazy";
+  c.append(i);
+  return c;
+}
+
+// animações montadas com os quadros recortados
+const anim = document.getElementById("anim");
+anim.append(el("div"));
+POSES.forEach(p => anim.append(el("div", "cab", POSE[p])));
+const animados = [];
+CLASSES.forEach(cl => {
+  anim.append(el("div", "lin", NOME[cl]));
+  POSES.forEach(p => {
+    const item = CAT.poses.find(x => x.classe === cl && x.pose === p);
+    const c = celula(item.quadros[0]);
+    animados.push({ img: c.querySelector("img"), quadros: item.quadros, i: 0 });
+    anim.append(c);
+  });
+});
+setInterval(() => animados.forEach(a => { a.i = (a.i + 1) % a.quadros.length; a.img.src = a.quadros[a.i]; }), 220);
+
+// golpes: 6 quadros por classe, em ciclo
+const tg = document.getElementById("tab-golpes");
+CLASSES.forEach(cl => tg.append(el("div", "cab", NOME[cl])));
+CLASSES.forEach(cl => {
+  const item = CAT.golpes.find(x => x.classe === cl);
+  if (!item) { tg.append(el("div")); return; }
+  const c = celula(item.quadros[0]);
+  animados.push({ img: c.querySelector("img"), quadros: item.quadros, i: 0 });
+  tg.append(c);
+});
+
+// poses: cada quadro separado
+const tp = document.getElementById("tab-poses");
+tp.style.gridTemplateColumns = "110px repeat(10, 1fr)";
+tp.append(el("div"));
+POSES.forEach(p => {
+  const n = CAT.poses.find(x => x.pose === p).quadros.length;
+  for (let k = 1; k <= n; k++) tp.append(el("div", "cab", POSE[p] + " " + k));
+});
+CLASSES.forEach(cl => {
+  tp.append(el("div", "lin", NOME[cl]));
+  POSES.forEach(p => CAT.poses.find(x => x.classe === cl && x.pose === p).quadros.forEach(q => tp.append(celula(q))));
+});
+
+// armaduras e armas: classe x nível
+function grade(id, lista) {
+  const t = document.getElementById(id);
+  const niveis = [...new Set(lista.map(x => x.nivel))];
+  t.style.gridTemplateColumns = "110px repeat(" + niveis.length + ", 1fr)";
+  t.append(el("div"));
+  niveis.forEach(n => t.append(el("div", "cab", "Nível " + n)));
+  CLASSES.forEach(cl => {
+    t.append(el("div", "lin", NOME[cl]));
+    niveis.forEach(n => t.append(celula(lista.find(x => x.classe === cl && x.nivel === n).arquivo)));
+  });
+}
+grade("tab-armaduras", CAT.armaduras);
+grade("tab-armas", CAT.armas);
+
+// inimigos: uma linha por faixa de nível, nome embaixo de cada um
+const ti = document.getElementById("tab-inimigos");
+ti.style.gridTemplateColumns = "110px repeat(9, 1fr)";
+[1, 11, 21].forEach(f => {
+  ti.append(el("div", "lin", "Nível " + f + "–" + (f + 9)));
+  CAT.inimigos.filter(x => x.faixa === f).forEach(x => {
+    const b = el("div");
+    b.append(celula(x.arquivo), el("div", "cab", x.nome.replace(/-/g, " ")));
+    ti.append(b);
+  });
+});
+
+// linhas com a animação em ciclo na primeira célula e os quadros separados em seguida
+function linhas(id, lista, cabecalho) {
+  const t = document.getElementById(id);
+  t.style.gridTemplateColumns = "150px repeat(" + (cabecalho.length + 1) + ", 1fr)";
+  t.append(el("div"), el("div", "cab", "Animação"));
+  cabecalho.forEach(c => t.append(el("div", "cab", c)));
+  lista.forEach(x => {
+    const c = celula(x.quadros[0]);
+    animados.push({ img: c.querySelector("img"), quadros: x.quadros, i: 0 });
+    t.append(el("div", "lin", x.nome.replace(/-/g, " ")), c);
+    x.quadros.forEach(q => t.append(celula(q)));
+  });
+}
+const ACAO = { parado: "Parado", dano: "Dano", preparo: "Preparo", golpe: "Golpe", derrotado: "Derrotado" };
+linhas("tab-efeitos", CAT.efeitos, ["1", "2", "3", "4", "5"]);
+linhas("tab-projeteis", CAT.projeteis, ["1", "2", "3", "4"]);
+linhas("tab-acoes", CAT.inimigos_acoes, CAT.inimigos_acoes[0].acoes.map(a => ACAO[a]));
+
+// cidades
+CAT.cidades.forEach(c => {
+  const f = el("figure");
+  const i = el("img", "ampliar");
+  i.src = c.arquivo; i.loading = "lazy";
+  f.append(i, el("figcaption", null, "Cidade " + c.n + " · " + c.tema + " · níveis " + c.de + "–" + c.ate));
+  document.getElementById("tab-cidades").append(f);
+});
+
+// clique amplia
+const zoom = document.getElementById("zoom");
+document.addEventListener("click", e => {
+  if (e.target.classList.contains("ampliar")) { zoom.querySelector("img").src = e.target.src; zoom.showModal(); }
+  else if (e.target === zoom || e.target.closest("dialog")) zoom.close();
+});
+</script>
+</body>
+</html>

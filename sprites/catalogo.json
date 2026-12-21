@@ -1,0 +1,740 @@
+{
+ "armaduras": [
+  {
+   "classe": "warrior",
+   "nivel": 1,
+   "arquivo": "sprites/armaduras/warrior-nivel-01.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 5,
+   "arquivo": "sprites/armaduras/warrior-nivel-05.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 10,
+   "arquivo": "sprites/armaduras/warrior-nivel-10.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 15,
+   "arquivo": "sprites/armaduras/warrior-nivel-15.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 20,
+   "arquivo": "sprites/armaduras/warrior-nivel-20.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 25,
+   "arquivo": "sprites/armaduras/warrior-nivel-25.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 30,
+   "arquivo": "sprites/armaduras/warrior-nivel-30.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 1,
+   "arquivo": "sprites/armaduras/mage-nivel-01.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 5,
+   "arquivo": "sprites/armaduras/mage-nivel-05.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 10,
+   "arquivo": "sprites/armaduras/mage-nivel-10.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 15,
+   "arquivo": "sprites/armaduras/mage-nivel-15.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 20,
+   "arquivo": "sprites/armaduras/mage-nivel-20.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 25,
+   "arquivo": "sprites/armaduras/mage-nivel-25.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 30,
+   "arquivo": "sprites/armaduras/mage-nivel-30.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 1,
+   "arquivo": "sprites/armaduras/rogue-nivel-01.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 5,
+   "arquivo": "sprites/armaduras/rogue-nivel-05.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 10,
+   "arquivo": "sprites/armaduras/rogue-nivel-10.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 15,
+   "arquivo": "sprites/armaduras/rogue-nivel-15.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 20,
+   "arquivo": "sprites/armaduras/rogue-nivel-20.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 25,
+   "arquivo": "sprites/armaduras/rogue-nivel-25.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 30,
+   "arquivo": "sprites/armaduras/rogue-nivel-30.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 1,
+   "arquivo": "sprites/armaduras/dwarf-nivel-01.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 5,
+   "arquivo": "sprites/armaduras/dwarf-nivel-05.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 10,
+   "arquivo": "sprites/armaduras/dwarf-nivel-10.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 15,
+   "arquivo": "sprites/armaduras/dwarf-nivel-15.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 20,
+   "arquivo": "sprites/armaduras/dwarf-nivel-20.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 25,
+   "arquivo": "sprites/armaduras/dwarf-nivel-25.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 30,
+   "arquivo": "sprites/armaduras/dwarf-nivel-30.png"
+  }
+ ],
+ "armas": [
+  {
+   "classe": "warrior",
+   "nivel": 1,
+   "arquivo": "sprites/armas/warrior-nivel-01.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 5,
+   "arquivo": "sprites/armas/warrior-nivel-05.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 10,
+   "arquivo": "sprites/armas/warrior-nivel-10.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 15,
+   "arquivo": "sprites/armas/warrior-nivel-15.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 20,
+   "arquivo": "sprites/armas/warrior-nivel-20.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 25,
+   "arquivo": "sprites/armas/warrior-nivel-25.png"
+  },
+  {
+   "classe": "warrior",
+   "nivel": 30,
+   "arquivo": "sprites/armas/warrior-nivel-30.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 1,
+   "arquivo": "sprites/armas/mage-nivel-01.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 5,
+   "arquivo": "sprites/armas/mage-nivel-05.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 10,
+   "arquivo": "sprites/armas/mage-nivel-10.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 15,
+   "arquivo": "sprites/armas/mage-nivel-15.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 20,
+   "arquivo": "sprites/armas/mage-nivel-20.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 25,
+   "arquivo": "sprites/armas/mage-nivel-25.png"
+  },
+  {
+   "classe": "mage",
+   "nivel": 30,
+   "arquivo": "sprites/armas/mage-nivel-30.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 1,
+   "arquivo": "sprites/armas/rogue-nivel-01.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 5,
+   "arquivo": "sprites/armas/rogue-nivel-05.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 10,
+   "arquivo": "sprites/armas/rogue-nivel-10.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 15,
+   "arquivo": "sprites/armas/rogue-nivel-15.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 20,
+   "arquivo": "sprites/armas/rogue-nivel-20.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 25,
+   "arquivo": "sprites/armas/rogue-nivel-25.png"
+  },
+  {
+   "classe": "rogue",
+   "nivel": 30,
+   "arquivo": "sprites/armas/rogue-nivel-30.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 1,
+   "arquivo": "sprites/armas/dwarf-nivel-01.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 5,
+   "arquivo": "sprites/armas/dwarf-nivel-05.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 10,
+   "arquivo": "sprites/armas/dwarf-nivel-10.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 15,
+   "arquivo": "sprites/armas/dwarf-nivel-15.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 20,
+   "arquivo": "sprites/armas/dwarf-nivel-20.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 25,
+   "arquivo": "sprites/armas/dwarf-nivel-25.png"
+  },
+  {
+   "classe": "dwarf",
+   "nivel": 30,
+   "arquivo": "sprites/armas/dwarf-nivel-30.png"
+  }
+ ],
+ "poses": [
+  {
+   "classe": "warrior",
+   "pose": "idle",
+   "quadros": [
+    "sprites/poses/warrior-idle-1.png",
+    "sprites/poses/warrior-idle-2.png"
+   ]
+  },
+  {
+   "classe": "warrior",
+   "pose": "walk",
+   "quadros": [
+    "sprites/poses/warrior-walk-1.png",
+    "sprites/poses/warrior-walk-2.png",
+    "sprites/poses/warrior-walk-3.png"
+   ]
+  },
+  {
+   "classe": "warrior",
+   "pose": "attack",
+   "quadros": [
+    "sprites/poses/warrior-attack-1.png",
+    "sprites/poses/warrior-attack-2.png",
+    "sprites/poses/warrior-attack-3.png"
+   ]
+  },
+  {
+   "classe": "warrior",
+   "pose": "defend",
+   "quadros": [
+    "sprites/poses/warrior-defend-1.png",
+    "sprites/poses/warrior-defend-2.png"
+   ]
+  },
+  {
+   "classe": "mage",
+   "pose": "idle",
+   "quadros": [
+    "sprites/poses/mage-idle-1.png",
+    "sprites/poses/mage-idle-2.png"
+   ]
+  },
+  {
+   "classe": "mage",
+   "pose": "walk",
+   "quadros": [
+    "sprites/poses/mage-walk-1.png",
+    "sprites/poses/mage-walk-2.png",
+    "sprites/poses/mage-walk-3.png"
+   ]
+  },
+  {
+   "classe": "mage",
+   "pose": "attack",
+   "quadros": [
+    "sprites/poses/mage-attack-1.png",
+    "sprites/poses/mage-attack-2.png",
+    "sprites/poses/mage-attack-3.png"
+   ]
+  },
+  {
+   "classe": "mage",
+   "pose": "defend",
+   "quadros": [
+    "sprites/poses/mage-defend-1.png",
+    "sprites/poses/mage-defend-2.png"
+   ]
+  },
+  {
+   "classe": "rogue",
+   "pose": "idle",
+   "quadros": [
+    "sprites/poses/rogue-idle-1.png",
+    "sprites/poses/rogue-idle-2.png"
+   ]
+  },
+  {
+   "classe": "rogue",
+   "pose": "walk",
+   "quadros": [
+    "sprites/poses/rogue-walk-1.png",
+    "sprites/poses/rogue-walk-2.png",
+    "sprites/poses/rogue-walk-3.png"
+   ]
+  },
+  {
+   "classe": "rogue",
+   "pose": "attack",
+   "quadros": [
+    "sprites/poses/rogue-attack-1.png",
+    "sprites/poses/rogue-attack-2.png",
+    "sprites/poses/rogue-attack-3.png"
+   ]
+  },
+  {
+   "classe": "rogue",
+   "pose": "defend",
+   "quadros": [
+    "sprites/poses/rogue-defend-1.png",
+    "sprites/poses/rogue-defend-2.png"
+   ]
+  },
+  {
+   "classe": "dwarf",
+   "pose": "idle",
+   "quadros": [
+    "sprites/poses/dwarf-idle-1.png",
+    "sprites/poses/dwarf-idle-2.png"
+   ]
+  },
+  {
+   "classe": "dwarf",
+   "pose": "walk",
+   "quadros": [
+    "sprites/poses/dwarf-walk-1.png",
+    "sprites/poses/dwarf-walk-2.png",
+    "sprites/poses/dwarf-walk-3.png"
+   ]
+  },
+  {
+   "classe": "dwarf",
+   "pose": "attack",
+   "quadros": [
+    "sprites/poses/dwarf-attack-1.png",
+    "sprites/poses/dwarf-attack-2.png",
+    "sprites/poses/dwarf-attack-3.png"
+   ]
+  },
+  {
+   "classe": "dwarf",
+   "pose": "defend",
+   "quadros": [
+    "sprites/poses/dwarf-defend-1.png",
+    "sprites/poses/dwarf-defend-2.png"
+   ]
+  }
+ ],
+ "inimigos": [
+  {
+   "nome": "green-slime",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/green-slime.png"
+  },
+  {
+   "nome": "blue-slime",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/blue-slime.png"
+  },
+  {
+   "nome": "red-slime",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/red-slime.png"
+  },
+  {
+   "nome": "goblin-scout",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/goblin-scout.png"
+  },
+  {
+   "nome": "goblin-mage",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/goblin-mage.png"
+  },
+  {
+   "nome": "hopper-goblin",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/hopper-goblin.png"
+  },
+  {
+   "nome": "skeleton-warrior",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/skeleton-warrior.png"
+  },
+  {
+   "nome": "two-handed-skeleton",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/two-handed-skeleton.png"
+  },
+  {
+   "nome": "skeleton-mage",
+   "faixa": 1,
+   "arquivo": "sprites/inimigos/skeleton-mage.png"
+  },
+  {
+   "nome": "orc-warrior",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/orc-warrior.png"
+  },
+  {
+   "nome": "orc-berserker",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/orc-berserker.png"
+  },
+  {
+   "nome": "orc-shaman",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/orc-shaman.png"
+  },
+  {
+   "nome": "stone-golem",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/stone-golem.png"
+  },
+  {
+   "nome": "moss-golem",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/moss-golem.png"
+  },
+  {
+   "nome": "iron-golem",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/iron-golem.png"
+  },
+  {
+   "nome": "ghost-wraith",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/ghost-wraith.png"
+  },
+  {
+   "nome": "banshee",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/banshee.png"
+  },
+  {
+   "nome": "shadow-stalker",
+   "faixa": 11,
+   "arquivo": "sprites/inimigos/shadow-stalker.png"
+  },
+  {
+   "nome": "dark-knight",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/dark-knight.png"
+  },
+  {
+   "nome": "dark-paladin",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/dark-paladin.png"
+  },
+  {
+   "nome": "death-reaper",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/death-reaper.png"
+  },
+  {
+   "nome": "fire-elemental",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/fire-elemental.png"
+  },
+  {
+   "nome": "magma-elemental",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/magma-elemental.png"
+  },
+  {
+   "nome": "blue-flame-elemental",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/blue-flame-elemental.png"
+  },
+  {
+   "nome": "ice-elemental",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/ice-elemental.png"
+  },
+  {
+   "nome": "frost-mage-elemental",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/frost-mage-elemental.png"
+  },
+  {
+   "nome": "glacier-golem",
+   "faixa": 21,
+   "arquivo": "sprites/inimigos/glacier-golem.png"
+  }
+ ],
+ "golpes": [
+  {
+   "classe": "warrior",
+   "quadros": [
+    "sprites/golpes/warrior-golpe-1.png",
+    "sprites/golpes/warrior-golpe-2.png",
+    "sprites/golpes/warrior-golpe-3.png",
+    "sprites/golpes/warrior-golpe-4.png",
+    "sprites/golpes/warrior-golpe-5.png",
+    "sprites/golpes/warrior-golpe-6.png"
+   ]
+  },
+  {
+   "classe": "mage",
+   "quadros": [
+    "sprites/golpes/mage-golpe-1.png",
+    "sprites/golpes/mage-golpe-2.png",
+    "sprites/golpes/mage-golpe-3.png",
+    "sprites/golpes/mage-golpe-4.png",
+    "sprites/golpes/mage-golpe-5.png",
+    "sprites/golpes/mage-golpe-6.png"
+   ]
+  },
+  {
+   "classe": "rogue",
+   "quadros": [
+    "sprites/golpes/rogue-golpe-1.png",
+    "sprites/golpes/rogue-golpe-2.png",
+    "sprites/golpes/rogue-golpe-3.png",
+    "sprites/golpes/rogue-golpe-4.png",
+    "sprites/golpes/rogue-golpe-5.png",
+    "sprites/golpes/rogue-golpe-6.png"
+   ]
+  },
+  {
+   "classe": "dwarf",
+   "quadros": [
+    "sprites/golpes/dwarf-golpe-1.png",
+    "sprites/golpes/dwarf-golpe-2.png",
+    "sprites/golpes/dwarf-golpe-3.png",
+    "sprites/golpes/dwarf-golpe-4.png",
+    "sprites/golpes/dwarf-golpe-5.png",
+    "sprites/golpes/dwarf-golpe-6.png"
+   ]
+  }
+ ],
+ "inimigos_acoes": [
+  {
+   "nome": "goblin-scout",
+   "acoes": [
+    "parado",
+    "dano",
+    "preparo",
+    "golpe",
+    "derrotado"
+   ],
+   "quadros": [
+    "sprites/inimigos-acoes/goblin-scout-1.png",
+    "sprites/inimigos-acoes/goblin-scout-2.png",
+    "sprites/inimigos-acoes/goblin-scout-3.png",
+    "sprites/inimigos-acoes/goblin-scout-4.png",
+    "sprites/inimigos-acoes/goblin-scout-5.png"
+   ]
+  },
+  {
+   "nome": "orc-warrior",
+   "acoes": [
+    "parado",
+    "dano",
+    "preparo",
+    "golpe",
+    "derrotado"
+   ],
+   "quadros": [
+    "sprites/inimigos-acoes/orc-warrior-1.png",
+    "sprites/inimigos-acoes/orc-warrior-2.png",
+    "sprites/inimigos-acoes/orc-warrior-3.png",
+    "sprites/inimigos-acoes/orc-warrior-4.png",
+    "sprites/inimigos-acoes/orc-warrior-5.png"
+   ]
+  },
+  {
+   "nome": "skeleton-warrior",
+   "acoes": [
+    "parado",
+    "dano",
+    "preparo",
+    "golpe",
+    "derrotado"
+   ],
+   "quadros": [
+    "sprites/inimigos-acoes/skeleton-warrior-1.png",
+    "sprites/inimigos-acoes/skeleton-warrior-2.png",
+    "sprites/inimigos-acoes/skeleton-warrior-3.png",
+    "sprites/inimigos-acoes/skeleton-warrior-4.png",
+    "sprites/inimigos-acoes/skeleton-warrior-5.png"
+   ]
+  }
+ ],
+ "efeitos": [
+  {
+   "nome": "corte",
+   "quadros": [
+    "sprites/efeitos/corte-1.png",
+    "sprites/efeitos/corte-2.png",
+    "sprites/efeitos/corte-3.png",
+    "sprites/efeitos/corte-4.png",
+    "sprites/efeitos/corte-5.png"
+   ]
+  },
+  {
+   "nome": "explosao-fogo",
+   "quadros": [
+    "sprites/efeitos/explosao-fogo-1.png",
+    "sprites/efeitos/explosao-fogo-2.png",
+    "sprites/efeitos/explosao-fogo-3.png",
+    "sprites/efeitos/explosao-fogo-4.png",
+    "sprites/efeitos/explosao-fogo-5.png"
+   ]
+  },
+  {
+   "nome": "faisca-flecha",
+   "quadros": [
+    "sprites/efeitos/faisca-flecha-1.png",
+    "sprites/efeitos/faisca-flecha-2.png",
+    "sprites/efeitos/faisca-flecha-3.png",
+    "sprites/efeitos/faisca-flecha-4.png",
+    "sprites/efeitos/faisca-flecha-5.png"
+   ]
+  },
+  {
+   "nome": "impacto-chao",
+   "quadros": [
+    "sprites/efeitos/impacto-chao-1.png",
+    "sprites/efeitos/impacto-chao-2.png",
+    "sprites/efeitos/impacto-chao-3.png",
+    "sprites/efeitos/impacto-chao-4.png",
+    "sprites/efeitos/impacto-chao-5.png"
+   ]
+  }
+ ],
+ "projeteis": [
+  {
+   "nome": "flecha",
+   "quadros": [
+    "sprites/projeteis/flecha-1.png",
+    "sprites/projeteis/flecha-2.png",
+    "sprites/projeteis/flecha-3.png",
+    "sprites/projeteis/flecha-4.png"
+   ]
+  },
+  {
+   "nome": "bola-de-fogo",
+   "quadros": [
+    "sprites/projeteis/bola-de-fogo-1.png",
+    "sprites/projeteis/bola-de-fogo-2.png",
+    "sprites/projeteis/bola-de-fogo-3.png",
+    "sprites/projeteis/bola-de-fogo-4.png"
+   ]
+  },
+  {
+   "nome": "gelo",
+   "quadros": [
+    "sprites/projeteis/gelo-1.png",
+    "sprites/projeteis/gelo-2.png",
+    "sprites/projeteis/gelo-3.png",
+    "sprites/projeteis/gelo-4.png"
+   ]
+  },
+  {
+   "nome": "veneno",
+   "quadros": [
+    "sprites/projeteis/veneno-1.png",
+    "sprites/projeteis/veneno-2.png",
+    "sprites/projeteis/veneno-3.png",
+    "sprites/projeteis/veneno-4.png"
+   ]
+  }
+ ]
+}

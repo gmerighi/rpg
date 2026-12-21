@@ -1,0 +1,12 @@
+{
+  "name": "rpg-prototipo-phaser",
+  "version": "1.0.0",
+  "description": "",
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "phaser": "4.2.1"
+  },
+  "private": true
+}
