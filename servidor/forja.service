@@ -9,6 +9,8 @@ Group=forja
 StateDirectory=forja
 StateDirectoryMode=0700
 WorkingDirectory=/srv/forja
+# conta de envio: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM (640 root:forja, fora do git)
+EnvironmentFile=-/var/www/forja-api/.env
 BindReadOnlyPaths=/var/www/forja-api:/srv/forja
 ExecStart=/srv/forja/.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8131 --no-access-log
 Restart=always

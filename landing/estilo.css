@@ -238,4 +238,9 @@ footer a:hover { color: var(--ouro); text-decoration-color: currentColor; }
 .inscrever .isca { position: absolute; left: -200vw; width: 1px; height: 1px; opacity: 0; }
 .inscrever .retorno { min-height: 1.5em; color: var(--ouro); }
 .inscrever .retorno.erro { color: #ff9c8a; }
+#novidades.sozinha { min-height: var(--alt); display: grid; align-content: center; }
+#novidades h1 { font-size: clamp(2.2rem, 1.1rem + 4.4vw, 5rem); color: var(--ouro); margin-bottom: .6em; }
+#novidades a { color: var(--ouro); }
+.inscrever [hidden] { display: none; }
+.sozinha .botao { justify-self: start; }
 @media (max-width: 30rem) { .inscrever { grid-template-columns: 1fr; } }

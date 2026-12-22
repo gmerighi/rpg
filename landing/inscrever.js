@@ -9,7 +9,7 @@
     dizer('');
     try {
       const r = await fetch('api/inscrever', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: campo.value, site: f.elements.site.value }) });
-      if (r.ok) { f.reset(); dizer('Inscrição feita'); } else dizer(r.status === 422 ? 'E-mail inválido' : 'Não foi possível inscrever. Tente de novo.', true);
+      if (r.ok) { f.reset(); dizer('Abra o e-mail que enviamos para confirmar.'); } else dizer(r.status === 422 ? 'E-mail inválido' : 'Não foi possível inscrever. Tente de novo.', true);
     } catch { dizer('Sem conexão. Tente de novo.', true); }
     botao.disabled = false;
   });

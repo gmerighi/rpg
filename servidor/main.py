@@ -1,23 +1,69 @@
-"""Inscrição por e-mail nas novidades do jogo. Guarda só o e-mail, a data e um código para cancelar depois; nada de IP."""
+"""Inscrição por e-mail nas novidades do jogo: só entra na lista quem confirma pelo link recebido. Não guarda IP.
+
+Lista para envio: confirmado_em preenchido e cancelado_em vazio. O link de cancelar de cada pessoa é {SITE}/novidades.html#cancelar=<codigo>.
+"""
+import hashlib
+import logging
 import os
 import re
 import secrets
+import smtplib
 import sqlite3
+import ssl
 from contextlib import closing
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from mensagens import boas_vindas, confirmacao
+
 BANCO = os.environ.get('FORJA_BANCO', '/var/lib/forja/inscritos.db')
+SITE = os.environ.get('FORJA_SITE', 'https://forja.glamos.online')
 EMAIL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+VALE = '-48 hours'  # validade do link
+ESPERA = '-1 hour'  # intervalo entre dois pedidos para o mesmo endereço
+TETO = 200  # pedidos por dia no total, para ninguém usar o serviço para encher caixas alheias
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+log = logging.getLogger('uvicorn.error')
 
 
 def abrir():
     con = sqlite3.connect(BANCO, timeout=5)
     con.execute("CREATE TABLE IF NOT EXISTS inscritos (email TEXT PRIMARY KEY, codigo TEXT NOT NULL, criado_em TEXT NOT NULL DEFAULT (datetime('now')), cancelado_em TEXT)")
+    tem = {c[1] for c in con.execute('PRAGMA table_info(inscritos)')}
+    # banco criado antes da confirmação por e-mail
+    if 'confirmado_em' not in tem:
+        con.execute('ALTER TABLE inscritos ADD COLUMN confirmado_em TEXT')
+    if 'pedido' not in tem:
+        con.execute('ALTER TABLE inscritos ADD COLUMN pedido TEXT')
+    if 'pedido_em' not in tem:
+        con.execute('ALTER TABLE inscritos ADD COLUMN pedido_em TEXT')
     return con
+
+
+def resumo(token):
+    return hashlib.sha256(token.encode()).hexdigest()  # o banco guarda só o resumo: quem ler o arquivo não confirma por ninguém
+
+
+def enviar(email, m):
+    """Devolve se saiu. O endereço não vai para o log."""
+    m['From'] = os.environ['SMTP_FROM']
+    m['To'] = email
+    try:
+        with smtplib.SMTP_SSL(os.environ['SMTP_HOST'], int(os.environ.get('SMTP_PORT', '465')), timeout=20, context=ssl.create_default_context()) as s:
+            s.login(os.environ['SMTP_USER'], os.environ['SMTP_PASS'])
+            s.send_message(m)
+        return True
+    except (OSError, smtplib.SMTPException) as e:
+        log.error('e-mail não enviado: %s', type(e).__name__)
+        return False
+
+
+def pedir_confirmacao(email, token):
+    if not enviar(email, confirmacao(SITE, token)):
+        with closing(abrir()) as con, con:
+            con.execute('UPDATE inscritos SET pedido = NULL, pedido_em = NULL WHERE pedido = ?', (resumo(token),))  # pode tentar de novo já
 
 
 class Pedido(BaseModel):
@@ -25,13 +71,46 @@ class Pedido(BaseModel):
     site: str = Field(default='', max_length=200)  # campo escondido: só robô preenche
 
 
+class Chave(BaseModel):
+    chave: str = Field(min_length=20, max_length=100)
+
+
 @app.post('/api/inscrever')
-def inscrever(p: Pedido):
+def inscrever(p: Pedido, depois: BackgroundTasks):
     email = p.email.strip().lower()
     if not EMAIL.fullmatch(email):
         raise HTTPException(422, 'E-mail inválido')
-    if not p.site:
-        with closing(abrir()) as con, con:
-            # quem cancelou não volta por aqui: qualquer um pode digitar o e-mail de outra pessoa. Antes do primeiro envio, falta confirmar por e-mail
-            con.execute('INSERT INTO inscritos (email, codigo) VALUES (?, ?) ON CONFLICT (email) DO NOTHING', (email, secrets.token_urlsafe(24)))
-    return {'ok': True}  # a mesma resposta para quem já estava na lista: não revela quem é inscrito
+    if p.site:
+        return {'ok': True}
+    if not all(os.environ.get(v) for v in ('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM')):
+        raise HTTPException(503, 'Envio não configurado')
+    token = secrets.token_urlsafe(32)
+    with closing(abrir()) as con, con:
+        if con.execute("SELECT count(*) FROM inscritos WHERE pedido_em > datetime('now', '-1 day')").fetchone()[0] >= TETO:
+            raise HTTPException(503, 'Muitos pedidos hoje')
+        con.execute('INSERT INTO inscritos (email, codigo) VALUES (?, ?) ON CONFLICT (email) DO NOTHING', (email, secrets.token_urlsafe(24)))
+        # um pedido novo não muda a situação de ninguém: quem confirma ou volta é a própria pessoa, pelo link
+        novo = con.execute("""UPDATE inscritos SET pedido = ?, pedido_em = datetime('now') WHERE email = ?
+            AND (confirmado_em IS NULL OR cancelado_em IS NOT NULL) AND (pedido_em IS NULL OR pedido_em < datetime('now', ?))""", (resumo(token), email, ESPERA)).rowcount
+    if novo:
+        depois.add_task(pedir_confirmacao, email, token)
+    return {'ok': True}  # a mesma resposta em todos os casos: não revela quem é inscrito
+
+
+@app.post('/api/confirmar')
+def confirmar(c: Chave, depois: BackgroundTasks):
+    with closing(abrir()) as con, con:
+        quem = con.execute("SELECT email, codigo FROM inscritos WHERE pedido = ? AND pedido_em > datetime('now', ?)", (resumo(c.chave), VALE)).fetchone()
+        # o UPDATE confere de novo: dois toques ao mesmo tempo não mandam dois e-mails
+        if not quem or not con.execute("UPDATE inscritos SET confirmado_em = datetime('now'), cancelado_em = NULL, pedido = NULL WHERE pedido = ?", (resumo(c.chave),)).rowcount:
+            raise HTTPException(410, 'Link vencido ou já usado')
+    depois.add_task(enviar, quem[0], boas_vindas(SITE, quem[1]))
+    return {'ok': True}
+
+
+@app.post('/api/cancelar')
+def cancelar(c: Chave):
+    with closing(abrir()) as con, con:
+        if not con.execute("UPDATE inscritos SET cancelado_em = coalesce(cancelado_em, datetime('now')), pedido = NULL WHERE codigo = ?", (c.chave,)).rowcount:
+            raise HTTPException(410, 'Link inválido')
+    return {'ok': True}

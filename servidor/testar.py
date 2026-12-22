@@ -1,25 +1,80 @@
 """Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar.py"""
 import os
+import re
+import smtplib
 import sqlite3
 import tempfile
+from contextlib import closing
 
-os.environ['FORJA_BANCO'] = os.path.join(tempfile.mkdtemp(), 't.db')
+BANCO = os.environ['FORJA_BANCO'] = os.path.join(tempfile.mkdtemp(), 't.db')
+with closing(sqlite3.connect(BANCO)) as con, con:  # começa no formato antigo do banco, com alguém dentro
+    con.execute("CREATE TABLE inscritos (email TEXT PRIMARY KEY, codigo TEXT NOT NULL, criado_em TEXT NOT NULL DEFAULT (datetime('now')), cancelado_em TEXT)")
+    con.execute("INSERT INTO inscritos (email, codigo) VALUES ('antigo@exemplo.com', 'c')")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from main import app  # noqa: E402
+import main  # noqa: E402
 
-c = TestClient(app)
+caixa, boas, fora = [], [], False
+
+
+class Correio:  # no lugar do servidor de e-mail
+    def __init__(self, *a, **k):
+        if fora:
+            raise smtplib.SMTPServerDisconnected
+    __enter__ = lambda self: self
+    __exit__ = lambda self, *a: None
+    login = lambda self, *a: None
+
+    def send_message(self, m):
+        texto = m.get_body(('plain',)).get_content()
+        confirma, cancela = re.search(r'#confirmar=(\S+)', texto), re.search(r'#cancelar=(\S+)', texto)
+        (caixa if confirma else boas).append((m['To'], (confirma or cancela)[1]))
+
+
+main.smtplib.SMTP_SSL = Correio
+c = TestClient(main.app)
+
+
+def sql(q, *a):
+    with closing(sqlite3.connect(BANCO)) as con, con:
+        return con.execute(q, a).fetchall()
+
+
 manda = lambda **k: c.post('/api/inscrever', json=k).status_code
-assert manda(email=' Fulano@Exemplo.com ') == 200
-assert manda(email='fulano@exemplo.com') == 200  # repetido: mesma resposta
-assert manda(email='robo@exemplo.com', site='x') == 200  # robô: finge que aceitou
+chave = lambda rota, k: c.post(f'/api/{rota}', json={'chave': k}).status_code
+lista = lambda: [r[0] for r in sql('SELECT email FROM inscritos WHERE confirmado_em IS NOT NULL AND cancelado_em IS NULL')]
+passou = lambda t: sql("UPDATE inscritos SET pedido_em = datetime('now', ?)", t)
+
+assert manda(email='a@exemplo.com') == 503  # sem conta de envio não promete e-mail
+os.environ.update(SMTP_HOST='h', SMTP_USER='u', SMTP_PASS='p', SMTP_FROM='jogo@exemplo.com')
 for ruim in ('', 'a', 'a@b', 'a b@c.com', "x'); DROP TABLE inscritos;--", 'a@c.com\nBcc: b@c.com', 'a' * 250 + '@c.com'):
     assert manda(email=ruim) == 422, ruim
-assert c.post('/api/inscrever', data='email=a@b.com').status_code == 422  # formulário de outro site não entra
-assert c.get('/docs').status_code == 404
-assert [r[0] for r in sqlite3.connect(os.environ['FORJA_BANCO']).execute('SELECT email FROM inscritos')] == ['fulano@exemplo.com']
-with sqlite3.connect(os.environ['FORJA_BANCO']) as con:
-    con.execute("UPDATE inscritos SET cancelado_em = datetime('now')")
-assert manda(email='fulano@exemplo.com') == 200  # mesma resposta, mas continua cancelado
-assert sqlite3.connect(os.environ['FORJA_BANCO']).execute('SELECT count(*) FROM inscritos WHERE cancelado_em IS NULL').fetchone()[0] == 0
+assert manda(email='robo@exemplo.com', site='x') == 200 and not caixa
+assert c.post('/api/inscrever', data='email=a@b.com').status_code == 422 and c.get('/docs').status_code == 404
+
+# inscrever, repetir, confirmar uma vez só
+assert manda(email=' Fulano@Exemplo.com ') == 200 and manda(email='fulano@exemplo.com') == 200
+assert [m[0] for m in caixa] == ['fulano@exemplo.com'] and lista() == []
+t = caixa[0][1]
+assert t not in str(sql('SELECT * FROM inscritos'))
+assert chave('confirmar', 'x' * 43) == 410 and chave('confirmar', t) == 200 and lista() == ['fulano@exemplo.com'] and chave('confirmar', t) == 410
+passou('-3 days')
+assert manda(email='fulano@exemplo.com') == 200 and len(caixa) == 1  # já confirmado: nada muda, nada é enviado
+
+# cancelar; pedido de outra pessoa não reativa, só o link reativa; link vencido não vale
+assert [m[0] for m in boas] == ['fulano@exemplo.com']  # boas-vindas uma vez, só depois de confirmar
+cod = boas[0][1]  # o link de cancelar que chegou no e-mail
+assert chave('cancelar', 'y' * 32) == 410 and chave('cancelar', cod) == 200 and chave('cancelar', cod) == 200 and lista() == []
+assert manda(email='fulano@exemplo.com') == 200 and lista() == [] and len(caixa) == 2
+passou('-3 days')
+assert chave('confirmar', caixa[1][1]) == 410 and lista() == []
+assert manda(email='fulano@exemplo.com') == 200 and chave('confirmar', caixa[2][1]) == 200 and lista() == ['fulano@exemplo.com']
+
+# falha no envio libera nova tentativa; banco antigo continua valendo; teto do dia
+fora = True
+assert manda(email='antigo@exemplo.com') == 200 and len(caixa) == 3
+fora = False
+assert manda(email='antigo@exemplo.com') == 200 and caixa[3][0] == 'antigo@exemplo.com'
+main.TETO = 1
+assert manda(email='outro@exemplo.com') == 503
 print('inscrição: ok')
