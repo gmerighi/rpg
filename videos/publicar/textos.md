@@ -58,3 +58,4 @@ Instagram: https://www.instagram.com/glam_ocaradaia (só no YouTube)
 Arquivo: ../apresentacao-v-misterio.mp4 (original) ou short-apresentacao-10-fases.mp4 (cópia de 8,9 MB)
 Título: Criei um RPG com 10 fases. Que dica você dá?
 Descrição: só os 3 links e as hashtags de sempre. Playlist: Projetos com IA.
+Instagram: Reel programado para 22/12/2026 às 19h, legenda começando com "Criatividade com IA". As partes 1, 2 e 3 da série saíram da agenda em 21/12/2026.
