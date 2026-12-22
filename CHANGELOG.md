@@ -2,6 +2,11 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.2.0 (22/12/2026)
+
+- Guerreiro com duas habilidades novas na luta do chefe: Muralha protege o grupo e Provocar atrai os inimigos
+- A vida do chefe acompanha o nível do grupo
+
 ## 0.1.2 (22/12/2026)
 
 - Dá para instalar no celular e no computador, com ícone próprio, e jogar sem internet

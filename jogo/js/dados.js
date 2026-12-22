@@ -3,9 +3,16 @@ export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf'];
 
 // vida/atk no nível 1; vel decide a ordem dos turnos; alc e mov valem no modo tático (em casas)
 // `hab.tatico`: a habilidade em área na luta do chefe, que acerta amigos também. `mira`: escolhe a casa; `volta`: em torno de si.
+// `apoio`: habilidades do modo tático que valem para o lado inteiro, liberadas por nível. Duram `turnos` vezes dos inimigos.
 // `ataques`: só para quem tem mais de um; `perto` vai até o alvo. No tático, o Ladino usa a adaga em alvo encostado e o arco de longe.
 export const HEROIS = {
-  warrior: { nome: 'Guerreiro', vida: 60, atk: 12, vel: 8, alc: 1, mov: 4, hab: { nome: 'Golpe forte', mult: 1.9, golpes: 1 } },
+  warrior: {
+    nome: 'Guerreiro', vida: 60, atk: 12, vel: 8, alc: 1, mov: 4, hab: { nome: 'Golpe forte', mult: 1.9, golpes: 1 },
+    apoio: [
+      { id: 'muralha', nome: 'Muralha', nivel: 2, usos: 1, em: 'amigos', turnos: 2, corte: 0.4 }, // tira 40% do dano de todos
+      { id: 'provocar', nome: 'Provocar', nivel: 3, usos: 2, em: 'inimigos', turnos: 1 }, // os inimigos vão atrás de quem provocou
+    ],
+  },
   mage: { nome: 'Mago', vida: 38, atk: 9, vel: 10, alc: 3, mov: 3, hab: { nome: 'Chama', mult: 1.1, golpes: 1, todos: true, tatico: { mult: 1.7, area: 'mira', raio: 1 } } },
   rogue: {
     nome: 'Ladino', vida: 45, atk: 10, vel: 12, alc: 3, mov: 4, hab: { nome: 'Flecha dupla', mult: 0.85, golpes: 2 },
@@ -45,6 +52,7 @@ export const CHEFE = {
   obst: [],
   herois: { warrior: [2, 2], dwarf: [2, 4], mage: [0, 3], rogue: [1, 5] },
   chefe: [8, 2],
+  nivelBase: 3, vidaPorNivel: 0.2, // a vida em INIMIGOS vale até o nível em que a história chega aqui; cada nível farmado soma essa fração
   reforco: { com: 0.5, tex: 'green-slime', em: [[11, 1], [11, 5]] }, // chega quando a vida cai a essa fração
   fogo: { mult: 1.25, raio: 1 }, // cuspe marcado: acerta no turno seguinte quem ainda estiver na área
 };
@@ -59,6 +67,14 @@ export const nivelDe = (xp) => XP_NIVEL.filter((x) => xp >= x).length;
 export function atributos(cls, nivel, arma) {
   const h = HEROIS[cls], k = 1 + 0.18 * (nivel - 1);
   return { vida: Math.round(h.vida * k), atk: Math.round(h.atk * k) + (ITENS[arma]?.atk ?? 0), vel: h.vel };
+}
+export const vidaDoChefe = (nivel) => Math.round(INIMIGOS['red-slime'].vida * (1 + CHEFE.vidaPorNivel * Math.max(0, nivel - CHEFE.nivelBase)));
+export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => nivel >= a.nivel);
+// Dano que de fato entra: a defesa corta pela metade (turnos) e a Muralha corta a sua fração (tático).
+export function danoEm(u, dano) {
+  if (u.defendendo) dano /= 2;
+  if (u.armadura) dano *= 1 - u.armadura.corte;
+  return Math.max(1, Math.round(dano));
 }
 // Alcance em casas no tático. Quem ataca de longe (Mago e Ladino) começa com 3 e ganha 1 por nível a partir do 4, até 6.
 export const alcanceDe = (cls, nivel) => (HEROIS[cls].alc > 1 ? Math.min(6, HEROIS[cls].alc + Math.max(0, nivel - 3)) : HEROIS[cls].alc);

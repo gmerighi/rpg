@@ -1,5 +1,5 @@
 // Luta do chefe, em casas: o Slime Vermelho ocupa 2x2, cospe fogo numa área marcada e chama reforço na metade da vida.
-import { HEROIS, INIMIGOS, CHEFE, LUGARES, LUTAS, USOS_HABILIDADE, alcanceDe, atributos, nivelDe, rolar, rolarGolpe, ataquesDe } from '../dados.js';
+import { HEROIS, INIMIGOS, CHEFE, LUGARES, LUTAS, USOS_HABILIDADE, alcanceDe, apoiosDe, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, vidaDoChefe } from '../dados.js';
 import { jogo, vencer } from '../progresso.js';
 import { COR } from '../cores.js';
 import { texto, fundo, botao, trocarCena, entrar, barraVida, espera, tween } from '../interface.js';
@@ -32,8 +32,10 @@ export class Tatico extends Phaser.Scene {
       const [c, r] = CHEFE.herois[cls], p = this.pe({ tam: 1 }, c, r);
       const u = criarHeroi(this, cls, p.x, p.y, cls === 'dwarf' ? 88 : 100);
       this.por(u, atributos(cls, nivel, jogo.armas[cls]), c, r, 1, alcanceDe(cls, nivel), HEROIS[cls].mov).usos = USOS_HABILIDADE;
+      u.apoios = apoiosDe(cls, nivel);
+      u.usosApoio = Object.fromEntries(u.apoios.map((a) => [a.id, a.usos]));
     }
-    this.chefe = this.inimigo('red-slime', ...CHEFE.chefe, 2, 3);
+    this.chefe = this.inimigo('red-slime', ...CHEFE.chefe, 2, 3, vidaDoChefe(nivel));
     this.input.on('pointerdown', (p) => {
       if (this.fim || this.ocupado) return;
       this.tocar(Math.floor((p.x - OX) / C), Math.floor((p.y - OY) / C));
@@ -41,6 +43,7 @@ export class Tatico extends Phaser.Scene {
     this.nomeChefe = texto(this, 640, 34, this.chefe.nome, 34, { titulo: true, color: COR.ouro }).setDepth(5001);
     this.bFim = botao(this, 1140, 680, 220, 60, 'Fim do turno', () => { if (!this.fim && !this.ocupado) this.vezDosInimigos(); }, { tam: 26 });
     this.bHab = botao(this, 640, 680, 280, 60, '', () => this.mirarHab(), { tam: 26 });
+    this.bApoio = [375, 135].map((x, i) => botao(this, x, 680, 220, 60, '', () => this.mirarApoio(this.sel?.apoios[i]), { tam: 26 }));
     this.bOk = botao(this, 510, 680, 240, 60, 'Confirmar', () => this.confirmar(), { principal: true, tam: 26 });
     this.bVoltar = botao(this, 770, 680, 240, 60, 'Voltar', () => this.largarMira(), { tam: 26 });
     this.botoes();
@@ -52,9 +55,9 @@ export class Tatico extends Phaser.Scene {
     this.todos.push(u);
     return u;
   }
-  inimigo(tex, c, r, tam, mov) {
+  inimigo(tex, c, r, tam, mov, vida = INIMIGOS[tex].vida) {
     const p = this.pe({ tam }, c, r);
-    return this.por(criarInimigo(this, tex, p.x, p.y, tam === 2 ? INIMIGOS[tex].alt : 58), INIMIGOS[tex], c, r, tam, 1, mov);
+    return this.por(criarInimigo(this, tex, p.x, p.y, tam === 2 ? INIMIGOS[tex].alt : 58), { ...INIMIGOS[tex], vida }, c, r, tam, 1, mov);
   }
   vivos(heroi) { return this.todos.filter((u) => u.vivo && u.heroi === heroi); }
   em(c, r) { return this.todos.find((u) => u.vivo && casas(u).some(([x, y]) => x === c && y === r)); }
@@ -100,6 +103,11 @@ export class Tatico extends Phaser.Scene {
   botoes() {
     const u = this.ocupado || this.fim ? null : this.sel, area = !!u && !!this.mira?.area;
     this.bHab.setVisible(!!u && !this.mira);
+    this.bApoio.forEach((b, i) => {
+      const a = u?.apoios[i];
+      b.setVisible(!!a && !this.mira);
+      if (a && !this.mira) b.rotular(`${a.nome} (${u.usosApoio[a.id]})`).ligar(this.podeApoio(u, a));
+    });
     this.bOk.setVisible(area);
     this.bVoltar.setVisible(!!u && !!this.mira).x = area ? 770 : 640;
     if (u && !this.mira) this.bHab.rotular(`${HEROIS[u.cls].hab.nome} (${u.usos})`).ligar(this.podeHab(u));
@@ -112,7 +120,7 @@ export class Tatico extends Phaser.Scene {
     await this.andar(u, mapa, c, r);
     this.ocupado = false; this.moveu = true;
     this.alvos = this.noAlcance(u);
-    if (!this.alvos.length && !this.podeHab(u)) this.gastar(u);
+    if (!this.alvos.length && !this.podeHab(u) && !u.apoios.some((a) => this.podeApoio(u, a))) this.gastar(u);
   }
   async atacar(u, alvo) {
     this.ocupado = true; this.alcance = new Map(); this.alvos = [];
@@ -161,17 +169,18 @@ export class Tatico extends Phaser.Scene {
     await espera(this, 300);
     if (this.marca) { await this.cuspir(); if (this.acabou()) return; }
     for (const e of this.vivos(false)) {
-      const alvo = this.vivos(true).sort((a, b) => dist(e, a) - dist(e, b))[0];
+      const provocou = this.provocador(e), alvo = provocou ?? this.vivos(true).sort((a, b) => dist(e, a) - dist(e, b))[0];
       const mapa = this.alcancar(e);
       const nota = (n) => { const d = dist(e, alvo, n.c, n.r); return (d <= e.alc ? 1000 : 0) - d * 10 - n.d * 0.1; };
       const melhor = [...mapa.values()].reduce((a, b) => (nota(b) > nota(a) ? b : a));
       await this.andar(e, mapa, melhor.c, melhor.r);
-      const vitima = this.noAlcance(e).sort((a, b) => a.vida - b.vida)[0];
+      const perto = this.noAlcance(e).sort((a, b) => a.vida - b.vida), vitima = perto.includes(provocou) ? provocou : perto[0]; // sem chegar em quem provocou, bate em quem alcançar
       if (vitima) { await this.bater(e, vitima); if (this.acabou()) return; }
       await espera(this, 120);
     }
     if (!this.reforcou && this.chefe.vivo && this.chefe.vida <= this.chefe.max * CHEFE.reforco.com) await this.reforcar();
     if (this.chefe.vivo && this.rodada % 2) this.marcar();
+    this.passarEfeitos();
     this.vivos(true).forEach((h) => { h.agiu = false; h.spr.clearTint(); });
     this.ocupado = false; this.bFim.ligar(true);
   }
@@ -184,7 +193,7 @@ export class Tatico extends Phaser.Scene {
   }
   // Marca a área em volta de um herói; o fogo só cai no turno seguinte, para dar tempo de sair.
   marcar() {
-    const h = Phaser.Utils.Array.GetRandom(this.vivos(true));
+    const h = this.provocador(this.chefe) ?? Phaser.Utils.Array.GetRandom(this.vivos(true));
     this.marca = { c: h.c, r: h.r };
   }
   naMarca(c, r) { return this.marca && Math.abs(c - this.marca.c) <= CHEFE.fogo.raio && Math.abs(r - this.marca.r) <= CHEFE.fogo.raio; }
@@ -238,6 +247,7 @@ export class Tatico extends Phaser.Scene {
     if (this.sel) m.lineStyle(4, COR.ouroN, 1).strokeRect(OX + this.sel.c * C + 2, OY + this.sel.r * C + 2, C - 4, C - 4);
     this.barras.clear();
     for (const u of this.todos) if (u.vivo && u !== this.chefe) barraVida(this.barras, u.spr.x - 26, u.spr.y + 1, 52, 7, u.vida / u.max, u.heroi);
+    this.desenharEfeitos(this.barras);
     barraVida(this.barras, 440, 62, 400, 16, this.chefe.vida / this.chefe.max, false);
   }
 }

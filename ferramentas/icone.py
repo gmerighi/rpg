@@ -1,6 +1,7 @@
 """Ícones do aplicativo: a chama do jogo ardendo sobre a bigorna. Uso: uv run --with pillow --with playwright python ferramentas/icone.py
 
 Sai em jogo/icones: 192 e 512 (cantos redondos), 512 recortável (Android), 180 (iPhone) e 48 (aba do navegador).
+O do iPhone vai também para landing/apple-touch-icon.png: sem ele na raiz do site, o iOS cria um ícone preto com uma letra.
 """
 import base64
 import io
@@ -78,4 +79,6 @@ if __name__ == '__main__':
         if origem != 'redondo':
             im = im.convert('RGB')
         im.save(D / f'{nome}.png', optimize=True)
+        if nome == 'iphone-180':
+            im.save(R / 'landing/apple-touch-icon.png', optimize=True)
         print(nome, (D / f'{nome}.png').stat().st_size // 1024, 'KB')

@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 
 const N = Number(process.argv[2]) || 150;
 const VISUAL = `
+import { danoEm } from '${new URL('../js/dados.js', import.meta.url).href}';
 const q = globalThis.qualquer;
 export const texto = q, fundo = q, botao = q, trocarCena = q, entrar = q, barraVida = q, efeito = q;
 export const espera = async () => {}, tween = async () => {}, projetil = async () => {};
@@ -12,7 +13,7 @@ const spr = (x, y) => new Proxy({ x, y }, { get: (o, k) => (k in o ? o[k] : q) }
 export const criarHeroi = (s, cls, x, y, alt = 1) => ({ cls, heroi: true, vivo: true, spr: spr(x, y), alt });
 export const criarInimigo = (s, tex, x, y, alt = 1) => ({ tex, heroi: false, vivo: true, spr: spr(x, y), alt });
 export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
-export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - (u.defendendo ? Math.max(1, Math.round(d / 2)) : d)); u.vivo = u.vida > 0; };
+export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d)); u.vivo = u.vida > 0; };
 export const adagar = async (s, u, a, f) => { await f(a); };
 export const golpear = async (s, u, alvos, f) => { for (const a of alvos) await f(a); };
 `;
@@ -51,7 +52,8 @@ async function turnos(atento) {
   while (!s.fim) await respiro();
   return [s, vezes / 4];
 }
-async function tatico(atento) {
+// `apoio`: o Guerreiro protege quando não tem em quem bater, e provoca quando um amigo está fraco e ele aguenta.
+async function tatico(atento, apoio = atento) {
   const s = new Tatico();
   s.create();
   const d = (n, e) => { let m = 99; for (let i = 0; i < e.tam; i++) for (let j = 0; j < e.tam; j++) m = Math.min(m, Math.abs(n.c - e.c - i) + Math.abs(n.r - e.r - j)); return m; };
@@ -59,6 +61,12 @@ async function tatico(atento) {
     await respiro();
     if (s.ocupado || s.fim) continue;
     const h = s.sel;
+    if (h && apoio && h.apoios.length) {
+      const [muralha, provocar] = h.apoios, fraco = s.vivos(true).some((x) => x !== h && x.vida < x.max * 0.45);
+      const livre = s.moveu && !s.alvos.length;
+      const a = s.podeApoio(h, provocar) && h.vida > h.max * 0.5 && (fraco || (livre && h.armadura)) ? provocar : s.podeApoio(h, muralha) && livre ? muralha : null;
+      if (a) { s.mirarApoio(a); s.confirmar(); continue; }
+    }
     if (h && atento && s.podeHab(h) && !(s.naMarca(h.c, h.r) && !s.moveu)) { // usa a habilidade se não pegar nenhum amigo
       if (!HEROIS[h.cls].hab.tatico) { s.mirarHab(); s.usarHab([s.alvos[0]]); continue; }
       const bom = s.centros(h).find((p) => { const a = s.naArea(h, p); return a.some((o) => !o.heroi) && a.every((o) => !o.heroi); });
@@ -75,15 +83,15 @@ async function tatico(atento) {
 }
 
 for (const [nome, f, ...estado] of [['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true]]) {
-  for (const atento of [true, false]) {
+  for (const [modo, atento, apoio] of [['atento', true, true], ...(f === tatico ? [['sem apoio', true, false]] : []), ['distraído', false, false]]) {
     let v = 0, vida = 0, pe = 0, rod = 0;
     for (let i = 0; i < N; i++) {
       montar(...estado);
-      const [s, r] = await f(atento), h = s.todos.filter((u) => u.heroi), vivos = h.filter((u) => u.vivo);
+      const [s, r] = await f(atento, apoio), h = s.todos.filter((u) => u.heroi), vivos = h.filter((u) => u.vivo);
       rod += r;
       if (vivos.length) { v++; pe += vivos.length; vida += vivos.reduce((a, u) => a + u.vida, 0) / h.reduce((a, u) => a + u.max, 0); }
     }
     const pct = (x) => `${Math.round(x * 100)}%`;
-    console.log(`${nome.padEnd(19)} ${(atento ? 'atento' : 'distraído').padEnd(10)} vitórias ${pct(v / N)}, vida restante ${pct(vida / v || 0)}, de pé ${(pe / v || 0).toFixed(1)}, rodadas ${(rod / N).toFixed(1)}`);
+    console.log(`${nome.padEnd(19)} ${modo.padEnd(10)} vitórias ${pct(v / N)}, vida restante ${pct(vida / v || 0)}, de pé ${(pe / v || 0).toFixed(1)}, rodadas ${(rod / N).toFixed(1)}`);
   }
 }

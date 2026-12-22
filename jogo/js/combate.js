@@ -1,5 +1,5 @@
 // Heróis e inimigos na tela: criar, pular, golpear, atirar e ferir. Usado pelos dois modos de luta.
-import { HEROIS, INIMIGOS } from './dados.js';
+import { HEROIS, INIMIGOS, danoEm } from './dados.js';
 import { COR } from './cores.js';
 import { texto, espera, tween } from './interface.js';
 import { tocar } from './som.js';
@@ -66,7 +66,7 @@ export function numero(scene, x, y, valor, heroi, critico) {
 // Tira vida, mostra o número, a reação e a queda.
 export async function ferir(scene, u, dano, critico = false) {
   if (!u.vivo) return;
-  if (u.defendendo) dano = Math.max(1, Math.round(dano / 2));
+  dano = danoEm(u, dano);
   u.vida = Math.max(0, u.vida - dano);
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, dano, u.heroi, critico);
   tocar(scene, u.heroi ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');

@@ -364,6 +364,53 @@ def habilidades(p, pasta):
     t.fechar()
 
 
+def apoio(p, pasta):
+    """No chefe: Provocar puxa o golpe e o fogo para o Guerreiro, Muralha protege os quatro por dois turnos, e a vida do chefe segue o nível."""
+    t = Tela(p, pasta, salvo(etapa=3, xp=130))
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(450)
+    casa = lambda c, r: (240 + 64 * (c + .5), 176 + 64 * (r + .5))
+    # chefe em (5,2), encostado no Guerreiro e no Anão; sem provocação ele bateria no Anão, que está mais fraco
+    t.pg.evaluate("""(() => { const s = cena('Tatico'), por = (u, c, r) => { u.c = c; u.r = r; const p = s.pe(u, c, r); u.spr.setPosition(p.x, p.y).setDepth(p.y); };
+      por(s.chefe, 5, 2); const h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u])); por(h.warrior, 4, 3); por(h.dwarf, 5, 4); por(h.mage, 0, 0); por(h.rogue, 0, 6); h.dwarf.vida = 40; window.h = h; })()""")
+    vez = lambda: t.pg.wait_for_function("() => !cena('Tatico').ocupado", timeout=9000)
+    t.clicar(*casa(4, 3), 150)
+    t.foto('23-apoio-botoes')
+    t.clicar(135, 680, 150)
+    t.foto('24-provocar-mira')
+    t.clicar(510, 680, 700)
+    vez()
+    t.foto('25-provocado')
+    assert t.pg.evaluate("[!!cena('Tatico').chefe.provocado, h.warrior.agiu, h.warrior.usosApoio.provocar]") == [True, True, 1]
+    t.pg.evaluate('acelerar(3)')
+    t.clicar(1140, 680)
+    vez()
+    d = t.pg.evaluate("(() => { const s = cena('Tatico'); return { g: h.warrior.vida < h.warrior.max, anao: h.dwarf.vida, marca: s.marca, prov: s.chefe.provocado }; })()")
+    assert d == {'g': True, 'anao': 40, 'marca': {'c': 4, 'r': 3}, 'prov': None}, d
+    t.pg.evaluate('acelerar(1)')
+    t.clicar(*casa(4, 3), 150)
+    t.clicar(375, 680, 150)
+    t.foto('26-muralha-mira')
+    t.clicar(510, 680, 700)
+    vez()
+    t.foto('27-muralha')
+    turnos_de = "Object.values(h).map((u) => u.armadura?.turnos ?? 0)"
+    assert t.pg.evaluate(turnos_de) == [2, 2, 2, 2]
+    assert t.pg.evaluate("import('/js/dados.js').then((m) => m.danoEm(h.mage, 100))") == 60
+    t.pg.evaluate("Object.values(h).forEach((u) => { u.vida = u.max = 900; }); acelerar(3)")
+    for falta in (1, 0):
+        t.clicar(1140, 680)
+        vez()
+        assert t.pg.evaluate(turnos_de) == [falta] * 4
+    # liberação por nível e vida do chefe
+    for xp, apoios, vida in ((0, [], 310), (60, ['muralha'], 310), (130, ['muralha', 'provocar'], 310), (330, ['muralha', 'provocar'], 372), (600, ['muralha', 'provocar'], 434)):
+        t.pg.evaluate("async (xp) => { (await import('/js/progresso.js')).jogo.xp = xp; }", xp)
+        t.ir('Tatico')
+        d = t.pg.evaluate("[cena('Tatico').todos.find((u) => u.cls === 'warrior').apoios.map((a) => a.id), cena('Tatico').chefe.max]")
+        assert d == [apoios, vida], (xp, d)
+    t.fechar()
+
+
 def telas(p, pasta):
     """Ficha do grupo, troca de arma, fim da fase, derrota e registro estragado."""
     t = Tela(p, pasta, salvo(etapa=3, xp=130, itens=['espada-aco']))
@@ -462,7 +509,7 @@ def final(p, pasta):
 
 
 PARTES = {
-    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa,
+    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa,
 }
 
 
