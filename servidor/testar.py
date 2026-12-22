@@ -86,6 +86,10 @@ for _ in range(5):
     assert manda(email="d'arc+jogo@exemplo.com") == 200
 assert sql("SELECT count(*) FROM envios WHERE email LIKE 'd%'") == [(3,)]  # tentativa que falha também conta
 fora = False
+n = len(caixa)
+for v in ('ana.b@gmail.com', 'anab+1@gmail.com', 'a.nab@googlemail.com', 'an.ab+2@gmail.com', 'anab@gmail.com'):
+    assert manda(email=v) == 200
+assert [m[0] for m in caixa[n:]] == ['ana.b@gmail.com', 'anab+1@gmail.com', 'a.nab@googlemail.com']  # a mesma caixa: três no dia
 main.TETO = 1
 assert manda(email='outro@exemplo.com') == 503
 print('inscrição: ok')

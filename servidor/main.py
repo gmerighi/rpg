@@ -45,6 +45,15 @@ def abrir():
     return con
 
 
+def caixa_de(email):
+    """A caixa que recebe de fato: nome+1@ e nome+2@ são a mesma, e o Gmail ignora os pontos. Só para contar; o envio usa o endereço digitado."""
+    nome, dominio = email.split('@')
+    nome = nome.split('+')[0] or nome
+    if dominio in ('gmail.com', 'googlemail.com'):
+        nome, dominio = nome.replace('.', ''), 'gmail.com'
+    return f'{nome}@{dominio}'
+
+
 def resumo(token):
     return hashlib.sha256(token.encode()).hexdigest()  # o banco guarda só o resumo: quem ler o arquivo não confirma por ninguém
 
@@ -90,7 +99,7 @@ def inscrever(p: Pedido, depois: BackgroundTasks):
     token = secrets.token_urlsafe(32)
     with closing(abrir()) as con, con:
         con.execute('BEGIN IMMEDIATE')  # contar e registrar numa vez só: pedidos simultâneos não furam o limite
-        total, dele = con.execute("SELECT count(*), coalesce(sum(email = ?), 0) FROM envios WHERE em > datetime('now', '-1 day')", (email,)).fetchone()
+        total, dele = con.execute("SELECT count(*), coalesce(sum(email = ?), 0) FROM envios WHERE em > datetime('now', '-1 day')", (caixa_de(email),)).fetchone()
         if total >= TETO:
             raise HTTPException(503, 'Muitos pedidos hoje')
         con.execute('INSERT INTO inscritos (email, codigo) VALUES (?, ?) ON CONFLICT (email) DO NOTHING', (email, secrets.token_urlsafe(24)))
@@ -98,7 +107,7 @@ def inscrever(p: Pedido, depois: BackgroundTasks):
         novo = dele < POR_PESSOA and con.execute("""UPDATE inscritos SET pedido = ?, pedido_em = datetime('now') WHERE email = ?
             AND (confirmado_em IS NULL OR cancelado_em IS NOT NULL) AND (pedido_em IS NULL OR pedido_em < datetime('now', ?))""", (resumo(token), email, ESPERA)).rowcount
         if novo:
-            con.execute('INSERT INTO envios (email) VALUES (?)', (email,))
+            con.execute('INSERT INTO envios (email) VALUES (?)', (caixa_de(email),))
     if novo:
         depois.add_task(pedir_confirmacao, email, token)
     return {'ok': True}  # a mesma resposta em todos os casos: não revela quem é inscrito
