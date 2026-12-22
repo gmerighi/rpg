@@ -25,7 +25,8 @@ class Correio:  # no lugar do servidor de e-mail
     __exit__ = lambda self, *a: None
     login = lambda self, *a: None
 
-    def send_message(self, m):
+    def send_message(self, m, from_addr, to_addrs):
+        assert to_addrs == [m['To'].addresses[0].addr_spec]
         texto = m.get_body(('plain',)).get_content()
         confirma, cancela = re.search(r'#confirmar=(\S+)', texto), re.search(r'#cancelar=(\S+)', texto)
         (caixa if confirma else boas).append((m['To'], (confirma or cancela)[1]))
@@ -47,7 +48,7 @@ passou = lambda t: sql("UPDATE inscritos SET pedido_em = datetime('now', ?)", t)
 
 assert manda(email='a@exemplo.com') == 503  # sem conta de envio não promete e-mail
 os.environ.update(SMTP_HOST='h', SMTP_USER='u', SMTP_PASS='p', SMTP_FROM='jogo@exemplo.com')
-for ruim in ('', 'a', 'a@b', 'a b@c.com', "x'); DROP TABLE inscritos;--", 'a@c.com\nBcc: b@c.com', 'a' * 250 + '@c.com'):
+for ruim in ('', 'a', 'a@b', 'a b@c.com', "x'); DROP TABLE inscritos;--", 'a@c.com\nBcc: b@c.com', 'a' * 250 + '@c.com', '=?utf-8?q?vitima=40x.com?=@c.com', 'a..b@c.com', '.a@c.com'):
     assert manda(email=ruim) == 422, ruim
 assert manda(email='robo@exemplo.com', site='x') == 200 and not caixa
 assert c.post('/api/inscrever', data='email=a@b.com').status_code == 422 and c.get('/docs').status_code == 404
@@ -75,6 +76,16 @@ fora = True
 assert manda(email='antigo@exemplo.com') == 200 and len(caixa) == 3
 fora = False
 assert manda(email='antigo@exemplo.com') == 200 and caixa[3][0] == 'antigo@exemplo.com'
+passou('-3 days')
+sql("UPDATE inscritos SET cancelado_em = datetime('now') WHERE email = 'fulano@exemplo.com'")
+n = len(caixa)
+assert manda(email='fulano@exemplo.com') == 200 and len(caixa) == n  # três no dia: o quarto não sai
+fora = True
+for _ in range(5):
+    passou('-3 days')
+    assert manda(email="d'arc+jogo@exemplo.com") == 200
+assert sql("SELECT count(*) FROM envios WHERE email LIKE 'd%'") == [(3,)]  # tentativa que falha também conta
+fora = False
 main.TETO = 1
 assert manda(email='outro@exemplo.com') == 503
 print('inscrição: ok')

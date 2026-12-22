@@ -19,10 +19,12 @@ from mensagens import boas_vindas, confirmacao
 
 BANCO = os.environ.get('FORJA_BANCO', '/var/lib/forja/inscritos.db')
 SITE = os.environ.get('FORJA_SITE', 'https://forja.glamos.online')
-EMAIL = re.compile(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+# sem = nem ?: "=?utf-8?q?...?=" seria decodificado no cabeçalho e viraria outro destinatário
+EMAIL = re.compile(r"(?=[^@]{1,64}@)[a-z0-9_%+'-]+(?:\.[a-z0-9_%+'-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 VALE = '-48 hours'  # validade do link
 ESPERA = '-1 hour'  # intervalo entre dois pedidos para o mesmo endereço
-TETO = 200  # pedidos por dia no total, para ninguém usar o serviço para encher caixas alheias
+POR_PESSOA = 3  # e-mails de confirmação por dia para o mesmo endereço
+TETO = 200  # por dia no total, para ninguém usar o serviço para encher caixas alheias
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 log = logging.getLogger('uvicorn.error')
@@ -39,6 +41,7 @@ def abrir():
         con.execute('ALTER TABLE inscritos ADD COLUMN pedido TEXT')
     if 'pedido_em' not in tem:
         con.execute('ALTER TABLE inscritos ADD COLUMN pedido_em TEXT')
+    con.execute("CREATE TABLE IF NOT EXISTS envios (email TEXT NOT NULL, em TEXT NOT NULL DEFAULT (datetime('now')))")  # toda tentativa conta, mesmo a que falhou
     return con
 
 
@@ -53,7 +56,7 @@ def enviar(email, m):
     try:
         with smtplib.SMTP_SSL(os.environ['SMTP_HOST'], int(os.environ.get('SMTP_PORT', '465')), timeout=20, context=ssl.create_default_context()) as s:
             s.login(os.environ['SMTP_USER'], os.environ['SMTP_PASS'])
-            s.send_message(m)
+            s.send_message(m, from_addr=os.environ['SMTP_USER'], to_addrs=[email])  # o destino é o endereço conferido, e não o que o cabeçalho disser
         return True
     except (OSError, smtplib.SMTPException) as e:
         log.error('e-mail não enviado: %s', type(e).__name__)
@@ -86,12 +89,16 @@ def inscrever(p: Pedido, depois: BackgroundTasks):
         raise HTTPException(503, 'Envio não configurado')
     token = secrets.token_urlsafe(32)
     with closing(abrir()) as con, con:
-        if con.execute("SELECT count(*) FROM inscritos WHERE pedido_em > datetime('now', '-1 day')").fetchone()[0] >= TETO:
+        con.execute('BEGIN IMMEDIATE')  # contar e registrar numa vez só: pedidos simultâneos não furam o limite
+        total, dele = con.execute("SELECT count(*), coalesce(sum(email = ?), 0) FROM envios WHERE em > datetime('now', '-1 day')", (email,)).fetchone()
+        if total >= TETO:
             raise HTTPException(503, 'Muitos pedidos hoje')
         con.execute('INSERT INTO inscritos (email, codigo) VALUES (?, ?) ON CONFLICT (email) DO NOTHING', (email, secrets.token_urlsafe(24)))
         # um pedido novo não muda a situação de ninguém: quem confirma ou volta é a própria pessoa, pelo link
-        novo = con.execute("""UPDATE inscritos SET pedido = ?, pedido_em = datetime('now') WHERE email = ?
+        novo = dele < POR_PESSOA and con.execute("""UPDATE inscritos SET pedido = ?, pedido_em = datetime('now') WHERE email = ?
             AND (confirmado_em IS NULL OR cancelado_em IS NOT NULL) AND (pedido_em IS NULL OR pedido_em < datetime('now', ?))""", (resumo(token), email, ESPERA)).rowcount
+        if novo:
+            con.execute('INSERT INTO envios (email) VALUES (?)', (email,))
     if novo:
         depois.add_task(pedir_confirmacao, email, token)
     return {'ok': True}  # a mesma resposta em todos os casos: não revela quem é inscrito
