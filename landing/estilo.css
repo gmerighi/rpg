@@ -157,6 +157,7 @@ a:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
 .acoes { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
 .capa .acoes { justify-content: flex-start; }
 #jogo .acoes { margin-top: 3rem; }
+.instalar { margin-top: 1.2rem; text-align: center; }
 .roda { bottom: calc(var(--alt) * .05); }
 .roda img { height: min(calc(var(--alt) * .3), 23vw); }
 .roda img:nth-child(2) { margin-right: 13vw; }
