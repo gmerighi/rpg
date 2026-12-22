@@ -21,6 +21,7 @@ As imagens foram geradas no Gemini. O jogo roda em Phaser.
 2:00 O teste
 2:30 O mundo
 
+Jogo: https://forja.glamos.online
 Plataforma: https://plataforma.glamos.com.br
 Site: https://glamos.com.br
 Instagram: https://www.instagram.com/glam_ocaradaia
@@ -42,6 +43,7 @@ Instagram: https://www.instagram.com/glam_ocaradaia
 Hashtags (YouTube e Instagram): #ClaudeCode #IA #gamedev #RPG
 
 Links no fim de toda descrição (pedido do Guilherme em 21/12/2026):
+Jogo: https://forja.glamos.online
 Plataforma: https://plataforma.glamos.com.br
 Site: https://glamos.com.br
 Instagram: https://www.instagram.com/glam_ocaradaia (só no YouTube)

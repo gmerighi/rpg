@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A Última Forja</title>
+<meta name="description" content="O RPG que estou criando com IA.">
+<meta name="theme-color" content="#0a0708">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="A Última Forja">
+<meta property="og:description" content="O RPG que estou criando com IA.">
+<meta property="og:url" content="https://forja.glamos.online/">
+<meta property="og:image" content="https://forja.glamos.online/img/compartilhar.jpg">
+<link rel="canonical" href="https://forja.glamos.online/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Marcellus+SC&display=swap">
+<link rel="preload" as="image" href="img/cidade-6.webp">
+<link rel="preload" as="image" href="img/death-reaper.webp">
+<link rel="stylesheet" href="estilo.css">
+<script src="inicio.js"></script>
+</head>
+<body>
+<canvas id="fogo" aria-hidden="true"></canvas>
+
+<button class="som" type="button" aria-pressed="false" aria-label="Trilha sonora" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="caixa" d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="onda" d="M15 9.200a4 4 0 0 1 0 5.600M17.600 6.600a7.600 7.600 0 0 1 0 10.800"/><path class="mudo" d="M15.500 9.500l5 5M20.500 9.500l-5 5"/></svg>
+</button>
+
+<main>
+  <section id="abertura">
+    <div class="palco">
+      <p class="fala fala-corte">O Ceifador partiu a última chama do mundo.</p>
+      <div class="metade cima">
+        <div class="cena" style="--fx:.5"><img src="img/cidade-6.webp" alt=""></div>
+        <img class="vilao" src="img/death-reaper.webp" width="896" height="690" alt="O Ceifador, de capuz e armadura escura, segura uma foice roxa">
+      </div>
+      <div class="metade baixo" aria-hidden="true">
+        <div class="cena" style="--fx:.5"><img src="img/cidade-6.webp" alt=""></div>
+        <img class="vilao" src="img/death-reaper.webp" width="896" height="690" alt="">
+      </div>
+      <svg class="golpe" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M-2 70.8 Q50 48.6 102 29.2 Q50 51.4 -2 70.8Z"/></svg>
+      <header class="capa">
+        <h1>A Última <span>Forja</span></h1>
+        <p>O RPG que estou criando com IA.</p>
+        <a class="botao" href="https://youtube.com/shorts/JnSxPEHosBM" target="_blank" rel="noopener">Ver o vídeo</a>
+      </header>
+    </div>
+  </section>
+
+  <section id="forjas">
+    <div class="palco">
+      <div class="cidade" style="--fx:.883;--fy:.51"><div class="cena"><img src="img/cidade-2.webp" alt="Cidade nas ruínas da floresta"><i class="brilho"></i></div></div>
+      <div class="cidade" style="--fx:.66;--fy:.385"><div class="cena"><img src="img/cidade-3.webp" alt="Cidade dentro da mina"><i class="brilho"></i></div></div>
+      <div class="cidade" style="--fx:.445;--fy:.37"><div class="cena"><img src="img/cidade-4.webp" alt="Cidade na montanha nevada"><i class="brilho"></i></div></div>
+      <div class="cidade" style="--fx:.205;--fy:.5"><div class="cena"><img src="img/cidade-5.webp" alt="Cidade arcana, com cristais roxos"><i class="brilho"></i></div></div>
+      <div class="cidade" style="--fx:.367;--fy:.68"><div class="cena"><img src="img/cidade-6.webp" alt="Cidade ao pé do vulcão"><i class="brilho"></i></div></div>
+      <p class="fala">E as forjas se apagaram, <span>cidade por cidade.</span></p>
+    </div>
+  </section>
+
+  <section id="herois">
+    <div class="palco">
+      <div class="grupo sombra" aria-hidden="true">
+        <img src="img/mage.webp" alt=""><img src="img/warrior.webp" alt=""><img src="img/dwarf.webp" alt=""><img src="img/rogue.webp" alt="">
+      </div>
+      <div class="luz">
+        <div class="cena" style="--fx:.5"><img src="img/batalha-1.webp" alt=""></div>
+        <div class="grupo">
+          <img src="img/mage.webp" width="568" height="544" alt="Mago com cajado"><img src="img/warrior.webp" width="574" height="560" alt="Guerreiro com espada e escudo"><img src="img/dwarf.webp" width="480" height="488" alt="Anão com martelo e escudo"><img src="img/rogue.webp" width="468" height="544" alt="Ladino encapuzado com arco e adaga">
+        </div>
+      </div>
+      <p class="fala fala-1">Só quatro ainda têm fogo.</p>
+      <p class="fala fala-2">E vão atrás de cada brasa.</p>
+    </div>
+  </section>
+
+  <section id="personagens">
+    <h2>Personagens</h2>
+    <div class="paineis"></div>
+  </section>
+
+  <section id="drops">
+    <div class="palco">
+      <div class="cena" style="--fx:.5"><img src="img/batalha-6.webp" alt="" loading="lazy"></div>
+      <h2>Drops</h2>
+      <ol class="niveis"></ol>
+    </div>
+  </section>
+
+  <section id="fases">
+    <div class="palco">
+      <ol class="trilho"></ol>
+      <div class="brasas" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section id="ceifador">
+    <div class="palco">
+      <div class="vulto">
+        <img src="img/death-reaper.webp" width="896" height="690" alt="O Ceifador surge do escuro">
+        <i class="olho"></i><i class="olho dir"></i>
+      </div>
+      <p class="fala">E, no final, <span>ele.</span></p>
+    </div>
+  </section>
+
+  <section id="final">
+    <div class="cena" style="--fx:.5"><img src="img/batalha-1.webp" alt=""></div>
+    <div class="chamado">
+      <p>Agora eu quero a sua ajuda.</p>
+      <h2>Que dica você dá pro jogo?</h2>
+      <div class="acoes">
+        <a class="botao" href="https://youtube.com/shorts/JnSxPEHosBM" target="_blank" rel="noopener">Comentar</a>
+        <a class="botao vazado" href="https://youtube.com/shorts/JnSxPEHosBM" target="_blank" rel="noopener">Ver o vídeo</a>
+      </div>
+    </div>
+    <div class="grupo roda" aria-hidden="true">
+      <img src="img/mage.webp" alt=""><img src="img/warrior.webp" alt=""><img src="img/dwarf.webp" alt=""><img src="img/rogue.webp" alt="">
+    </div>
+  </section>
+</main>
+
+<footer>
+  <a href="https://plataforma.glamos.com.br">Plataforma</a>
+  <a href="https://glamos.com.br">Site</a>
+  <a href="https://www.instagram.com/glam_ocaradaia">Instagram</a>
+</footer>
+
+<script src="lib/gsap.min.js"></script>
+<script src="lib/ScrollTrigger.min.js"></script>
+<script src="lib/SplitText.min.js"></script>
+<script src="cena.js"></script>
+<script src="som.js"></script>
+</body>
+</html>
