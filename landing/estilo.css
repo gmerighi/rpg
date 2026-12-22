@@ -223,3 +223,19 @@ footer a:hover { color: var(--ouro); text-decoration-color: currentColor; }
   .chamado { padding-top: 1.2rem; }
   .chamado h2 { font-size: 2.2rem; max-width: none; }
 }
+
+/* inscrição por e-mail */
+#novidades { background: var(--noite); padding: calc(var(--alt) * .1) var(--margem); z-index: 1; }
+#novidades h2 { font-size: clamp(2.2rem, 1.1rem + 4.4vw, 5rem); color: var(--ouro); text-shadow: 0 3px 0 rgb(40 16 6 / .85); margin-bottom: .6em; }
+.inscrever { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem .8rem; max-width: 40rem; }
+.inscrever label, .inscrever .retorno { grid-column: 1 / -1; }
+.inscrever input[type=email] { min-width: 0; font: inherit; color: var(--osso); background: var(--carvao); border: 1.5px solid rgb(242 196 107 / .55); border-radius: 3px; padding: .62em .9em; }
+.inscrever input[type=email]:focus-visible { outline: 3px solid var(--ouro); outline-offset: 2px; }
+.inscrever input[aria-invalid=true] { border-color: #ff7d68; }
+.inscrever .botao { border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+.inscrever .botao:disabled { opacity: .55; cursor: wait; }
+.inscrever .botao:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
+.inscrever .isca { position: absolute; left: -200vw; width: 1px; height: 1px; opacity: 0; }
+.inscrever .retorno { min-height: 1.5em; color: var(--ouro); }
+.inscrever .retorno.erro { color: #ff9c8a; }
+@media (max-width: 30rem) { .inscrever { grid-template-columns: 1fr; } }

@@ -490,6 +490,35 @@ def mapa(p, pasta):
     t.fechar()
 
 
+def design(p, pasta):
+    """Catálogo: abre as cinco páginas, equipa só o tronco (a cabeça e as pernas não mudam), tira, e abre um baú. Não mexe na cópia do jogo."""
+    t = Tela(p, pasta)
+    t.pg.goto(t.url + 'design.html#3')
+    t.cena('Titulo')
+    t.pg.wait_for_timeout(500)
+    vestido = lambda: t.pg.evaluate("cena('Titulo').estado.boneco.camadas.map((i) => i.texture.key)")
+    t.pg.evaluate("window.cena = (n) => jogo.scene.getScene(n); 0")
+    antes = vestido()
+    assert 'warrior-corpo-1' in antes, antes
+    t.clicar(974, 145)  # aba Roupas: elmo, peitoral...
+    t.clicar(732, 252)
+    t.clicar(1130, 620, 400)
+    t.foto('60-so-o-tronco')
+    d = vestido()
+    assert [k for k in d if k not in antes] == ['warrior-corpo-5'] and 'warrior-cabeca-1' in d, d
+    t.clicar(1130, 620, 400)
+    assert vestido() == antes
+    for n in (1, 2, 4, 5):
+        t.clicar(105 + (n - 1) * 156, 42, 500)
+        t.cena('Titulo')
+        t.pg.wait_for_timeout(300)
+        t.foto(f'6{n}-design')
+        if n == 4:
+            t.clicar(490, 380, 2200)
+            t.foto('66-bau-aberto')
+    t.fechar()
+
+
 def final(p, pasta):
     """Vitória no chefe leva ao resultado, à conversa final e à vila sem inimigos."""
     t = Tela(p, pasta, salvo(etapa=3, xp=130, fimContado=False))
@@ -509,7 +538,7 @@ def final(p, pasta):
 
 
 PARTES = {
-    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa,
+    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 
 

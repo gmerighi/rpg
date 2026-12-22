@@ -123,8 +123,19 @@
       <figure><img src="img/jogo-tatico.webp?v=0.1.2" width="1280" height="720" loading="lazy" alt="Slime Vermelho na grade do modo tático"><figcaption>Chefe no tático</figcaption></figure>
       <figure><img src="img/jogo-grupo.webp?v=0.1.2" width="1280" height="720" loading="lazy" alt="Os quatro heróis com atributos e armas"><figcaption>Níveis e armas</figcaption></figure>
     </div>
-    <div class="acoes"><a class="botao" href="jogar/">Jogar</a></div>
+    <div class="acoes"><a class="botao" href="jogar/">Jogar</a><a class="botao vazado" href="design/">Design system</a></div>
     <p class="instalar">Instale no celular e jogue sem internet.</p>
+  </section>
+
+  <section id="novidades">
+    <h2>Novidades por e-mail</h2>
+    <form class="inscrever" novalidate>
+      <label for="email">E-mail</label>
+      <input id="email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required>
+      <input class="isca" name="site" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="botao" type="submit">Inscrever</button>
+      <p class="retorno" role="status"></p>
+    </form>
   </section>
 
   <section id="final">
@@ -156,5 +167,6 @@
 <script src="lib/SplitText.min.js"></script>
 <script src="cena.js"></script>
 <script src="som.js"></script>
+<script src="inscrever.js"></script>
 </body>
 </html>

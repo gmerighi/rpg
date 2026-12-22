@@ -1,5 +1,6 @@
 // Textos, botões, painéis e troca de cena.
-import { L, A, COR } from './cores.js';
+import { L, A, COR, BARRA } from './cores.js';
+import { chapa } from './chapas.js';
 import { tocar } from './som.js';
 
 const TITULO = '"Marcellus SC", Copperplate, "Palatino Linotype", serif';
@@ -22,23 +23,31 @@ export function fundo(scene, chave, tom = 0xffffff) {
   return scene.add.image(L / 2, A / 2, chave).setDisplaySize(L, A).setTint(tom).setDepth(-10);
 }
 
-export function painel(scene, x, y, w, h, alfa = 0.88) {
-  return scene.add.rectangle(x, y, w, h, COR.carvao, alfa).setStrokeStyle(2, COR.ouroN, 0.7);
+export function painel(scene, x, y, w, h, alfa = 1) {
+  return scene.add.image(x, y, chapa(scene, w, h, 'painel')).setAlpha(alfa);
 }
 
+const TOQUE = 84; // altura mínima da área de toque: no iPhone deitado a tela encolhe para menos da metade
+// `principal`: a ação esperada, em brasa; `perigo`: a que apaga algo. Só um principal por escolha.
 export function botao(scene, x, y, w, h, rotulo, cb, opc = {}) {
-  const cor = opc.principal ? 0xc4541a : 0x33232a;
+  const tipo = opc.perigo ? 'perigo' : opc.principal ? 'principal' : 'comum';
   const ct = scene.add.container(x, y).setDepth(opc.prof ?? 7000);
-  const f = scene.add.rectangle(0, 0, w, h, cor).setStrokeStyle(2, COR.ouroN, 0.8);
-  ct.add([f, texto(scene, 0, 0, rotulo, opc.tam ?? 28)]);
+  const f = scene.add.image(0, 0, chapa(scene, w, h, tipo)), t = texto(scene, 0, -1, rotulo, opc.tam ?? 28);
+  ct.add([f, t]);
   ct.ligado = true;
   let apertado = false;
-  f.setInteractive({ useHandCursor: true });
-  f.on('pointerdown', (p, lx, ly, ev) => { ev.stopPropagation(); if (ct.ligado) { apertado = true; f.setFillStyle(COR.brasa); } });
-  f.on('pointerout', () => { apertado = false; f.setFillStyle(cor); });
-  f.on('pointerup', (p, lx, ly, ev) => { ev.stopPropagation(); f.setFillStyle(cor); if (apertado && ct.ligado) { tocar(scene, 'toque', 0.35); cb(); } apertado = false; });
-  ct.ligar = (v) => { ct.ligado = v; ct.setAlpha(v ? 1 : 0.4); return ct; };
-  ct.rotular = (t) => { ct.list[1].setText(t); return ct; };
+  const estado = (e) => {
+    f.setTexture(chapa(scene, w, h, ct.ligado ? tipo + e : 'desligado'));
+    for (const o of ct.list.slice(1)) o.y = e === '-baixo' ? 1 : -1; // o rótulo desce com a chapa
+  };
+  const alto = Math.max(TOQUE, f.height);
+  f.setInteractive({ hitArea: new Phaser.Geom.Rectangle(0, (f.height - alto) / 2, f.width, alto), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
+  f.on('pointerover', (p) => { if (!p.wasTouch) estado('-sobre'); });
+  f.on('pointerdown', (p, lx, ly, ev) => { ev.stopPropagation(); if (ct.ligado) { apertado = true; estado('-baixo'); } });
+  f.on('pointerout', () => { apertado = false; estado(''); });
+  f.on('pointerup', (p, lx, ly, ev) => { ev.stopPropagation(); estado(''); if (apertado && ct.ligado) { tocar(scene, 'toque', 0.35); cb(); } apertado = false; });
+  ct.ligar = (v) => { if (ct.ligado !== v) { ct.ligado = v; estado(''); for (const o of ct.list.slice(1)) o.setAlpha(v ? 1 : 0.45); } return ct; };
+  ct.rotular = (s) => { t.setText(s); return ct; };
   return ct;
 }
 
@@ -67,11 +76,14 @@ export function conversar(scene, chave) {
   });
 }
 
-export function barraVida(g, x, y, w, h, frac, heroi) {
-  g.fillStyle(0x000000, 0.75).fillRect(x - 2, y - 2, w + 4, h + 4);
-  g.fillStyle(0x4a1d1d, 1).fillRect(x, y, w, h);
-  g.fillStyle(heroi ? 0x57c25a : 0xe0503c, 1).fillRect(x, y, Math.max(0, w * frac), h);
+export function barra(g, x, y, w, h, frac, tipo) {
+  const [corpo, brilho] = BARRA[tipo], c = Math.max(0, w * Math.min(1, frac));
+  g.fillStyle(COR.noite, 0.9).fillRect(x - 3, y - 3, w + 6, h + 6);
+  g.fillStyle(0x3a2226, 1).fillRect(x, y, w, h);
+  g.fillStyle(corpo, 1).fillRect(x, y, c, h).fillStyle(brilho, 0.75).fillRect(x, y, c, Math.max(2, h * 0.3));
+  if (h >= 14) g.lineStyle(2, COR.ouroN, 0.75).strokeRect(x - 3, y - 3, w + 6, h + 6);
 }
+export const barraVida = (g, x, y, w, h, frac, heroi) => barra(g, x, y, w, h, frac, heroi ? 'heroi' : 'inimigo');
 
 export const espera = (scene, ms) => new Promise((r) => { scene.time.delayedCall(ms, r); });
 export const tween = (scene, cfg) => new Promise((r) => { scene.tweens.add({ ...cfg, onComplete: r }); });

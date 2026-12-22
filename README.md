@@ -28,6 +28,7 @@ Abra http://127.0.0.1:8766.
 | `jogo/js/falas.js` | Falas |
 | `jogo/js/cenas/` | As telas: título, vila, mapa, turnos e tático |
 | `jogo/js/habilidades.js` | Habilidades no modo tático |
+| `jogo/js/interface.js`, `chapas.js`, `pecas.js` | Design system: botões, painéis, barras, casas de item, abas e baús; catálogo em `jogo/design.html` e em https://forja.glamos.online/design/ |
 | `jogo/img/` | Imagens leves, separadas por tipo |
 | `jogo/dados/mapa.json` | Regiões, estradas, lugares e slimes do mapa |
 | `jogo/testes/` | Testes no Chrome e medição de dificuldade |

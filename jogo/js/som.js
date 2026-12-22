@@ -1,5 +1,6 @@
 // Música em três camadas no mesmo compasso (as da landing), efeitos e o botão de ligar e desligar.
 import { COR, L } from './cores.js';
+import { chapa } from './chapas.js';
 
 const CAMADAS = ['misterio', 'tensao', 'forja'];
 const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga'];
@@ -46,7 +47,7 @@ export function tocar(scene, nome, volume = 0.6) {
 
 export function botaoSom(scene, x = L - 50, y = 50) {
   const ct = scene.add.container(x, y).setDepth(7000);
-  const f = scene.add.circle(0, 0, 28, 0x33232a).setStrokeStyle(2, COR.ouroN, 0.8), g = scene.add.graphics();
+  const f = scene.add.image(0, 0, chapa(scene, 60, 60, 'comum')), g = scene.add.graphics();
   ct.add([f, g]);
   const desenhar = () => {
     g.clear().fillStyle(COR.ouroN, 1).fillRect(-14, -5, 7, 10).fillTriangle(-9, 0, 1, -11, 1, 11).lineStyle(3, COR.ouroN, 1);

@@ -4,7 +4,8 @@ import { HEROIS, ITENS, LUGARES, XP_NIVEL, alcanceDe, atributos, nivelDe } from 
 import { INTRO, CONVERSAS } from '../falas.js';
 import { jogo, lerSalvo, comecarNovo, continuar, salvar, ETAPA_FIM } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
-import { texto, fundo, painel, botao, trocarCena, telaCheia, entrar } from '../interface.js';
+import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
+import { chapa } from '../chapas.js';
 import { clima, tocar, botaoSom } from '../som.js';
 
 // O fim da história acontece na vila; no resto, o jogo volta para o mapa assim que o grupo está completo.
@@ -28,7 +29,7 @@ export class Titulo extends Phaser.Scene {
       menu.push(botao(this, L / 2, 540, 320, 76, 'Novo jogo', () => {
         menu.forEach((b) => b.setVisible(false));
         texto(this, L / 2, 420, 'Apagar o progresso salvo?', 34);
-        botao(this, L / 2 - 130, 510, 220, 76, 'Apagar', inicio, { tam: 32 });
+        botao(this, L / 2 - 130, 510, 220, 76, 'Apagar', inicio, { perigo: true, tam: 32 });
         botao(this, L / 2 + 130, 510, 220, 76, 'Voltar', () => this.scene.restart(), { principal: true, tam: 32 });
       }, { tam: 34 }));
     } else botao(this, L / 2, 480, 320, 84, 'Novo jogo', inicio, { principal: true, tam: 36 });
@@ -81,7 +82,7 @@ export class Dialogo extends Phaser.Scene {
   create({ chave, fim }) {
     this.linhas = CONVERSAS[chave]; this.fim = fim; this.i = -1; this.digitando = null;
     this.input.enabled = true;
-    painel(this, L / 2, A - 110, L - 80, 180, 0.94);
+    painel(this, L / 2, A - 110, L - 80, 180);
     this.retrato = this.add.image(170, A - 32, 'retrato-warrior').setOrigin(0.5, 1);
     this.nome = texto(this, 320, A - 170, '', 28, { titulo: true, color: COR.ouro }).setOrigin(0, 0.5);
     this.corpo = texto(this, 320, A - 142, '', 32, { wordWrap: { width: 850 }, align: 'left' }).setOrigin(0, 0);
@@ -126,8 +127,7 @@ export class Resultado extends Phaser.Scene {
     this.tweens.addCounter({ from: ganho.antes, to: ganho.depois, delay: 400, duration: 1100, onUpdate: (t) => {
       const xp = t.getValue(), n = nivelDe(xp);
       const de = XP_NIVEL[n - 1], ate = XP_NIVEL[n];
-      g.clear().fillStyle(0x000000, 0.7).fillRect(L / 2 - 252, 398, 504, 20)
-        .fillStyle(COR.brasa, 1).fillRect(L / 2 - 250, 400, 500 * (n >= topo ? 1 : (xp - de) / (ate - de)), 16);
+      barra(g.clear(), L / 2 - 250, 400, 500, 18, n >= topo ? 1 : (xp - de) / (ate - de), 'xp');
       if (n > ganho.nivelAntes && !this.subiu) {
         this.subiu = true;
         tocar(this, 'nivel');
@@ -172,7 +172,7 @@ export class Grupo extends Phaser.Scene {
     });
     const minhas = jogo.itens.filter((i) => ITENS[i].de === c), arma = ITENS[jogo.armas[c]];
     const troca = minhas.length > 1;
-    const caixa = this.add.rectangle(x, 588, 250, 160, 0x33232a, 0.9).setStrokeStyle(2, COR.ouroN, troca ? 1 : 0.25);
+    const caixa = this.add.image(x, 588, chapa(this, 250, 160, troca ? 'comum' : 'casa'));
     const im = this.add.image(x, 568, arma.img);
     im.setScale(96 / im.height);
     texto(this, x, 644, arma.nome, 23);

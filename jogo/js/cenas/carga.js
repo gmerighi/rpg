@@ -40,6 +40,6 @@ export class Carga extends Phaser.Scene {
     for (const e of Object.values(EFEITO_DE)) this.anims.create({ key: `fx-${e.nome}`, frames: quadros(`fx-${e.nome}`, 5), frameRate: 16 });
     for (const p of Object.keys(PROJETEIS)) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
     // o texto do jogo é desenhado uma vez: a fonte precisa ter chegado antes. Se falhar, segue com a do aparelho.
-    Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })]).then(() => { this.scene.start('Titulo'); guardarParaOffline(); });
+    Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })]).then(() => { this.scene.start('Titulo'); if (!window.catalogo) guardarParaOffline(); });
   }
 }
