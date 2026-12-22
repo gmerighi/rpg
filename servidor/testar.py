@@ -18,4 +18,8 @@ for ruim in ('', 'a', 'a@b', 'a b@c.com', "x'); DROP TABLE inscritos;--", 'a@c.c
 assert c.post('/api/inscrever', data='email=a@b.com').status_code == 422  # formulário de outro site não entra
 assert c.get('/docs').status_code == 404
 assert [r[0] for r in sqlite3.connect(os.environ['FORJA_BANCO']).execute('SELECT email FROM inscritos')] == ['fulano@exemplo.com']
+with sqlite3.connect(os.environ['FORJA_BANCO']) as con:
+    con.execute("UPDATE inscritos SET cancelado_em = datetime('now')")
+assert manda(email='fulano@exemplo.com') == 200  # mesma resposta, mas continua cancelado
+assert sqlite3.connect(os.environ['FORJA_BANCO']).execute('SELECT count(*) FROM inscritos WHERE cancelado_em IS NULL').fetchone()[0] == 0
 print('inscrição: ok')

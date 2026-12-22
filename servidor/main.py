@@ -32,5 +32,6 @@ def inscrever(p: Pedido):
         raise HTTPException(422, 'E-mail inválido')
     if not p.site:
         with closing(abrir()) as con, con:
-            con.execute('INSERT INTO inscritos (email, codigo) VALUES (?, ?) ON CONFLICT (email) DO UPDATE SET cancelado_em = NULL', (email, secrets.token_urlsafe(24)))
+            # quem cancelou não volta por aqui: qualquer um pode digitar o e-mail de outra pessoa. Antes do primeiro envio, falta confirmar por e-mail
+            con.execute('INSERT INTO inscritos (email, codigo) VALUES (?, ?) ON CONFLICT (email) DO NOTHING', (email, secrets.token_urlsafe(24)))
     return {'ok': True}  # a mesma resposta para quem já estava na lista: não revela quem é inscrito
