@@ -3,7 +3,7 @@
 Situação: textos aprovados pelo Guilherme em 21/12/2026. 6 shorts públicos no YouTube e 6 Reels programados no Instagram. Falta o vídeo de 3 minutos (envio pelo Guilherme) e ligá-lo aos shorts como vídeo relacionado.
 
 - YouTube (canal UCAUyqDgAPihVSuHvjb49jpg): tudo em 21/12/2026. Primeiro o vídeo de 3 minutos, depois os shorts em ordem, com o vídeo longo como "vídeo relacionado". Não é conteúdo para crianças.
-- Instagram @glam_ocaradaia: 6 Reels agendados às 19h em 22, 23, 26, 27, 28 e 29/12/2026.
+- Instagram @glam_ocaradaia: vídeo de apresentação em 22/12 e a série em 23, 24, 25, 26, 27 e 29/12/2026 (partes 1 a 6), sempre às 19h.
 - O envio pelo Chrome aceita até 10 MB por arquivo: o vídeo de 3 minutos (42 MB) precisa ser escolhido pelo Guilherme.
 
 ## Vídeo de 3 minutos
@@ -58,4 +58,4 @@ Instagram: https://www.instagram.com/glam_ocaradaia (só no YouTube)
 Arquivo: ../apresentacao-v-misterio.mp4 (original) ou short-apresentacao-10-fases.mp4 (cópia de 8,9 MB)
 Título: Criei um RPG com 10 fases. Que dica você dá?
 Descrição: só os 3 links e as hashtags de sempre. Playlist: Projetos com IA.
-Instagram: Reel programado para 22/12/2026 às 19h, legenda começando com "Criatividade com IA". As partes 1, 2 e 3 da série saíram da agenda em 21/12/2026.
+Instagram: Reel programado para 22/12/2026 às 19h, legenda começando com "Criatividade com IA".
