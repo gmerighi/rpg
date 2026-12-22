@@ -261,6 +261,9 @@
     .to(chama, { ar: 0, duration: .1 }, 0);
   gsap.to('.olho', { filter: 'brightness(.35)', duration: .11, repeat: -1, yoyo: true, repeatDelay: 2.7, ease: 'none' });
 
+  // jogo: as fotos sobem quando a seção chega
+  $$('.fotos figure').forEach(f => gsap.from(f, { y: 60, opacity: 0, duration: .7, ease: 'power3.out', scrollTrigger: { trigger: f, start: 'top 88%' } }));
+
   // final: a forja reacende
   ScrollTrigger.create({ trigger: '#final', start: 'top 35%',
     onEnter: () => { estourar(.5, .82, 120, 1.5); },

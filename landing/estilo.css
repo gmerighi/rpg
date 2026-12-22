@@ -138,6 +138,15 @@ a:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
 .olho { position: absolute; left: 56.1%; top: 15.8%; width: 2.3%; aspect-ratio: 1.9; translate: -50% -50%; border-radius: 50%; background: #f6e6ff; box-shadow: 0 0 14px 5px var(--foice), 0 0 60px 18px rgb(176 107 255 / .55); rotate: 14deg; }
 .olho.dir { left: 60.1%; rotate: -14deg; }
 
+/* jogo: a versão atual, em fotos */
+#jogo { background: var(--noite); padding: calc(var(--alt) * .12) var(--margem); z-index: 1; }
+#jogo h2 { font-size: clamp(2.7rem, 1.2rem + 6vw, 7rem); line-height: .93; color: var(--ouro); text-shadow: 0 3px 0 rgb(40 16 6 / .85); margin-bottom: .55em; }
+.fotos { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(1.5rem, 2.4vw, 2.5rem) clamp(1rem, 1.6vw, 1.75rem); max-width: 90rem; margin-inline: auto; }
+.fotos figure { margin: 0; min-width: 0; }
+.fotos figure:first-child { grid-column: 1 / -1; }
+.fotos img { width: 100%; height: auto; border-radius: 3px; box-shadow: 0 0 0 1.5px rgb(242 196 107 / .35), 0 24px 60px -24px rgb(255 122 42 / .45); }
+.fotos figcaption { margin-top: .7rem; font: 400 clamp(1.3rem, 1rem + .9vw, 1.9rem)/1.1 var(--titulo); }
+
 /* final */
 #final { min-height: max(calc(var(--alt) - 6.2rem), 30rem); overflow: clip; isolation: isolate; display: grid; justify-items: center; align-content: start; }
 #final .cena { z-index: -1; }
@@ -187,6 +196,7 @@ footer a:hover { color: var(--ouro); text-decoration-color: currentColor; }
   .grupo { bottom: calc(var(--alt) * .27); display: grid; grid-template-columns: 1fr 1fr; justify-items: center; gap: 2vw 0; width: 96vw; }
   .grupo img { height: 45vw; margin: 0; }
   .paineis { flex-direction: column; }
+  .fotos { grid-template-columns: 1fr; }
   .painel { flex: none; height: calc(var(--alt) * .78); }
   .boneco { height: min(56%, 88vw); }
   .anim .armas { grid-template-columns: 1fr 1fr; bottom: calc(var(--alt) * .09); }

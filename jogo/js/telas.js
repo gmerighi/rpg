@@ -1,4 +1,5 @@
 // Telas fora do mapa e das lutas: título, introdução, diálogo, resultado e grupo.
+import { VERSAO } from './versao.js';
 import { HEROIS, ITENS, LUGARES, XP_NIVEL, alcanceDe, atributos, nivelDe } from './dados.js';
 import { INTRO, CONVERSAS } from './falas.js';
 import { jogo, lerSalvo, comecarNovo, continuar, salvar, ETAPA_FIM } from './progresso.js';
@@ -17,6 +18,7 @@ export class Titulo extends Phaser.Scene {
     clima(this, 'misterio');
     botaoSom(this);
     texto(this, L / 2, 230, 'A Última Forja', 104, { titulo: true, color: COR.ouro });
+    texto(this, L - 60, A - 34, VERSAO, 24);
     const salvo = lerSalvo();
     const inicio = () => { comecarNovo(); trocarCena(this, 'Intro'); };
     const menu = [];

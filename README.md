@@ -1,0 +1,46 @@
+# A Última Forja
+
+RPG 2D para navegador, feito com [Phaser](https://phaser.io) 4 e criado com IA.
+
+- Site: https://forja.glamos.online
+- História e fases: [historia.md](historia.md)
+- Versões: [CHANGELOG.md](CHANGELOG.md)
+
+## Rodar
+
+Precisa só do Python 3. O jogo não tem etapa de build.
+
+```bash
+git clone https://github.com/gmerighi/rpg.git
+cd rpg/jogo
+python3 -m http.server 8766
+```
+
+Abra http://127.0.0.1:8766.
+
+## Onde fica cada coisa
+
+| Pasta | O que tem |
+|---|---|
+| `jogo/` | O jogo |
+| `jogo/js/dados.js` | Heróis, inimigos, itens, lutas e níveis |
+| `jogo/js/falas.js` | Falas |
+| `jogo/dados/mapa.json` | Regiões, estradas, lugares e slimes do mapa |
+| `jogo/testes/` | Testes no Chrome e medição de dificuldade |
+| `artes/`, `sprites/` | Artes originais e recortadas |
+| `ferramentas/` | Scripts que geram as imagens e os sons do jogo |
+| `landing/` | O site |
+| `prototipos/` | Testes antigos de mecânica |
+
+## Colaborar
+
+- **Ideia ou erro:** abra uma [issue](https://github.com/gmerighi/rpg/issues).
+- **Código:** faça um fork, crie um branch e abra um pull request para `main`.
+- **Mudança grande, fala nova ou arte nova:** abra uma issue antes, para combinar.
+
+Antes do pull request, rode os testes. Eles usam o Google Chrome, o [uv](https://docs.astral.sh/uv/) e o Node 24:
+
+```bash
+uv run --with playwright python jogo/testes/testar.py /tmp/telas
+node jogo/testes/medir.mjs
+```

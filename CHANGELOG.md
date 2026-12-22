@@ -1,0 +1,16 @@
+# Versões
+
+O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
+
+## 0.1.0 (22/12/2026)
+
+Primeira versão jogável: fase 1, "A noite sem fogo".
+
+- Introdução, vila, conversas e os quatro heróis no grupo
+- Três lutas em turnos e o Slime Vermelho no modo tático
+- Mapa-múndi com as seis regiões; a da vila está aberta
+- Slimes soltos no mapa, que dão XP e armas
+- Habilidades no tático; as de área também acertam aliados
+- Ladino com adaga e arco
+- Alcance do Mago e do Ladino cresce com o nível
+- Trilha sonora, efeitos e progresso salvo no navegador
