@@ -1,0 +1,427 @@
+"""Joga a fase 1 no Chrome instalado, em partes curtas e independentes (o Chrome fecha sozinho em 30 s).
+
+Uso: uv run --with playwright python jogo/testes/testar.py <pasta das telas> [parte ...]
+A dificuldade se mede à parte: node jogo/testes/medir.mjs
+Cada parte abre o próprio navegador com um progresso já montado; até 2 rodam ao mesmo tempo.
+"""
+import json
+import sys
+import threading
+import time
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+JOGO = Path(__file__).resolve().parent.parent
+GRUPO = ['warrior', 'mage', 'rogue', 'dwarf']
+
+# Acelera o relógio de todas as cenas e oferece jogadores automáticos que usam as mesmas funções dos botões.
+AJUDA = """
+window.acelerar = (v) => { window.ritmo = v; };
+window.ritmo = 1;
+import('/js/dados.js').then((m) => { window.ataquesDe = m.ataquesDe; });
+window.cena = (n) => jogo.scene.getScene(n);
+window.ativa = (n) => jogo.scene.isActive(n);
+setInterval(() => { if (!window.jogo?.scene) return;
+  for (const s of jogo.scene.scenes) { if (s.time) s.time.timeScale = ritmo; if (s.tweens) s.tweens.timeScale = ritmo; } }, 16);
+window.autoTurnos = () => setInterval(() => { const s = cena('Turnos');
+  if (!ativa('Turnos') || s.fim || !s.bs?.[0].visible) return;
+  const u = s.ativo, vivos = s.vivos(false).sort((a, b) => a.vida - b.vida);
+  s.bs[0].visible && s.mirar(window.ataquesDe(u.cls)[0]); s.aoEscolher?.(vivos[0]); }, 20);
+window.autoTatico = () => setInterval(() => { const s = cena('Tatico');
+  if (!ativa('Tatico') || s.fim || s.ocupado) return;
+  if (!s.sel) { const h = s.vivos(true).find((x) => !x.agiu); if (h) s.tocar(h.c, h.r); return; }
+  const h = s.sel;
+  const perigo = s.naMarca(h.c, h.r);
+  if (s.alvos.length && !(perigo && !s.moveu)) { const a = s.alvos.sort((x, y) => x.vida - y.vida)[0]; s.tocar(a.c, a.r); return; }
+  if (s.moveu) { s.tocar(h.c, h.r); return; }
+  const d = (n, e) => Math.min(...[0, 1].slice(0, e.tam).flatMap((i) => [0, 1].slice(0, e.tam).map((j) => Math.abs(n.c - e.c - i) + Math.abs(n.r - e.r - j))));
+  const nota = (n) => { const m = Math.min(...s.vivos(false).map((e) => d(n, e))); return (s.naMarca(n.c, n.r) ? -50 : 0) - Math.abs(m - h.alc) * 2 - n.d * .1; };
+  const n = [...s.alcance.values()].reduce((a, b) => (nota(b) > nota(a) ? b : a));
+  if (n.d) s.tocar(n.c, n.r); else s.gastar(h); }, 20);
+0; // sem isto o Playwright chama a última função
+"""
+
+
+class Servidor(ThreadingHTTPServer):
+    request_queue_size = 128  # o padrão (5) recusa conexões quando o jogo pede quase cem artes de uma vez
+
+    def handle_error(self, request, client_address):
+        pass  # navegador que fecha no meio de um download
+
+
+class Mudo(SimpleHTTPRequestHandler):
+    faltando = []  # endereços que deram 404 (cada parte roda no próprio processo)
+
+    def send_error(self, code, *a, **k):
+        self.faltando.append(self.path)
+        super().send_error(code, *a, **k)
+
+    def log_message(self, *a):
+        pass
+
+
+def salvo(**k):
+    base = dict(versao=1, intro=True, grupo=GRUPO, xp=0, etapa=0, itens=[], armas={}, itemContado=True, fimContado=True)
+    return json.dumps({**base, **k})
+
+
+class Tela:
+    def __init__(self, p, pasta, progresso=None, **ctx):
+        self.srv = Servidor(('127.0.0.1', 0), partial(Mudo, directory=str(JOGO)))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.nav = p.chromium.launch(channel='chrome', headless=True, args=['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'])
+        self.pg = self.nav.new_context(viewport={'width': 1280, 'height': 720}, **ctx).new_page()
+        self.pasta, self.erros = pasta, []
+        self.url = f'http://127.0.0.1:{self.srv.server_port}/'
+        if progresso is not None:  # grava antes de abrir o jogo, numa página leve do mesmo endereço
+            self.pg.goto(self.url + 'js/falas.js')
+            self.pg.evaluate("v => localStorage.setItem('a-ultima-forja', v)", progresso)
+        self.pg.on('pageerror', lambda e: self.erros.append(str(e)))
+        self.pg.on('console', lambda m: self.erros.append(f"{m.text} {m.location.get('url', '')}") if m.type == 'error' else None)
+        self.pg.on('requestfailed', lambda r: self.erros.append('falhou ' + r.url))
+        self.pg.goto(self.url)
+        self.preparar()
+
+    def preparar(self):
+        self.pg.evaluate(AJUDA)
+        self.cena('Titulo')
+        self.pg.wait_for_timeout(450)
+
+    def cena(self, nome, ms=15000):
+        self.pg.wait_for_function("n => window.jogo?.scene?.isActive(n) && !jogo.scene.getScene(n).saindo", arg=nome, timeout=ms)
+
+    def ir(self, nome):
+        # um respiro entre parar e abrir: na mesma volta do laço, reabrir a mesma cena a deixa sem câmera
+        self.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+        self.pg.wait_for_timeout(80)
+        self.pg.evaluate("n => { jogo.scene.start(n, {}); }", nome)
+        self.cena(nome)
+
+    def clicar(self, x, y, ms=120):
+        self.pg.mouse.move(x, y)
+        self.pg.wait_for_timeout(40)
+        self.pg.mouse.down()
+        self.pg.wait_for_timeout(40)
+        self.pg.mouse.up()
+        self.pg.wait_for_timeout(ms)
+
+    def conversa(self):
+        self.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+        for _ in range(20):
+            if not self.pg.evaluate("jogo.scene.isActive('Dialogo')"):
+                self.pg.wait_for_timeout(300)  # a vila só volta a aceitar toque depois de uma pausa curta
+                return
+            self.clicar(160, 690, 60)
+        raise AssertionError('a conversa não terminou')
+
+    def foto(self, nome):
+        self.pg.screenshot(path=str(self.pasta / f'{nome}.png'))
+
+    def dados(self):
+        return json.loads(self.pg.evaluate("localStorage.getItem('a-ultima-forja')"))
+
+    def volumes(self):
+        """Volume atual das camadas mistério, tensão e forja."""
+        return self.pg.evaluate("['misterio', 'tensao', 'forja'].map((n) => { const f = jogo.sound.get('som-' + n); return f?.isPlaying ? f.volume : -1; })")
+
+    def fechar(self):
+        self.nav.close()
+        self.srv.shutdown()
+        # o navegador pede /favicon.ico na página leve onde o progresso é gravado; o jogo tem o ícone no index.html
+        faltando = [f for f in Mudo.faltando if f != '/favicon.ico']
+        erros = [e for e in self.erros if 'favicon.ico' not in e]
+        Mudo.faltando.clear()
+        assert not faltando and not erros, (faltando, erros[:5])
+
+
+def comeco(p, pasta):
+    """Título e introdução, só com cliques."""
+    t = Tela(p, pasta)
+    t.foto('01-titulo')
+    t.clicar(640, 480)
+    t.cena('Intro')
+    t.pg.wait_for_timeout(700)
+    t.foto('02-intro')
+    assert t.volumes()[0] > 0, 'introdução sem música'
+    for _ in range(4):
+        t.clicar(500, 300, 200)
+    t.cena('Vila')
+    t.pg.wait_for_timeout(500)
+    t.foto('03-vila')
+    assert t.dados()['intro']
+    t.fechar()
+
+
+def companheiros(p, pasta):
+    """Chama os três companheiros e entra na primeira luta, só com cliques."""
+    t = Tela(p, pasta, salvo(grupo=['warrior']))
+    t.clicar(640, 440)
+    t.cena('Vila')
+    t.pg.wait_for_timeout(400)
+    t.clicar(640, 210)
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=5000)
+    t.pg.wait_for_timeout(300)
+    t.foto('04-dialogo')
+    t.conversa()
+    t.clicar(900, 370)
+    t.conversa()
+    t.clicar(600, 535)
+    t.conversa()
+    t.pg.wait_for_timeout(300)
+    assert sorted(t.dados()['grupo']) == sorted(GRUPO), t.dados()
+    t.foto('05-vila-grupo')
+    t.clicar(1010, 190)
+    t.conversa()
+    t.cena('Turnos')
+    t.fechar()
+
+
+def sair_conversa(p, pasta):
+    """Fechar a conversa não pode abri-la de novo, nem clicando em cima do personagem, nem pelo teclado."""
+    for modo in ('clique', 'teclado'):
+        t = Tela(p, pasta, salvo(grupo=['warrior']))
+        t.ir('Vila')
+        t.pg.wait_for_timeout(200)
+        t.clicar(640, 210)
+        t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=6000)
+        t.pg.evaluate("window.aberturas = 0; cena('Dialogo').events.on('create', () => { aberturas += 1; }); 0")
+        for _ in range(12):
+            if modo == 'clique':
+                t.clicar(640, 210, 60)
+            else:
+                t.pg.keyboard.press('Enter', delay=50)
+                t.pg.wait_for_timeout(60)
+        t.pg.wait_for_timeout(500)
+        n = t.pg.evaluate("[aberturas, jogo.scene.isActive('Dialogo')]")
+        assert n == [0, False], f'{modo}: a conversa reabriu {n}'
+        t.fechar()
+
+
+def turnos(p, pasta):
+    """Botões da luta em turnos com o mouse, resultado e progresso salvo depois de recarregar."""
+    t = Tela(p, pasta, salvo(etapa=1, xp=30))
+    t.clicar(640, 440)
+    t.cena('Mapa')
+    t.ir('Turnos')
+    t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').bs?.[0].visible", timeout=5000)
+    t.foto('06-turnos-menu')
+    t.clicar(235, 665)  # adaga: vai até o slime
+    t.clicar(860, 265)
+    t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').herois.find((u) => u.cls === 'rogue').spr.texture.key.startsWith('rogue-defend')", timeout=5000)
+    t.pg.wait_for_timeout(260)
+    t.foto('19-adaga')
+    t.pg.wait_for_function("() => { const s = jogo.scene.getScene('Turnos'); return s.inimigos[0].vida < s.inimigos[0].max; }", timeout=3000)
+    # a vez volta para o Ladino, para testar também o arco
+    t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').ativo.cls === 'mage'", timeout=5000)
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.ativo = s.herois.find((u) => u.cls === 'rogue'); s.menu(); })()")
+    t.clicar(505, 665)
+    t.foto('07-turnos-alvo')
+    t.clicar(980, 370, 620)
+    t.foto('08-turnos-golpe')
+    assert t.volumes()[1] > 0, 'luta sem a camada de tensão'
+    t.clicar(1230, 50)
+    t.pg.wait_for_timeout(100)
+    assert t.pg.evaluate('jogo.sound.mute'), 'o botão de som não desligou'
+    t.pg.evaluate("acelerar(8); autoTurnos()")
+    t.pg.wait_for_function("() => jogo.scene.isActive('Resultado') || jogo.scene.getScene('Turnos').fim", timeout=9000)
+    t.cena('Resultado')
+    t.pg.wait_for_timeout(500)
+    t.foto('09-resultado')
+    d = t.dados()
+    assert (d['etapa'], d['xp']) == (2, 70), d
+    t.pg.reload()
+    t.preparar()
+    t.foto('10-titulo-continuar')
+    assert t.pg.evaluate("import('/js/som.js').then((m) => m.mudo)"), 'a escolha de som não ficou salva'
+    t.clicar(640, 440)
+    t.cena('Mapa')
+    assert t.dados()['etapa'] == 2
+    assert t.pg.evaluate('jogo.sound.mute'), 'o som voltou sozinho depois de recarregar'
+    t.fechar()
+
+
+def chefe(p, pasta):
+    """Luta tática até o fim, com fotos do movimento, da área marcada e do reforço."""
+    t = Tela(p, pasta, salvo(etapa=3, xp=130, itens=['espada-aco'], armas={'warrior': 'espada-aco'}))
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(600)
+    t.clicar(240 + 64 * 2.5, 176 + 64 * 2.5)
+    t.foto('11-tatico-mover')
+    t.clicar(240 + 64 * 5.5, 176 + 64 * 3.5, 900)
+    c, r = t.pg.evaluate("(() => { const u = jogo.scene.getScene('Tatico').todos[0]; return [u.c, u.r]; })()")
+    assert (c, r) == (5, 3), (c, r)
+    t.clicar(1140, 680)
+    t.pg.evaluate("acelerar(4)")
+    t.pg.wait_for_function("() => jogo.scene.getScene('Tatico').marca && !jogo.scene.getScene('Tatico').ocupado", timeout=9000)
+    t.foto('12-tatico-marca')
+    t.pg.evaluate("acelerar(8); autoTatico()")
+    t.pg.wait_for_function("() => { const s = jogo.scene.getScene('Tatico'); return s.reforcou && !s.ocupado || s.fim; }", timeout=9000)
+    t.foto('13-tatico-reforco')
+    t.pg.wait_for_function("() => jogo.scene.getScene('Tatico').fim", timeout=9000)
+    t.pg.wait_for_timeout(700)
+    t.foto('14-tatico-fim')
+    t.fechar()
+
+
+def habilidades(p, pasta):
+    """No chefe: a Chama fere o amigo que está na área, a Martelada e a habilidade de um alvo só gastam um uso."""
+    t = Tela(p, pasta, salvo(etapa=3, xp=130))
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(450)
+    casa = lambda c, r: (240 + 64 * (c + .5), 176 + 64 * (r + .5))
+    # chefe em (5,2); Guerreiro e Anão encostados nele, Mago a 3 casas
+    t.pg.evaluate("""(() => { const s = cena('Tatico'), por = (u, c, r) => { u.c = c; u.r = r; const p = s.pe(u, c, r); u.spr.setPosition(p.x, p.y).setDepth(p.y); };
+      por(s.chefe, 5, 2); const h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u])); por(h.warrior, 4, 3); por(h.dwarf, 5, 4); por(h.mage, 2, 2); por(h.rogue, 7, 4); window.h = h; })()""")
+    vida = lambda: t.pg.evaluate("({ chefe: cena('Tatico').chefe.vida, ...Object.fromEntries(Object.entries(h).map(([k, u]) => [k, u.vida])), usos: Object.values(h).map((u) => u.usos) })")
+    livre = lambda: t.pg.wait_for_function("() => !cena('Tatico').ocupado", timeout=6000)
+    antes = vida()
+    t.clicar(*casa(2, 2), 150)
+    t.foto('20-hab-botao')
+    t.clicar(640, 680)
+    t.clicar(*casa(4, 2), 150)
+    t.foto('21-hab-area')
+    t.clicar(510, 680, 100)
+    livre()
+    d = vida()
+    assert d['chefe'] < antes['chefe'] and d['warrior'] < antes['warrior'], ('a chama tinha de ferir chefe e guerreiro', antes, d)
+    assert d['rogue'] == antes['rogue'] and d['mage'] == antes['mage'], (antes, d)
+    t.clicar(*casa(5, 4))
+    t.clicar(640, 680)
+    t.foto('22-hab-martelada')
+    t.clicar(510, 680, 100)
+    livre()
+    d2 = vida()
+    assert d2['chefe'] < d['chefe'] and d2['warrior'] < d['warrior'] and d2['dwarf'] == d['dwarf'], (d, d2)
+    t.clicar(*casa(4, 3))
+    t.clicar(640, 680)
+    t.clicar(*casa(5, 3), 100)
+    livre()
+    d3 = vida()
+    assert d3['chefe'] < d2['chefe'] and sorted(d3['usos']) == [1, 1, 1, 2], (d2, d3)
+    t.fechar()
+
+
+def telas(p, pasta):
+    """Ficha do grupo, troca de arma, fim da fase, derrota e registro estragado."""
+    t = Tela(p, pasta, salvo(etapa=3, xp=130, itens=['espada-aco']))
+    t.ir('Grupo')
+    t.pg.wait_for_timeout(450)
+    t.clicar(175, 590, 500)
+    t.foto('15-grupo')
+    assert t.dados()['armas']['warrior'] == 'espada-aco', t.dados()
+    # alcance do Mago e do Ladino por nível; os outros dois ficam em 1
+    for xp, casas in ((0, 3), (130, 3), (330, 4), (600, 5)):
+        t.pg.evaluate("async (xp) => { (await import('/js/progresso.js')).jogo.xp = xp; }", xp)
+        t.ir('Tatico')
+        alc = t.pg.evaluate("Object.fromEntries(cena('Tatico').vivos(true).map((u) => [u.cls, u.alc]))")
+        assert alc == {'warrior': 1, 'dwarf': 1, 'mage': casas, 'rogue': casas}, (xp, alc)
+    t.ir('Vila')
+    t.pg.wait_for_timeout(450)
+    t.foto('16-vila-chefe')
+    t.ir('Tatico')
+    t.pg.evaluate("(() => { const s = jogo.scene.getScene('Tatico'); s.vivos(true).forEach((h) => { h.vivo = false; }); s.acabou(); })()")
+    t.pg.wait_for_timeout(300)
+    t.foto('17-derrota')
+    t.clicar(460, 430, 700)
+    t.cena('Tatico')
+    assert t.pg.evaluate("jogo.scene.getScene('Tatico').vivos(true).length") == 4
+    for ruim in ('{estragado', '{"versao":1,"xp":-5,"etapa":99,"grupo":["x"],"armas":7}', 'null'):
+        t.pg.evaluate("v => localStorage.setItem('a-ultima-forja', v)", ruim)
+        t.pg.reload()
+        t.preparar()
+    t.fechar()
+
+
+def lugares(p, pasta):
+    """Em cada etapa: fundo próprio, companheiros na fila e caminho livre a pé até os inimigos."""
+    t = Tela(p, pasta, salvo())
+    fundos = []
+    for etapa in range(4):
+        t.pg.evaluate("async (e) => { (await import('/js/progresso.js')).jogo.etapa = e; }", etapa)
+        t.ir('Vila')
+        t.pg.wait_for_timeout(450)
+        x, y, f = t.pg.evaluate("(() => { const v = cena('Vila'); return [...v.lugar.saida, v.lugar.fundo]; })()")
+        fundos.append(f)
+        t.clicar(x, y - 55, 900)
+        t.foto(f'3{etapa}-lugar')
+        t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=5000)
+        assert t.pg.evaluate("cena('Vila').passeio.seguindo.length") == 3
+    assert len(set(fundos)) == 4, fundos
+    t.fechar()
+
+
+def mapa(p, pasta):
+    """Mapa: anda clicando, luta com um slime solto sem avançar a história, volta ao ponto e entra num lugar."""
+    t = Tela(p, pasta, salvo(etapa=1, xp=30))
+    t.clicar(640, 440)
+    t.cena('Mapa')
+    t.pg.wait_for_timeout(500)
+    t.foto('40-mapa')
+    t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos[0]; m.passeio.destino = { get x() { return s.x; }, get y() { return s.y; } }; })()")
+    t.cena('Turnos', 6000)
+    assert t.dados()['mapa'], t.dados()
+    t.pg.evaluate("acelerar(8); autoTurnos()")
+    t.cena('Resultado', 9000)
+    t.pg.evaluate("acelerar(1)")
+    t.pg.wait_for_timeout(400)
+    d = t.dados()
+    assert (d['etapa'], d['xp']) == (1, 38), d
+    t.clicar(640, 640)
+    t.cena('Mapa')
+    t.pg.wait_for_timeout(500)
+    n, dist = t.pg.evaluate("(() => { const m = cena('Mapa'); return [m.soltos.length, Math.hypot(m.passeio.x - 400, m.passeio.y - 1210)]; })()")
+    assert n == 6 and dist < 200, (n, dist)
+    t.foto('41-mapa-volta')
+    # regiões fechadas não deixam passar
+    assert t.pg.evaluate("[[390, 440], [1250, 960], [2060, 420]].some(([x, y]) => cena('Mapa').livre(x, y))") is False
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; const l = m.lugares[1]; m.passeio.destino = { x: l.x, y: l.y }; })()")
+    t.cena('Vila', 6000)
+    assert t.pg.evaluate("cena('Vila').n") == 1
+    t.fechar()
+
+
+def final(p, pasta):
+    """Vitória no chefe leva ao resultado, à conversa final e à vila sem inimigos."""
+    t = Tela(p, pasta, salvo(etapa=3, xp=130, fimContado=False))
+    t.ir('Tatico')
+    t.pg.evaluate("(() => { const s = jogo.scene.getScene('Tatico'); s.chefe.vivo = false; s.acabou(); })()")
+    t.cena('Resultado')
+    t.pg.wait_for_timeout(400)
+    t.clicar(640, 640)
+    t.cena('Vila')
+    t.conversa()
+    t.pg.wait_for_timeout(300)
+    t.foto('18-fim')
+    assert t.volumes()[2] > 0, 'fim sem a trilha da forja'
+    d = t.dados()
+    assert d['etapa'] == 4 and d['fimContado'], d
+    t.fechar()
+
+
+PARTES = {
+    'comeco': comeco, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa,
+}
+
+
+def rodar(nome, pasta):
+    t0 = time.monotonic()
+    try:
+        with sync_playwright() as p:
+            return nome, True, PARTES[nome](p, pasta) or f'{time.monotonic() - t0:.0f} s'
+    except Exception as e:  # o relatório mostra a parte que falhou e segue com as outras
+        return nome, False, str(e)[:700]
+
+
+if __name__ == '__main__':
+    pasta = Path(sys.argv[1])
+    pasta.mkdir(parents=True, exist_ok=True)
+    nomes = sys.argv[2:] or list(PARTES)
+    with ProcessPoolExecutor(max_workers=2) as ex:
+        res = list(ex.map(rodar, nomes, [pasta] * len(nomes)))
+    for n, ok, msg in res:
+        print('OK   ' if ok else 'FALHA', n, '-', msg)
+    sys.exit(not all(r[1] for r in res))

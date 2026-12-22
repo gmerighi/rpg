@@ -278,6 +278,7 @@ def recortar_golpes(catalogo):
 # As folhas dos níveis 11-30 seguem artes/prompts-gemini.md; a que ainda não existe é ignorada.
 ACOES_INIMIGOS = {
     "acoes-inimigos-nivel-01-10.jpeg": ["goblin-scout", "orc-warrior", "skeleton-warrior"],
+    "acoes-inimigos-slimes.jpeg": ["green-slime", "blue-slime", "red-slime"],
     "acoes-inimigos-orcs.jpeg": ["orc-berserker", "orc-shaman"],
     "acoes-inimigos-golens.jpeg": ["stone-golem", "moss-golem", "iron-golem"],
     "acoes-inimigos-espectros.jpeg": ["ghost-wraith", "banshee", "shadow-stalker"],

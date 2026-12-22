@@ -1,0 +1,104 @@
+// Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
+import { LUGARES, LUTAS, INIMIGOS } from './dados.js';
+import { jogo, salvar, ETAPA_CHEFE, ETAPA_FIM } from './progresso.js';
+import { L, A, COR, fundo, botao, conversar, trocarCena, entrar, criarHeroi, criarInimigo } from './base.js';
+import { Caminhada } from './andar.js';
+import { clima, botaoSom } from './som.js';
+
+const PERTO = 95;
+
+export class Vila extends Phaser.Scene {
+  constructor() { super('Vila'); }
+
+  // `n`: lugar visitado; sem ele, o da etapa atual.
+  create({ n = jogo.etapa } = {}) {
+    entrar(this);
+    this.alvo = null; this.falando = false; this.n = n;
+    const final = jogo.etapa === ETAPA_FIM;
+    clima(this, final ? 'forja' : 'misterio');
+    botaoSom(this, L - 205, 50);
+    const lugar = this.lugar = LUGARES[n];
+    fundo(this, lugar.fundo, final ? LUGARES[ETAPA_FIM].tom : lugar.tom);
+    const chao = new Phaser.Geom.Polygon(lugar.chao.flat());
+    this.passeio = new Caminhada(this, ...lugar.inicio, {
+      alt: 125, fila: 62, vel: 0.24, livre: (x, y) => x > 60 && x < L - 60 && y > 150 && y < A - 20 && chao.contains(x, y),
+    });
+    this.pontos = Object.entries(LUGARES[0].pessoas).filter(([cls]) => !jogo.grupo.includes(cls)).map(([cls, [x, y]]) => {
+      const u = criarHeroi(this, cls, x, y, this.passeio.altura(cls));
+      u.spr.setFlipX(x > lugar.inicio[0]);
+      return { x, y, u, alt: u.alt, spr: u.spr, falta: () => !jogo.grupo.includes(cls), agir: () => this.chamar(cls) };
+    });
+    jogo.grupo.slice(1).forEach((cls) => this.passeio.juntar(cls));
+
+    this.seta = this.add.triangle(0, 0, 0, 0, 30, 0, 15, 22, COR.ouroN).setStrokeStyle(3, COR.noite).setDepth(6000);
+    botao(this, 90, 50, 140, 60, 'Grupo', () => trocarCena(this, 'Grupo', { de: 'Vila', n }), { tam: 26 });
+    this.bMapa = botao(this, 245, 50, 140, 60, 'Mapa', () => trocarCena(this, 'Mapa'), { tam: 26 });
+    botao(this, L - 90, 50, 140, 60, 'Início', () => trocarCena(this, 'Titulo'), { tam: 26 });
+    this.input.on('pointerdown', (p) => { this.alvo = null; this.passeio.destino = { x: p.x, y: p.y }; });
+    this.porInimigos();
+    this.pontos.forEach((p) => this.tocavel(p));
+
+    if (jogo.etapa === ETAPA_CHEFE && !jogo.itemContado) this.contar('item', 'itemContado');
+    if (final && !jogo.fimContado) this.contar('fim', 'fimContado');
+  }
+
+  async contar(chave, marca) { await this.falar(chave); jogo[marca] = true; salvar(); }
+
+  tocavel(p) {
+    if (p.tocavel) return;
+    p.tocavel = true;
+    this.add.zone(p.x, p.y - p.alt / 2, 130, p.alt + 30).setInteractive({ useHandCursor: true })
+      .on('pointerdown', (e, lx, ly, ev) => { if (!p.falta()) return; ev.stopPropagation(); this.alvo = p; this.passeio.destino = { x: p.x, y: p.y }; });
+  }
+
+  // Com o grupo completo, abre o mapa e os inimigos da etapa esperam na saída.
+  porInimigos() {
+    const completo = jogo.grupo.length === 4;
+    this.bMapa.setVisible(completo);
+    if (!completo || jogo.etapa === ETAPA_FIM || this.n !== jogo.etapa) return;
+    const [x, y] = this.lugar.saida;
+    const lista = jogo.etapa === ETAPA_CHEFE ? ['red-slime'] : LUTAS[jogo.etapa].inimigos;
+    lista.forEach((t, i) => criarInimigo(this, t, x + (i - (lista.length - 1) / 2) * 75, y + (i % 2) * 34, INIMIGOS[t].alt * 0.8));
+    const p = { x, y, alt: 110, falta: () => true, agir: () => this.lutar() };
+    this.pontos.push(p);
+    this.tocavel(p);
+  }
+
+  async falar(chave) {
+    this.parar(); this.falando = true;
+    await conversar(this, chave);
+    this.falando = false;
+  }
+  async chamar(cls) {
+    await this.falar(cls);
+    if (jogo.grupo.includes(cls)) return;
+    jogo.grupo.push(cls); salvar();
+    this.passeio.juntar(cls, this.pontos.find((p) => p.u?.cls === cls).u);
+    this.porInimigos();
+  }
+  async lutar() {
+    const chefe = jogo.etapa === ETAPA_CHEFE;
+    await this.falar(chefe ? 'chefe' : `luta${jogo.etapa + 1}`);
+    trocarCena(this, chefe ? 'Tatico' : 'Turnos');
+  }
+  parar() { this.alvo = null; this.passeio.parar(); }
+
+  update(tempo, dt) {
+    const eu = this.passeio, prox = this.pontos.find((p) => p.falta());
+    this.seta.setVisible(!!prox && !this.falando);
+    if (prox) this.seta.setPosition(prox.x, prox.y - prox.alt - 34 + Math.sin(tempo / 200) * 6);
+    eu.acompanhar(dt);
+    const acao = eu.acao();
+    if (this.falando || this.saindo) return;
+    if (eu.direcao()) this.alvo = null;
+    const perto = this.alvo ?? (acao ? this.pontos.filter((p) => p.falta() && eu.dist(p) < PERTO + 25).sort((a, b) => eu.dist(a) - eu.dist(b))[0] : null);
+    if (perto && eu.dist(perto) < PERTO + (acao ? 25 : 0)) {
+      this.parar();
+      eu.lider.spr.setFlipX(perto.x < eu.x);
+      perto.spr?.setFlipX(eu.x < perto.x);
+      perto.agir();
+      return;
+    }
+    eu.passo(dt);
+  }
+}

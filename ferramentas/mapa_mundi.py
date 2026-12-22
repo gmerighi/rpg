@@ -1,0 +1,143 @@
+"""Mapa-múndi do jogo e medalhões das cidades. Uso: uv run --with pillow --with numpy --with scipy python ferramentas/mapa_mundi.py
+
+Se artes/mapa-mundi.jpeg existir, ela é a base; senão o mapa é desenhado aqui, provisório, a partir de jogo/dados/mapa.json.
+Nos dois casos a névoa cobre as regiões com "aberta": false. Abriu uma região nova? Mude o JSON e rode de novo.
+"""
+import json
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+from scipy.ndimage import gaussian_filter, zoom
+
+R = Path(__file__).resolve().parent.parent
+D = R / 'jogo/img'
+M = json.loads((R / 'jogo/dados/mapa.json').read_text())
+W, H = M['largura'], M['altura']
+rng = np.random.default_rng(21)
+TINTA = (38, 28, 24)
+COR = {'vila': (126, 168, 74), 'ruinas': (120, 132, 82), 'mina': (178, 140, 92), 'montanha': (222, 230, 238), 'arcana': (124, 104, 158), 'vulcao': (92, 62, 58)}
+
+
+def ruido(esc):
+    r = zoom(rng.standard_normal((H // esc + 3, W // esc + 3)), esc, order=1)[:H, :W]
+    r = gaussian_filter(r, esc / 2.5)
+    return r / np.abs(r).max()
+
+
+def mascara(pontos, folga=0):
+    im = Image.new('L', (W, H))
+    ImageDraw.Draw(im).polygon([tuple(p) for p in pontos], fill=255)
+    a = np.asarray(im, float) / 255
+    dx, dy = ruido(60) * 26, ruido(60) * 26  # borda irregular, sem fugir do contorno por onde se anda
+    y, x = np.mgrid[0:H, 0:W]
+    a = a[np.clip(y + dy, 0, H - 1).astype(int), np.clip(x + dx, 0, W - 1).astype(int)]
+    return gaussian_filter(a, 9 + folga)
+
+
+def desenhar():
+    mar = np.array([58, 112, 150.]) + ruido(90)[..., None] * 16
+    ms = {r['id']: mascara(r['terra']) for r in M['regioes']}
+    terra = np.clip(sum(ms.values()) * 1.6, 0, 1)
+    img = mar + gaussian_filter(terra, 22)[..., None] * np.array([46, 44, 26.])  # água rasa perto da costa
+    peso = np.stack([ms[k] for k in COR]) + 1e-6
+    chao = np.tensordot(np.array(list(COR.values()), float).T, peso / peso.sum(0), axes=1).transpose(1, 2, 0)
+    chao += (ruido(40) * 20 + ruido(12) * 9)[..., None]
+    a = (terra > .5)[..., None]
+    img = np.where(a, chao, img)
+    im = Image.fromarray(np.clip(img, 0, 255).astype('uint8'))
+    borda = Image.fromarray(((terra > .5) * 255).astype('uint8')).filter(ImageFilter.FIND_EDGES).filter(ImageFilter.MaxFilter(5))
+    im.paste(TINTA, mask=borda)
+    d = ImageDraw.Draw(im)
+    for e in M['estradas']:
+        t = np.linspace(0, len(e) - 1, 160)
+        p = np.stack([gaussian_filter(np.interp(t, range(len(e)), [q[i] for q in e]), 9, mode='nearest') for i in (0, 1)], 1)
+        p = [tuple(q) for q in p + np.sin(np.linspace(0, 14, 160))[:, None] * 5]
+        for larg, cor in ((26, (92, 70, 48)), (19, (206, 174, 120))):
+            d.line(p, fill=cor, width=larg, joint='curve')
+            for x, y in p: d.ellipse((x - larg / 2, y - larg / 2, x + larg / 2, y + larg / 2), fill=cor)
+    trilha = np.zeros((H, W), bool)
+    for e in M['estradas']:
+        for (x0, y0), (x1, y1) in zip(e, e[1:]):
+            for k in np.linspace(0, 1, 40):
+                x, y = int(x0 + (x1 - x0) * k), int(y0 + (y1 - y0) * k); trilha[max(0, y - 34):y + 66, max(0, x - 44):x + 44] = True
+    for x, y in [r['cidade'] for r in M['regioes']] + M['lugares']: trilha[max(0, y - 90):y + 130, max(0, x - 110):x + 110] = True
+    dono = np.array(list(COR))[peso.argmax(0)]
+    pes = []
+    for y in range(60, H - 30, 34):
+        for x in range(50, W - 40, 46):
+            x1, y1 = int(x + rng.integers(-18, 19)), int(y + rng.integers(-12, 13))
+            if terra[y1, x1] > .85 and not trilha[y1, x1]: pes.append((y1, x1, dono[y1, x1]))
+    dens = {'vila': .22, 'ruinas': .5, 'mina': .4, 'montanha': .5, 'arcana': .4, 'vulcao': .4}
+    for y, x, k in sorted(pes):
+        if rng.random() < dens[k]: enfeite(d, x, y, k)
+    cx, cy = next(r['cidade'] for r in M['regioes'] if r['id'] == 'vulcao')
+    vulcao(d, cx, cy - 60)
+    return im
+
+
+def enfeite(d, x, y, k):
+    s = rng.uniform(.8, 1.25)
+    def tri(w, h, cor, dy=0): d.polygon([(x - w * s, y - dy * s), (x, y - (h + dy) * s), (x + w * s, y - dy * s)], fill=cor, outline=TINTA, width=2)
+    def bola(dx, dy, r, cor): d.ellipse((x + (dx - r) * s, y + (dy - r) * s, x + (dx + r) * s, y + (dy + r) * s), fill=cor, outline=TINTA, width=2)
+    c = rng.random()
+    if k in ('vila', 'ruinas') and c < .8:
+        d.rectangle((x - 3 * s, y - 12 * s, x + 3 * s, y), fill=(98, 66, 42), outline=TINTA)
+        v = (86, 134, 56) if k == 'vila' else (72, 98, 58)
+        if c < .45: bola(0, -24, 16, v); bola(-5, -29, 7, tuple(i + 22 for i in v))
+        else: tri(16, 24, v, 10); tri(12, 22, tuple(i + 12 for i in v), 24)
+    elif k == 'ruinas': d.rectangle((x - 5 * s, y - 34 * s, x + 5 * s, y), fill=(168, 164, 148), outline=TINTA, width=2); d.rectangle((x - 9 * s, y - 6 * s, x + 9 * s, y), fill=(150, 146, 130), outline=TINTA, width=2)
+    elif k == 'mina': tri(30, 44, (146, 112, 78)); d.polygon([(x, y - 44 * s), (x + 30 * s, y), (x + 4 * s, y)], fill=(116, 86, 62))
+    elif k == 'montanha' and c < .6:
+        tri(34, 62, (138, 152, 170)); d.polygon([(x, y - 62 * s), (x - 15 * s, y - 34 * s), (x - 4 * s, y - 40 * s), (x + 5 * s, y - 32 * s), (x + 15 * s, y - 34 * s)], fill=(248, 250, 252), outline=TINTA)
+    elif k == 'montanha': tri(14, 34, (112, 146, 150), 6)
+    elif k == 'arcana': d.polygon([(x, y - 42 * s), (x + 9 * s, y - 26 * s), (x + 6 * s, y), (x - 6 * s, y), (x - 9 * s, y - 26 * s)], fill=(174, 128, 232) if c < .6 else (112, 176, 226), outline=TINTA, width=2)
+    elif k == 'vulcao' and c < .7: tri(26, 38, (70, 50, 50))
+    elif k == 'vulcao': d.ellipse((x - 20 * s, y - 8 * s, x + 20 * s, y + 6 * s), fill=(242, 112, 34), outline=(60, 24, 20), width=3)
+
+
+def vulcao(d, x, y):
+    d.polygon([(x - 250, y + 60), (x - 70, y - 210), (x + 70, y - 210), (x + 250, y + 60)], fill=(78, 54, 54), outline=TINTA, width=5)
+    d.polygon([(x + 70, y - 210), (x + 250, y + 60), (x + 60, y + 60), (x + 20, y - 190)], fill=(60, 42, 44))
+    d.ellipse((x - 72, y - 232, x + 72, y - 186), fill=(255, 158, 48), outline=TINTA, width=5)
+    for dx, y2 in ((-40, 30), (5, 58), (48, -20)):
+        p = [(x + dx * .7 + np.sin(t * 5 + dx) * 9 + dx * t, y - 200 + (y2 + 200) * t) for t in np.linspace(0, 1, 30)]
+        d.line(p, fill=(200, 60, 24), width=17, joint='curve'); d.line(p, fill=(255, 172, 60), width=8, joint='curve')
+
+
+def nevoa(im):
+    f = np.zeros((H, W))
+    for r in M['regioes']:
+        if not r['aberta']: f = np.maximum(f, mascara(r['terra'], 14))
+    for r in M['regioes']:
+        if r['aberta']: f *= 1 - mascara(r['terra'], 6)
+    f = np.clip(f * 1.3, 0, 1) * (.62 + ruido(120) * .16)
+    a = np.asarray(im, float)
+    return Image.fromarray(np.clip(a * (1 - f[..., None]) + np.array([34, 32, 52.]) * f[..., None], 0, 255).astype('uint8'))
+
+
+def medalhao(origem, nome, caixa, apagada=False):
+    """Recorte redondo de uma arte, com aro dourado. `caixa`: x, y e lado, em fração da largura da arte."""
+    im = Image.open(origem).convert('RGB'); x, y, l = (int(v * im.width) for v in caixa)
+    n = 4 * 150; im = im.crop((x, y, x + l, y + l)).resize((n, n), Image.LANCZOS)
+    if apagada: im = Image.blend(im, Image.new('RGB', im.size, (30, 28, 44)), .45)
+    m = Image.new('L', (n, n)); ImageDraw.Draw(m).ellipse((8, 8, n - 8, n - 8), fill=255)
+    s = Image.new('RGBA', (n, n)); s.paste(im, mask=m)
+    d = ImageDraw.Draw(s); d.ellipse((8, 8, n - 8, n - 8), outline=TINTA, width=44); d.ellipse((16, 16, n - 16, n - 16), outline=(126, 116, 112) if apagada else (242, 196, 107), width=26)
+    s.resize((150, 150), Image.LANCZOS).save(D / f'{nome}.webp', quality=88)
+
+
+if __name__ == '__main__':
+    arte = R / 'artes/mapa-mundi.jpeg'
+    base = Image.open(arte).convert('RGB').resize((W, H), Image.LANCZOS) if arte.exists() else desenhar()
+    if not arte.exists():
+        base.save(R / 'artes/mapa-mundi-rascunho.jpeg', quality=90)  # para anexar no prompt do Gemini
+    nevoa(base).save(D / 'mapa.webp', quality=84, method=4)
+    B = R / 'artes/batalhas/batalha-1-niveis-01-05-vila.jpeg'
+    for i, c in enumerate(((.055, 0, .13), (.64, .06, .22), (.1, .02, .22), (.36, .17, .26))): medalhao(B, f'lugar-mapa-{i}', c)
+    for r, f, c in (('ruinas', '2-niveis-06-10-ruinas', (.35, .06, .32)), ('mina', '3-niveis-11-15-mina', (.35, .06, .32)), ('montanha', '4-niveis-16-20-montanha', (.52, .02, .32)),
+                    ('arcana', '5-niveis-21-25-arcana', (.35, .04, .32)), ('vulcao', '6-niveis-26-30-vulcao', (.13, .01, .32))):
+        medalhao(R / f'artes/cidades/cidade-{f}.jpeg', f'cidade-mapa-{r}', c, apagada=not next(x for x in M['regioes'] if x['id'] == r)['aberta'])
+    for c in ('mage', 'rogue', 'dwarf'):  # armas que podem cair dos slimes
+        Image.open(R / f'sprites/armas/{c}-nivel-05.png').convert('RGBA').save(D / f'arma-{c}-5.webp', quality=86)
+    print('mapa', (D / 'mapa.webp').stat().st_size // 1024, 'KB')
