@@ -1,8 +1,10 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
-import { HEROIS, INIMIGOS, LUTAS, LUGARES, USOS_HABILIDADE, atributos, nivelDe, rolar, rolarGolpe, ataquesDe } from './dados.js';
-import { jogo, vencer } from './progresso.js';
-import { L, A, COR, texto, fundo, botao, trocarCena, entrar, barraVida, espera, tween, criarHeroi, criarInimigo, pular, ferir, golpear, adagar, aDistancia } from './base.js';
-import { clima, tocar, botaoSom } from './som.js';
+import { HEROIS, INIMIGOS, LUTAS, LUGARES, USOS_HABILIDADE, atributos, nivelDe, rolar, rolarGolpe, ataquesDe } from '../dados.js';
+import { jogo, vencer } from '../progresso.js';
+import { L, A, COR } from '../cores.js';
+import { texto, fundo, botao, trocarCena, entrar, barraVida, espera, tween } from '../interface.js';
+import { criarHeroi, criarInimigo, pular, ferir, golpear, adagar, aDistancia } from '../combate.js';
+import { clima, tocar, botaoSom } from '../som.js';
 
 const LUGAR_HEROI = { warrior: [430, 270], mage: [240, 350], rogue: [400, 470], dwarf: [230, 575] };
 const LUGAR_INIMIGO = [[860, 300], [980, 420], [850, 540]];

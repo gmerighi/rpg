@@ -1,10 +1,11 @@
 // Telas fora do mapa e das lutas: título, introdução, diálogo, resultado e grupo.
-import { VERSAO } from './versao.js';
-import { HEROIS, ITENS, LUGARES, XP_NIVEL, alcanceDe, atributos, nivelDe } from './dados.js';
-import { INTRO, CONVERSAS } from './falas.js';
-import { jogo, lerSalvo, comecarNovo, continuar, salvar, ETAPA_FIM } from './progresso.js';
-import { L, A, COR, texto, fundo, painel, botao, trocarCena, telaCheia, entrar } from './base.js';
-import { clima, tocar, botaoSom } from './som.js';
+import { VERSAO } from '../versao.js';
+import { HEROIS, ITENS, LUGARES, XP_NIVEL, alcanceDe, atributos, nivelDe } from '../dados.js';
+import { INTRO, CONVERSAS } from '../falas.js';
+import { jogo, lerSalvo, comecarNovo, continuar, salvar, ETAPA_FIM } from '../progresso.js';
+import { L, A, COR } from '../cores.js';
+import { texto, fundo, painel, botao, trocarCena, telaCheia, entrar } from '../interface.js';
+import { clima, tocar, botaoSom } from '../som.js';
 
 // O fim da história acontece na vila; no resto, o jogo volta para o mapa assim que o grupo está completo.
 const aposLuta = () => (jogo.grupo.length < 4 || (jogo.etapa === ETAPA_FIM && !jogo.fimContado) ? 'Vila' : 'Mapa');

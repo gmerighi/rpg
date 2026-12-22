@@ -1,5 +1,5 @@
 // Andar pelo cenário: Guerreiro na frente e companheiros no rastro dele. Usado pela vila e pelo mapa.
-import { criarHeroi } from './base.js';
+import { criarHeroi } from './combate.js';
 
 export class Caminhada {
   // livre(x, y): pode pisar ali? | alt: altura dos heróis | fila: distância entre um e outro, em px

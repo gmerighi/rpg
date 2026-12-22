@@ -1,10 +1,12 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares e slimes estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
-import { INIMIGOS, lutaSolta } from './dados.js';
-import { jogo, salvar, ETAPA_FIM } from './progresso.js';
-import { L, A, COR, texto, botao, trocarCena, entrar, criarInimigo, pular } from './base.js';
-import { Caminhada } from './andar.js';
-import { clima, botaoSom } from './som.js';
+import { INIMIGOS, lutaSolta } from '../dados.js';
+import { jogo, salvar, ETAPA_FIM } from '../progresso.js';
+import { L, A, COR } from '../cores.js';
+import { texto, botao, trocarCena, entrar } from '../interface.js';
+import { criarInimigo, pular } from '../combate.js';
+import { Caminhada } from '../andar.js';
+import { clima, botaoSom } from '../som.js';
 
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px

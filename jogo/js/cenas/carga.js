@@ -1,0 +1,38 @@
+// Carrega artes, sons e fontes, monta as animações e abre o título.
+import { CLASSES, INIMIGOS } from '../dados.js';
+import { L, A, COR } from '../cores.js';
+import { POSES, EFEITO_DE, PROJETEIS } from '../combate.js';
+import { carregarSons } from '../som.js';
+
+export class Carga extends Phaser.Scene {
+  constructor() { super('Carga'); }
+  preload() {
+    const barra = this.add.rectangle(L / 2 - 200, A / 2, 1, 8, COR.brasa).setOrigin(0, 0.5);
+    this.load.on('progress', (p) => { barra.width = 400 * p; });
+    carregarSons(this);
+    this.load.json('mapa', 'dados/mapa.json');
+    const img = (pasta, ...chaves) => chaves.forEach((k) => this.load.image(k, `img/${pasta}/${k}.webp`));
+    const serie = (nome, n) => Array.from({ length: n }, (_, i) => `${nome}-${i + 1}`);
+    img('cenarios', 'batalha-1', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6');
+    img('mapa', 'mapa', ...[0, 1, 2, 3].map((i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
+    img('inimigos', ...Object.keys(INIMIGOS));
+    for (const c of CLASSES) {
+      img('itens', `arma-${c}-1`, `arma-${c}-5`);
+      img('herois', `retrato-${c}`, ...serie(`${c}-golpe`, 6), ...Object.entries(POSES).flatMap(([p, n]) => serie(`${c}-${p}`, n)));
+    }
+    for (const e of Object.values(EFEITO_DE)) img('efeitos', ...serie(`fx-${e.nome}`, 5));
+    for (const p of Object.keys(PROJETEIS)) img('efeitos', ...serie(`fx-${p}`, 4));
+  }
+  create() {
+    const quadros = (k, n) => Array.from({ length: n }, (_, i) => ({ key: `${k}-${i + 1}` }));
+    const taxa = { idle: 3, walk: 9, defend: 4 };
+    for (const c of CLASSES) for (const [p, n] of Object.entries(POSES)) {
+      this.anims.create({ key: `${c}-${p}`, frames: quadros(`${c}-${p}`, n), frameRate: taxa[p], repeat: p === 'idle' || p === 'walk' ? -1 : 0 });
+    }
+    for (const e of Object.values(EFEITO_DE)) this.anims.create({ key: `fx-${e.nome}`, frames: quadros(`fx-${e.nome}`, 5), frameRate: 16 });
+    for (const p of Object.keys(PROJETEIS)) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
+    // o texto do jogo é desenhado uma vez: a fonte precisa ter chegado antes. Sem internet, segue com a do aparelho.
+    const fontes = Promise.all(['24px "Marcellus SC"', '24px "Alegreya Sans"'].map((f) => document.fonts.load(f, 'Açã'))).catch(() => {});
+    Promise.race([fontes, new Promise((ok) => { setTimeout(ok, 3000); })]).then(() => this.scene.start('Titulo'));
+  }
+}

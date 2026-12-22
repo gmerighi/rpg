@@ -1,11 +1,10 @@
-// Mede a dificuldade: roda a lógica real de turnos.js e tatico.js sem tela, com a camada visual (base.js) trocada
+// Mede a dificuldade: roda a lógica real de turnos.js e tatico.js sem tela, com a camada visual (interface.js e combate.js) trocada
 // por funções vazias. Uso: node jogo/testes/medir.mjs [lutas por caso]
 import { registerHooks } from 'node:module';
 
 const N = Number(process.argv[2]) || 150;
 const VISUAL = `
 const q = globalThis.qualquer;
-export const L = 1280, A = 720, COR = {};
 export const texto = q, fundo = q, botao = q, trocarCena = q, entrar = q, barraVida = q, efeito = q;
 export const espera = async () => {}, tween = async () => {}, projetil = async () => {};
 export const aDistancia = (c) => c === 'mage' || c === 'rogue';
@@ -25,12 +24,12 @@ globalThis.Phaser = {
   Utils: { Array: { GetRandom: (a) => a[Math.floor(Math.random() * a.length)] } },
 };
 registerHooks({ resolve(alvo, ctx, prox) {
-  if (alvo === './base.js') return { url: `data:text/javascript,${encodeURIComponent(VISUAL)}`, shortCircuit: true };
-  if (alvo === './som.js') return { url: 'data:text/javascript,const q = globalThis.qualquer; export const clima = q, tocar = q, botaoSom = q;', shortCircuit: true };
+  if (/\/(interface|combate)\.js$/.test(alvo)) return { url: `data:text/javascript,${encodeURIComponent(VISUAL)}`, shortCircuit: true };
+  if (alvo.endsWith('/som.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const clima = q, tocar = q, botaoSom = q;', shortCircuit: true };
   return prox(alvo, ctx);
 } });
-const { Turnos } = await import('../js/turnos.js');
-const { Tatico } = await import('../js/tatico.js');
+const { Turnos } = await import('../js/cenas/turnos.js');
+const { Tatico } = await import('../js/cenas/tatico.js');
 const { jogo } = await import('../js/progresso.js');
 const { CLASSES, HEROIS, ataquesDe } = await import('../js/dados.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });

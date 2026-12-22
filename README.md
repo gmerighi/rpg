@@ -26,6 +26,9 @@ Abra http://127.0.0.1:8766.
 | `jogo/` | O jogo |
 | `jogo/js/dados.js` | Heróis, inimigos, itens, lutas e níveis |
 | `jogo/js/falas.js` | Falas |
+| `jogo/js/cenas/` | As telas: título, vila, mapa, turnos e tático |
+| `jogo/js/habilidades.js` | Habilidades no modo tático |
+| `jogo/img/` | Imagens leves, separadas por tipo |
 | `jogo/dados/mapa.json` | Regiões, estradas, lugares e slimes do mapa |
 | `jogo/testes/` | Testes no Chrome e medição de dificuldade |
 | `artes/`, `sprites/` | Artes originais e recortadas |

@@ -1,9 +1,10 @@
-import { Carga, L, A } from './base.js';
-import { Titulo, Intro, Dialogo, Resultado, Grupo } from './telas.js';
-import { Mapa } from './mapa.js';
-import { Vila } from './vila.js';
-import { Turnos } from './turnos.js';
-import { Tatico } from './tatico.js';
+import { L, A } from './cores.js';
+import { Carga } from './cenas/carga.js';
+import { Titulo, Intro, Dialogo, Resultado, Grupo } from './cenas/telas.js';
+import { Mapa } from './cenas/mapa.js';
+import { Vila } from './cenas/vila.js';
+import { Turnos } from './cenas/turnos.js';
+import { Tatico } from './cenas/tatico.js';
 
 window.jogo = new Phaser.Game({
   type: Phaser.AUTO, parent: 'jogo', width: L, height: A, backgroundColor: '#0a0708',

@@ -124,7 +124,7 @@ def medalhao(origem, nome, caixa, apagada=False):
     m = Image.new('L', (n, n)); ImageDraw.Draw(m).ellipse((8, 8, n - 8, n - 8), fill=255)
     s = Image.new('RGBA', (n, n)); s.paste(im, mask=m)
     d = ImageDraw.Draw(s); d.ellipse((8, 8, n - 8, n - 8), outline=TINTA, width=44); d.ellipse((16, 16, n - 16, n - 16), outline=(126, 116, 112) if apagada else (242, 196, 107), width=26)
-    s.resize((150, 150), Image.LANCZOS).save(D / f'{nome}.webp', quality=88)
+    s.resize((150, 150), Image.LANCZOS).save(D / f'mapa/{nome}.webp', quality=88)
 
 
 if __name__ == '__main__':
@@ -132,12 +132,12 @@ if __name__ == '__main__':
     base = Image.open(arte).convert('RGB').resize((W, H), Image.LANCZOS) if arte.exists() else desenhar()
     if not arte.exists():
         base.save(R / 'artes/mapa-mundi-rascunho.jpeg', quality=90)  # para anexar no prompt do Gemini
-    nevoa(base).save(D / 'mapa.webp', quality=84, method=4)
+    nevoa(base).save(D / 'mapa/mapa.webp', quality=84, method=4)
     B = R / 'artes/batalhas/batalha-1-niveis-01-05-vila.jpeg'
     for i, c in enumerate(((.055, 0, .13), (.64, .06, .22), (.1, .02, .22), (.36, .17, .26))): medalhao(B, f'lugar-mapa-{i}', c)
     for r, f, c in (('ruinas', '2-niveis-06-10-ruinas', (.35, .06, .32)), ('mina', '3-niveis-11-15-mina', (.35, .06, .32)), ('montanha', '4-niveis-16-20-montanha', (.52, .02, .32)),
                     ('arcana', '5-niveis-21-25-arcana', (.35, .04, .32)), ('vulcao', '6-niveis-26-30-vulcao', (.13, .01, .32))):
         medalhao(R / f'artes/cidades/cidade-{f}.jpeg', f'cidade-mapa-{r}', c, apagada=not next(x for x in M['regioes'] if x['id'] == r)['aberta'])
     for c in ('mage', 'rogue', 'dwarf'):  # armas que podem cair dos slimes
-        Image.open(R / f'sprites/armas/{c}-nivel-05.png').convert('RGBA').save(D / f'arma-{c}-5.webp', quality=86)
-    print('mapa', (D / 'mapa.webp').stat().st_size // 1024, 'KB')
+        Image.open(R / f'sprites/armas/{c}-nivel-05.png').convert('RGBA').save(D / f'itens/arma-{c}-5.webp', quality=86)
+    print('mapa', (D / 'mapa/mapa.webp').stat().st_size // 1024, 'KB')

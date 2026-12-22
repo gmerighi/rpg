@@ -1,9 +1,11 @@
 // Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
-import { LUGARES, LUTAS, INIMIGOS } from './dados.js';
-import { jogo, salvar, ETAPA_CHEFE, ETAPA_FIM } from './progresso.js';
-import { L, A, COR, fundo, botao, conversar, trocarCena, entrar, criarHeroi, criarInimigo } from './base.js';
-import { Caminhada } from './andar.js';
-import { clima, botaoSom } from './som.js';
+import { LUGARES, LUTAS, INIMIGOS } from '../dados.js';
+import { jogo, salvar, ETAPA_CHEFE, ETAPA_FIM } from '../progresso.js';
+import { L, A, COR } from '../cores.js';
+import { fundo, botao, conversar, trocarCena, entrar } from '../interface.js';
+import { criarHeroi, criarInimigo } from '../combate.js';
+import { Caminhada } from '../andar.js';
+import { clima, botaoSom } from '../som.js';
 
 const PERTO = 95;
 

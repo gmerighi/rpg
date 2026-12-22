@@ -1,19 +1,13 @@
 // Luta do chefe, em casas: o Slime Vermelho ocupa 2x2, cospe fogo numa área marcada e chama reforço na metade da vida.
-import { HEROIS, INIMIGOS, CHEFE, LUGARES, LUTAS, USOS_HABILIDADE, alcanceDe, atributos, nivelDe, rolar, rolarGolpe, ataquesDe } from './dados.js';
-import { jogo, vencer } from './progresso.js';
-import { COR, texto, fundo, botao, trocarCena, entrar, barraVida, espera, tween, criarHeroi, criarInimigo, pular, ferir, golpear, adagar, projetil, efeito, aDistancia } from './base.js';
-import { clima, tocar, botaoSom } from './som.js';
+import { HEROIS, INIMIGOS, CHEFE, LUGARES, LUTAS, USOS_HABILIDADE, alcanceDe, atributos, nivelDe, rolar, rolarGolpe, ataquesDe } from '../dados.js';
+import { jogo, vencer } from '../progresso.js';
+import { COR } from '../cores.js';
+import { texto, fundo, botao, trocarCena, entrar, barraVida, espera, tween } from '../interface.js';
+import { criarHeroi, criarInimigo, pular, ferir, golpear, adagar, projetil, efeito, aDistancia } from '../combate.js';
+import { clima, tocar, botaoSom } from '../som.js';
+import { COLS, LINHAS, C, OX, OY, chave, casas, dist } from '../grade.js';
+import { habilidades } from '../habilidades.js';
 import { derrota } from './turnos.js';
-
-const { cols: COLS, linhas: LINHAS, casa: C, ox: OX, oy: OY } = CHEFE;
-const chave = (c, r) => `${c},${r}`;
-const casas = (u, c = u.c, r = u.r) => {
-  const out = [];
-  for (let i = 0; i < u.tam; i++) for (let j = 0; j < u.tam; j++) out.push([c + i, r + j]);
-  return out;
-};
-// menor distância entre duas unidades, contando todas as casas que ocupam
-const dist = (a, b, c = a.c, r = a.r) => Math.min(...casas(a, c, r).flatMap(([x, y]) => casas(b).map(([p, q]) => Math.abs(x - p) + Math.abs(y - q))));
 
 export class Tatico extends Phaser.Scene {
   constructor() { super('Tatico'); }
@@ -102,70 +96,6 @@ export class Tatico extends Phaser.Scene {
   }
   soltar() { this.sel = null; this.moveu = false; this.mira = null; this.alcance = new Map(); this.alvos = []; }
 
-  // ---- habilidades ----
-  // Casas onde a habilidade em área pode ser centrada.
-  centros(u) {
-    const { area } = HEROIS[u.cls].hab.tatico, out = [];
-    if (area === 'volta') return [[u.c, u.r]];
-    for (let c = 0; c < COLS; c++) for (let r = 0; r < LINHAS; r++) if (Math.abs(c - u.c) + Math.abs(r - u.r) <= u.alc) out.push([c, r]);
-    return out;
-  }
-  // Todos os que estão na área, dos dois lados. Só a martelada poupa quem golpeia.
-  naArea(u, [c, r]) {
-    const { area, raio } = HEROIS[u.cls].hab.tatico;
-    return this.todos.filter((o) => o.vivo && !(area === 'volta' && o === u) && casas(o).some(([x, y]) => Math.abs(x - c) <= raio && Math.abs(y - r) <= raio));
-  }
-  podeHab(u) {
-    if (!u?.usos) return false;
-    if (!HEROIS[u.cls].hab.tatico) return this.noAlcance(u).length > 0;
-    return this.centros(u).some((p) => this.naArea(u, p).some((o) => !o.heroi));
-  }
-  mirarHab() {
-    const u = this.sel;
-    if (this.ocupado || this.fim || !this.podeHab(u)) return;
-    const t = HEROIS[u.cls].hab.tatico;
-    this.alcance = new Map();
-    this.alvos = t ? [] : this.noAlcance(u);
-    this.mira = { area: !!t, centros: t ? this.centros(u) : [], centro: t?.area === 'volta' ? [u.c, u.r] : null };
-  }
-  largarMira() {
-    const u = this.sel;
-    this.mira = null;
-    if (!u) return;
-    this.alcance = this.moveu ? new Map() : this.alcancar(u);
-    this.alvos = this.noAlcance(u);
-  }
-  tocarMira(c, r, u) {
-    const m = this.mira;
-    if (!m.area) { if (this.alvos.includes(u)) this.usarHab([u]); return; }
-    if (m.centro && m.centro[0] === c && m.centro[1] === r) { this.confirmar(); return; } // segundo toque na mesma casa
-    if (HEROIS[this.sel.cls].hab.tatico.area === 'mira' && m.centros.some(([x, y]) => x === c && y === r)) m.centro = [c, r];
-  }
-  miraVale() { return !!this.mira?.centro && this.naArea(this.sel, this.mira.centro).some((o) => !o.heroi); }
-  confirmar() { if (!this.ocupado && this.miraVale()) this.usarHab(this.naArea(this.sel, this.mira.centro), this.mira.centro); }
-
-  async usarHab(alvos, centro = null) {
-    const u = this.sel, hab = HEROIS[u.cls].hab;
-    this.ocupado = true; this.mira = null; this.alcance = new Map(); this.alvos = [];
-    u.usos -= 1;
-    if (centro) {
-      const p = { x: OX + (centro[0] + 0.5) * C, y: OY + (centro[1] + 0.5) * C };
-      if (p.x !== u.spr.x) u.spr.setFlipX(p.x < u.spr.x);
-      await golpear(this, u, [{ spr: p, alt: 0 }], async () => {
-        efeito(this, u.cls, p.x, p.y, 1.9);
-        this.cameras.main.shake(180, 0.006);
-        await Promise.all(alvos.map((a) => ferir(this, a, rolar(u.atk, hab.tatico.mult))));
-      });
-    } else {
-      const [a] = alvos, dx = a.spr.x - u.spr.x, dy = a.spr.y - u.spr.y;
-      if (dx) u.spr.setFlipX(dx < 0);
-      for (let i = 0; i < hab.golpes && a.vivo; i++) {
-        await golpear(this, u, [a], (o) => ferir(this, o, rolar(u.atk, hab.mult)), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
-      }
-    }
-    this.ocupado = false;
-    if (!this.acabou()) this.gastar(u);
-  }
   // Mostra só os botões que valem agora.
   botoes() {
     const u = this.ocupado || this.fim ? null : this.sel, area = !!u && !!this.mira?.area;
@@ -304,18 +234,12 @@ export class Tatico extends Phaser.Scene {
     }
     for (const n of this.alcance.values()) if (n.d) casa(n.c, n.r, 0x5fb0ff, 0.42);
     for (const a of this.alvos) for (const [c, r] of casas(a)) casa(c, r, 0xff3b3b, pulso + 0.1);
-    if (this.mira?.area) {
-      for (const [c, r] of this.mira.centros) casa(c, r, 0xb06bff, 0.22);
-      if (this.mira.centro) {
-        const [cc, cr] = this.mira.centro, { raio } = HEROIS[this.sel.cls].hab.tatico;
-        for (let c = cc - raio; c <= cc + raio; c++) for (let r = cr - raio; r <= cr + raio; r++) if (c >= 0 && r >= 0 && c < COLS && r < LINHAS) casa(c, r, 0xb06bff, pulso + 0.1);
-        // quem vai ser atingido, amigo ou inimigo, fica com a casa vermelha
-        for (const o of this.naArea(this.sel, this.mira.centro)) for (const [c, r] of casas(o)) casa(c, r, 0xff3b3b, pulso + 0.15);
-      }
-    }
+    this.desenharMira(casa, pulso);
     if (this.sel) m.lineStyle(4, COR.ouroN, 1).strokeRect(OX + this.sel.c * C + 2, OY + this.sel.r * C + 2, C - 4, C - 4);
     this.barras.clear();
     for (const u of this.todos) if (u.vivo && u !== this.chefe) barraVida(this.barras, u.spr.x - 26, u.spr.y + 1, 52, 7, u.vida / u.max, u.heroi);
     barraVida(this.barras, 440, 62, 400, 16, this.chefe.vida / this.chefe.max, false);
   }
 }
+
+Object.assign(Tatico.prototype, habilidades);
