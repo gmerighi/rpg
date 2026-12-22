@@ -6,3 +6,5 @@ node_modules/
 __pycache__/
 .DS_Store
 ._*
+# vídeos prontos e quadros ficam só no disco (são pesados)
+videos/**/*.mp4

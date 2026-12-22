@@ -1,0 +1,87 @@
+1
+00:00:00,250 --> 00:00:02,089
+O Ceifador partiu
+
+2
+00:00:02,129 --> 00:00:03,819
+a última chama do mundo.
+
+3
+00:00:04,000 --> 00:00:06,120
+E as forjas se apagaram,
+
+4
+00:00:06,160 --> 00:00:07,819
+cidade por cidade.
+
+5
+00:00:07,859 --> 00:00:09,959
+Só quatro ainda têm fogo.
+
+6
+00:00:09,999 --> 00:00:12,109
+E vão atrás de cada brasa.
+
+7
+00:00:12,349 --> 00:00:13,750
+A Última Forja:
+
+8
+00:00:13,800 --> 00:00:15,700
+o RPG que estou criando com IA.
+
+9
+00:00:15,949 --> 00:00:17,460
+São dez fases.
+
+10
+00:00:17,500 --> 00:00:18,820
+Slimes na vila.
+
+11
+00:00:19,175 --> 00:00:20,575
+Goblins na entrada.
+
+12
+00:00:20,975 --> 00:00:23,675
+E os mortos acordando nas ruínas.
+
+13
+00:00:23,714 --> 00:00:25,304
+Um templo enterrado.
+
+14
+00:00:25,675 --> 00:00:27,315
+Golens de pedra.
+
+15
+00:00:27,625 --> 00:00:30,855
+E um exército de orcs dentro da mina.
+
+16
+00:00:30,894 --> 00:00:32,504
+Um inverno sem fim.
+
+17
+00:00:32,544 --> 00:00:34,274
+Uma cidade que se rendeu.
+
+18
+00:00:34,524 --> 00:00:36,134
+Um caminho de lava.
+
+19
+00:00:36,625 --> 00:00:38,604
+E, no final, ele.
+
+20
+00:00:43,625 --> 00:00:45,494
+Agora eu quero a sua ajuda.
+
+21
+00:00:46,024 --> 00:00:47,564
+Que dica você dá pro jogo?
+
+22
+00:00:48,325 --> 00:00:49,085
+Comenta aí.
