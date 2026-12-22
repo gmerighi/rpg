@@ -3,7 +3,7 @@ import { VERSAO } from './versao.js';
 import { HEROIS, ITENS, LUGARES, XP_NIVEL, alcanceDe, atributos, nivelDe } from './dados.js';
 import { INTRO, CONVERSAS } from './falas.js';
 import { jogo, lerSalvo, comecarNovo, continuar, salvar, ETAPA_FIM } from './progresso.js';
-import { L, A, COR, texto, fundo, painel, botao, trocarCena, entrar } from './base.js';
+import { L, A, COR, texto, fundo, painel, botao, trocarCena, telaCheia, entrar } from './base.js';
 import { clima, tocar, botaoSom } from './som.js';
 
 // O fim da história acontece na vila; no resto, o jogo volta para o mapa assim que o grupo está completo.
@@ -20,10 +20,10 @@ export class Titulo extends Phaser.Scene {
     texto(this, L / 2, 230, 'A Última Forja', 104, { titulo: true, color: COR.ouro });
     texto(this, L - 60, A - 34, VERSAO, 24);
     const salvo = lerSalvo();
-    const inicio = () => { comecarNovo(); trocarCena(this, 'Intro'); };
+    const inicio = () => { telaCheia(); comecarNovo(); trocarCena(this, 'Intro'); };
     const menu = [];
     if (salvo?.intro) {
-      menu.push(botao(this, L / 2, 440, 320, 76, 'Continuar', () => { continuar(); trocarCena(this, aposLuta()); }, { principal: true, tam: 34 }));
+      menu.push(botao(this, L / 2, 440, 320, 76, 'Continuar', () => { telaCheia(); continuar(); trocarCena(this, aposLuta()); }, { principal: true, tam: 34 }));
       menu.push(botao(this, L / 2, 540, 320, 76, 'Novo jogo', () => {
         menu.forEach((b) => b.setVisible(false));
         texto(this, L / 2, 420, 'Apagar o progresso salvo?', 34);

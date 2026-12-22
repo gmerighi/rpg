@@ -155,6 +155,8 @@ a:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
 .chamado p { font-size: 1.15em; }
 .chamado h2 { margin: .35em auto .5em; font-size: clamp(2.6rem, 1rem + 5.6vw, 6.2rem); color: var(--ouro); max-width: 13ch; text-shadow: 0 0 50px rgb(255 122 42 / .5), 0 3px 0 rgb(60 22 4 / .9); }
 .acoes { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
+.capa .acoes { justify-content: flex-start; }
+#jogo .acoes { margin-top: 3rem; }
 .roda { bottom: calc(var(--alt) * .05); }
 .roda img { height: min(calc(var(--alt) * .3), 23vw); }
 .roda img:nth-child(2) { margin-right: 13vw; }

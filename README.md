@@ -2,6 +2,7 @@
 
 RPG 2D para navegador, feito com [Phaser](https://phaser.io) 4 e criado com IA.
 
+- Jogar: https://forja.glamos.online/jogar/
 - Site: https://forja.glamos.online
 - História e fases: [historia.md](historia.md)
 - Versões: [CHANGELOG.md](CHANGELOG.md)
@@ -44,3 +45,11 @@ Antes do pull request, rode os testes. Eles usam o Google Chrome, o [uv](https:/
 uv run --with playwright python jogo/testes/testar.py /tmp/telas
 node jogo/testes/medir.mjs
 ```
+
+## Licença
+
+- **Código:** [MIT](LICENSE).
+- **Artes, sons, história, falas, personagens e o nome "A Última Forja":** direitos reservados. Veja [LICENCA-ARTES.md](LICENCA-ARTES.md).
+- **Bibliotecas:** Phaser ([MIT](jogo/lib/LICENSE-phaser.md)) e GSAP ([licença própria](https://gsap.com/standard-license)).
+
+O código enviado por pull request entra sob a mesma licença MIT.

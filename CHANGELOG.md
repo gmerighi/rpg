@@ -2,6 +2,13 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.1.1 (22/12/2026)
+
+- Dá para jogar pelo site: https://forja.glamos.online/jogar/
+- No celular, abre em tela cheia e deitado, onde o aparelho permite
+- Mesmas fontes do site em qualquer aparelho
+- Licenças: MIT para o código; artes, sons, história e nome reservados
+
 ## 0.1.0 (22/12/2026)
 
 Primeira versão jogável: fase 1, "A noite sem fogo".

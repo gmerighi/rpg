@@ -50,11 +50,19 @@ export class Carga extends Phaser.Scene {
     }
     for (const e of Object.values(EFEITO_DE)) this.anims.create({ key: `fx-${e.nome}`, frames: quadros(`fx-${e.nome}`, 5), frameRate: 16 });
     for (const p of Object.keys(PROJETEIS)) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
-    this.scene.start('Titulo');
+    // o texto do jogo é desenhado uma vez: a fonte precisa ter chegado antes. Sem internet, segue com a do aparelho.
+    const fontes = Promise.all(['24px "Marcellus SC"', '24px "Alegreya Sans"'].map((f) => document.fonts.load(f, 'Açã'))).catch(() => {});
+    Promise.race([fontes, new Promise((ok) => { setTimeout(ok, 3000); })]).then(() => this.scene.start('Titulo'));
   }
 }
 
 // ---- tela ----
+// No celular, tela cheia e deitada. Precisa vir de um toque; onde não existe (iPhone), o jogo segue normal.
+export function telaCheia() {
+  if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+}
+
 export function texto(scene, x, y, str, tam = 26, extra = {}) {
   const { titulo, ...resto } = extra;
   return scene.add.text(x, y, str, {

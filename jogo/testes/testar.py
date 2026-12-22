@@ -53,12 +53,21 @@ class Servidor(ThreadingHTTPServer):
         pass  # navegador que fecha no meio de um download
 
 
+# A mesma política do nginx em forja.glamos.online: o que ela bloquear lá tem de falhar aqui.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+       "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+
+
 class Mudo(SimpleHTTPRequestHandler):
     faltando = []  # endereços que deram 404 (cada parte roda no próprio processo)
 
     def send_error(self, code, *a, **k):
         self.faltando.append(self.path)
         super().send_error(code, *a, **k)
+
+    def end_headers(self):
+        self.send_header('Content-Security-Policy', CSP)
+        super().end_headers()
 
     def log_message(self, *a):
         pass
@@ -74,7 +83,7 @@ class Tela:
         self.srv = Servidor(('127.0.0.1', 0), partial(Mudo, directory=str(JOGO)))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.nav = p.chromium.launch(channel='chrome', headless=True, args=['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'])
-        self.pg = self.nav.new_context(viewport={'width': 1280, 'height': 720}, **ctx).new_page()
+        self.pg = self.nav.new_context(**{'viewport': {'width': 1280, 'height': 720}, **ctx}).new_page()
         self.pasta, self.erros = pasta, []
         self.url = f'http://127.0.0.1:{self.srv.server_port}/'
         if progresso is not None:  # grava antes de abrir o jogo, numa página leve do mesmo endereço
@@ -153,6 +162,28 @@ def comeco(p, pasta):
     t.pg.wait_for_timeout(500)
     t.foto('03-vila')
     assert t.dados()['intro']
+    t.fechar()
+
+
+def celular(p, pasta):
+    """No celular deitado: tela cheia no primeiro toque, fontes do site e a introdução inteira por toque."""
+    t = Tela(p, pasta, viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    assert t.pg.evaluate("['Marcellus SC', 'Alegreya Sans'].every((f) => [...document.fonts].some((x) => x.family.includes(f) && x.status === 'loaded'))")
+
+    def tocar(x, y):  # coordenadas do jogo (1280x720) para as da tela
+        q = t.pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x, r.y, r.width]; })()")
+        t.pg.touchscreen.tap(q[0] + x * q[2] / 1280, q[1] + y * q[2] / 1280)
+        t.pg.wait_for_timeout(260)
+    t.foto('50-celular')
+    tocar(640, 480)
+    t.cena('Intro')
+    assert t.pg.evaluate('!!document.fullscreenElement'), 'não entrou em tela cheia'
+    t.pg.wait_for_timeout(600)
+    for _ in range(4):
+        tocar(500, 300)
+    t.cena('Vila')
+    t.pg.wait_for_timeout(500)
+    t.foto('51-celular-vila')
     t.fechar()
 
 
@@ -403,7 +434,7 @@ def final(p, pasta):
 
 
 PARTES = {
-    'comeco': comeco, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa,
+    'comeco': comeco, 'celular': celular, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa,
 }
 
 
