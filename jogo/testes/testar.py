@@ -187,6 +187,34 @@ def celular(p, pasta):
     t.fechar()
 
 
+def aplicativo(p, pasta):
+    """PWA: guarda tudo na primeira visita, abre com o servidor desligado e cabe na parte visível quando uma barra cobre a tela."""
+    t = Tela(p, pasta, viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True)
+    app = t.pg.evaluate("fetch('manifest.json').then((r) => r.json())")
+    for i in app['icons']:
+        lado = t.pg.evaluate("(s) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(`${i.naturalWidth}x${i.naturalHeight}`); i.onerror = () => ok('falhou'); i.src = s; })", i['src'])
+        assert lado == i['sizes'], (i, lado)
+    problemas = [e for e in t.pg.context.new_cdp_session(t.pg).send('Page.getInstallabilityErrors')['installabilityErrors'] if e['errorId'] != 'in-incognito']  # o teste roda anônimo
+    assert not problemas, problemas
+    usados = "[...new Set(performance.getEntriesByType('resource').map((r) => r.name))].length"
+    t.pg.wait_for_function(f"async () => (await (await caches.open('a-ultima-forja')).keys()).length >= {usados}", timeout=9000)
+    # barra do navegador por cima: a parte visível fica menor que a janela
+    t.pg.evaluate("Object.defineProperty(visualViewport, 'height', { value: 300, configurable: true }); visualViewport.dispatchEvent(new Event('resize'));")
+    t.pg.wait_for_timeout(300)
+    r = t.pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.top, r.bottom, r.width / r.height]; })()")
+    assert r[0] >= 0 and r[1] <= 300 and abs(r[2] - 16 / 9) < 0.02, r
+    t.srv.shutdown()
+    t.srv.server_close()
+    t.pg.reload()
+    t.preparar()
+    assert t.pg.evaluate("[...document.fonts].length") == 2, 'fontes sem internet'
+    t.pg.touchscreen.tap(422, 260)
+    t.cena('Intro')
+    t.foto('52-sem-internet')
+    t.nav.close()
+    assert not Mudo.faltando, Mudo.faltando
+
+
 def companheiros(p, pasta):
     """Chama os três companheiros e entra na primeira luta, só com cliques."""
     t = Tela(p, pasta, salvo(grupo=['warrior']))
@@ -434,7 +462,7 @@ def final(p, pasta):
 
 
 PARTES = {
-    'comeco': comeco, 'celular': celular, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa,
+    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa,
 }
 
 

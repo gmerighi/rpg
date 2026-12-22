@@ -53,6 +53,6 @@ node jogo/testes/medir.mjs
 
 - **Código:** [MIT](LICENSE).
 - **Artes, sons, história, falas, personagens e o nome "A Última Forja":** direitos reservados. Veja [LICENCA-ARTES.md](LICENCA-ARTES.md).
-- **Bibliotecas:** Phaser ([MIT](jogo/lib/LICENSE-phaser.md)) e GSAP ([licença própria](https://gsap.com/standard-license)).
+- **Bibliotecas:** Phaser ([MIT](jogo/lib/LICENSE-phaser.md)) e GSAP ([licença própria](https://gsap.com/standard-license)). As fontes em `jogo/fontes/` usam a licença [OFL](https://openfontlicense.org).
 
 O código enviado por pull request entra sob a mesma licença MIT.

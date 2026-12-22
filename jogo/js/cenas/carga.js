@@ -2,16 +2,24 @@
 import { CLASSES, INIMIGOS } from '../dados.js';
 import { L, A, COR } from '../cores.js';
 import { POSES, EFEITO_DE, PROJETEIS } from '../combate.js';
+import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
+import { guardarParaOffline } from '../aparelho.js';
 
 export class Carga extends Phaser.Scene {
   constructor() { super('Carga'); }
   preload() {
     const barra = this.add.rectangle(L / 2 - 200, A / 2, 1, 8, COR.brasa).setOrigin(0, 0.5);
     this.load.on('progress', (p) => { barra.width = 400 * p; });
+    // lidas como dado, e não por CSS: a política do site só aceita fonte de fora, e estas precisam abrir sem internet
+    this.fontes = Promise.all([['Marcellus SC', 'marcellus-sc'], ['Alegreya Sans', 'alegreya-sans-500']].map(async ([nome, arq]) => {
+      const r = await fetch(`fontes/${arq}.woff2`);
+      document.fonts.add(await new FontFace(nome, await r.arrayBuffer()).load());
+    })).catch(() => {});
     carregarSons(this);
     this.load.json('mapa', 'dados/mapa.json');
-    const img = (pasta, ...chaves) => chaves.forEach((k) => this.load.image(k, `img/${pasta}/${k}.webp`));
+    // a versão no endereço faz a arte nova aparecer na hora: o servidor manda guardar imagem por 7 dias
+    const img = (pasta, ...chaves) => chaves.forEach((k) => this.load.image(k, `img/${pasta}/${k}.webp?v=${VERSAO}`));
     const serie = (nome, n) => Array.from({ length: n }, (_, i) => `${nome}-${i + 1}`);
     img('cenarios', 'batalha-1', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6');
     img('mapa', 'mapa', ...[0, 1, 2, 3].map((i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
@@ -31,8 +39,7 @@ export class Carga extends Phaser.Scene {
     }
     for (const e of Object.values(EFEITO_DE)) this.anims.create({ key: `fx-${e.nome}`, frames: quadros(`fx-${e.nome}`, 5), frameRate: 16 });
     for (const p of Object.keys(PROJETEIS)) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
-    // o texto do jogo é desenhado uma vez: a fonte precisa ter chegado antes. Sem internet, segue com a do aparelho.
-    const fontes = Promise.all(['24px "Marcellus SC"', '24px "Alegreya Sans"'].map((f) => document.fonts.load(f, 'Açã'))).catch(() => {});
-    Promise.race([fontes, new Promise((ok) => { setTimeout(ok, 3000); })]).then(() => this.scene.start('Titulo'));
+    // o texto do jogo é desenhado uma vez: a fonte precisa ter chegado antes. Se falhar, segue com a do aparelho.
+    Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })]).then(() => { this.scene.start('Titulo'); guardarParaOffline(); });
   }
 }

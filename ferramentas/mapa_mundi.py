@@ -56,11 +56,12 @@ def desenhar():
         for larg, cor in ((26, (92, 70, 48)), (19, (206, 174, 120))):
             d.line(p, fill=cor, width=larg, joint='curve')
             for x, y in p: d.ellipse((x - larg / 2, y - larg / 2, x + larg / 2, y + larg / 2), fill=cor)
+    caminho = (np.asarray(im)[..., 0] > 180) & (np.asarray(im)[..., 2] < 140)  # não planta grama na estrada
     trilha = np.zeros((H, W), bool)
     for e in M['estradas']:
         for (x0, y0), (x1, y1) in zip(e, e[1:]):
             for k in np.linspace(0, 1, 40):
-                x, y = int(x0 + (x1 - x0) * k), int(y0 + (y1 - y0) * k); trilha[max(0, y - 34):y + 66, max(0, x - 44):x + 44] = True
+                x, y = int(x0 + (x1 - x0) * k), int(y0 + (y1 - y0) * k); trilha[max(0, y - 34):y + 112, max(0, x - 52):x + 52] = True
     for x, y in [r['cidade'] for r in M['regioes']] + M['lugares']: trilha[max(0, y - 90):y + 130, max(0, x - 110):x + 110] = True
     dono = np.array(list(COR))[peso.argmax(0)]
     pes = []
@@ -68,29 +69,69 @@ def desenhar():
         for x in range(50, W - 40, 46):
             x1, y1 = int(x + rng.integers(-18, 19)), int(y + rng.integers(-12, 13))
             if terra[y1, x1] > .85 and not trilha[y1, x1]: pes.append((y1, x1, dono[y1, x1]))
-    dens = {'vila': .22, 'ruinas': .5, 'mina': .4, 'montanha': .5, 'arcana': .4, 'vulcao': .4}
+    grama(im, (terra > .9) & (dono == 'vila') & ~caminho)
+    dens = {'vila': .2, 'ruinas': .42, 'mina': .4, 'montanha': .5, 'arcana': .4, 'vulcao': .4}
     for y, x, k in sorted(pes):
-        if rng.random() < dens[k]: enfeite(d, x, y, k)
+        if rng.random() < dens[k]: enfeite(im, d, x, y, k)
     cx, cy = next(r['cidade'] for r in M['regioes'] if r['id'] == 'vulcao')
     vulcao(d, cx, cy - 60)
     return im
 
 
-def enfeite(d, x, y, k):
+def arvores():
+    """Carvalho e pinheiro recortados da arte da batalha 1, com variações de cor e, para a montanha, de neve."""
+    def tom(a, r, g, b):
+        c = a.convert('RGB'); c = Image.merge('RGB', [canal.point(lambda v, f=f: min(255, int(v * f))) for canal, f in zip(c.split(), (r, g, b))])
+        c.putalpha(a.getchannel('A')); return c
+
+    def nevada(a):
+        # a neve pousa onde a luz bate e mais no alto de cada camada de galhos
+        n = np.asarray(a, float).copy(); luz = n[..., :3].mean(-1); verde = n[..., 1] > n[..., 0] * 1.02
+        k = np.clip((luz - 52) / 45, 0, 1) * verde * .9
+        n[..., :3] = n[..., :3] * (1 - k[..., None]) + np.array([232, 241, 250.]) * k[..., None]
+        return Image.fromarray(n.astype('uint8'))
+    c, p = (Image.open(R / f'sprites/mapa/{n}.png').convert('RGBA') for n in ('carvalho', 'pinheiro'))
+    return {'vila': [c, c, tom(c, 1.12, 1.06, .9), tom(c, .92, 1, .95), p, tom(p, 1.12, 1.1, .95)],
+            'ruinas': [tom(c, .72, .84, .8), tom(c, .82, .86, .74), tom(p, .8, .9, .9), p, tom(p, .9, .95, .85)], 'montanha': [nevada(p), nevada(tom(p, .9, 1, 1.1))]}
+
+
+def plantar(im, x, y, k, s):
+    """Uma árvore com a base em (x, y) e a sombra dela no chão."""
+    if not ARVORES: ARVORES.update(arvores())
+    a = ARVORES[k][rng.integers(len(ARVORES[k]))]
+    alt = int((92 if k != 'montanha' else 76) * s); a = a.resize((round(a.width * alt / a.height), alt), Image.LANCZOS)
+    if rng.random() < .5: a = a.transpose(Image.FLIP_LEFT_RIGHT)
+    sombra = Image.new('L', (a.width * 2, a.width)); ImageDraw.Draw(sombra).ellipse((a.width * .45, a.width * .32, a.width * 1.65, a.width * .68), fill=105)
+    im.paste((24, 34, 26), (x - a.width, y - a.width // 2 - 1), sombra.filter(ImageFilter.GaussianBlur(3)))
+    im.paste(a, (x - a.width // 2, y - alt + 3), a)
+
+
+ARVORES = {}
+
+
+def grama(im, livre):
+    """Tufos e flores miúdas no vale, para o chão não ficar liso."""
+    d = ImageDraw.Draw(im)
+    for _ in range(5200):
+        x, y = int(rng.integers(20, W - 20)), int(rng.integers(20, H - 20))
+        if not livre[y, x]: continue
+        if rng.random() < .05:
+            cor = [(250, 240, 214), (246, 214, 96), (232, 150, 160)][rng.integers(3)]
+            for dx, dy in ((0, 0), (6, 3), (2, 7)): d.ellipse((x + dx - 1.6, y + dy - 1.6, x + dx + 1.6, y + dy + 1.6), fill=cor)
+            continue
+        cor = [(96, 138, 52), (150, 186, 84), (110, 152, 60)][rng.integers(3)]
+        for dx in (-3, 0, 3): d.line((x + dx * .5, y, x + dx * 1.4, y - rng.uniform(5, 9)), fill=cor, width=2)
+
+
+def enfeite(im, d, x, y, k):
     s = rng.uniform(.8, 1.25)
     def tri(w, h, cor, dy=0): d.polygon([(x - w * s, y - dy * s), (x, y - (h + dy) * s), (x + w * s, y - dy * s)], fill=cor, outline=TINTA, width=2)
-    def bola(dx, dy, r, cor): d.ellipse((x + (dx - r) * s, y + (dy - r) * s, x + (dx + r) * s, y + (dy + r) * s), fill=cor, outline=TINTA, width=2)
     c = rng.random()
-    if k in ('vila', 'ruinas') and c < .8:
-        d.rectangle((x - 3 * s, y - 12 * s, x + 3 * s, y), fill=(98, 66, 42), outline=TINTA)
-        v = (86, 134, 56) if k == 'vila' else (72, 98, 58)
-        if c < .45: bola(0, -24, 16, v); bola(-5, -29, 7, tuple(i + 22 for i in v))
-        else: tri(16, 24, v, 10); tri(12, 22, tuple(i + 12 for i in v), 24)
+    if k == 'vila' or (k == 'ruinas' and c < .85) or (k == 'montanha' and c >= .5): plantar(im, x, y, k, s)
     elif k == 'ruinas': d.rectangle((x - 5 * s, y - 34 * s, x + 5 * s, y), fill=(168, 164, 148), outline=TINTA, width=2); d.rectangle((x - 9 * s, y - 6 * s, x + 9 * s, y), fill=(150, 146, 130), outline=TINTA, width=2)
     elif k == 'mina': tri(30, 44, (146, 112, 78)); d.polygon([(x, y - 44 * s), (x + 30 * s, y), (x + 4 * s, y)], fill=(116, 86, 62))
-    elif k == 'montanha' and c < .6:
+    elif k == 'montanha':
         tri(34, 62, (138, 152, 170)); d.polygon([(x, y - 62 * s), (x - 15 * s, y - 34 * s), (x - 4 * s, y - 40 * s), (x + 5 * s, y - 32 * s), (x + 15 * s, y - 34 * s)], fill=(248, 250, 252), outline=TINTA)
-    elif k == 'montanha': tri(14, 34, (112, 146, 150), 6)
     elif k == 'arcana': d.polygon([(x, y - 42 * s), (x + 9 * s, y - 26 * s), (x + 6 * s, y), (x - 6 * s, y), (x - 9 * s, y - 26 * s)], fill=(174, 128, 232) if c < .6 else (112, 176, 226), outline=TINTA, width=2)
     elif k == 'vulcao' and c < .7: tri(26, 38, (70, 50, 50))
     elif k == 'vulcao': d.ellipse((x - 20 * s, y - 8 * s, x + 20 * s, y + 6 * s), fill=(242, 112, 34), outline=(60, 24, 20), width=3)

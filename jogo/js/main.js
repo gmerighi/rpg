@@ -1,4 +1,5 @@
 import { L, A } from './cores.js';
+import { caberNaTela } from './aparelho.js';
 import { Carga } from './cenas/carga.js';
 import { Titulo, Intro, Dialogo, Resultado, Grupo } from './cenas/telas.js';
 import { Mapa } from './cenas/mapa.js';
@@ -12,3 +13,4 @@ window.jogo = new Phaser.Game({
   loader: { imageLoadType: 'HTMLImageElement' }, // o padrão usa blob:, que a política de segurança do site bloqueia
   scene: [Carga, Titulo, Intro, Mapa, Vila, Turnos, Tatico, Resultado, Grupo, Dialogo],
 });
+window.jogo.events.once(Phaser.Core.Events.READY, () => caberNaTela(window.jogo));

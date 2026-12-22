@@ -2,6 +2,12 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.1.2 (22/12/2026)
+
+- Dá para instalar no celular e no computador, com ícone próprio, e jogar sem internet
+- No celular deitado, o jogo usa só a parte visível da tela, para as barras do navegador não cobrirem os botões
+- Mapa com árvores da arte das batalhas, pinheiros com neve, grama e flores
+
 ## 0.1.1 (22/12/2026)
 
 - Dá para jogar pelo site: https://forja.glamos.online/jogar/
