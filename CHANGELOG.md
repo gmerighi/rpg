@@ -5,6 +5,7 @@ O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o
 ## 0.4.1 (23/12/2026)
 
 - Menu de combate novo nas lutas por turnos, com a ordem de quem age
+- Aparar: toque quando o anel ficar dourado para anular o golpe e revidar
 - Correção: depois de uma atualização, o jogo podia misturar arquivos de duas versões, e os heróis cresciam ao atacar
 
 ## 0.4.0 (23/12/2026)
