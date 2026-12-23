@@ -38,6 +38,8 @@ export const GOLPES = {
   engolir: { nome: 'Engolir', mult: 0.5, digere: 0.6 }, // prende até acertarem o núcleo; `digere`: fração do ataque a cada vez do monstro
   fusao: { nome: 'Fusão', ferido: 0.5, vida: 1.25, atk: 1.35 }, // Verde e Azul com até metade da vida viram um só; uma vez por luta
 };
+// Aparar: tocar até `janela` ms antes do golpe chegar anula o dano e o efeito, e quem aparou revida com `contra` vezes o ataque.
+export const APARAR = { janela: 240, contra: 1 };
 // Onde mirar. `mult`: dano; o efeito de cada parte está em turnos.js. A parte atingida fica fechada até a próxima vez do monstro.
 export const PARTES = {
   cabeca: { nome: 'Cabeça', mult: 0.9, erro: 0.45 }, // chance de o próximo golpe dele errar

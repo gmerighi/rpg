@@ -47,6 +47,14 @@ const FORMAS = {
   atordoado: (g, x, y, r) => {
     for (let i = 0; i < 3; i++) { const a = i * 2.1 - 1.57, cx = x + Math.cos(a) * r * 0.5, cy = y + Math.sin(a) * r * 0.5; g.fillStyle(NOITE, 1).fillCircle(cx, cy, r * 0.44).fillStyle(0xffe27a, 1).fillCircle(cx, cy, r * 0.3); }
   },
+  defender: (g, x, y, r) => {
+    for (const [k, cor] of [[1.15, NOITE], [1, 0xc9d3dc], [0.62, 0x5f7486]]) g.fillStyle(cor, 1).fillPoints([[-0.8, -0.85], [0, -1.05], [0.8, -0.85], [0.72, 0.2], [0, 1.05], [-0.72, 0.2]].map(([a, b]) => ({ x: x + a * r * k, y: y + b * r * k })), true);
+  },
+  pocao: (g, x, y, r) => {
+    g.fillStyle(NOITE, 1).fillCircle(x, y + r * 0.25, r * 0.9).fillRect(x - r * 0.42, y - r * 1.1, r * 0.84, r).fillStyle(0xe6ddd0, 1).fillCircle(x, y + r * 0.25, r * 0.74).fillRect(x - r * 0.26, y - r * 0.95, r * 0.52, r * 0.7);
+    g.fillStyle(0xe2473f, 1).fillCircle(x, y + r * 0.32, r * 0.56).fillStyle(0xffb3a6, 1).fillCircle(x - r * 0.2, y + r * 0.12, r * 0.14);
+  },
+  voltar: (g, x, y, r) => { g.fillStyle(0xf0e4cf, 1).fillTriangle(x - r, y, x, y - r * 0.85, x, y + r * 0.85).fillRect(x - r * 0.1, y - r * 0.28, r * 0.95, r * 0.56); },
   alvo: (g, x, y, r) => { g.lineStyle(r * 0.3, NOITE, 1).lineBetween(x - r * 0.7, y, x + r * 0.5, y).lineStyle(r * 0.18, 0xff7d68, 1).lineBetween(x - r * 0.7, y, x + r * 0.4, y).fillStyle(0xff7d68, 1).fillTriangle(x + r * 0.2, y - r * 0.4, x + r * 0.2, y + r * 0.4, x + r * 0.8, y); },
 };
 export const desenhar = (g, id, x, y, r) => FORMAS[id](g, x, y, r);

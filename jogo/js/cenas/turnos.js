@@ -1,18 +1,21 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
-import { HEROIS, INIMIGOS, GOLPES, PARTES, FECHADA, LUTAS, LUGARES, reveladas, USOS_HABILIDADE, atributos, nivelDe, rolar, rolarGolpe, ataquesDe } from '../dados.js';
+import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, LUTAS, LUGARES, reveladas, USOS_HABILIDADE, atributos, nivelDe, rolar, rolarGolpe, ataquesDe } from '../dados.js';
 import { jogo, vencer, rende } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, espera, tween } from '../interface.js';
-import { criarHeroi, criarInimigo, ferir, golpear, adagar, aDistancia, auraDeItem } from '../combate.js';
+import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, aDistancia, auraDeItem } from '../combate.js';
 import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao } from '../habilidades.js';
 import { clima, tocar, botaoSom, musicaFinal } from '../som.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { decidir } from '../monstros.js';
 import { cuspir, chicotear, erguerMartelo, desfazerMartelo, martelar, engolir, digerir, devolver, fundir, desviar, respingar } from '../golpes.js';
 import { desenhar } from '../icones.js';
+import { prepararPalco, comando, emLeque, ordemDaLuta, anelDoGolpe } from '../comando.js';
 
 const LUGAR_HEROI = { warrior: [430, 270], mage: [240, 350], rogue: [400, 470], dwarf: [230, 575] };
 const LUGAR_INIMIGO = [[860, 300], [980, 420], [850, 540]];
+const CHEGA = { acido: 805, chicote: 550, martelo: 695, engolir: 865 }; // ms do começo do golpe até acertar, conforme golpes.js
+const ALTURA_DA_PARTE = { cabeca: 0.82, nucleo: 0.45, base: 0.1 }; // onde cada parte fica no corpo do monstro
 
 export class Turnos extends Phaser.Scene {
   constructor() { super('Turnos'); }
@@ -27,7 +30,9 @@ export class Turnos extends Phaser.Scene {
     this.lugar = Math.min(jogo.etapa, LUTAS.length - 1);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
     clima(this, 'luta');
-    botaoSom(this);
+    this.palco = prepararPalco(this);
+    const { naTela } = this.palco;
+    naTela(botaoSom(this));
     fundo(this, LUGARES[this.lugar].fundo, LUGARES[this.lugar].tomLuta);
     this.aneis = this.add.graphics().setDepth(1);
     this.barras = this.add.graphics().setDepth(5000);
@@ -47,16 +52,22 @@ export class Turnos extends Phaser.Scene {
     this.todos = [...this.herois, ...this.inimigos];
     for (const e of this.inimigos) this.anunciar(e);
     this.seta = this.add.triangle(0, 0, 0, 0, 30, 0, 15, 22, COR.ouroN).setStrokeStyle(3, COR.noite).setDepth(6000).setVisible(false);
-    const bt = (rotulo, cb, opc) => botao(this, 0, 665, 230, 76, rotulo, cb, opc); // cinco cabem lado a lado (Ladino)
+    this.guias = naTela(this.add.graphics().setDepth(6990)); // ligam cada parte ao lugar dela no corpo do monstro
+    const cmd = (rotulo, icone, cb, opc) => naTela(comando(this, 330, rotulo, cb, { icone, ...opc }));
     this.bs = [
-      bt('', () => this.mirar(ataquesDe(this.ativo.cls)[0]), { principal: true, tam: 32 }),
-      bt('', () => this.mirar(ataquesDe(this.ativo.cls)[1]), { principal: true, tam: 32 }),
-      bt('Defender', () => this.defender(), { tam: 32 }),
-      bt('', () => this.mirar(HEROIS[this.ativo.cls].hab), { tam: 27 }),
-      bt('Poções', () => this.mirarPocoes(), { tam: 30 }),
+      cmd('', 'corte', () => this.mirar(ataquesDe(this.ativo.cls)[0]), { principal: true }),
+      cmd('', 'corte', () => this.mirar(ataquesDe(this.ativo.cls)[1]), { principal: true }),
+      cmd('Defender', 'defender', () => this.defender()),
+      cmd('', 'corte', () => this.mirar(HEROIS[this.ativo.cls].hab)),
+      cmd('Poções', 'pocao', () => this.mirarPocoes()),
     ];
-    this.bPartes = Object.entries(PARTES).map(([p, { nome }], i) => botao(this, 265 + i * 250, 665, 235, 76, nome, () => this.escolherParte(p), { principal: true, tam: 32 }));
-    this.bVoltar = botao(this, 640, 665, 250, 76, 'Voltar', () => this.menu(), { tam: 32 });
+    this.bPartes = Object.entries(PARTES).map(([p, { nome }]) => naTela(comando(this, 236, nome, () => this.escolherParte(p), { icone: p, principal: true, aoAcender: (v) => { this.acesa = v ? p : null; } })));
+    this.bVoltar = naTela(comando(this, 210, 'Voltar', () => this.menu(), { icone: 'voltar', reto: true, tam: 30 }));
+    this.mostrarOrdem = ordemDaLuta(this, naTela);
+    this.toque = null; this.guarda = false;
+    const aparar = () => { if (this.guarda && this.toque === null) this.toque = this.time.now; }; // vale só o primeiro toque de cada golpe
+    this.input.on('pointerdown', aparar);
+    this.input.keyboard?.on('keydown-SPACE', aparar);
     this.esconder();
     this.time.delayedCall(500, () => this.proximo());
   }
@@ -73,16 +84,21 @@ export class Turnos extends Phaser.Scene {
   }
   vivos(heroi) { return (heroi ? this.herois : this.inimigos).filter((u) => u.vivo); }
   esconder() { this.bs.forEach((b) => b.setVisible(false)); this.bPartes.forEach((b) => b.setVisible(false)); this.bVoltar.setVisible(false); this.aoEscolher = null;
-    this.alvo = null; this.escolherParte = null; this.ficha?.destroy(); this.ficha = null;
+    this.alvo = null; this.escolherParte = null; this.ficha?.destroy(); this.ficha = null; this.guias.clear(); this.acesa = null;
+    this.herois.forEach((h) => h.spr.clearTint());
+    this.vivos(false).forEach((e) => e.spr.setAlpha(1));
     this.frascos?.casas.forEach((c) => c.destroy()); this.frascos = null;
   }
   mirarPocoes() {
     this.esconder();
-    this.frascos = fileiraPocoes(this, 665, 92, (id) => this.tomar(id));
-    this.bVoltar.setVisible(true).x = this.frascos.voltar;
+    this.destacar(this.ativo);
+    this.frascos = fileiraPocoes(this, 655, 92, (id) => this.tomar(id));
+    this.frascos.casas.forEach((c) => this.palco.naTela(c));
+    this.bVoltar.surgir(this.frascos.voltar - 105, 655);
   }
   async tomar(id) {
     this.esconder();
+    this.palco.focar();
     this.seta.setVisible(false);
     await beber(this, this.ativo, id);
     await this.encerrar();
@@ -90,18 +106,24 @@ export class Turnos extends Phaser.Scene {
   menu() {
     this.esconder();
     const u = this.ativo, ataques = ataquesDe(u.cls);
-    const usados = this.bs.filter((b, i) => i !== 1 || ataques[1]);
-    usados.forEach((b, i) => { b.setVisible(true).x = L / 2 + (i - (usados.length - 1) / 2) * 244; });
-    ataques.forEach((a, i) => this.bs[i].rotular(a.nome));
-    this.bs[3].rotular(`${HEROIS[u.cls].hab.nome} (${u.usos})`).ligar(u.usos > 0);
-    this.bs[4].ligar(temPocao());
+    const [um, dois, defender, hab, pocoes] = this.bs, { tipo } = HEROIS[u.cls];
+    const vista = this.destacar(u), usados = [um, ...(ataques[1] ? [dois] : []), hab, defender, pocoes];
+    ataques.forEach((a, i) => this.bs[i].desenho(tipo).rotular(a.nome));
+    hab.desenho(tipo).carregar(u.usos, USOS_HABILIDADE).rotular(HEROIS[u.cls].hab.nome).ligar(u.usos > 0);
+    pocoes.ligar(temPocao());
+    emLeque(usados, Math.max(400, (u.casa.x - vista.x) * vista.zoom + 95), (u.casa.y - u.alt * 0.5 - vista.y) * vista.zoom);
+  }
+  // A câmera chega perto de quem age e os outros heróis escurecem. Os três monstros continuam à vista: o golpe anunciado decide a jogada.
+  destacar(u) {
+    this.herois.forEach((h) => { if (h !== u && h.vivo) h.spr.setTint(0x9c929f); });
+    return this.palco.focar({ x: 170, y: 50 + (u.casa.y - 270) * 0.11, zoom: 1.25 });
   }
 
   proximo() {
     if (this.fim) return;
     if (this.ativo?.heroi) passarPocoes(this.ativo);
     this.fila = this.fila.filter((u) => u.vivo);
-    if (!this.fila.length) this.fila = this.todos.filter((u) => u.vivo).sort((a, b) => rapido(b) - rapido(a) || !!a.atraso - !!b.atraso || b.vel - a.vel);
+    if (!this.fila.length) this.fila = this.porVelocidade();
     const u = this.ativo = this.fila.shift();
     u.atraso = false;
     if (u.defendendo) { u.defendendo = false; u.spr.play(`${u.cls}-idle`); }
@@ -131,8 +153,10 @@ export class Turnos extends Phaser.Scene {
   mirar(golpe) {
     const u = this.ativo;
     this.esconder();
+    this.herois.forEach((h) => { if (h.vivo) h.spr.clearTint(); });
     if (golpe.todos) { this.agir(u, this.vivos(false), golpe); return; }
-    this.bVoltar.setVisible(true).x = L / 2;
+    this.palco.focar({ x: 332, y: 90, zoom: 1.35 });
+    this.bVoltar.surgir(40, 664);
     this.aoEscolher = (alvo) => this.mirarParte(u, alvo, golpe);
     const vivos = this.vivos(false);
     if (vivos.length === 1) this.aoEscolher(vivos[0]);
@@ -142,13 +166,17 @@ export class Turnos extends Phaser.Scene {
     this.alvo = alvo;
     this.escolherParte = (p) => { this.esconder(); this.agir(u, [alvo], golpe, p); };
     const todas = alvo.fechadas.size === this.bPartes.length;
-    Object.keys(PARTES).forEach((p, i) => this.bPartes[i].setVisible(true).ligar(todas || !alvo.fechadas.has(p)));
-    this.bVoltar.setVisible(true).x = 1015;
+    this.vivos(false).forEach((e) => e.spr.setAlpha(e === alvo ? 1 : 0.45));
+    const v = this.vista = this.palco.focar({ x: alvo.casa.x - 470, y: alvo.casa.y - 300, zoom: 1.45 });
+    Object.keys(PARTES).forEach((p, i) => this.bPartes[i].ligar(todas || !alvo.fechadas.has(p)));
+    this.pontas = emLeque(this.bPartes, (alvo.casa.x - v.x) * v.zoom - 440, (alvo.casa.y - alvo.alt * 0.5 - v.y) * v.zoom);
+    if (!this.bVoltar.visible) this.bVoltar.surgir(40, 664);
     this.ficha?.destroy();
-    this.ficha = fichaDoMonstro(this, alvo.tex);
+    this.ficha = this.palco.naTela(fichaDoMonstro(this, alvo.tex));
   }
   async defender() {
     this.esconder();
+    this.palco.focar();
     this.ativo.defendendo = true;
     this.ativo.spr.play(`${this.ativo.cls}-defend`);
     await espera(this, 500);
@@ -156,8 +184,14 @@ export class Turnos extends Phaser.Scene {
   }
 
   async agir(u, alvos, golpe, parte = null) {
+    this.palco.focar();
     this.seta.setVisible(false);
     if (golpe === HEROIS[u.cls].hab) u.usos -= 1;
+    await this.bater(u, alvos, golpe, parte);
+    await this.sentir(alvos[0], parte);
+    await this.encerrar();
+  }
+  async bater(u, alvos, golpe, parte = null) {
     const corpo = golpe.perto || !aDistancia(u.cls), avanco = { dx: 30, dy: 0 };
     const acertar = (a) => { const { dano, critico } = rolarGolpe(atkDe(u), golpe); return ferir(this, a, dano * rende(a.tex, HEROIS[u.cls].tipo, parte) * peso, critico); };
     const peso = parte ? PARTES[parte].mult * (alvos[0].fechadas.has(parte) ? FECHADA : 1) : 1;
@@ -167,8 +201,6 @@ export class Turnos extends Phaser.Scene {
       else await golpear(this, u, alvos.filter((a) => a.vivo), acertar, corpo ? avanco : null);
     }
     if (corpo) { u.spr.setFlipX(true); await this.caminhar(u, u.casa.x, u.casa.y); u.spr.setFlipX(false); }
-    await this.sentir(alvos[0], parte);
-    await this.encerrar();
   }
   async caminhar(u, x, y) {
     u.spr.setDepth(y).play(`${u.cls}-walk`);
@@ -204,7 +236,18 @@ export class Turnos extends Phaser.Scene {
     const alvo = g.alvo, errou = u.tonto && Math.random() < PARTES.cabeca.erro;
     u.tonto = false; g.erguido = false;
     if (g.id === 'engolir' && this.livres().length < 2) g.id = 'martelo'; // o último de pé não some da luta
+    let aparou = false;
+    this.toque = null; this.guarda = !errou;
+    const abrir = errou ? null : anelDoGolpe(this, alvo, CHEGA[g.id], APARAR.janela);
+    const aparado = async () => {
+      if (!this.guarda) return aparou;
+      this.guarda = false; abrir();
+      aparou = this.toque !== null && this.time.now - this.toque <= APARAR.janela;
+      if (aparou) this.mostrarAparo(alvo);
+      return aparou;
+    };
     const acertar = errou ? (h) => desviar(this, h) : async (h) => {
+      if (await aparado()) return;
       if (g.id === 'chicote' && h.defendendo) { h.defendendo = false; h.spr.play(`${h.cls}-idle`); }
       const defendeu = h.defendendo;
       await ferir(this, h, rolar(u.atk, GOLPES[g.id].mult));
@@ -213,10 +256,21 @@ export class Turnos extends Phaser.Scene {
       if (g.id === 'martelo') h.atordoado = true;
     };
     if (g.id === 'engolir' && !errou) {
-      await engolir(this, u, alvo, acertar);
-      u.dentro = alvo; alvo.preso = u; alvo.defendendo = false;
+      await engolir(this, u, alvo, acertar, aparado);
+      if (!aparou) { u.dentro = alvo; alvo.preso = u; alvo.defendendo = false; }
     } else await { acido: cuspir, chicote: chicotear, martelo: martelar, engolir: chicotear }[g.id](this, u, alvo, acertar);
+    if (aparou && u.vivo) await this.bater(alvo, [u], { ...ataquesDe(alvo.cls).at(-1), mult: APARAR.contra });
     return u;
+  }
+  mostrarAparo(h) {
+    const { spr } = h, y = spr.y - h.alt / 2;
+    tocar(this, 'espada', 1);
+    efeito(this, 'warrior', spr.x + 30, y, 0.9);
+    this.cameras.main.shake(120, 0.006);
+    spr.play(`${h.cls}-defend`);
+    const g = this.add.graphics({ x: spr.x, y }).setDepth(8600).lineStyle(8, COR.ouroN, 1).strokeCircle(0, 0, 34);
+    this.tweens.add({ targets: g, scale: 2.6, alpha: 0, duration: 320, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
+    this.time.delayedCall(380, () => { if (h.vivo && !h.defendendo && spr.texture.key.includes('defend')) spr.play(`${h.cls}-idle`); });
   }
   async unir(a, b) {
     const [fica, some] = a.tex === 'blue-slime' ? [a, b] : [b, a], cfg = GOLPES.fusao;
@@ -271,7 +325,7 @@ export class Turnos extends Phaser.Scene {
   avisos() {
     const g = this.barras;
     for (const e of this.inimigos) {
-      const v = e.vivo && !this.fim && this.ativo !== e, a = v && !e.dentro ? e.golpe : null, x = e.casa.x + e.alt * 0.62 - 60, y = e.casa.y - 52; // acompanha quem cresceu na fusão
+      const v = e.vivo && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null, x = e.casa.x + e.alt * 0.62 - 60, y = e.casa.y - 52; // acompanha quem cresceu na fusão
       e.aviso.setVisible(!!a).setX(x + 66); e.rosto.setVisible(!!a?.alvo);
       if (a) {
         e.aviso.setText(GOLPES[a.id].nome);
@@ -286,16 +340,32 @@ export class Turnos extends Phaser.Scene {
     }
   }
 
+  porVelocidade() { return this.todos.filter((u) => u.vivo).sort((a, b) => rapido(b) - rapido(a) || !!a.atraso - !!b.atraso || b.vel - a.vel); }
+  proximasVezes() { return [this.ativo, ...this.fila, ...this.porVelocidade()].filter((u) => u.vivo); }
+  ligarPartes() {
+    this.guias.clear();
+    if (!this.escolherParte) return;
+    const { alvo: e, vista: v } = this;
+    Object.keys(PARTES).forEach((p, i) => {
+      const b = this.bPartes[i], x = (e.casa.x - v.x) * v.zoom - e.alt * 0.3 * v.zoom, y = (e.casa.y - e.alt * ALTURA_DA_PARTE[p] - v.y) * v.zoom, forte = this.acesa === p;
+      if (!b.ligado) return;
+      this.guias.lineStyle(forte ? 4 : 2, COR.ouroN, forte ? 1 : 0.6).lineBetween(b.x + 226, b.y - 12, x, y).fillStyle(COR.noite, 1).fillCircle(x, y, forte ? 10 : 7).fillStyle(COR.ouroN, 1).fillCircle(x, y, forte ? 7 : 4);
+    });
+  }
+
   update(tempo) {
     this.barras.clear(); this.aneis.clear();
     for (const u of this.todos) {
-      u.rotulo.setVisible(u.vivo || u.heroi);
-      if (!u.vivo && !u.heroi) continue;
+      const some = !u.heroi && (!u.vivo || (this.alvo && this.alvo !== u)); // escolhendo a parte, só o alvo mostra a vida
+      u.rotulo.setVisible(!some);
+      if (some) continue;
       iconesPocao(this, u, u.casa.x + 72, u.casa.y + 10, 27, 25, 0);
       barraVida(this.barras, u.casa.x - 55, u.casa.y + 8, 110, 10, u.vida / u.max, u.heroi);
       u.rotulo.setText(`${u.nome} ${u.vida}/${u.max}`);
     }
     this.avisos();
+    this.mostrarOrdem(this.fim || !this.ativo ? [] : this.proximasVezes());
+    this.ligarPartes();
     if (this.aoEscolher) {
       const k = 1 + 0.06 * Math.sin(tempo / 130);
       this.aneis.lineStyle(5, COR.ouroN, 1);
@@ -307,7 +377,7 @@ export class Turnos extends Phaser.Scene {
 // O que se sabe do monstro: as fraquezas já reveladas (as outras com "?") e o ponto forte.
 function fichaDoMonstro(scene, tex) {
   const { fracos, forte } = INIMIGOS[tex], sabe = reveladas(jogo.abates, tex), y = 56;
-  const ct = scene.add.container(0, 0).setDepth(6500), g = scene.add.graphics();
+  const ct = scene.add.container(170, 0).setDepth(6500), g = scene.add.graphics();
   ct.add([painel(scene, L / 2, y, 660, 88), g, texto(scene, 388, y, 'Fraquezas', 25), texto(scene, 768, y, 'Ponto forte', 25)]);
   fracos.forEach((f, i) => {
     const x = 488 + i * 64;

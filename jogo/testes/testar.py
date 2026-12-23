@@ -5,7 +5,9 @@ A dificuldade se mede à parte: node jogo/testes/medir.mjs
 Cada parte abre o próprio navegador com um progresso já montado; até 2 rodam ao mesmo tempo.
 """
 import json
+import shutil
 import sys
+import tempfile
 import threading
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -61,6 +63,14 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' 
 
 class Mudo(SimpleHTTPRequestHandler):
     faltando = []  # endereços que deram 404 (cada parte roda no próprio processo)
+
+    derrubar = None  # endereço que cai no meio do caminho, como numa rede ruim
+
+    def do_GET(self):
+        if self.derrubar and self.path.startswith(self.derrubar):
+            self.close_connection = True
+            return self.connection.close()
+        super().do_GET()
 
     def send_error(self, code, *a, **k):
         self.faltando.append(self.path)
@@ -118,6 +128,16 @@ class Tela:
         self.pg.wait_for_timeout(40)
         self.pg.mouse.up()
         self.pg.wait_for_timeout(ms)
+
+    def comando(self, qual, ms=350):
+        """Toca num comando do leque de Turnos: `bs[0]`, `bPartes[1]`, `bVoltar`."""
+        self.pg.wait_for_function(f"() => {{ const b = cena('Turnos').{qual}; return b.visible && b.alpha === 1; }}", timeout=5000)
+        self.clicar(*self.pg.evaluate(f"[cena('Turnos').{qual}.x + 90, cena('Turnos').{qual}.y]"), ms)
+
+    def monstro(self, i, ms=350):
+        """Toca no monstro `i` de Turnos, onde a câmera o mostra."""
+        self.pg.wait_for_timeout(350)
+        self.clicar(*self.pg.evaluate("(i) => { const s = cena('Turnos'), v = s.cameras.main.worldView, z = s.cameras.main.zoom, u = s.inimigos[i]; return [(u.casa.x - v.x) * z, (u.casa.y - u.alt * 0.4 - v.y) * z]; }", i), ms)
 
     def conversa(self):
         self.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
@@ -198,7 +218,7 @@ def aplicativo(p, pasta):
     problemas = [e for e in t.pg.context.new_cdp_session(t.pg).send('Page.getInstallabilityErrors')['installabilityErrors'] if e['errorId'] != 'in-incognito']  # o teste roda anônimo
     assert not problemas, problemas
     usados = "[...new Set(performance.getEntriesByType('resource').map((r) => r.name))].length"
-    t.pg.wait_for_function(f"async () => (await (await caches.open('a-ultima-forja')).keys()).length >= {usados}", timeout=9000)
+    t.pg.wait_for_function(f"async () => (await (await caches.open('forja-' + (await import('./js/versao.js')).VERSAO)).keys()).length >= {usados}", timeout=9000)
     # barra do navegador por cima: a parte visível fica menor que a janela
     t.pg.evaluate("Object.defineProperty(visualViewport, 'height', { value: 300, configurable: true }); visualViewport.dispatchEvent(new Event('resize'));")
     t.pg.wait_for_timeout(300)
@@ -214,6 +234,44 @@ def aplicativo(p, pasta):
     t.foto('52-sem-internet')
     t.nav.close()
     assert not Mudo.faltando, Mudo.faltando
+
+
+def versoes(p, pasta):
+    """Troca de versão com um arquivo que não baixa: a página nunca usa a cópia dele da versão anterior."""
+    global JOGO
+    with tempfile.TemporaryDirectory() as d:
+        real, JOGO = JOGO, Path(d)
+        for f in real.iterdir():
+            if f.name != 'js':
+                (JOGO / f.name).symlink_to(f)
+        shutil.copytree(real / 'js', JOGO / 'js')
+        combate, versao = JOGO / 'js/combate.js', JOGO / 'js/versao.js'
+        novo = combate.read_text(), versao.read_text()
+        combate.write_text(novo[0] + '\n// versao anterior\n')
+        versao.write_text("export const VERSAO = '0.0.1';\n")
+        t = Tela(p, pasta)
+        guardada = lambda v: t.pg.wait_for_function("async (v) => (await (await (await caches.open('forja-estado')).match('estado'))?.json())?.completa === v", arg=v, timeout=9000)
+        guardada('0.0.1')
+        combate.write_text(novo[0])
+        versao.write_text(novo[1])
+        Mudo.derrubar = '/js/combate.js'
+        t.pg.reload()
+        t.pg.wait_for_timeout(800)
+        veio = t.pg.evaluate("fetch('js/combate.js').then((r) => r.text()).catch(() => 'falhou')")
+        assert 'versao anterior' not in veio, 'misturou versões'
+        Mudo.derrubar = None
+        t.pg.reload()
+        t.preparar()
+        v = t.pg.evaluate("import('./js/versao.js').then((m) => m.VERSAO)")
+        assert v != '0.0.1', v
+        guardada(v)
+        assert not t.pg.evaluate("caches.keys().then((k) => k.includes('forja-0.0.1'))"), 'sobrou a cópia anterior'
+        t.srv.shutdown()
+        t.srv.server_close()
+        t.pg.reload()
+        t.preparar()
+        assert 'versao anterior' not in t.pg.evaluate("fetch('js/combate.js').then((r) => r.text())")
+        t.nav.close()
 
 
 def companheiros(p, pasta):
@@ -269,10 +327,10 @@ def turnos(p, pasta):
     t.ir('Turnos')
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').bs?.[0].visible", timeout=5000)
     t.foto('06-turnos-menu')
-    t.clicar(152, 665)  # adaga: vai até o slime
-    t.clicar(860, 265)
+    t.comando('bs[0]')  # adaga: vai até o slime
+    t.monstro(0)
     t.foto('06-turnos-partes')
-    t.clicar(515, 665)  # núcleo
+    t.comando('bPartes[1]', 0)  # núcleo
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').herois.find((u) => u.cls === 'rogue').spr.texture.key.startsWith('rogue-defend')", timeout=5000)
     t.pg.wait_for_timeout(260)
     t.foto('19-adaga')
@@ -280,10 +338,10 @@ def turnos(p, pasta):
     # a vez volta para o Ladino, para testar também o arco
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').ativo.cls === 'mage'", timeout=5000)
     t.pg.evaluate("(() => { const s = cena('Turnos'); s.ativo = s.herois.find((u) => u.cls === 'rogue'); s.menu(); })()")
-    t.clicar(396, 665)
+    t.comando('bs[1]')
     t.foto('07-turnos-alvo')
-    t.clicar(980, 370)
-    t.clicar(265, 665, 500)  # cabeça
+    t.monstro(1)
+    t.comando('bPartes[0]', 500)  # cabeça
     t.foto('08-turnos-golpe')
     assert t.volumes()[1] > 0, 'luta sem a música dela'
     t.clicar(1230, 50)
@@ -577,7 +635,7 @@ def mestre(p, pasta):
     g = t.pg.evaluate("""import('/js/progresso.js').then((m) => { m.jogo.abates = { 'green-slime': 30, 'blue-slime': 29 }; const l = { xp: 0, solta: true, inimigos: ['blue-slime'] };
       const a = m.vencer(l), b = m.vencer(l); return [a.mestre, a.fraquezas, b.mestre, b.fraquezas]; })""")
     assert g == [1, [{'tex': 'blue-slime', 'fraco': 'corte'}], 0, []], g
-    t.pg.evaluate("jogo.scene.start('Resultado', { lugar: 1, ganho: { xp: 0, antes: 130, depois: 130, nivelAntes: 3, nivel: 3, item: null, pocao: 'pocao-vida', bau: null, mestre: 1, fraquezas: [{ tex: 'green-slime', fraco: 'perfuracao' }, { tex: 'blue-slime', fraco: 'corte' }] } })")
+    t.pg.evaluate("jogo.scene.start('Resultado', { lugar: 1, ganho: { xp: 0, antes: 130, depois: 130, nivelAntes: 3, nivel: 3, item: null, pocao: 'pocao-vida', bau: null, mestre: 1, fraquezas: [{ tex: 'green-slime', fraco: 'perfuracao' }, { tex: 'blue-slime', fraco: 'corte' }] } }); 0")
     t.pg.wait_for_timeout(700)
     t.foto('82-dano-mestre')
     t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 3; })")
@@ -629,6 +687,31 @@ def golpes(p, pasta):
     r = t.pg.evaluate("""(async () => { const b = S.inimigos[1]; await sai(1, 'engolir', 'mage', false); for (const c of ['warrior', 'rogue', 'dwarf']) h[c].vivo = false;
       await S.encerrar(); return [!!h.mage.preso, !!b.dentro, S.fim]; })()""")
     assert r == [False, False, False], r
+    t.fechar()
+
+
+def aparar(p, pasta):
+    """Tocar na hora do golpe anula dano e efeito e revida; tocar cedo ou não tocar, não. O anel fecha junto com o golpe."""
+    t = Tela(p, pasta, salvo(versao=2, etapa=1, xp=70))
+    t.ir('Turnos')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
+    t.pg.evaluate("""(() => { const s = window.S = cena('Turnos'); s.proximo = () => {}; s.esconder(); s.palco.focar(); window.h = Object.fromEntries(s.herois.map((u) => [u.cls, u]));
+      for (const u of s.todos) u.vida = u.max = 900;
+      window.golpe = async (i, id, cls, antes) => { const e = S.inimigos[i], a = h[cls]; Object.assign(a, { vida: 900, acido: null, atordoado: false, defendendo: false }); e.vida = 900; e.golpe = { id, alvo: a, erguido: id === 'martelo' };
+        const t0 = S.time.now; let chegou = 0, valor = false;
+        Object.defineProperty(S, 'guarda', { configurable: true, get: () => valor, set: (v) => { if (valor && !v) chegou = S.time.now - t0; valor = v; } });
+        if (antes !== null) { const olhar = () => { if (S.time.now - t0 >= CHEGA[id] - antes) { S.input.emit('pointerdown'); S.events.off('update', olhar); } }; S.events.on('update', olhar); }
+        await S.executar(e, e.golpe); return { dano: 900 - a.vida, revide: 900 - e.vida, acido: !!a.acido, tonto: !!a.atordoado, preso: !!a.preso, chegou }; };
+      window.CHEGA = { acido: 780, chicote: 520, martelo: 670, engolir: 830 }; })()""")
+    golpe = lambda *a: t.pg.evaluate('(a) => golpe(...a)', list(a))
+    for i, id, cls in ((0, 'acido', 'mage'), (0, 'chicote', 'rogue'), (1, 'martelo', 'dwarf'), (1, 'engolir', 'warrior')):
+        r = golpe(i, id, cls, 110)
+        assert r['dano'] == 0 and r['revide'] > 0 and not (r['acido'] or r['tonto'] or r['preso']), (id, r)
+        print(id, 'chegou em', round(r['chegou']), 'ms')
+    cedo = golpe(0, 'acido', 'mage', 600)
+    assert cedo['dano'] > 0 and cedo['acido'] and not cedo['revide'], cedo
+    nada = golpe(1, 'martelo', 'mage', None)
+    assert nada['dano'] > 0 and nada['tonto'] and not nada['revide'], nada
     t.fechar()
 
 
@@ -766,15 +849,15 @@ def pocoes(p, pasta):
     vez = lambda cls: t.pg.wait_for_function("c => cena('Turnos').ativo.cls === c && cena('Turnos').bs[0].visible", arg=cls, timeout=7000)
     estoque = lambda: t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.pocoes)")
     t.foto('70-turnos-botoes')
-    t.clicar(1128, 665, 200)
+    t.comando('bs[4]')
     t.foto('71-turnos-fileira')
-    t.clicar(865, 665)  # Voltar não gasta nada
+    t.comando('bVoltar')  # Voltar não gasta nada
     assert estoque() == cheio and t.pg.evaluate("cena('Turnos').bs[0].visible && !cena('Turnos').frascos")
     t.pg.evaluate('acelerar(3)')
-    for cls, botao_x, casa_x in (('rogue', 1128, 455), ('mage', 1006, 565), ('warrior', 1006, 345), ('dwarf', 1006, 675)):
+    for cls, casa_x in (('rogue', 455), ('mage', 565), ('warrior', 345), ('dwarf', 675)):
         vez(cls)
         antes = t.pg.evaluate("[h.warrior.vida, h.warrior.max]")
-        t.clicar(botao_x, 665, 150)
+        t.comando('bs[4]', 150)
         t.clicar(casa_x, 665, 60)
         if cls == 'warrior':
             assert t.pg.evaluate('h.warrior.vida') == antes[0] + round(antes[1] * 0.4), antes
@@ -878,8 +961,8 @@ def roupa(p, pasta):
 
 PARTES = {
     'roupa': roupa,
-    'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,
-    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
+    'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,
+    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'versoes': versoes, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 
 

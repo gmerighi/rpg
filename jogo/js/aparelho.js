@@ -1,4 +1,5 @@
 // Ajustes ao aparelho: caber na parte visível da tela e guardar o jogo para abrir sem internet.
+import { VERSAO } from './versao.js';
 
 // No iPhone as barras do Safari ficam por cima da página: a altura vem do que está visível de fato, e não da janela.
 // `estilo.css` já limita a 100svh (a tela com todas as barras) e desconta a borda de baixo; aqui só encolhe mais, se preciso.
@@ -25,6 +26,6 @@ export async function guardarParaOffline() {
     await navigator.serviceWorker.register('sw.js');
     const { active } = await navigator.serviceWorker.ready;
     const usados = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.startsWith(location.origin));
-    active.postMessage([...new Set([location.origin + location.pathname, ...usados])]);
+    active.postMessage({ versao: VERSAO, lista: [...new Set([location.origin + location.pathname, ...usados])] });
   } catch { /* sem armazenamento: o jogo segue, só não abre sem internet */ }
 }

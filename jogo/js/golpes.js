@@ -118,12 +118,19 @@ export async function martelar(scene, u, alvo, aoAcertar) {
   u.spr.setDepth(y0);
 }
 
-export async function engolir(scene, u, alvo, aoAcertar) {
+// `aparado`: perguntado quando a boca fecha; se sim, ele volta de barriga vazia.
+export async function engolir(scene, u, alvo, aoAcertar, aparado) {
   const x0 = u.spr.x, y0 = u.spr.y;
   await pular(scene, u, alvo.spr.x + u.alt * 0.75, alvo.spr.y + 6, 130, 460);
   pararRespiro(u);
   posar(u, 'boca');
   await tween(scene, { targets: u.spr, scaleX: u.esc * 1.35, scaleY: u.esc * 1.35, duration: 220, ease: 'Back.easeOut' });
+  if (await aparado()) {
+    murchar(scene, u);
+    await pular(scene, u, x0, y0);
+    u.spr.setDepth(y0);
+    return;
+  }
   tocar(scene, 'engolir', 0.8);
   await tween(scene, { targets: alvo.spr, x: u.spr.x - 14, y: u.spr.y - 14, scaleX: alvo.esc * 0.5, scaleY: alvo.esc * 0.5, duration: 200, ease: 'Quad.easeIn' });
   u.base = 'cheio';
