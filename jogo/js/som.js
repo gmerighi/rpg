@@ -1,9 +1,10 @@
-// Música: a do mapa e a da forja (no mesmo compasso, as da landing), a das lutas e a do chefe; efeitos e o botão de ligar e desligar.
+// Música: as de vitória e derrota (três de cada, sorteadas), a do mapa e a da forja (no mesmo compasso, as da landing), a das lutas e a do chefe; efeitos e o botão de ligar e desligar.
 import { COR, L } from './cores.js';
 import { chapa } from './chapas.js';
 
 const CAMADAS = { misterio: 48, forja: 48, luta: 24 * 240 / 130, chefe: 48 * 240 / 150 }; // duração do laço, em s (compassos inteiros)
-const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga'];
+const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir'];
+const FINAIS = ['vitoria', 'derrota'], VERSOES = 3; // músicas da tela de resultado
 const VOLUME = 0.5, FADE = 1400; // ms para uma camada entrar ou sair por completo
 const CHAVE = 'a-ultima-forja-som';
 
@@ -14,10 +15,13 @@ try { mudo = localStorage.getItem(CHAVE) === '0'; } catch { /* sem armazenamento
 
 export function carregarSons(scene) {
   for (const n of [...Object.keys(CAMADAS), ...EFEITOS]) scene.load.audio(`som-${n}`, `som/${n}.mp3`);
+  // estas ficam guardadas comprimidas e só abrem na hora de tocar: as seis abertas ocupariam uns 60 MB
+  for (const n of FINAIS) for (let i = 1; i <= VERSOES; i++) scene.load.binary(`final-${n}-${i}`, `som/${n}-${i}.mp3`);
 }
 
 // Muda o clima aos poucos. A música é do jogo, e não da cena, então atravessa as trocas de tela sem recomeçar.
 export function clima(scene, nome) {
+  pararFinal(scene);
   // a luta entra sempre do começo da música dela; as outras seguem de onde estavam
   if (faixas && nome !== atual && (nome === 'luta' || nome === 'chefe') && !faixas[nome].volume) faixas[nome].play('laco');
   atual = nome;
@@ -36,6 +40,40 @@ export function clima(scene, nome) {
     if (d) f.setVolume(Math.abs(d) <= passo ? alvo : f.volume + Math.sign(d) * passo);
   }));
 }
+
+// Vitória ou derrota: sorteia uma das três, sem repetir a anterior, e toca até a próxima chamada de `clima`.
+let final = null;
+const anterior = {};
+export function musicaFinal(scene, nome) {
+  pararFinal(scene);
+  atual = null; // as outras músicas abaixam sozinhas
+  const { sound, cache } = scene.game, opcoes = Array.from({ length: VERSOES }, (_, i) => i + 1).filter((i) => i !== anterior[nome]);
+  const i = anterior[nome] = Phaser.Utils.Array.GetRandom(opcoes), chave = `final-${nome}-${i}`, dado = cache.binary.get(chave);
+  if (!dado || !sound.context) return; // sem Web Audio não há como abrir
+  const este = final = { nome: chave, som: null };
+  sound.context.decodeAudioData(dado.slice(0)).then((aberta) => {
+    if (final !== este) return; // já saiu da tela
+    cache.audio.add(chave, aberta);
+    este.som = sound.add(chave);
+    este.som.addMarker({ name: 'laco', start: 0.25, duration: aberta.duration - 0.5, config: { loop: true, volume: VOLUME } });
+    este.som.play('laco');
+  }).catch(() => {});
+}
+function pararFinal(scene) {
+  const f = final;
+  final = null;
+  if (!f?.som) return;
+  const { events, cache } = scene.game;
+  const baixar = (t, dt) => {
+    const v = f.som.volume - Math.min(dt, 100) / 600 * VOLUME;
+    if (v > 0) { f.som.setVolume(v); return; }
+    events.off('step', baixar);
+    f.som.destroy();
+    if (final?.nome !== f.nome) cache.audio.remove(f.nome);
+  };
+  events.on('step', baixar);
+}
+export const finalTocando = () => (final?.som?.isPlaying ? final.nome : null);
 
 const ultimo = {};
 export function tocar(scene, nome, volume = 0.6) {

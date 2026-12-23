@@ -1,0 +1,211 @@
+// Golpes dos monstros na tela. Aqui só há desenho e movimento: dano e regras ficam em turnos.js e tatico.js.
+// As artes saem de ferramentas/recortar_golpes.py: as poses de cada slime e os efeitos, quase todos virados para a esquerda.
+import { espera, tween } from './interface.js';
+import { tocar } from './som.js';
+import { pular, efeito, respirar, pararRespiro, posar } from './combate.js';
+
+export const POSES_MONSTROS = {
+  'green-slime': ['dano', 'encher', 'cuspir', 'armar', 'bater'],
+  'blue-slime': ['dano', 'armar', 'bater', 'boca', 'cheio'],
+  'red-slime': ['dano', 'encher', 'cuspir', 'armar', 'bracos'],
+};
+// quadros por segundo de cada efeito, todos com 4 quadros
+export const FX_MONSTROS = { cuspe: 14, acido: 9, 'gosma-azul': 9, punho: 14, brasa: 12, 'chicote-verde': 14, 'chicote-azul': 14, fusao: 8 };
+// Onde fica o ponto de apoio de cada efeito na imagem: a ponta de quem voa, o chão de quem estoura.
+const ORIGEM = { cuspe: [0.18, 0.62], acido: [0.5, 0.9], 'gosma-azul': [0.5, 0.94], punho: [0.18, 0.6], brasa: [0.5, 0.86], fusao: [0.5, 0.5] };
+const contar = (scene, ms, passo, ease = 'Linear') => new Promise((ok) => { scene.tweens.addCounter({ from: 0, to: 1, duration: ms, ease, onUpdate: (t) => passo(t.getValue()), onComplete: () => { passo(1); ok(); } }); });
+const peito = (u) => ({ x: u.spr.x, y: u.spr.y - u.alt * 0.5 });
+const novo = (scene, nome, x, y, k, volta) => scene.add.sprite(x, y, `fx-${nome}-1`).setOrigin(...ORIGEM[nome]).setScale(k).setDepth(8450).play({ key: `fx-${nome}`, repeat: volta ? -1 : 0 });
+
+// Estouro que toca uma vez e some.
+export function respingar(scene, nome, x, y, k = 0.8) {
+  const e = novo(scene, nome, x, y, k);
+  e.once('animationcomplete', () => scene.tweens.add({ targets: e, alpha: 0, duration: 260, onComplete: () => e.destroy() }));
+}
+// O slime olha para a esquerda; vira quando o alvo está do outro lado (só acontece na luta do chefe).
+const virar = (u, x) => u.spr.setFlipX(x > u.spr.x + 4);
+async function encher(scene, u, pose, ms = 260) {
+  pararRespiro(u);
+  posar(u, pose);
+  await tween(scene, { targets: u.spr, scaleX: u.esc * 1.1, scaleY: u.esc * 1.08, duration: ms, ease: 'Back.easeOut' });
+}
+function murchar(scene, u) {
+  posar(u);
+  u.spr.setFlipX(false);
+  scene.tweens.add({ targets: u.spr, scaleX: u.esc, scaleY: u.esc, duration: 180, onComplete: () => { if (u.vivo && !u.respiro) respirar(scene, u); } });
+}
+// Quem escapa dá um passo para trás e volta.
+export async function desviar(scene, h) {
+  await tween(scene, { targets: h.spr, x: h.spr.x - 46, duration: 130, yoyo: true, hold: 90, ease: 'Quad.easeOut' });
+}
+
+export async function cuspir(scene, u, alvo, aoAcertar) {
+  virar(u, alvo.spr.x);
+  await encher(scene, u, 'encher', 320);
+  posar(u, 'cuspir');
+  tocar(scene, 'cuspe', 0.6);
+  const a = { x: u.spr.x - u.alt * 0.45, y: u.spr.y - u.alt * 0.5 }, b = peito(alvo), c = novo(scene, 'cuspe', a.x, a.y, 0.85, true);
+  const onde = (k) => [a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - Math.sin(k * Math.PI) * 110];
+  await contar(scene, 460, (k) => {
+    const [x, y] = onde(k), [x1, y1] = onde(k + 0.02);
+    c.setPosition(x, y).setRotation(Math.atan2(y1 - y, x1 - x) - Math.PI + 0.42); // no desenho ele já desce um pouco
+  });
+  c.destroy();
+  murchar(scene, u);
+  respingar(scene, 'acido', b.x, alvo.spr.y + 4, 0.8);
+  await aoAcertar(alvo);
+}
+
+// O chicote é um desenho só, da poça (direita) até a ponta (esquerda), esticado e girado até o alvo.
+const RAIZ = [0.78, 0.94], PONTA = [0.05, 0.42];
+function esticar(c, u, p, k = 1) {
+  const x = u.spr.x - (p.x < u.spr.x ? 1 : -1) * u.alt * 0.2, y = u.spr.y - 4, dx = p.x - x, dy = p.y - y, lado = dx > 0 ? -1 : 1;
+  const w = (RAIZ[0] - PONTA[0]) * c.width, h = (RAIZ[1] - PONTA[1]) * c.height, sy = 0.9, longe = Math.hypot(dx, dy);
+  const sx = Math.max(0.25, Math.sqrt(Math.max(0, longe ** 2 - (h * sy) ** 2)) / w);
+  // de lado oposto, a figura é espelhada e o giro também
+  const giro = Math.atan2(dy, -Math.abs(dx)) - Math.atan2(-h * sy, -sx * w);
+  c.setPosition(x, y).setScale(lado * sx * k, sy * (0.5 + 0.5 * k)).setRotation(lado * giro);
+}
+export async function chicotear(scene, u, alvo, aoAcertar, arrasto = 80) {
+  const nome = u.tex === 'green-slime' ? 'chicote-verde' : 'chicote-azul', b = peito(alvo), verde = u.tex === 'green-slime';
+  virar(u, b.x);
+  await encher(scene, u, verde ? 'armar' : 'dano', 260);
+  await espera(scene, 90);
+  posar(u, verde ? 'bater' : null);
+  tocar(scene, 'chicote', 0.7);
+  const c = scene.add.sprite(0, 0, `fx-${nome}-1`).setOrigin(...RAIZ).setDepth(u.spr.depth - 0.5).play({ key: `fx-${nome}`, repeat: -1 });
+  await contar(scene, 170, (k) => esticar(c, u, b, 0.15 + 0.85 * k), 'Quad.easeIn');
+  respingar(scene, verde ? 'acido' : 'gosma-azul', b.x, alvo.spr.y + 4, verde ? 0.5 : 0.4);
+  const x0 = alvo.spr.x, y0 = alvo.spr.y, dx = Math.sign(u.spr.x - x0) * arrasto, golpe = aoAcertar(alvo);
+  await contar(scene, 240, (k) => { alvo.spr.x = x0 + dx * k; esticar(c, u, peito(alvo)); }, 'Quad.easeOut');
+  await contar(scene, 180, (k) => esticar(c, u, peito(alvo), 1 - 0.9 * k));
+  c.destroy();
+  murchar(scene, u);
+  await golpe;
+  await tween(scene, { targets: alvo.spr, x: x0, y: y0, duration: 220, ease: 'Quad.easeOut' });
+}
+
+// O braço vira martelo (no Vermelho, punho de magma) e fica no alto até a vez seguinte: `u.base` guarda a pose e `u.arma` avisa a luta.
+export async function erguerMartelo(scene, u) {
+  tocar(scene, 'gosma', 0.6);
+  u.arma = true; u.base = 'armar';
+  await encher(scene, u, 'armar', 420);
+  murchar(scene, u);
+}
+export function desfazerMartelo(scene, u) {
+  if (!u.arma) return;
+  u.arma = u.base = null;
+  respingar(scene, u.tex === 'red-slime' ? 'brasa' : 'gosma-azul', u.spr.x, u.spr.y - u.alt * 0.7, 0.6);
+  if (u.vivo) posar(u);
+}
+export async function martelar(scene, u, alvo, aoAcertar) {
+  const x0 = u.spr.x, y0 = u.spr.y, magma = u.tex === 'red-slime', { x, y } = alvo.spr;
+  await pular(scene, u, x + (magma ? u.alt * 0.75 : 195 * u.esc), y + 1, 110, 400);
+  await espera(scene, 120);
+  if (magma) {
+    const p = novo(scene, 'punho', x, y - 210, 0.8, true).setRotation(-Math.PI / 2);
+    posar(u, 'cuspir');
+    await tween(scene, { targets: p, y: y - 24, duration: 150, ease: 'Quad.easeIn' });
+    p.destroy();
+  } else posar(u, 'bater');
+  u.arma = u.base = null;
+  tocar(scene, 'marreta', 0.9);
+  scene.cameras.main.shake(200, 0.008);
+  if (magma) efeito(scene, 'mage', x, y - 20, 1.1); else respingar(scene, 'gosma-azul', x, y + 6, 0.62);
+  await aoAcertar(alvo);
+  posar(u);
+  await pular(scene, u, x0, y0);
+  u.spr.setDepth(y0);
+}
+
+export async function engolir(scene, u, alvo, aoAcertar) {
+  const x0 = u.spr.x, y0 = u.spr.y;
+  await pular(scene, u, alvo.spr.x + u.alt * 0.75, alvo.spr.y + 6, 130, 460);
+  pararRespiro(u);
+  posar(u, 'boca');
+  await tween(scene, { targets: u.spr, scaleX: u.esc * 1.35, scaleY: u.esc * 1.35, duration: 220, ease: 'Back.easeOut' });
+  tocar(scene, 'engolir', 0.8);
+  await tween(scene, { targets: alvo.spr, x: u.spr.x - 14, y: u.spr.y - 14, scaleX: alvo.esc * 0.5, scaleY: alvo.esc * 0.5, duration: 200, ease: 'Quad.easeIn' });
+  u.base = 'cheio';
+  posar(u);
+  await aoAcertar(alvo);
+  // o herói aparece encolhido dentro da barriga
+  const seguir = () => alvo.spr.setPosition(u.spr.x - u.alt * 0.12, u.spr.y - u.alt * 0.12).setDepth(u.spr.depth + 0.1);
+  if (alvo.vivo) alvo.spr.setAlpha(0.5);
+  seguir();
+  scene.events.on('update', seguir);
+  scene.events.once('shutdown', () => scene.events.off('update', seguir));
+  u.largar = () => { scene.events.off('update', seguir); u.largar = null; };
+  await pular(scene, u, x0, y0, 90, 460);
+  u.spr.setDepth(y0);
+}
+export async function digerir(scene, u, alvo, aoAcertar) {
+  pararRespiro(u);
+  tocar(scene, 'engolir', 0.5);
+  await tween(scene, { targets: u.spr, scaleX: u.esc * 0.88, scaleY: u.esc * 1.12, duration: 150, yoyo: true, repeat: 1 });
+  await aoAcertar(alvo);
+  murchar(scene, u);
+}
+// Cospe o herói de volta para o lugar dele.
+export async function devolver(scene, u, alvo) {
+  u.largar?.();
+  u.base = null;
+  tocar(scene, 'cuspe', 0.7);
+  if (u.vivo) posar(u, 'boca');
+  respingar(scene, 'gosma-azul', u.spr.x - u.alt * 0.3, u.spr.y + 4, 0.55);
+  alvo.spr.setDepth(alvo.casa.y).setAlpha(alvo.vivo ? 1 : 0.45);
+  await tween(scene, { targets: alvo.spr, x: alvo.casa.x, y: alvo.casa.y, scaleX: alvo.esc, scaleY: alvo.esc, duration: 320, ease: 'Quad.easeOut' });
+  if (u.vivo) posar(u);
+}
+
+// O Verde some dentro do Azul, que cresce. `cresce`: quanto a altura aumenta.
+export async function fundir(scene, fica, some, cresce) {
+  pararRespiro(some); pararRespiro(fica);
+  tocar(scene, 'engolir', 0.8);
+  const redemoinho = novo(scene, 'fusao', fica.spr.x, fica.spr.y - fica.alt / 2, 0.5);
+  scene.tweens.add({ targets: redemoinho, scale: 1.25, duration: 500, ease: 'Quad.easeOut' });
+  redemoinho.once('animationcomplete', () => redemoinho.destroy());
+  await tween(scene, { targets: some.spr, x: fica.spr.x, y: fica.spr.y, scaleX: some.esc * 0.6, scaleY: some.esc * 1.2, duration: 420, ease: 'Quad.easeIn' });
+  some.spr.setVisible(false);
+  tocar(scene, 'poca', 0.8);
+  scene.cameras.main.shake(180, 0.005);
+  fica.esc *= cresce; fica.alt *= cresce;
+  fica.spr.setTint(0x9dffd6);
+  await tween(scene, { targets: fica.spr, scaleX: fica.esc, scaleY: fica.esc, duration: 380, ease: 'Back.easeOut' });
+  respirar(scene, fica);
+}
+
+// ---- golpes do Slime Vermelho, na luta do chefe ----
+// Punho de magma: corre por toda a faixa. `a` e `b` são as pontas dela.
+export async function punho(scene, u, a, b) {
+  virar(u, b.x);
+  await encher(scene, u, 'armar', 300);
+  tocar(scene, 'marreta', 0.9);
+  const p = novo(scene, 'punho', a.x, a.y, 0.95, true).setRotation(Math.atan2(b.y - a.y, b.x - a.x) - Math.PI).setFlipY(b.x > a.x);
+  posar(u, 'cuspir');
+  await tween(scene, { targets: p, x: b.x, y: b.y, duration: 380, ease: 'Quad.easeIn' });
+  p.destroy();
+  scene.cameras.main.shake(220, 0.008);
+  efeito(scene, 'mage', b.x, b.y, 1.4);
+  murchar(scene, u);
+}
+// Enche a boca de fogo e solta; `atirar` desenha a bola.
+export async function soprar(scene, u, x, atirar) {
+  virar(u, x);
+  await encher(scene, u, 'encher', 320);
+  posar(u, 'cuspir');
+  await atirar();
+  murchar(scene, u);
+}
+// Chuva de brasas: ergue os braços e cada casa marcada recebe a sua.
+export async function chover(scene, u, pontos) {
+  await encher(scene, u, 'bracos', 300);
+  await Promise.all(pontos.map(async ({ x, y }, i) => {
+    await espera(scene, i * 45);
+    const b = scene.add.sprite(x + 60, y - 420, 'fx-brasa-1').setOrigin(...ORIGEM.brasa).setScale(0.55).setDepth(8450).setAngle(8);
+    await tween(scene, { targets: b, x, y: y + 14, duration: 420, ease: 'Quad.easeIn' });
+    b.setAngle(0).setTexture('fx-brasa-3').setScale(0.7);
+    scene.time.delayedCall(170, () => { b.setTexture('fx-brasa-4'); scene.tweens.add({ targets: b, alpha: 0, delay: 250, duration: 350, onComplete: () => b.destroy() }); });
+  }));
+  murchar(scene, u);
+}

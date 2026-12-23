@@ -2,6 +2,16 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.4.0 (23/12/2026)
+
+- A roupa da mochila aparece nas lutas
+- Slimes com golpes novos: cuspe ácido, chicote, martelo, engolir e fusão
+- Chefe com Punho de magma e Chuva de brasas
+- Nas lutas por turnos, dá para ver o próximo golpe do monstro e escolher onde acertar: cabeça, núcleo ou base
+- Fraquezas: a cada 10 monstros derrotados, uma é revelada e aumenta o dano naquele ponto
+- Dano Mestre: revele todas as fraquezas de uma região e ganhe +5% de dano contra chefes
+- Músicas de vitória e de derrota
+
 ## 0.3.0 (22/12/2026)
 
 - Mochila: cada herói usa armas e roupas, e a roupa aparece nele

@@ -4,6 +4,8 @@ import { L, A, COR } from '../cores.js';
 import { POSES, EFEITO_DE, PROJETEIS } from '../combate.js';
 import { ROUPAS } from '../itens.js';
 import { carregarPecas, carregarRoupas } from '../pecas.js';
+import { carregarVestido, prepararVestido } from '../vestido.js';
+import { FX_MONSTROS, POSES_MONSTROS } from '../golpes.js';
 import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
 import { guardarParaOffline } from '../aparelho.js';
@@ -25,17 +27,18 @@ export class Carga extends Phaser.Scene {
     const serie = (nome, n) => Array.from({ length: n }, (_, i) => `${nome}-${i + 1}`);
     img('cenarios', 'batalha-1', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6');
     img('mapa', 'mapa', ...[0, 1, 2, 3].map((i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
-    img('inimigos', ...Object.keys(INIMIGOS));
+    img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...POSES_MONSTROS[m].map((p) => `${m}-${p}`)]));
     for (const c of CLASSES) {
       img('itens', `arma-${c}-1`, `arma-${c}-5`);
-      img('herois', `retrato-${c}`, ...serie(`${c}-golpe`, 6), ...Object.entries(POSES).flatMap(([p, n]) => serie(`${c}-${p}`, n)));
     }
+    carregarVestido(this);
     carregarPecas(this);
     carregarRoupas(this, ROUPAS);
     for (const e of Object.values(EFEITO_DE)) img('efeitos', ...serie(`fx-${e.nome}`, 5));
-    for (const p of Object.keys(PROJETEIS)) img('efeitos', ...serie(`fx-${p}`, 4));
+    for (const p of [...Object.keys(PROJETEIS), ...Object.keys(FX_MONSTROS)]) img('efeitos', ...serie(`fx-${p}`, 4));
   }
   create() {
+    const vestidos = prepararVestido(this);
     const quadros = (k, n) => Array.from({ length: n }, (_, i) => ({ key: `${k}-${i + 1}` }));
     const taxa = { idle: 3, walk: 9, defend: 4 };
     for (const c of CLASSES) for (const [p, n] of Object.entries(POSES)) {
@@ -43,7 +46,8 @@ export class Carga extends Phaser.Scene {
     }
     for (const e of Object.values(EFEITO_DE)) this.anims.create({ key: `fx-${e.nome}`, frames: quadros(`fx-${e.nome}`, 5), frameRate: 16 });
     for (const p of Object.keys(PROJETEIS)) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
+    for (const [n, taxaFx] of Object.entries(FX_MONSTROS)) this.anims.create({ key: `fx-${n}`, frames: quadros(`fx-${n}`, 4), frameRate: taxaFx });
     // o texto do jogo é desenhado uma vez: a fonte precisa ter chegado antes. Se falhar, segue com a do aparelho.
-    Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })]).then(() => { this.scene.start('Titulo'); if (!window.catalogo) guardarParaOffline(); });
+    Promise.all([vestidos, Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })])]).then(() => { this.scene.start('Titulo'); if (!window.catalogo) guardarParaOffline(); });
   }
 }

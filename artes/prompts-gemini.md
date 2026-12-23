@@ -498,3 +498,201 @@ FUNDO
 - Nada de rosa ou magenta nos personagens nem nos efeitos.
 - Brilhos e rastros com borda definida, sem névoa se misturando ao fundo.
 ```
+
+## Golpes dos slimes, versão 0.4.0 (três folhas, uma por slime)
+
+- Anexar em cada pedido: `artes/inimigos-nivel-01-10.jpeg`
+- Salvar como: `artes/golpes-slime-verde.png`, `artes/golpes-slime-azul.png` e `artes/golpes-slime-vermelho.png`
+
+### Slime Verde
+
+```text
+Crie uma folha de sprites para um RPG 2D, proporção 16:9, na maior resolução possível.
+
+A imagem anexada mostra os personagens. Use só o Slime Verde. Mantenha exatamente o mesmo desenho, cores e proporções.
+
+GRADE
+- 2 linhas de altura igual e 3 colunas de largura igual: 6 células.
+- O mesmo personagem nas 6 células, um único desenho por célula, inteiro e centralizado.
+- Espaço vazio largo entre as células. Nada encosta no vizinho nem na borda.
+- Mesmo tamanho de corpo e mesma linha do chão nas 6 células.
+
+CÉLULAS
+- 1: parado, em guarda, olhos bravos.
+- 2: recebendo dano, corpo jogado para trás, expressão de dor.
+- 3: bochechas muito inchadas, boca fechada, prestes a cuspir.
+- 4: cuspindo, corpo esticado para a esquerda, boca aberta com ácido verde-amarelo escorrendo. Sem o jato.
+- 5: um braço de gosma grosso erguido para trás, como um chicote armado.
+- 6: corpo inclinado para a esquerda com força, no fim da chicotada, sem o braço.
+
+ESTILO
+- Desenho de fantasia com contorno escuro e sombreado suave, igual à imagem anexada.
+- Virado para a ESQUERDA, em vista de três quartos.
+- Corpo opaco: nada de transparência que deixe o fundo aparecer.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem.
+- Sem sombra no chão, sem linhas de grade, sem textos e sem números.
+- Nada de rosa ou magenta no personagem.
+```
+
+### Slime Azul
+
+```text
+Crie uma folha de sprites para um RPG 2D, proporção 16:9, na maior resolução possível.
+
+A imagem anexada mostra os personagens. Use só o Slime Azul. Mantenha exatamente o mesmo desenho, cores e proporções.
+
+GRADE
+- 2 linhas de altura igual e 3 colunas de largura igual: 6 células.
+- O mesmo personagem nas 6 células, um único desenho por célula, inteiro e centralizado.
+- Espaço vazio largo entre as células. Nada encosta no vizinho nem na borda.
+- Mesmo tamanho de corpo e mesma linha do chão nas 6 células.
+
+CÉLULAS
+- 1: parado, em guarda, olhos bravos.
+- 2: recebendo dano, corpo jogado para trás, expressão de dor.
+- 3: erguendo acima da cabeça um martelo enorme, feito da própria gosma azul e ligado ao corpo.
+- 4: batendo esse martelo de gosma no chão, à esquerda dele.
+- 5: boca gigante aberta para a esquerda, dentes de gosma, pronto para engolir alguém.
+- 6: barriga redonda e muito cheia, boca fechada, cara satisfeita. Sem ninguém visível dentro.
+
+ESTILO
+- Desenho de fantasia com contorno escuro e sombreado suave, igual à imagem anexada.
+- Virado para a ESQUERDA, em vista de três quartos.
+- Corpo opaco: nada de transparência que deixe o fundo aparecer.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem.
+- Sem sombra no chão, sem linhas de grade, sem textos e sem números.
+- Nada de rosa ou magenta no personagem.
+```
+
+### Slime Vermelho
+
+```text
+Crie uma folha de sprites para um RPG 2D, proporção 16:9, na maior resolução possível.
+
+A imagem anexada mostra os personagens. Use só o Slime Vermelho. Mantenha exatamente o mesmo desenho, cores e proporções.
+
+GRADE
+- 2 linhas de altura igual e 3 colunas de largura igual: 6 células.
+- O mesmo personagem nas 6 células, um único desenho por célula, inteiro e centralizado.
+- Espaço vazio largo entre as células. Nada encosta no vizinho nem na borda.
+- Mesmo tamanho de corpo e mesma linha do chão nas 6 células.
+
+CÉLULAS
+- 1: parado, em guarda, com brasas por dentro.
+- 2: recebendo dano, corpo jogado para trás, expressão de dor.
+- 3: inchando e brilhando em laranja, prestes a cuspir fogo.
+- 4: cuspindo fogo, boca aberta para a esquerda, com brasas na boca. Sem o jato.
+- 5: erguendo um punho enorme de magma, ligado ao corpo por um braço grosso.
+- 6: dois braços de magma erguidos para o céu, brasas saltando do topo do corpo.
+
+ESTILO
+- Desenho de fantasia com contorno escuro e sombreado suave, igual à imagem anexada.
+- Virado para a ESQUERDA, em vista de três quartos.
+- Corpo opaco: nada de transparência que deixe o fundo aparecer.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem.
+- Sem sombra no chão, sem linhas de grade, sem textos e sem números.
+- Nada de rosa ou magenta no personagem.
+```
+
+## Efeitos dos golpes dos slimes (0.4.0)
+
+Na mesma conversa dos slimes, para manter o estilo. O recorte é de `ferramentas/recortar_golpes.py`.
+
+### Efeitos: ácido
+
+```text
+Crie uma folha só de EFEITOS de golpe, sem nenhum personagem, em 16:9 e na maior resolução possível, para combinar com o Slime Verde desta conversa.
+
+GRADE: 2 linhas de altura igual e 4 colunas de largura igual, 8 células.
+
+- Linha 1: animação em 4 quadros de um jato de cuspe ácido verde-amarelo voando para a ESQUERDA. Massa de ácido comprida com a ponta grossa à esquerda, cauda escorrendo e gotas atrás. O formato ondula de um quadro para o outro. Mesmo tamanho nos 4.
+- Linha 2: animação em 4 quadros do ácido estourando ao acertar: 1 impacto pequeno, 2 explosão grande de respingos, 3 respingos caindo com vapor verde, 4 poça borbulhando no chão.
+
+ESTILO
+- Mesmo desenho de fantasia das folhas dos slimes desta conversa: contorno escuro, sombreado suave, brilho de gosma.
+- Corpo opaco, nada de transparência que deixe o fundo aparecer.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem. Espaço vazio largo entre as células, nada encosta no vizinho nem na borda.
+- Sem personagem, sem rosto, sem textos, sem números, sem linhas de grade, sem sombra no chão. Nada de rosa ou magenta nos efeitos.
+```
+
+### Efeitos: gosma azul, punho de magma e brasa
+
+```text
+Crie outra folha só de EFEITOS de golpe, sem nenhum personagem, em 16:9 e na maior resolução possível, no mesmo estilo.
+
+GRADE: 3 linhas de altura igual e 4 colunas de largura igual, 12 células.
+
+- Linha 1: animação em 4 quadros de gosma AZUL estourando no chão depois de uma marretada: 1 impacto baixo e largo, 2 coroa alta de respingos, 3 respingos caindo, 4 poça azul se desfazendo.
+- Linha 2: animação em 4 quadros de um PUNHO DE MAGMA voando para a ESQUERDA, igual ao punho do Slime Vermelho desta conversa: punho fechado de rocha com rachaduras de lava à esquerda e um braço grosso de magma derretido saindo dele para a direita. O braço ondula e as chamas mudam de um quadro para o outro. Mesmo tamanho nos 4.
+- Linha 3: animação em 4 quadros de uma BRASA caindo do céu: 1 pedra em chamas descendo na vertical com cauda de fogo para cima, 2 a mesma com a cauda diferente, 3 explosão de fogo no chão, 4 brasas e fumaça no chão.
+
+ESTILO
+- Mesmo desenho de fantasia das folhas dos slimes desta conversa: contorno escuro, sombreado suave, brilho de gosma.
+- Corpo opaco, nada de transparência que deixe o fundo aparecer.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem. Espaço vazio largo entre as células, nada encosta no vizinho nem na borda.
+- Sem personagem, sem rosto, sem textos, sem números, sem linhas de grade, sem sombra no chão. Nada de rosa ou magenta nos efeitos.
+```
+
+### Efeitos: chicotes e fusão
+
+```text
+Crie uma folha só de EFEITOS de golpe, sem nenhum personagem, em 16:9 e na maior resolução possível, no mesmo estilo das outras desta conversa.
+
+GRADE: 3 linhas de altura igual e 4 colunas de largura igual, 12 células.
+
+- Linha 1: animação em 4 quadros de um CHICOTE DE GOSMA VERDE esticado na HORIZONTAL: um braço comprido e grosso de gosma, com a base larga na ponta DIREITA e a ponta em gancho, estalando, na ESQUERDA. O braço ocupa quase toda a largura da célula e ondula de um quadro para o outro. Gotas escorrem por baixo.
+- Linha 2: a mesma animação em 4 quadros, com o chicote em gosma AZUL.
+- Linha 3: animação em 4 quadros da FUSÃO de duas gosmas, uma verde e uma azul: 1 redemoinho pequeno com as duas cores, 2 redemoinho grande, 3 explosão de respingos verdes e azuis, 4 anel de gosma verde-água se desfazendo.
+
+ESTILO
+- Contorno escuro, sombreado suave, brilho de gosma. Corpo opaco.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem. Espaço vazio entre as células, nada encosta no vizinho nem na borda.
+- Sem personagem, sem rosto, sem textos, sem números, sem linhas de grade, sem sombra no chão. Nada de rosa ou magenta nos efeitos.
+```
+
+## Roupas nas poses de luta (0.4.0)
+
+`ferramentas/folha_roupas.py` monta `artes/roupas/base-<herói>.png`. Para cada conjunto, anexe a base e depois `roupa-<herói>-<conjunto>.png`; a resposta vira `pronta-<herói>-<conjunto>.jpeg`.
+
+```text
+Edite a PRIMEIRA imagem anexada, uma folha de sprites com 13 poses do mesmo herói em fundo magenta. Troque SÓ A ROUPA dele, em todas as 13 poses, pela roupa que o personagem veste na SEGUNDA imagem anexada. Saída em 16:9, na maior resolução possível.
+
+NÃO MUDE
+- A posição, o tamanho e a pose de cada uma das 13 figuras: pés, mãos, cabeça e arma ficam exatamente no mesmo ponto da imagem original, como se a roupa nova fosse pintada por cima.
+- As armas, os escudos, o fogo, os brilhos e os rastros.
+- O fundo magenta puro #FF00FF, liso. Nada de textos, linhas ou sombras.
+
+MUDE
+- Cabeça, tronco, braços, mãos, pernas e pés vestidos igual à segunda imagem, com as mesmas cores, os mesmos enfeites e o mesmo rosto dela, em todas as poses.
+- Tire a roupa antiga por inteiro, inclusive capa e peles que a segunda imagem não tem.
+- Mesmo estilo de desenho da folha: contorno escuro e sombreado suave.
+```
+
+Mapa das partes do corpo, uma vez por herói, com `pronta-<herói>-10.jpeg` anexada; a resposta vira `partes-<herói>.jpeg`, e `ferramentas/recortar_roupas.py` corta as peças.
+
+```text
+Transforme a imagem anexada, uma folha de sprites com 13 poses do mesmo herói, num MAPA DE CORES CHAPADAS das partes do corpo. Saída em 16:9, na maior resolução possível.
+
+Cada figura fica exatamente na mesma posição, no mesmo tamanho e na mesma pose, com a mesma silhueta. Pinte cada parte com UMA cor lisa, sem contorno, sem sombra, sem brilho e sem textura:
+- Cabeça inteira (cabelo, barba, capuz, elmo, rosto, pescoço): vermelho #FF0000
+- Tronco, ombros, braços até o cotovelo, cinto e saia da roupa: verde #00FF00
+- Antebraços, luvas e mãos: azul #0000FF
+- Coxas e joelhos: amarelo #FFFF00
+- Canelas, botas e pés: ciano #00FFFF
+- Armas, escudos, aljava, flechas, fogo, magia e rastros: branco #FFFFFF
+- Fundo: preto #000000
+
+Faça isso nas 13 figuras, sem esquecer nenhuma. Nada de textos nem linhas.
+```

@@ -9,7 +9,7 @@ from PIL import Image
 
 R = Path(__file__).resolve().parent.parent
 D = R / 'jogo/img'
-for p in ('herois', 'itens', 'inimigos', 'efeitos', 'cenarios'):
+for p in ('itens', 'inimigos', 'efeitos', 'cenarios'):
     (D / p).mkdir(parents=True, exist_ok=True)
 HEROIS = ('warrior', 'mage', 'rogue', 'dwarf')
 
@@ -53,13 +53,7 @@ S = R / 'sprites'
 
 def tarefas():
     for c in HEROIS:
-        mago = c == 'mage'
-        yield salvar, S / f'poses/{c}-idle-1.png', f'herois/retrato-{c}', 1.0, mago
-        for f in sorted((S / 'poses').glob(f'{c}-*.png')):
-            if '-attack-' not in f.stem:  # o jogo ataca com os quadros de golpe
-                yield salvar, f, f'herois/{f.stem}', 0.5, mago
-        for f in sorted((S / 'golpes').glob(f'{c}-golpe-*.png')):
-            yield salvar, f, f'herois/{f.stem}', 0.5
+        # as poses dos heróis saem de recortar_roupas.py, em peças
         yield salvar, S / f'armas/{c}-nivel-01.png', f'itens/arma-{c}-1'
     yield salvar, S / 'armas/warrior-nivel-05.png', 'itens/arma-warrior-5'
     for n in ('green-slime', 'blue-slime', 'red-slime'):  # os da landing já estão com a borda limpa

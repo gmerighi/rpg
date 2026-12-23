@@ -9,6 +9,7 @@ import { texto, botao, trocarCena, entrar } from '../interface.js';
 import { criarInimigo, pular } from '../combate.js';
 import { Caminhada } from '../andar.js';
 import { clima, botaoSom } from '../som.js';
+import { explorar } from '../partidas.js';
 
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
@@ -21,6 +22,7 @@ export class Mapa extends Phaser.Scene {
 
   create() {
     entrar(this);
+    explorar();
     const m = this.cache.json.get('mapa'), final = jogo.etapa === ETAPA_FIM;
     clima(this, final ? 'forja' : 'misterio');
     this.add.image(0, 0, 'mapa').setOrigin(0).setDisplaySize(m.largura, m.altura).setDepth(-10);

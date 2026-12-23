@@ -6,11 +6,8 @@ import { texto, espera, tween } from './interface.js';
 import { tocar } from './som.js';
 
 export const POSES = { idle: 2, walk: 3, defend: 2 };
-// Alturas do corpo em px do arquivo, para igualar o tamanho entre as folhas de pose e de golpe
-const CORPO_IDLE = { warrior: 265, mage: 266, rogue: 255, dwarf: 225 };
-const CORPO_GOLPE = { warrior: 492, mage: 559, rogue: 512, dwarf: 453 };
-// De onde sai o tiro no quadro 5 do golpe: x a partir do centro, y a partir dos pés (px do arquivo já reduzido)
-const SAIDA = { mage: { x: 107, y: 195 }, rogue: { x: 85, y: 181 } };
+// De onde sai o tiro no quadro 5 do golpe: x a partir do centro, y a partir dos pés (px da textura)
+const SAIDA = { mage: { x: 76, y: 139 }, rogue: { x: 63, y: 135 } };
 export const EFEITO_DE = {
   warrior: { nome: 'corte', escala: 0.9 }, mage: { nome: 'explosao-fogo', escala: 1 },
   rogue: { nome: 'faisca-flecha', escala: 0.7 }, dwarf: { nome: 'impacto-chao', escala: 0.9, chao: true },
@@ -55,11 +52,17 @@ export function auraDeItem(scene, u, veste) {
   scene.events.once('shutdown', parar);
 }
 
-// Slimes ainda não têm folha de ações: o corpo estica e achata por código.
-function respirar(scene, u) {
+// Troca o desenho do slime. Sem nome, volta ao de descanso: parado, ou `u.base` enquanto segura o martelo ou alguém dentro.
+export function posar(u, pose = u.base) {
+  if (!u.spr.active) return;
+  const k = pose ? `${u.tex}-${pose}` : u.tex;
+  u.spr.setTexture(u.spr.scene.textures.exists(k) ? k : `${u.tex}-boca`); // o Azul que se fundiu cospe com a boca dele
+}
+// Respiração: o corpo estica e achata por código.
+export function respirar(scene, u) {
   u.respiro = scene.tweens.add({ targets: u.spr, scaleX: u.esc * 1.05, scaleY: u.esc * 0.94, duration: 620 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 }
-function pararRespiro(u) { u.respiro?.remove(); u.respiro = null; u.spr.setScale(u.esc); }
+export function pararRespiro(u) { u.respiro?.remove(); u.respiro = null; u.spr.setScale(u.esc); }
 
 // Pula até (x, y) achatando na saída e na chegada.
 export async function pular(scene, u, x, y, altura = 90, ms = 420, mudo = false) {
@@ -92,6 +95,7 @@ export async function ferir(scene, u, dano, critico = false) {
   tocar(scene, u.heroi ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
   u.spr.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff);
   scene.time.delayedCall(100, () => { u.spr.clearTint(); u.spr.setTintMode(Phaser.TintModes.MULTIPLY); if (u.heroi && (!u.vivo || u.agiu)) u.spr.setTint(u.vivo ? 0x8a8a9a : 0x666666); });
+  if (!u.heroi) posar(u, 'dano');
   if (u.vida <= 0) {
     u.vivo = false;
     if (u.heroi) { u.spr.stop(); u.spr.setAlpha(0.45); } else {
@@ -100,7 +104,7 @@ export async function ferir(scene, u, dano, critico = false) {
     }
   } else {
     // treme pela origem, e não pelo x, para não brigar com quem estiver em movimento
-    scene.tweens.add({ targets: u.spr, originX: 0.44, duration: 45, yoyo: true, repeat: 2, onComplete: () => u.spr.setOrigin(0.5, 1) });
+    scene.tweens.add({ targets: u.spr, originX: 0.44, duration: 45, yoyo: true, repeat: 2, onComplete: () => { u.spr.setOrigin(0.5, 1); if (!u.heroi) posar(u); } });
   }
   await espera(scene, 380);
 }
@@ -140,7 +144,7 @@ export async function adagar(scene, u, alvo, aoAcertar, avanco) {
 // Golpe do herói nos quadros 1 a 6. Mago e Ladino atiram de onde estão; `avanco` faz o corpo a corpo dar o bote.
 export async function golpear(scene, u, alvos, aoAcertar, avanco = null) {
   const { spr, cls } = u;
-  const esc = u.esc * CORPO_IDLE[cls] / CORPO_GOLPE[cls];
+  const { esc } = u;
   const x0 = spr.x, y0 = spr.y, lado = spr.flipX ? -1 : 1;
   const q = (n) => spr.setTexture(`${cls}-golpe-${n}`);
   spr.stop(); spr.setScale(esc);

@@ -93,3 +93,11 @@ assert [m[0] for m in caixa[n:]] == ['ana.b@gmail.com', 'anab+1@gmail.com', 'a.n
 main.TETO = 1
 assert manda(email='outro@exemplo.com') == 503
 print('inscrição: ok')
+
+# partidas: a luta conta, o tempo no mapa entra só no tempo de jogo
+joga = lambda **k: c.post('/api/partida', json={'id': 'a' * 32, 'visita': 'c' * 32, 'modo': 'luta-1', **k}).status_code
+assert joga(modo='1x1') == 422 and joga(id='x') == 422 and joga() == 204 and joga(fim='vitoria') == 204
+assert joga(id='b' * 32, modo='explorar') == 204
+r = c.get('/api/painel').json()
+assert r['agora'] == 1 and r['total']['partidas'] == 1 and r['total']['terminadas'] == 1 and [m['modo'] for m in r['modos']] == ['luta-1']
+print('partidas ok')

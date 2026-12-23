@@ -30,7 +30,8 @@ setInterval(() => { if (!window.jogo?.scene) return;
 window.autoTurnos = () => setInterval(() => { const s = cena('Turnos');
   if (!ativa('Turnos') || s.fim || !s.bs?.[0].visible) return;
   const u = s.ativo, vivos = s.vivos(false).sort((a, b) => a.vida - b.vida);
-  s.bs[0].visible && s.mirar(window.ataquesDe(u.cls)[0]); s.aoEscolher?.(vivos[0]); }, 20);
+  s.bs[0].visible && s.mirar(window.ataquesDe(u.cls)[0]); s.aoEscolher?.(vivos[0]);
+  s.escolherParte?.(['nucleo', 'cabeca', 'base'].find((p) => !s.alvo.fechadas.has(p)) ?? 'nucleo'); }, 20);
 window.autoTatico = () => setInterval(() => { const s = cena('Tatico');
   if (!ativa('Tatico') || s.fim || s.ocupado) return;
   if (!s.sel) { const h = s.vivos(true).find((x) => !x.agiu); if (h) s.tocar(h.c, h.r); return; }
@@ -270,6 +271,8 @@ def turnos(p, pasta):
     t.foto('06-turnos-menu')
     t.clicar(152, 665)  # adaga: vai até o slime
     t.clicar(860, 265)
+    t.foto('06-turnos-partes')
+    t.clicar(515, 665)  # núcleo
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').herois.find((u) => u.cls === 'rogue').spr.texture.key.startsWith('rogue-defend')", timeout=5000)
     t.pg.wait_for_timeout(260)
     t.foto('19-adaga')
@@ -279,13 +282,14 @@ def turnos(p, pasta):
     t.pg.evaluate("(() => { const s = cena('Turnos'); s.ativo = s.herois.find((u) => u.cls === 'rogue'); s.menu(); })()")
     t.clicar(396, 665)
     t.foto('07-turnos-alvo')
-    t.clicar(980, 370, 620)
+    t.clicar(980, 370)
+    t.clicar(265, 665, 500)  # cabeça
     t.foto('08-turnos-golpe')
     assert t.volumes()[1] > 0, 'luta sem a música dela'
     t.clicar(1230, 50)
     t.pg.wait_for_timeout(100)
     assert t.pg.evaluate('jogo.sound.mute'), 'o botão de som não desligou'
-    t.pg.evaluate("acelerar(8); autoTurnos()")
+    t.pg.evaluate("cena('Turnos').inimigos.forEach((e) => { e.vida = Math.min(e.vida, 25); }); acelerar(8); autoTurnos()")
     t.pg.wait_for_function("() => jogo.scene.isActive('Resultado') || jogo.scene.getScene('Turnos').fim", timeout=9000)
     t.cena('Resultado')
     t.pg.wait_for_timeout(500)
@@ -386,8 +390,8 @@ def apoio(p, pasta):
     t.pg.evaluate('acelerar(3)')
     t.clicar(1140, 680)
     vez()
-    d = t.pg.evaluate("(() => { const s = cena('Tatico'); return { g: h.warrior.vida < h.warrior.max, anao: h.dwarf.vida, marca: s.marca, prov: s.chefe.provocado }; })()")
-    assert d == {'g': True, 'anao': 40, 'marca': {'c': 4, 'r': 3}, 'prov': None}, d
+    d = t.pg.evaluate("(() => { const s = cena('Tatico'); return { g: h.warrior.vida < h.warrior.max, anao: h.dwarf.vida, marca: { tipo: s.marca.tipo, c: s.marca.c, r: s.marca.r, casas: s.marca.area.size }, prov: s.chefe.provocado }; })()")
+    assert d == {'g': True, 'anao': 40, 'marca': {'tipo': 'fogo', 'c': 4, 'r': 3, 'casas': 9}, 'prov': None}, d
     t.pg.evaluate('acelerar(1)')
     t.clicar(*casa(4, 3), 150)
     t.clicar(375, 680, 150)
@@ -543,6 +547,113 @@ def salvo_antigo(p, pasta):
     assert (j['versao'], j['etapa'], j['xp']) == (2, 2, 130), j
     assert j['veste']['warrior'] == {'arma': {'id': 'espada-aco', 'r': 'comum'}}, j
     assert sorted(i['id'] for i in j['bolsa']) == ['espada-gasta', 'martelo-ferro'], j
+    assert j['abates'] == {}, j
+    t.fechar()
+
+
+def fraquezas(p, pasta):
+    """Contagem de derrotados, fraqueza revelada a cada 10, bônus só no ponto certo, ponto forte e Dano Mestre."""
+    t = Tela(p, pasta, salvo(versao=2, etapa=2, xp=130, abates={'green-slime': 29, 'blue-slime': 9, 'x': 5, 'red-slime': -1}))
+    r = t.pg.evaluate("""import('/js/dados.js').then((m) => { const f = (n, ...a) => Math.round(m.rendimento({ 'green-slime': n, 'blue-slime': 30 }, ...a) * 1000) / 1000;
+      return [f(9, 'green-slime', 'corte', 'nucleo'), f(10, 'green-slime', 'corte', 'nucleo'), f(10, 'green-slime', 'corte', 'cabeca'), f(10, 'green-slime', 'fogo', 'cabeca'),
+        f(20, 'green-slime', 'fogo', 'cabeca'), f(30, 'green-slime', 'fogo', 'nucleo'), f(0, 'green-slime', 'impacto', 'base'), f(29, 'red-slime', 'corte'), f(30, 'red-slime', 'corte'), f(30, 'red-slime', 'fogo')]; })""")
+    assert r == [1, 1.1, 1, 1, 1.2, 1.3, 0.7, 1, 1.05, 0.735], r
+    t.ir('Turnos')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=5000)
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.mirar(ataquesDe('rogue')[1]); s.aoEscolher(s.inimigos[1]); })()")
+    t.pg.wait_for_timeout(150)
+    t.foto('80-fraquezas')
+    t.pg.evaluate("cena('Turnos').menu(); cena('Turnos').inimigos.forEach((e) => { e.vida = 1; }); acelerar(8); autoTurnos()")
+    t.cena('Resultado')
+    t.pg.wait_for_timeout(500)
+    t.foto('81-descobertas')
+    assert t.dados()['abates'] == {'green-slime': 30, 'blue-slime': 11}, t.dados()
+    t.fechar()
+
+
+def mestre(p, pasta):
+    """A última fraqueza da região dá o Dano Mestre, uma vez só, e ele aparece no resultado e na luta do chefe."""
+    t = Tela(p, pasta, salvo(versao=2, etapa=2, xp=130))
+    g = t.pg.evaluate("""import('/js/progresso.js').then((m) => { m.jogo.abates = { 'green-slime': 30, 'blue-slime': 29 }; const l = { xp: 0, solta: true, inimigos: ['blue-slime'] };
+      const a = m.vencer(l), b = m.vencer(l); return [a.mestre, a.fraquezas, b.mestre, b.fraquezas]; })""")
+    assert g == [1, [{'tex': 'blue-slime', 'fraco': 'corte'}], 0, []], g
+    t.pg.evaluate("jogo.scene.start('Resultado', { lugar: 1, ganho: { xp: 0, antes: 130, depois: 130, nivelAntes: 3, nivel: 3, item: null, pocao: 'pocao-vida', bau: null, mestre: 1, fraquezas: [{ tex: 'green-slime', fraco: 'perfuracao' }, { tex: 'blue-slime', fraco: 'corte' }] } })")
+    t.pg.wait_for_timeout(700)
+    t.foto('82-dano-mestre')
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 3; })")
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(500)
+    t.foto('83-mestre-no-chefe')
+    t.fechar()
+
+
+def golpes(p, pasta):
+    """Cada golpe dos slimes e a resposta a ele: defesa, interrupção pelo núcleo, soltar o engolido, base que atrasa e parte que se fecha."""
+    t = Tela(p, pasta, salvo(versao=2, etapa=1, xp=70))
+    t.ir('Turnos')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=5000)
+    t.pg.evaluate("""(() => { const s = window.S = cena('Turnos'); acelerar(3); s.proximo = () => {}; s.esconder(); window.h = Object.fromEntries(s.herois.map((u) => [u.cls, u]));
+      for (const u of s.todos) u.vida = u.max = 900;
+      window.sai = async (i, id, cls, defende) => { const e = s.inimigos[i], a = h[cls]; Object.assign(a, { vida: 900, acido: null, atordoado: false, defendendo: !!defende }); e.golpe = { id, alvo: a, erguido: id === 'martelo' };
+        await s.executar(e, e.golpe); return { dano: 900 - a.vida, acido: !!a.acido, tonto: !!a.atordoado, defende: a.defendendo, preso: !!a.preso }; }; })()""")
+    sai = lambda *a: t.pg.evaluate("(a) => sai(...a)", list(a))
+    aberto, fechado = sai(0, 'acido', 'mage', False), sai(0, 'acido', 'mage', True)
+    assert aberto['acido'] and not fechado['acido'] and fechado['dano'] < aberto['dano'], (aberto, fechado)
+    d = sai(0, 'chicote', 'mage', True)
+    assert not d['defende'] and d['dano'] >= 8, d  # derruba a defesa e entra cheio
+    aberto, fechado = sai(1, 'martelo', 'warrior', False), sai(1, 'martelo', 'warrior', True)
+    assert aberto['tonto'] and not fechado['tonto'] and fechado['dano'] < aberto['dano'], (aberto, fechado)
+    # martelo: a primeira vez só ergue; o núcleo desfaz
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[1]; e.fechadas.clear(); e.golpe = { id: 'martelo', alvo: h.mage }; const v = h.mage.vida; await S.executar(e, e.golpe);
+      const ergueu = [e.golpe.erguido, !!e.arma, h.mage.vida === v]; await S.sentir(e, 'nucleo'); return [...ergueu, e.golpe, e.arma, e.fechadas.has('nucleo')]; })()""")
+    assert r == [True, True, True, None, None, True], r
+    assert sai(1, 'engolir', 'rogue', False)['preso']
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[1], livres = S.livres().length; e.fechadas.add('nucleo'); await S.sentir(e, 'nucleo'); const preso = !!h.rogue.preso;
+      e.fechadas.clear(); await S.sentir(e, 'nucleo'); return [livres, preso, h.rogue.preso, e.dentro, Math.round(h.rogue.spr.x), h.rogue.casa.x]; })()""")
+    assert r[:4] == [3, True, None, None] and r[4] == r[5], r  # núcleo fechado não solta; aberto, solta e devolve ao lugar
+    r = t.pg.evaluate("""(async () => { const [a, b, c] = S.inimigos; S.fila = [a, b, c]; a.fechadas.clear(); await S.sentir(a, 'base'); const fila = S.fila.map((e) => S.inimigos.indexOf(e));
+      S.fila = []; b.fechadas.clear(); await S.sentir(b, 'base'); await S.sentir(b, 'cabeca'); return [fila, b.atraso, b.tonto]; })()""")
+    assert r == [[1, 2, 0], True, True], r
+    # fusão: anunciada com os dois feridos, desfeita pelo núcleo de qualquer um, e completa se ninguém agir
+    r = t.pg.evaluate("""(async () => { const [a, b, c] = S.inimigos; a.vida = b.vida = 300; for (const e of S.inimigos) { e.golpe = null; e.fechadas.clear(); }
+      S.anunciar(a); const anunciou = a.golpe.id; await S.sentir(b, 'nucleo'); const desfez = a.golpe; S.anunciar(a); await S.executar(a, a.golpe);
+      return [anunciou, desfez, a.vivo, b.vivo, b.vida, b.golpes.length, c.vivo]; })()""")
+    assert r == ['fusao', None, False, True, 750, 4, True], r
+    t.pg.wait_for_timeout(300)
+    t.foto('84-fusao')
+    # ácido queima no começo da vez; atordoado perde a vez
+    r = t.pg.evaluate("""(async () => { let passou = 0; S.proximo = () => { passou += 1; }; const m = h.mage; Object.assign(m, { vida: 500, acido: { turnos: 1, dano: 5 }, atordoado: true, preso: null, defendendo: false });
+      await S.vezDoHeroi(m); return [m.vida, m.acido, m.atordoado, passou]; })()""")
+    assert r == [495, None, False, 1], r
+    # só sobrou o engolido: o slime devolve
+    r = t.pg.evaluate("""(async () => { const b = S.inimigos[1]; await sai(1, 'engolir', 'mage', false); for (const c of ['warrior', 'rogue', 'dwarf']) h[c].vivo = false;
+      await S.encerrar(); return [!!h.mage.preso, !!b.dentro, S.fim]; })()""")
+    assert r == [False, False, False], r
+    t.fechar()
+
+
+def marcas(p, pasta):
+    """No chefe, as três marcas no chão se revezam, e só fere quem ficou nelas."""
+    t = Tela(p, pasta, salvo(etapa=3, xp=130))
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(450)
+    t.pg.evaluate("window.S = cena('Tatico'); S.ocupado = true; for (const u of S.todos) u.vida = u.max = 900; acelerar(2)")
+    for n, tipo in enumerate(('fogo', 'punho', 'chuva', 'fogo')):
+        r = t.pg.evaluate("(() => { S.marcar(); return [S.marca.tipo, S.marca.area.size, S.vivos(true).map((h) => S.naMarca(h.c, h.r))]; })()")
+        assert r[0] == tipo and any(r[2]), r
+        t.pg.wait_for_timeout(80)
+        t.foto(f'85-marca-{n}-{tipo}')
+        t.pg.evaluate("window.antes = S.vivos(true).map((h) => h.vida); window.dentro = S.vivos(true).map((h) => S.naMarca(h.c, h.r)); window.pronto = 0; S.cuspir().then(() => { window.pronto = 1; }); 0")
+        t.pg.wait_for_timeout(230)
+        t.foto(f'86-cai-{n}-{tipo}')
+        t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+        assert t.pg.evaluate("S.vivos(true).every((h, i) => (h.vida < antes[i]) === dentro[i])"), tipo
+    # os golpes de perto do chefe e do slime que chega depois
+    t.pg.evaluate("window.pronto = 0; (async () => { const e = S.inimigo('green-slime', 4, 2, 1, 3); const g = S.todos.find((u) => u.cls === 'warrior'); g.vida = 900; await S.bater(e, g); window.v1 = g.vida; await S.bater(S.chefe, g); window.v2 = g.vida; window.pronto = 1; })(); 0")
+    t.pg.wait_for_timeout(700)
+    t.foto('87-chicote-tatico')
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    assert t.pg.evaluate('v1 < 900 && v2 < v1 && !S.chefe.arma')
     t.fechar()
 
 
@@ -648,7 +759,7 @@ def pocoes(p, pasta):
     t = Tela(p, pasta, salvo(versao=2, etapa=1, xp=130, veste=veste, pocoes=cheio))
     t.ir('Turnos')
     t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=5000)
-    t.pg.evaluate("""(() => { const s = cena('Turnos'); s.inimigos.forEach((e) => { e.atk = 1; e.vida = e.max = 9999; });
+    t.pg.evaluate("""(() => { const s = cena('Turnos'); s.inimigos.forEach((e) => { e.atk = 1; e.vida = e.max = 9999; e.golpes = ['chicote']; s.anunciar(e); });
       window.h = Object.fromEntries(s.herois.map((u) => [u.cls, u])); h.warrior.vida = 10; window.log = [];
       const segue = s.proximo.bind(s); s.proximo = () => { segue(); const u = s.ativo;
         log.push({ cls: u.cls, pocao: Object.keys(u.pocao ?? {}), primeiro: s.fila.length === s.todos.filter((x) => x.vivo).length - 1 }); }; })()""")
@@ -728,8 +839,46 @@ def pocoes(p, pasta):
     assert not t.pg.evaluate("cena('Tatico').bPocoes.ligado")
     t.fechar()
 
+def roupa(p, pasta):
+    """A luta mostra o que a mochila veste, muda ao trocar de peça, e vitória e derrota sorteiam uma das três músicas."""
+    i = lambda id, r='comum': {'id': id, 'r': r}
+    veste = {'warrior': {'arma': i('espada-gasta'), 'cabeca': i('warrior-cabeca-5'), 'pes': i('warrior-pes-10')}, 'mage': {'arma': i('cajado-galho'), 'cabeca': i('mage-cabeca-10'), 'corpo': i('mage-corpo-10')},
+             'rogue': {'arma': i('arco-simples'), 'corpo': i('rogue-corpo-5')}, 'dwarf': {'arma': i('martelo-pedra')}}
+    t = Tela(p, pasta, salvo(versao=2, etapa=1, xp=70, veste=veste, bolsa=[i('dwarf-corpo-10')]))
+    t.pg.evaluate("""window.marca = (k) => { const c = jogo.textures.get(k).getSourceImage(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { n += 1; s = (s * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1e9; } return [n, s]; }; 0""")
+    marca = lambda k: t.pg.evaluate('(k) => marca(k)', k)
+    quadros = [f'{c}-{q}' for c in GRUPO for q in ('idle-1', 'idle-2', 'walk-1', 'walk-3', 'golpe-1', 'golpe-6', 'defend-1', 'defend-2')] + [f'retrato-{c}' for c in GRUPO]
+    vazios = [q for q in quadros if marca(q)[0] < 4000]
+    assert not vazios, vazios
+    antes = {q: marca(q) for q in ('dwarf-idle-1', 'dwarf-golpe-4', 'retrato-dwarf', 'mage-idle-1')}
+    t.ir('Turnos')
+    t.pg.wait_for_timeout(500)
+    t.foto('90-roupa-luta')
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.equipar(m.jogo.bolsa[0]); })")
+    t.pg.wait_for_timeout(700)
+    mudou = [q for q in antes if marca(q) != antes[q]]
+    assert mudou == ['dwarf-idle-1', 'dwarf-golpe-4', 'retrato-dwarf'], mudou
+    t.foto('91-roupa-trocada')
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.desequipar('dwarf', 'corpo'); })")
+    t.pg.wait_for_timeout(700)
+    assert marca('dwarf-idle-1') == antes['dwarf-idle-1']
+    t.clicar(640, 30)  # o som só abre depois do primeiro toque
+    for nome in ('vitoria', 'derrota'):
+        ouvidas = []
+        for _ in range(8):
+            t.pg.evaluate("(n) => import('/js/som.js').then((m) => { window.som = m; m.musicaFinal(cena('Turnos'), n); })", nome)
+            t.pg.wait_for_function('() => window.som.finalTocando()', timeout=6000)
+            ouvidas.append(t.pg.evaluate('som.finalTocando()'))
+        assert set(ouvidas) <= {f'final-{nome}-{k}' for k in (1, 2, 3)} and len(set(ouvidas)) > 1 and all(a != b for a, b in zip(ouvidas, ouvidas[1:])), ouvidas
+    t.pg.evaluate("som.clima(cena('Turnos'), 'misterio')")
+    t.pg.wait_for_timeout(1800)
+    assert t.pg.evaluate('som.finalTocando()') is None and t.volumes()[0] > 0.4 and not t.pg.evaluate("jogo.sound.getAll().filter((s) => s.key.startsWith('final-')).length")
+    t.fechar()
+
 PARTES = {
-    'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,
+    'roupa': roupa,
+    'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 

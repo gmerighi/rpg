@@ -3,7 +3,7 @@
 Situação: textos aprovados pelo Guilherme em 21/12/2026. 6 shorts públicos no YouTube e 6 Reels programados no Instagram. Falta o vídeo de 3 minutos (envio pelo Guilherme) e ligá-lo aos shorts como vídeo relacionado.
 
 - YouTube (canal UCAUyqDgAPihVSuHvjb49jpg): tudo em 21/12/2026. Primeiro o vídeo de 3 minutos, depois os shorts em ordem, com o vídeo longo como "vídeo relacionado". Não é conteúdo para crianças.
-- Instagram @glam_ocaradaia: vídeo de apresentação em 22/12 e a série em 23, 24, 25, 26, 27 e 29/12/2026 (partes 1 a 6), sempre às 19h.
+- Instagram @glam_consultoria: vídeo de apresentação em 22/12 e a série em 23, 24, 25, 26, 27 e 29/12/2026 (partes 1 a 6), sempre às 19h.
 - O envio pelo Chrome aceita até 10 MB por arquivo: o vídeo de 3 minutos (42 MB) precisa ser escolhido pelo Guilherme.
 
 ## Vídeo de 3 minutos
@@ -24,7 +24,7 @@ As imagens foram geradas no Gemini. O jogo roda em Phaser.
 Jogo: https://forja.glamos.online
 Plataforma: https://plataforma.glamos.com.br
 Site: https://glamos.com.br
-Instagram: https://www.instagram.com/glam_ocaradaia
+Instagram: https://www.instagram.com/glam_consultoria
 
 ## Shorts e Reels
 1. Título: Criei um RPG conversando com a IA | Parte 1 de 6
@@ -46,7 +46,7 @@ Links no fim de toda descrição (pedido do Guilherme em 21/12/2026):
 Jogo: https://forja.glamos.online
 Plataforma: https://plataforma.glamos.com.br
 Site: https://glamos.com.br
-Instagram: https://www.instagram.com/glam_ocaradaia (só no YouTube)
+Instagram: https://www.instagram.com/glam_consultoria (só no YouTube)
 
 ## Links no YouTube (publicados em 21/12/2026)
 1. https://youtube.com/shorts/aSRMr_I6lPk
@@ -61,3 +61,9 @@ Arquivo: ../apresentacao-v-misterio.mp4 (original) ou short-apresentacao-10-fase
 Título: Criei um RPG com 10 fases. Que dica você dá?
 Descrição: só os 3 links e as hashtags de sempre. Playlist: Projetos com IA.
 Instagram: Reel programado para 22/12/2026 às 19h, legenda começando com "Criatividade com IA".
+
+## Evolução do jogo (Short, publicado em 22/12/2026: https://youtube.com/shorts/uZ_86KHMWIs)
+Arquivo: ../evolucao-1min-narrado.mp4 (original) ou short-evolucao.mp4 (cópia de 9,5 MB)
+Título: Meu RPG mistura turnos e tático: olha como ele evoluiu
+Descrição: só os 4 links e as hashtags de sempre. Playlist: Projetos com IA.
+Instagram: não publicado.

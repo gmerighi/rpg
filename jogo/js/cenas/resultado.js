@@ -1,17 +1,19 @@
 // Vitória: XP, nível e o que caiu na luta.
-import { LUGARES, XP_NIVEL, nivelDe } from '../dados.js';
+import { LUGARES, XP_NIVEL, DANO_MESTRE, nivelDe } from '../dados.js';
 import { ITENS, POCAO } from '../itens.js';
 import { casaItem, bau, fumaca } from '../pecas.js';
 import { jogo, ETAPA_FIM } from '../progresso.js';
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, entrar } from '../interface.js';
-import { tocar } from '../som.js';
+import { tocar, musicaFinal } from '../som.js';
+import { desenhar } from '../icones.js';
 import { aposLuta } from './telas.js';
 
 export class Resultado extends Phaser.Scene {
   constructor() { super('Resultado'); }
   create({ ganho, lugar }) {
     entrar(this);
+    musicaFinal(this, 'vitoria');
     fundo(this, LUGARES[lugar].fundo, 0x4a5688);
     painel(this, L / 2, 330, 720, 500);
     texto(this, L / 2, 135, 'Vitória', 76, { titulo: true, color: COR.ouro });
@@ -38,13 +40,17 @@ export class Resultado extends Phaser.Scene {
     this.caiu(ganho);
     botao(this, L / 2, 640, 320, 76, 'Continuar', () => trocarCena(this, aposLuta()), { principal: true, tam: 34 });
   }
-  // O que caiu, lado a lado: item, poção e, por último, o baú ainda fechado.
-  caiu({ item, pocao, bau: caixa }) {
-    const lista = [item && 'item', pocao && 'pocao', caixa && 'bau'].filter(Boolean);
-    if (item || pocao) this.time.delayedCall(1900, () => tocar(this, 'item'));
+  // O que caiu e o que se descobriu, lado a lado: fraquezas, Dano Mestre, item, poção e, por último, o baú ainda fechado.
+  caiu({ item, pocao, bau: caixa, fraquezas = [], mestre }) {
+    const lista = [...fraquezas, mestre && 'mestre', item && 'item', pocao && 'pocao', caixa && 'bau'].filter(Boolean), passo = Math.min(220, 660 / lista.length);
+    if (item || pocao || mestre || fraquezas.length) this.time.delayedCall(1900, () => tocar(this, 'item'));
     lista.forEach((que, i) => {
-      const x = L / 2 + (i - (lista.length - 1) / 2) * 220;
-      if (que === 'item') this.peca(x, ITENS[item.id].img, ITENS[item.id].nome, item.r);
+      const x = L / 2 + (i - (lista.length - 1) / 2) * passo;
+      if (que.fraco) this.descoberta(x, que);
+      else if (que === 'mestre') {
+        desenhar(this.add.graphics(), 'corte', x, 470, 38);
+        texto(this, x, 546, `Dano Mestre\n+${mestre * DANO_MESTRE * 100}%`, 22, { color: COR.ouro, align: 'center' });
+      } else if (que === 'item') this.peca(x, ITENS[item.id].img, ITENS[item.id].nome, item.r);
       else if (que === 'pocao') this.peca(x, pocao, POCAO[pocao].nome);
       else {
         // montado maior e reduzido, para a fumaça e o clarão encolherem junto
@@ -55,6 +61,13 @@ export class Resultado extends Phaser.Scene {
         }) }).setScale(0.55);
       }
     });
+  }
+  descoberta(x, { tex, fraco }) {
+    casaItem(this, x, 478, { lado: 100, img: tex });
+    const g = this.add.graphics().setDepth(5);
+    g.fillStyle(COR.noite, 0.95).fillCircle(x + 42, 512, 24).lineStyle(2, COR.ouroN, 1).strokeCircle(x + 42, 512, 24);
+    desenhar(g, fraco, x + 42, 512, 16);
+    texto(this, x, 553, 'Fraquezas', 24, { color: COR.ouro });
   }
   peca(x, img, nome, raridade) {
     if (RARIDADE[raridade]?.marcas > 2) fumaca(this, x, 505, raridade, 80, 0.5);

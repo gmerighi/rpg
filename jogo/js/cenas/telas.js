@@ -8,6 +8,7 @@ import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
 import { chapa } from '../chapas.js';
 import { clima, tocar, botaoSom } from '../som.js';
+import { parar } from '../partidas.js';
 
 // O fim da história acontece na vila; no resto, o jogo volta para o mapa assim que o grupo está completo.
 export const aposLuta = () => (jogo.grupo.length < 4 || (jogo.etapa === ETAPA_FIM && !jogo.fimContado) ? 'Vila' : 'Mapa');
@@ -16,6 +17,7 @@ export class Titulo extends Phaser.Scene {
   constructor() { super('Titulo'); }
   create() {
     entrar(this);
+    parar();
     fundo(this, 'cidade-6', 0x8a6a62);
     this.add.rectangle(L / 2, A / 2, L, A, COR.noite, 0.35);
     clima(this, 'misterio');

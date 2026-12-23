@@ -1,7 +1,7 @@
 // Habilidades no modo tático: escolher o alvo ou a área, confirmar e aplicar. São métodos da cena Tatico (`this` é a cena).
 import { HEROIS, rolar } from './dados.js';
 import { POCAO } from './itens.js';
-import { jogo, gastarPocao } from './progresso.js';
+import { jogo, gastarPocao, rende } from './progresso.js';
 import { casaItem, caber } from './pecas.js';
 import { espera, tween } from './interface.js';
 import { tocar } from './som.js';
@@ -174,13 +174,13 @@ export const habilidades = {
       await golpear(this, u, [{ spr: p, alt: 0 }], async () => {
         efeito(this, u.cls, p.x, p.y, 1.9);
         this.cameras.main.shake(180, 0.006);
-        await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult))));
+        await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult) * (a.heroi ? 1 : rende(a.tex, HEROIS[u.cls].tipo)))));
       });
     } else {
       const [a] = alvos, dx = a.spr.x - u.spr.x, dy = a.spr.y - u.spr.y;
       if (dx) u.spr.setFlipX(dx < 0);
       for (let i = 0; i < hab.golpes && a.vivo; i++) {
-        await golpear(this, u, [a], (o) => ferir(this, o, rolar(atkDe(u), hab.mult)), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
+        await golpear(this, u, [a], (o) => ferir(this, o, rolar(atkDe(u), hab.mult) * rende(o.tex, HEROIS[u.cls].tipo)), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
       }
     }
     this.ocupado = false;

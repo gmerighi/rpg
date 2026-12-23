@@ -6,6 +6,7 @@ import { fundo, botao, conversar, trocarCena, entrar } from '../interface.js';
 import { criarHeroi, criarInimigo } from '../combate.js';
 import { Caminhada } from '../andar.js';
 import { clima, botaoSom } from '../som.js';
+import { explorar } from '../partidas.js';
 
 const PERTO = 95;
 
@@ -15,6 +16,7 @@ export class Vila extends Phaser.Scene {
   // `n`: lugar visitado; sem ele, o da etapa atual.
   create({ n = jogo.etapa } = {}) {
     entrar(this);
+    explorar();
     this.alvo = null; this.falando = false; this.n = n;
     const final = jogo.etapa === ETAPA_FIM;
     clima(this, final ? 'forja' : 'misterio');

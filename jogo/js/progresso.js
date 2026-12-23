@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, LUTAS, nivelDe } from './dados.js';
+import { CLASSES, LUTAS, INIMIGOS, reveladas, mestres, rendimento, nivelDe } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, itemValido, sortearItem, sortearPocao, sortearBau } from './itens.js';
 
 const CHAVE = 'a-ultima-forja';
@@ -12,6 +12,7 @@ const novo = () => ({
   veste: Object.fromEntries(CLASSES.map((c) => [c, { arma: comum(ARMA_INICIAL[c]) }])), // o que cada herói usa: { lugar: item }
   bolsa: [], // itens guardados, do mais novo para o mais antigo; o que está vestido não fica aqui
   pocoes: Object.fromEntries(Object.keys(POCAO).map((k) => [k, 0])),
+  abates: {}, // quantos de cada monstro já foram derrotados, { tipo: n }
   baus: [], // baús do mapa já abertos (posição na lista de mapa.json)
   itemContado: false, fimContado: false,
   mapa: null, // onde o grupo parou no mapa-múndi, [x, y]
@@ -46,6 +47,7 @@ function conferir(d) {
     if (itemValido(i) && ITENS[i.id].de === c && ITENS[i.id].lugar === l) p.veste[c][l] = limpo(i);
   }
   for (const k of Object.keys(POCAO)) if (Number.isInteger(d.pocoes?.[k]) && d.pocoes[k] > 0) p.pocoes[k] = Math.min(99, d.pocoes[k]);
+  for (const k of Object.keys(INIMIGOS)) if (Number.isInteger(d.abates?.[k]) && d.abates[k] > 0) p.abates[k] = Math.min(9999, d.abates[k]);
   if (Array.isArray(d.baus)) p.baus = [...new Set(d.baus.filter((n) => Number.isInteger(n) && n >= 0 && n < 100))];
   p.itemContado = d.itemContado === true;
   p.fimContado = d.fimContado === true;
@@ -61,8 +63,11 @@ export function salvar() {
   // navegação privada ou armazenamento cheio: o jogo segue, só não guarda
   try { localStorage.setItem(CHAVE, JSON.stringify(jogo)); } catch { /* sem armazenamento */ }
 }
-export function comecarNovo() { jogo = novo(); salvar(); }
-export function continuar() { jogo = lerSalvo() ?? novo(); }
+// Quem desenha os heróis (vestido.js) se inscreve aqui para saber que a roupa mudou: de um herói, ou de todos (sem argumento).
+let mudouRoupa = () => {};
+export function quandoVestir(f) { mudouRoupa = f; }
+export function comecarNovo() { jogo = novo(); salvar(); mudouRoupa(); }
+export function continuar() { jogo = lerSalvo() ?? novo(); mudouRoupa(); }
 
 // ---- mochila ----
 function guardar(item) { jogo.bolsa.unshift(item); jogo.bolsa.length = Math.min(jogo.bolsa.length, MAX_BOLSA); }
@@ -74,6 +79,7 @@ export function equipar(item) {
   jogo.bolsa.splice(n, 1, ...(antes ? [antes] : []));
   jogo.veste[de][lugar] = item;
   salvar();
+  mudouRoupa(de);
   return true;
 }
 // Tira uma roupa e guarda. A arma não sai, só se troca: ninguém luta de mãos vazias.
@@ -83,6 +89,7 @@ export function desequipar(cls, lugar) {
   delete jogo.veste[cls][lugar];
   guardar(item);
   salvar();
+  mudouRoupa(cls);
   return true;
 }
 // Gasta uma poção; devolve o efeito dela, ou null se não houver.
@@ -102,11 +109,22 @@ export function abrirBau(n, tipo) {
   return item;
 }
 
+// Quanto rende o golpe de um herói neste monstro, com as fraquezas que o jogador já revelou.
+export const rende = (tex, tipo, parte) => rendimento(jogo.abates, tex, tipo, parte);
+// Soma os derrotados; devolve as fraquezas que acabaram de ser reveladas e se saiu um Dano Mestre.
+function contarAbates(inimigos = []) {
+  const antes = { ...jogo.abates };
+  for (const m of inimigos) jogo.abates[m] = (jogo.abates[m] ?? 0) + 1;
+  const fraquezas = [...new Set(inimigos)].flatMap((tex) => reveladas(jogo.abates, tex).slice(reveladas(antes, tex).length).map((fraco) => ({ tex, fraco })));
+  return { fraquezas, mestre: mestres(jogo.abates) > mestres(antes) ? mestres(jogo.abates) : 0 };
+}
+
 // Aplica a vitória e devolve o que mostrar na tela de resultado. Tudo o que caiu já está guardado.
 // Luta solta não avança a história e sorteia item, poção e baú; a da história dá o `item` marcado nela.
-export function vencer({ xp, item, solta }) {
+export function vencer({ xp, item, solta, inimigos }) {
   const antes = jogo.xp, ganho = { item: null, pocao: null, bau: null }; // bau: { tipo, item }
   jogo.xp += xp;
+  Object.assign(ganho, contarAbates(inimigos));
   if (solta) {
     if (Math.random() < DROP.item) ganho.item = sortearItem();
     if (Math.random() < DROP.pocao) ganho.pocao = sortearPocao();

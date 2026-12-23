@@ -16,6 +16,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from mensagens import boas_vindas, confirmacao
+from partidas import montar
 
 BANCO = os.environ.get('FORJA_BANCO', '/var/lib/forja/inscritos.db')
 SITE = os.environ.get('FORJA_SITE', 'https://forja.glamos.online')
@@ -130,3 +131,6 @@ def cancelar(c: Chave):
         if not con.execute("UPDATE inscritos SET cancelado_em = coalesce(cancelado_em, datetime('now')), pedido = NULL WHERE codigo = ?", (c.chave,)).rowcount:
             raise HTTPException(410, 'Link inválido')
     return {'ok': True}
+
+
+montar(app, abrir, modos=('luta-1', 'luta-2', 'luta-3', 'chefe', 'mapa'), fora=('explorar',))
