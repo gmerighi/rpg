@@ -1,11 +1,75 @@
 // Habilidades no modo tático: escolher o alvo ou a área, confirmar e aplicar. São métodos da cena Tatico (`this` é a cena).
 import { HEROIS, rolar } from './dados.js';
+import { POCAO } from './itens.js';
+import { jogo, gastarPocao } from './progresso.js';
+import { casaItem, caber } from './pecas.js';
 import { espera, tween } from './interface.js';
 import { tocar } from './som.js';
-import { ferir, golpear, efeito, aDistancia } from './combate.js';
+import { ferir, golpear, efeito, numero, aDistancia } from './combate.js';
 import { COLS, LINHAS, C, OX, OY, casas } from './grade.js';
 
+// ---- poções: valem nos dois modos; o efeito fica em `u.pocao[id]` e não passa para a próxima luta ----
+export const temPocao = () => Object.keys(POCAO).some((id) => jogo.pocoes[id] > 0);
+export const atkDe = (u) => u.atk * (u.pocao?.['pocao-forca']?.atk ?? 1);
+export const rapido = (u) => (u.pocao?.['pocao-rapidez'] ? 1 : 0);
+// Beber vale para quem bebe. `nova`: a vez gasta bebendo não conta na duração; beber de novo renova, sem acumular.
+export async function beber(scene, u, id) {
+  const e = gastarPocao(id);
+  if (!e) return;
+  if (e.cura) {
+    const ganho = Math.min(u.max - u.vida, Math.round(u.max * e.cura));
+    u.vida += ganho;
+    numero(scene, u.spr.x, u.spr.y - u.alt - 10, ganho, true, false, '#8ee07a');
+  } else u.pocao[id] = { ...e, nova: true };
+  tocar(scene, 'item', 0.6);
+  u.spr.play(`${u.cls}-defend`);
+  await espera(scene, 500);
+  u.spr.play(`${u.cls}-idle`);
+}
+// Fim de uma vez do herói: cada efeito perde um turno e some no zero.
+export function passarPocoes(u) {
+  for (const [id, e] of Object.entries(u.pocao)) {
+    if (e.nova) e.nova = false;
+    else if ((e.turnos -= 1) <= 0) delete u.pocao[id];
+  }
+}
+// As poções que há, lado a lado e centradas junto com o "Voltar"; `voltar` é o x onde a cena põe o botão dela.
+export function fileiraPocoes(scene, y, lado, cb) {
+  const tem = Object.keys(POCAO).filter((id) => jogo.pocoes[id] > 0), total = tem.length * 110 + 260, x0 = 640 - total / 2 + 55;
+  const casas = tem.map((id, i) => casaItem(scene, x0 + i * 110, y, { lado, img: id, qtd: jogo.pocoes[id], cb: () => cb(id) }).setDepth(7000));
+  return { casas, voltar: 640 + total / 2 - 125 };
+}
+// Um ícone por efeito ativo, a partir de (x, y), andando (dx, dy) a cada um.
+export function iconesPocao(scene, u, x, y, lado, dx, dy) {
+  const ids = u.vivo ? Object.keys(u.pocao) : [], icones = (u.icones ??= new Map());
+  for (const [id, im] of icones) if (!ids.includes(id)) { im.destroy(); icones.delete(id); }
+  ids.forEach((id, i) => {
+    if (!icones.has(id)) icones.set(id, caber(scene.add.image(0, 0, id), lado).setDepth(5001));
+    icones.get(id).setPosition(x + i * dx, y + i * dy);
+  });
+}
+
 export const habilidades = {
+  mirarPocoes() {
+    if (this.ocupado || this.fim || !this.sel || !temPocao()) return;
+    this.alcance = new Map(); this.alvos = [];
+    this.mira = { pocoes: true };
+    this.frascos = fileiraPocoes(this, 672, 84, (id) => this.beberPocao(id));
+  },
+  fecharPocoes() {
+    this.frascos?.casas.forEach((c) => c.destroy());
+    this.frascos = null;
+  },
+  async beberPocao(id) {
+    const u = this.sel;
+    if (this.ocupado || this.fim || !u) return;
+    this.fecharPocoes();
+    this.ocupado = true; this.mira = null;
+    await beber(this, u, id);
+    this.ocupado = false;
+    this.gastar(u);
+  },
+
   // Casas onde a habilidade em área pode ser centrada.
   centros(u) {
     const { area } = HEROIS[u.cls].hab.tatico, out = [];
@@ -33,6 +97,7 @@ export const habilidades = {
   },
   largarMira() {
     const u = this.sel;
+    this.fecharPocoes();
     this.mira = null;
     if (!u) return;
     this.alcance = this.moveu ? new Map() : this.alcancar(u);
@@ -40,6 +105,7 @@ export const habilidades = {
   },
   tocarMira(c, r, u) {
     const m = this.mira;
+    if (m.pocoes) return; // fileira aberta: o tabuleiro não anda nem ataca
     if (m.apoio) { if (u && this.alvosApoio(m.apoio).includes(u)) this.confirmar(); return; }
     if (!m.area) { if (this.alvos.includes(u)) this.usarHab([u]); return; }
     if (m.centro && m.centro[0] === c && m.centro[1] === r) { this.confirmar(); return; } // segundo toque na mesma casa
@@ -108,13 +174,13 @@ export const habilidades = {
       await golpear(this, u, [{ spr: p, alt: 0 }], async () => {
         efeito(this, u.cls, p.x, p.y, 1.9);
         this.cameras.main.shake(180, 0.006);
-        await Promise.all(alvos.map((a) => ferir(this, a, rolar(u.atk, hab.tatico.mult))));
+        await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult))));
       });
     } else {
       const [a] = alvos, dx = a.spr.x - u.spr.x, dy = a.spr.y - u.spr.y;
       if (dx) u.spr.setFlipX(dx < 0);
       for (let i = 0; i < hab.golpes && a.vivo; i++) {
-        await golpear(this, u, [a], (o) => ferir(this, o, rolar(u.atk, hab.mult)), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
+        await golpear(this, u, [a], (o) => ferir(this, o, rolar(atkDe(u), hab.mult)), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
       }
     }
     this.ocupado = false;

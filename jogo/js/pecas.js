@@ -59,8 +59,8 @@ export function carregarRoupas(scene, roupas) {
 }
 
 // O boneco: o herói de frente, com a roupa de baixo e só as peças equipadas por cima, e os lugares de equipar dos dois lados.
-// `equipado`: { lugar: { n, img, r } }. A fumaça em volta segue o item mais raro. Tocar num lugar chama `cb(lugar, casa)`.
-export function boneco(scene, x, y, { cls, equipado = {}, lado = 78, passo = 86, afasta = 180, alt = 400, cb }) {
+// `equipado`: { lugar: { n, img, r } }. `lugares`: quais casas aparecem, cada uma na sua posição. A fumaça em volta segue o item mais raro. Tocar num lugar chama `cb(lugar, casa)`.
+export function boneco(scene, x, y, { cls, equipado = {}, lado = 78, passo = 86, afasta = 180, alt = 400, lugares = LUGARES_CORPO.flat(), cb }) {
   const ct = scene.add.container(x, y), casas = {}, corpo = scene.add.container(0, alt / 2 - 10), chao = alt / 2 - 16;
   const melhor = Object.values(equipado).filter(Boolean).map((i) => i.r).sort((a, b) => (RARIDADE[b]?.marcas ?? 0) - (RARIDADE[a]?.marcas ?? 0))[0];
   const rara = RARIDADE[melhor]?.marcas > 1;
@@ -71,6 +71,7 @@ export function boneco(scene, x, y, { cls, equipado = {}, lado = 78, passo = 86,
   corpo.add(camadas).setScale(alt / camadas[0].height);
   ct.add(rara ? [luz, fumaca(scene, 0, chao - 30, melhor, 210, 1.7), corpo, fumaca(scene, 0, chao + 4, melhor, 170, 0.8)] : [luz, corpo]);
   LUGARES_CORPO.forEach((coluna, i) => coluna.forEach((l, k) => {
+    if (!lugares.includes(l)) return;
     const it = equipado[l];
     casas[l] = casaItem(scene, (i ? 1 : -1) * afasta, (k - (coluna.length - 1) / 2) * passo, { lado, img: it?.img, raridade: it?.r, vazio: `lugar-${l}`, cb: (c) => cb?.(l, c) });
     ct.add(casas[l]);

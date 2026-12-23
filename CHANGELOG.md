@@ -2,6 +2,14 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.3.0 (22/12/2026)
+
+- Mochila: cada herói usa armas e roupas, e a roupa aparece nele
+- Itens comuns, raros, épicos e lendários
+- Baús no mapa e nas lutas
+- Poções de vida, força, proteção e rapidez
+- Músicas novas nas lutas e no chefe
+
 ## 0.2.0 (22/12/2026)
 
 - Guerreiro com duas habilidades novas na luta do chefe: Muralha protege o grupo e Provocar atrai os inimigos

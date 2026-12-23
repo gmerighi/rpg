@@ -1,6 +1,7 @@
 // Heróis e inimigos na tela: criar, pular, golpear, atirar e ferir. Usado pelos dois modos de luta.
 import { HEROIS, INIMIGOS, danoEm } from './dados.js';
-import { COR } from './cores.js';
+import { COR, RARIDADE } from './cores.js';
+import { fumaca } from './pecas.js';
 import { texto, espera, tween } from './interface.js';
 import { tocar } from './som.js';
 
@@ -35,6 +36,25 @@ export function criarInimigo(scene, tex, x, y, alt = INIMIGOS[tex].alt) {
   return u;
 }
 
+// Fumaça atrás do herói, na cor do item mais raro que ele veste: só de raro para cima, e rala por causa do celular.
+export function auraDeItem(scene, u, veste) {
+  const marcas = (r) => RARIDADE[r]?.marcas ?? 0;
+  const melhor = Object.values(veste ?? {}).map((i) => i.r).sort((a, b) => marcas(b) - marcas(a))[0];
+  if (marcas(melhor) < 2) return;
+  const dy = u.alt * 0.1;
+  const f = fumaca(scene, u.spr.x, u.spr.y - dy, melhor, u.alt * 0.65, u.alt / 115).setDepth(u.spr.depth - 0.5);
+  f.frequency = 340 - marcas(melhor) * 40;
+  const parar = () => scene.events.off('update', seguir);
+  const seguir = () => {
+    f.setPosition(u.spr.x, u.spr.y - dy).setDepth(u.spr.depth - 0.5);
+    if (u.vivo) return;
+    parar(); f.stop();
+    scene.tweens.add({ targets: f, alpha: 0, duration: 500, onComplete: () => f.destroy() });
+  };
+  scene.events.on('update', seguir);
+  scene.events.once('shutdown', parar);
+}
+
 // Slimes ainda não têm folha de ações: o corpo estica e achata por código.
 function respirar(scene, u) {
   u.respiro = scene.tweens.add({ targets: u.spr, scaleX: u.esc * 1.05, scaleY: u.esc * 0.94, duration: 620 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -58,8 +78,8 @@ export async function pular(scene, u, x, y, altura = 90, ms = 420, mudo = false)
   scene.tweens.add({ targets: s, scaleX: u.esc, scaleY: u.esc, duration: 180, ease: 'Back.easeOut', onComplete: () => { if (u.vivo && !u.respiro) respirar(scene, u); } });
 }
 
-export function numero(scene, x, y, valor, heroi, critico) {
-  const t = texto(scene, x, y, String(valor), critico ? 64 : 38, { color: heroi ? '#ff8a70' : critico ? '#ff9a3c' : COR.ouro }).setDepth(9000);
+export function numero(scene, x, y, valor, heroi, critico, cor) {
+  const t = texto(scene, x, y, String(valor), critico ? 64 : 38, { color: cor ?? (heroi ? '#ff8a70' : critico ? '#ff9a3c' : COR.ouro) }).setDepth(9000);
   scene.tweens.add({ targets: t, y: y - 70, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
 }
 

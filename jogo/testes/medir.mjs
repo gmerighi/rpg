@@ -14,6 +14,7 @@ export const criarHeroi = (s, cls, x, y, alt = 1) => ({ cls, heroi: true, vivo: 
 export const criarInimigo = (s, tex, x, y, alt = 1) => ({ tex, heroi: false, vivo: true, spr: spr(x, y), alt });
 export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
 export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d)); u.vivo = u.vida > 0; };
+export const numero = q, auraDeItem = q;
 export const adagar = async (s, u, a, f) => { await f(a); };
 export const golpear = async (s, u, alvos, f) => { for (const a of alvos) await f(a); };
 `;
@@ -25,6 +26,7 @@ globalThis.Phaser = {
   Utils: { Array: { GetRandom: (a) => a[Math.floor(Math.random() * a.length)] } },
 };
 registerHooks({ resolve(alvo, ctx, prox) {
+  if (alvo.endsWith('/pecas.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const casaItem = q, caber = q;', shortCircuit: true };
   if (/\/(interface|combate)\.js$/.test(alvo)) return { url: `data:text/javascript,${encodeURIComponent(VISUAL)}`, shortCircuit: true };
   if (alvo.endsWith('/som.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const clima = q, tocar = q, botaoSom = q;', shortCircuit: true };
   return prox(alvo, ctx);
@@ -33,9 +35,20 @@ const { Turnos } = await import('../js/cenas/turnos.js');
 const { Tatico } = await import('../js/cenas/tatico.js');
 const { jogo } = await import('../js/progresso.js');
 const { CLASSES, HEROIS, ataquesDe } = await import('../js/dados.js');
+const { ITENS, LUGARES_EM_USO } = await import('../js/itens.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });
 
-const montar = (etapa, xp, espada) => { Object.assign(jogo, { grupo: [...CLASSES], etapa, xp }); jogo.armas.warrior = espada ? 'espada-aco' : 'espada-gasta'; };
+// `roupas`: o que cada herói veste além da arma; sem ele, só a arma inicial (e a espada de aço, se `espada`).
+const montar = (etapa, xp, espada, roupas) => {
+  Object.assign(jogo, { grupo: [...CLASSES], etapa, xp });
+  for (const c of CLASSES) jogo.veste[c] = roupas?.[c] ?? { arma: { id: Object.keys(ITENS).find((k) => ITENS[k].de === c && ITENS[k].lugar === 'arma' && (!ITENS[k].v || (espada && c === 'warrior'))), r: 'comum' } };
+  if (espada && !roupas) jogo.veste.warrior.arma = { id: 'espada-aco', r: 'comum' };
+};
+// Para cada lugar do corpo, a peça de maior valor entre os conjuntos dados (a arma nível 5 é a melhor que existe).
+const traje = (r, conjuntos) => Object.fromEntries(CLASSES.map((c) => [c, Object.fromEntries(LUGARES_EM_USO.flatMap((l) => {
+  const [id] = Object.keys(ITENS).filter((k) => ITENS[k].de === c && ITENS[k].lugar === l && (l === 'arma' ? ITENS[k].v > 0 : conjuntos.includes(ITENS[k].n))).sort((a, b) => ITENS[b].v - ITENS[a].v);
+  return id ? [[l, { id, r }]] : [];
+}))]));
 
 // atento: usa habilidades e foca o mais fraco. distraído: só ataca, em alvo qualquer, e não sai do fogo.
 async function turnos(atento) {
@@ -82,7 +95,8 @@ async function tatico(atento, apoio = atento) {
   return [s, s.rodada];
 }
 
-for (const [nome, f, ...estado] of [['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true]]) {
+for (const [nome, f, ...estado] of [['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
+  ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])]]) {
   for (const [modo, atento, apoio] of [['atento', true, true], ...(f === tatico ? [['sem apoio', true, false]] : []), ['distraído', false, false]]) {
     let v = 0, vida = 0, pe = 0, rod = 0;
     for (let i = 0; i < N; i++) {
@@ -92,6 +106,6 @@ for (const [nome, f, ...estado] of [['Luta 1', turnos, 0, 0], ['Luta 2', turnos,
       if (vivos.length) { v++; pe += vivos.length; vida += vivos.reduce((a, u) => a + u.vida, 0) / h.reduce((a, u) => a + u.max, 0); }
     }
     const pct = (x) => `${Math.round(x * 100)}%`;
-    console.log(`${nome.padEnd(19)} ${modo.padEnd(10)} vitórias ${pct(v / N)}, vida restante ${pct(vida / v || 0)}, de pé ${(pe / v || 0).toFixed(1)}, rodadas ${(rod / N).toFixed(1)}`);
+    console.log(`${nome.padEnd(21)} ${modo.padEnd(10)} vitórias ${pct(v / N)}, vida restante ${pct(vida / v || 0)}, de pé ${(pe / v || 0).toFixed(1)}, rodadas ${(rod / N).toFixed(1)}`);
   }
 }

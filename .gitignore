@@ -8,3 +8,6 @@ __pycache__/
 ._*
 # vídeos prontos e quadros ficam só no disco (são pesados)
 videos/**/*.mp4
+# gravações pesadas da trilha e voz original ficam só no disco (o jogo usa os MP3 de jogo/som)
+trilha/**/*.wav
+videos/**/*.m4a

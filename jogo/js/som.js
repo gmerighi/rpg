@@ -1,39 +1,39 @@
-// Música em três camadas no mesmo compasso (as da landing), efeitos e o botão de ligar e desligar.
+// Música: a do mapa e a da forja (no mesmo compasso, as da landing), a das lutas e a do chefe; efeitos e o botão de ligar e desligar.
 import { COR, L } from './cores.js';
 import { chapa } from './chapas.js';
 
-const CAMADAS = ['misterio', 'tensao', 'forja'];
+const CAMADAS = { misterio: 48, forja: 48, luta: 24 * 240 / 130, chefe: 48 * 240 / 150 }; // duração do laço, em s (compassos inteiros)
 const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga'];
-// volume de cada camada, na ordem de CAMADAS
-const CLIMAS = { misterio: [1, 0, 0], luta: [0.7, 0.75, 0], chefe: [0.45, 1, 0], forja: [0, 0, 1] };
 const VOLUME = 0.5, FADE = 1400; // ms para uma camada entrar ou sair por completo
 const CHAVE = 'a-ultima-forja-som';
 
-let faixas = null, alvo = [0, 0, 0];
+let faixas = null, atual = null;
 // guardado aqui porque o Phaser só atualiza sound.mute depois do primeiro toque na página
 export let mudo = false;
 try { mudo = localStorage.getItem(CHAVE) === '0'; } catch { /* sem armazenamento: começa ligado */ }
 
 export function carregarSons(scene) {
-  for (const n of [...CAMADAS, ...EFEITOS]) scene.load.audio(`som-${n}`, `som/${n}.mp3`);
+  for (const n of [...Object.keys(CAMADAS), ...EFEITOS]) scene.load.audio(`som-${n}`, `som/${n}.mp3`);
 }
 
 // Muda o clima aos poucos. A música é do jogo, e não da cena, então atravessa as trocas de tela sem recomeçar.
 export function clima(scene, nome) {
-  alvo = CLIMAS[nome].map((v) => v * VOLUME);
+  // a luta entra sempre do começo da música dela; as outras seguem de onde estavam
+  if (faixas && nome !== atual && (nome === 'luta' || nome === 'chefe') && !faixas[nome].volume) faixas[nome].play('laco');
+  atual = nome;
   if (faixas) return;
   const { sound, events } = scene.game;
   sound.setMute(mudo);
-  faixas = CAMADAS.map((n) => {
+  faixas = Object.fromEntries(Object.entries(CAMADAS).map(([n, duration]) => {
     const f = sound.add(`som-${n}`);
     // o arquivo tem 0,25 s de sobra em cada ponta, para o corte do MP3 não aparecer na emenda
-    f.addMarker({ name: 'laco', start: 0.25, duration: 48, config: { loop: true, volume: 0 } });
+    f.addMarker({ name: 'laco', start: 0.25, duration, config: { loop: true, volume: 0 } });
     f.play('laco');
-    return f;
-  });
-  events.on('step', (t, dt) => faixas.forEach((f, i) => {
-    const d = alvo[i] - f.volume, passo = Math.min(dt, 100) / FADE * VOLUME;
-    if (d) f.setVolume(Math.abs(d) <= passo ? alvo[i] : f.volume + Math.sign(d) * passo);
+    return [n, f];
+  }));
+  events.on('step', (t, dt) => Object.entries(faixas).forEach(([n, f]) => {
+    const alvo = n === atual ? VOLUME : 0, d = alvo - f.volume, passo = Math.min(dt, 100) / FADE * VOLUME;
+    if (d) f.setVolume(Math.abs(d) <= passo ? alvo : f.volume + Math.sign(d) * passo);
   }));
 }
 

@@ -1,8 +1,10 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
-// Regiões, estradas, lugares e slimes estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
+// Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, lutaSolta } from '../dados.js';
-import { jogo, salvar, ETAPA_FIM } from '../progresso.js';
-import { L, A, COR } from '../cores.js';
+import { jogo, salvar, abrirBau, ETAPA_FIM } from '../progresso.js';
+import { ITENS, BAU } from '../itens.js';
+import { casaItem, bau, fumaca } from '../pecas.js';
+import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, botao, trocarCena, entrar } from '../interface.js';
 import { criarInimigo, pular } from '../combate.js';
 import { Caminhada } from '../andar.js';
@@ -11,6 +13,8 @@ import { clima, botaoSom } from '../som.js';
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
 const vencidos = new Map(); // índice do grupo -> quando foi vencido (só nesta sessão)
+// presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
+const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
 export class Mapa extends Phaser.Scene {
   constructor() { super('Mapa'); }
@@ -43,6 +47,8 @@ export class Mapa extends Phaser.Scene {
     const agora = Date.now();
     this.soltos = [];
     m.slimes.forEach((s, i) => { if (agora - (vencidos.get(i) ?? 0) > VOLTA) this.soltar(s, i); });
+    this.camada = null; // o que cobre a tela enquanto um baú é aberto
+    this.baus = m.baus.map(({ em: [x, y], tipo }, n) => this.porBau(n, tipo, x, y));
     // quem já está encostado ao abrir o mapa não dispara: é preciso sair de perto primeiro
     this.trava = [...this.lugares.filter((p) => p.aberto), ...this.soltos].filter((p) => this.passeio.dist(p) < 120);
 
@@ -50,12 +56,12 @@ export class Mapa extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, m.largura, m.altura).startFollow(this.passeio.lider.spr, true, 0.12, 0.12);
     this.cameras.main.centerOn(...guardado);
     const fixos = [botao(this, 90, 50, 140, 60, 'Grupo', () => this.sair('Grupo', { de: 'Mapa' }), { tam: 26 }),
+      botao(this, 250, 50, 160, 60, 'Mochila', () => this.sair('Mochila', { de: 'Mapa' }), { tam: 26 }),
       botao(this, L - 90, 50, 140, 60, 'Início', () => this.sair('Titulo'), { tam: 26 }), botaoSom(this, L - 205, 50)];
-    // o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
-    for (const ct of fixos) { ct.setScrollFactor(0); ct.list.forEach((o) => o.setScrollFactor(0)); }
+    fixos.forEach(fixar);
 
     this.segurando = false;
-    this.input.on('pointerdown', () => { this.segurando = true; this.rumo = null; });
+    this.input.on('pointerdown', () => { if (this.camada) return; this.segurando = true; this.rumo = null; });
     this.input.on('pointerup', () => { this.segurando = false; });
   }
 
@@ -76,6 +82,49 @@ export class Mapa extends Phaser.Scene {
     });
   }
 
+  // Baú no chão: fechado solta fumaça na cor do mínimo que sai dele; aberto fica escurecido.
+  porBau(n, tipo, x, y) {
+    const im = this.add.image(x, y + 14, tipo).setOrigin(0.5, 1).setDepth(y);
+    const b = { n, tipo, x, y, im: im.setScale(46 / im.height), aberto: jogo.baus.includes(n) };
+    if (b.aberto) im.setTexture(`${tipo}-aberto`).setTint(0xaaaaaa);
+    else {
+      b.fumaca = fumaca(this, x, y - 14, BAU[tipo].minimo, 40, 0.45).setDepth(y + 1);
+      b.toque = this.add.zone(x, y - 10, 120, 110).setInteractive({ useHandCursor: true })
+        .on('pointerdown', (p, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x, y }; this.rumo = b; });
+    }
+    return b;
+  }
+  // O item é guardado antes da animação: fechar o jogo no meio não o perde.
+  abrir(b) {
+    const item = abrirBau(b.n, b.tipo);
+    b.aberto = true;
+    b.im.setTexture(`${b.tipo}-aberto`).setTint(0xaaaaaa);
+    b.fumaca.destroy(); b.toque.destroy();
+    this.passeio.parar();
+    this.segurando = false; this.rumo = null;
+    if (!item) return;
+    const fundo = this.add.rectangle(0, 0, L, A, COR.noite, 0.82).setOrigin(0).setDepth(8000).setInteractive(); // segura o toque
+    const grande = bau(this, L / 2, 360, b.tipo, 210, { raridade: item.r, aoAbrir: () => this.revelar(item) }).setDepth(8001);
+    this.camada = [fixar(fundo), fixar(grande)];
+    // quem chegou arrastando ainda está com o dedo na tela: o baú só aceita toque depois que ele soltar
+    const im = grande.list.find((o) => o.input), aceitar = () => this.time.delayedCall(120, () => im.active && im.setInteractive({ useHandCursor: true }));
+    if (this.input.activePointer.isDown) { im.disableInteractive(); this.input.once('pointerup', aceitar); }
+  }
+  // O item pula do baú e pousa abaixo dele, como no catálogo.
+  revelar(item) {
+    const it = ITENS[item.id], c = casaItem(this, L / 2, 230, { lado: 130, img: it.img, raridade: item.r }).setScale(0.2).setDepth(8002);
+    const nome = texto(this, L / 2, 562, it.nome, 34, { color: RARIDADE[item.r].cor }).setAlpha(0).setDepth(8002);
+    this.tweens.chain({ targets: c, tweens: [{ y: 135, scale: 1, duration: 380, ease: 'Back.easeOut' }, { y: 465, delay: 350, duration: 380, ease: 'Quad.easeInOut' }] });
+    this.tweens.add({ targets: nome, alpha: 1, delay: 1050, duration: 250 });
+    this.camada.push(fixar(c), fixar(nome));
+    this.time.delayedCall(1100, () => this.camada.push(fixar(botao(this, L / 2, 650, 320, 76, 'Continuar', () => this.fecharBau(), { principal: true, tam: 34, prof: 8003 }))));
+  }
+  fecharBau() {
+    this.camada.forEach((o) => { this.tweens.killTweensOf(o.list ?? o); o.destroy(); });
+    this.camada = null;
+    this.segurando = false;
+  }
+
   sair(cena, dados) {
     this.passeio.parar();
     jogo.mapa = [Math.round(this.passeio.x), Math.round(this.passeio.y)];
@@ -89,6 +138,7 @@ export class Mapa extends Phaser.Scene {
     if (prox) this.seta.setPosition(prox.x, prox.y - (prox.i ? 72 : 92) + Math.sin(tempo / 200) * 6);
     eu.acompanhar(dt);
     if (this.saindo) return;
+    if (this.camada) { eu.acao(); return; } // baú aberto na tela: o grupo não anda e slime não ataca
     const p = this.input.activePointer;
     if (this.segurando && p.isDown) { const w = this.cameras.main.getWorldPoint(p.x, p.y); eu.destino = { x: w.x, y: w.y }; }
     if (eu.direcao()) this.rumo = null;
@@ -97,6 +147,8 @@ export class Mapa extends Phaser.Scene {
     this.trava = this.trava.filter((q) => eu.dist(q) < 120);
     const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q));
     if (s) { this.sair('Turnos', { solta: lutaSolta(s.grupo), aoVencer: () => vencidos.set(s.i, Date.now()) }); return; }
+    const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
+    if (b) { this.abrir(b); return; }
     const acao = eu.acao();
     const l = this.lugares.find((q) => q.aberto && eu.dist(q) < 44);
     // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele

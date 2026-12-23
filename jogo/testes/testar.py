@@ -134,8 +134,8 @@ class Tela:
         return json.loads(self.pg.evaluate("localStorage.getItem('a-ultima-forja')"))
 
     def volumes(self):
-        """Volume atual das camadas mistério, tensão e forja."""
-        return self.pg.evaluate("['misterio', 'tensao', 'forja'].map((n) => { const f = jogo.sound.get('som-' + n); return f?.isPlaying ? f.volume : -1; })")
+        """Volume atual das músicas do mapa, da luta, do chefe e da forja."""
+        return self.pg.evaluate("['misterio', 'luta', 'chefe', 'forja'].map((n) => { const f = jogo.sound.get('som-' + n); return f?.isPlaying ? f.volume : -1; })")
 
     def fechar(self):
         self.nav.close()
@@ -268,7 +268,7 @@ def turnos(p, pasta):
     t.ir('Turnos')
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').bs?.[0].visible", timeout=5000)
     t.foto('06-turnos-menu')
-    t.clicar(235, 665)  # adaga: vai até o slime
+    t.clicar(152, 665)  # adaga: vai até o slime
     t.clicar(860, 265)
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').herois.find((u) => u.cls === 'rogue').spr.texture.key.startsWith('rogue-defend')", timeout=5000)
     t.pg.wait_for_timeout(260)
@@ -277,11 +277,11 @@ def turnos(p, pasta):
     # a vez volta para o Ladino, para testar também o arco
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').ativo.cls === 'mage'", timeout=5000)
     t.pg.evaluate("(() => { const s = cena('Turnos'); s.ativo = s.herois.find((u) => u.cls === 'rogue'); s.menu(); })()")
-    t.clicar(505, 665)
+    t.clicar(396, 665)
     t.foto('07-turnos-alvo')
     t.clicar(980, 370, 620)
     t.foto('08-turnos-golpe')
-    assert t.volumes()[1] > 0, 'luta sem a camada de tensão'
+    assert t.volumes()[1] > 0, 'luta sem a música dela'
     t.clicar(1230, 50)
     t.pg.wait_for_timeout(100)
     assert t.pg.evaluate('jogo.sound.mute'), 'o botão de som não desligou'
@@ -314,6 +314,7 @@ def chefe(p, pasta):
     c, r = t.pg.evaluate("(() => { const u = jogo.scene.getScene('Tatico').todos[0]; return [u.c, u.r]; })()")
     assert (c, r) == (5, 3), (c, r)
     t.clicar(1140, 680)
+    assert t.volumes()[2] > 0, 'chefe sem a música dele'
     t.pg.evaluate("acelerar(4)")
     t.pg.wait_for_function("() => jogo.scene.getScene('Tatico').marca && !jogo.scene.getScene('Tatico').ocupado", timeout=9000)
     t.foto('12-tatico-marca')
@@ -416,9 +417,7 @@ def telas(p, pasta):
     t = Tela(p, pasta, salvo(etapa=3, xp=130, itens=['espada-aco']))
     t.ir('Grupo')
     t.pg.wait_for_timeout(450)
-    t.clicar(175, 590, 500)
     t.foto('15-grupo')
-    assert t.dados()['armas']['warrior'] == 'espada-aco', t.dados()
     # alcance do Mago e do Ladino por nível; os outros dois ficam em 1
     for xp, casas in ((0, 3), (130, 3), (330, 4), (600, 5)):
         t.pg.evaluate("async (xp) => { (await import('/js/progresso.js')).jogo.xp = xp; }", xp)
@@ -531,13 +530,206 @@ def final(p, pasta):
     t.conversa()
     t.pg.wait_for_timeout(300)
     t.foto('18-fim')
-    assert t.volumes()[2] > 0, 'fim sem a trilha da forja'
+    assert t.volumes()[3] > 0, 'fim sem a trilha da forja'
     d = t.dados()
     assert d['etapa'] == 4 and d['fimContado'], d
     t.fechar()
 
 
+def salvo_antigo(p, pasta):
+    """Quem jogou até a 0.2.0 mantém nível, armas e a arma escolhida, que viram itens comuns; item inventado some."""
+    t = Tela(p, pasta, salvo(etapa=2, xp=130, itens=['espada-aco', 'martelo-ferro', 'x'], armas={'warrior': 'espada-aco'}))
+    j = t.pg.evaluate("import('/js/progresso.js').then((m) => { m.salvar(); return m.jogo; })")
+    assert (j['versao'], j['etapa'], j['xp']) == (2, 2, 130), j
+    assert j['veste']['warrior'] == {'arma': {'id': 'espada-aco', 'r': 'comum'}}, j
+    assert sorted(i['id'] for i in j['bolsa']) == ['espada-gasta', 'martelo-ferro'], j
+    t.fechar()
+
+
+def mochila(p, pasta):
+    """Mochila: equipa e tira por clique, arma sem Tirar, poção sem botão, páginas e a ida e volta pelo Grupo."""
+    i = lambda id, r='comum': {'id': id, 'r': r}
+    armas = {'warrior': 'espada-gasta', 'mage': 'cajado-galho', 'rogue': 'arco-simples', 'dwarf': 'martelo-pedra'}
+    bolsa = [i('warrior-corpo-5', 'epico'), i('espada-aco', 'lendario'), i('warrior-cabeca-5'), i('mage-corpo-10', 'raro')] + [i('warrior-pes-5', 'raro')] * 20
+    t = Tela(p, pasta, salvo(versao=2, etapa=1, veste={c: {'arma': i(a)} for c, a in armas.items()}, bolsa=bolsa, pocoes={'pocao-vida': 3, 'pocao-forca': 1}))
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(450)
+    botoes = lambda: t.pg.evaluate("cena('Mochila').ficha.list.filter((o) => o.rotular).length")
+    camadas = lambda: t.pg.evaluate("cena('Mochila').boneco.camadas.map((i) => i.texture.key)")
+    attrs = lambda: t.pg.evaluate("v => Promise.all([import('/js/dados.js'), import('/js/progresso.js')]).then(([d, p]) => d.atributos('warrior', 1, p.lerSalvo().veste.warrior).armadura)", None)
+    assert t.pg.evaluate("Object.keys(cena('Mochila').boneco.casas).sort()") == ['arma', 'cabeca', 'corpo', 'maos', 'pernas', 'pes']
+    t.foto('70-mochila')
+    t.clicar(1130, 628, 300)  # o primeiro da grade já vem na ficha
+    d = t.dados()
+    assert d['veste']['warrior']['corpo'] == i('warrior-corpo-5', 'epico') and i('warrior-corpo-5', 'epico') not in d['bolsa'], d
+    assert attrs() == 9 and 'warrior-corpo-5' in camadas()
+    t.foto('71-mochila-equipado')
+    t.clicar(1130, 628)  # Tirar
+    d = t.dados()
+    assert 'corpo' not in d['veste']['warrior'] and d['bolsa'][0] == i('warrior-corpo-5', 'epico') and attrs() == 0, d
+    t.clicar(465, 289)  # arma no boneco
+    assert botoes() == 0, 'arma vestida com botão'
+    t.clicar(1010, 540)
+    assert t.pg.evaluate("cena('Mochila').estado.pagina") == 1
+    t.foto('72-mochila-pagina-2')
+    t.clicar(1136, 145)  # aba Poções
+    assert botoes() == 0 and t.pg.evaluate("cena('Mochila').lista().length") == 2
+    t.foto('73-mochila-pocoes')
+    t.pg.evaluate("() => { cena('Mochila').scene.start('Grupo', { de: 'Mapa' }); }")
+    t.cena('Grupo')
+    t.pg.wait_for_timeout(450)
+    t.foto('74-grupo')
+    t.clicar(485, 600)  # arma do Mago
+    t.cena('Mochila')
+    t.pg.wait_for_timeout(400)
+    assert t.pg.evaluate("cena('Mochila').estado.cls") == 'mage'
+    t.foto('75-mochila-mago')
+    t.clicar(1170, 42)
+    t.cena('Grupo')
+    assert t.pg.evaluate("cena('Grupo').volta.de") == 'Mapa'
+    t.fechar()
+
+
+def baus(p, pasta):
+    """Mapa: os 4 baús na terra aberta, abrir um guarda o item uma vez só. Resultado: item, poção e baú juntos."""
+    t = Tela(p, pasta, salvo(etapa=1, xp=30))
+    t.ir('Mapa')
+    lista = t.pg.evaluate("cena('Mapa').baus.map((b) => [b.tipo, b.aberto, cena('Mapa').livre(b.x, b.y)])")
+    assert lista == [[k, False, True] for k in ('bau-madeira', 'bau-madeira', 'bau-ferro', 'bau-forja')], lista
+    # começa ao lado do baú de ferro e anda até ele
+    t.pg.evaluate("(() => { const m = cena('Mapa'), b = m.baus[2], e = m.passeio; m.soltos.forEach((s) => s.u.spr.setVisible(false)); m.soltos = []; e.x = b.x - 90; e.y = b.y + 30; e.lider.spr.setPosition(e.x, e.y); e.destino = { x: b.x, y: b.y }; })()")
+    t.pg.wait_for_function("() => cena('Mapa').camada", timeout=4000)
+    d = t.dados()
+    assert d['baus'] == [2] and len(d['bolsa']) == 1 and d['bolsa'][0]['r'] != 'comum', d
+    onde = t.pg.evaluate("[cena('Mapa').passeio.x, cena('Mapa').passeio.y]")
+    t.pg.wait_for_timeout(500)
+    t.foto('70-bau-mapa-fechado')
+    t.clicar(100, 400, 250)  # o toque no escuro não faz o grupo andar
+    assert t.pg.evaluate("[cena('Mapa').passeio.x, cena('Mapa').passeio.y]") == onde
+    t.clicar(640, 300, 2300)
+    t.foto('71-bau-mapa-item')
+    t.clicar(640, 650, 400)
+    assert t.pg.evaluate("cena('Mapa').camada") is None
+    t.foto('72-bau-mapa-aberto')
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(500)
+    d = t.dados()
+    assert t.pg.evaluate("[cena('Mapa').baus[2].aberto, cena('Mapa').camada]") == [True, None] and d['baus'] == [2] and len(d['bolsa']) == 1, d
+    # chegar com o dedo na tela e soltar em cima do baú grande não o abre; o toque seguinte abre
+    t.pg.mouse.move(640, 300)
+    t.pg.mouse.down()
+    t.pg.evaluate("(() => { const m = cena('Mapa'), b = m.baus[0], e = m.passeio; m.soltos = []; m.segurando = false; e.x = b.x + 80; e.y = b.y + 30; e.lider.spr.setPosition(e.x, e.y); e.destino = { x: b.x, y: b.y }; })()")
+    t.pg.wait_for_function("() => cena('Mapa').camada", timeout=4000)
+    t.pg.mouse.up()
+    t.pg.wait_for_timeout(500)
+    fechado = "cena('Mapa').camada[1].list.some((o) => o.texture?.key === 'bau-madeira')"
+    assert t.pg.evaluate(fechado), 'o baú abriu ao soltar o dedo'
+    t.clicar(640, 300, 1600)
+    assert not t.pg.evaluate(fechado), 'o baú não abriu no toque seguinte'
+    # o pior caso de largura: três coisas e os nomes mais compridos
+    t.pg.evaluate("""(() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop();
+      setTimeout(() => jogo.scene.start('Resultado', { lugar: 1, ganho: { xp: 36, antes: 30, depois: 66, nivelAntes: 1, nivel: 2,
+        item: { id: 'rogue-pernas-10', r: 'epico' }, pocao: 'pocao-protecao', bau: { tipo: 'bau-forja', item: { id: 'rogue-maos-10', r: 'lendario' } } } }), 80); })()""")
+    t.pg.wait_for_timeout(100)
+    t.cena('Resultado')
+    t.pg.wait_for_timeout(2100)
+    t.foto('73-resultado-bau-fechado')
+    t.clicar(860, 490, 2400)
+    t.foto('74-resultado-bau-aberto')
+    t.clicar(640, 640)
+    t.cena('Mapa')
+    t.fechar()
+
+
+def pocoes(p, pasta):
+    """Poções nas duas lutas: cura, duração de força, proteção e rapidez, botão sem poção, vez gasta e fumaça de item raro."""
+    veste = {c: {'arma': {'id': a, 'r': r}} for c, a, r in (('warrior', 'espada-aco', 'lendario'), ('mage', 'cajado-cristal', 'epico'), ('rogue', 'arco-reforcado', 'raro'), ('dwarf', 'martelo-ferro', 'comum'))}
+    cheio = {'pocao-vida': 3, 'pocao-forca': 3, 'pocao-protecao': 3, 'pocao-rapidez': 3}
+    t = Tela(p, pasta, salvo(versao=2, etapa=1, xp=130, veste=veste, pocoes=cheio))
+    t.ir('Turnos')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=5000)
+    t.pg.evaluate("""(() => { const s = cena('Turnos'); s.inimigos.forEach((e) => { e.atk = 1; e.vida = e.max = 9999; });
+      window.h = Object.fromEntries(s.herois.map((u) => [u.cls, u])); h.warrior.vida = 10; window.log = [];
+      const segue = s.proximo.bind(s); s.proximo = () => { segue(); const u = s.ativo;
+        log.push({ cls: u.cls, pocao: Object.keys(u.pocao ?? {}), primeiro: s.fila.length === s.todos.filter((x) => x.vivo).length - 1 }); }; })()""")
+    vez = lambda cls: t.pg.wait_for_function("c => cena('Turnos').ativo.cls === c && cena('Turnos').bs[0].visible", arg=cls, timeout=7000)
+    estoque = lambda: t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.pocoes)")
+    t.foto('70-turnos-botoes')
+    t.clicar(1128, 665, 200)
+    t.foto('71-turnos-fileira')
+    t.clicar(865, 665)  # Voltar não gasta nada
+    assert estoque() == cheio and t.pg.evaluate("cena('Turnos').bs[0].visible && !cena('Turnos').frascos")
+    t.pg.evaluate('acelerar(3)')
+    for cls, botao_x, casa_x in (('rogue', 1128, 455), ('mage', 1006, 565), ('warrior', 1006, 345), ('dwarf', 1006, 675)):
+        vez(cls)
+        antes = t.pg.evaluate("[h.warrior.vida, h.warrior.max]")
+        t.clicar(botao_x, 665, 150)
+        t.clicar(casa_x, 665, 60)
+        if cls == 'warrior':
+            assert t.pg.evaluate('h.warrior.vida') == antes[0] + round(antes[1] * 0.4), antes
+            t.foto('72-turnos-cura')
+    assert list(estoque().values()) == [2, 2, 2, 2], estoque()
+    vez('dwarf')  # rapidez: abre a rodada seguinte, mesmo sendo o mais lento
+    t.foto('73-turnos-efeitos')
+    forca, corte = t.pg.evaluate("Promise.all([import('/js/habilidades.js'), import('/js/dados.js')]).then(([a, d]) => [a.atkDe(h.rogue) / h.rogue.atk, d.danoEm({ ...h.mage, protecao: 0 }, 100)])")
+    assert abs(forca - 1.3) < 1e-9 and corte == 70, (forca, corte)
+    t.pg.evaluate("acelerar(8); window.defesa = setInterval(() => { const s = cena('Turnos'); if (s.bs[2].visible) s.defender(); }, 20); 0")
+    t.pg.wait_for_function("() => log.filter((l) => l.cls === 'dwarf').length >= 5", timeout=9000)
+    log = t.pg.evaluate('clearInterval(defesa), log')
+    de = lambda cls: [l for l in log if l['cls'] == cls]
+    # conta a partir da rodada seguinte à última poção: o que veio antes são as vezes gastas bebendo
+    log = log[next(i for i, l in enumerate(log) if l['cls'] == 'dwarf') + 1:]
+    for cls, qual in (('rogue', 'pocao-forca'), ('mage', 'pocao-protecao'), ('dwarf', 'pocao-rapidez')):
+        assert [qual in l['pocao'] for l in de(cls)[:3]] == [True, True, False], (cls, de(cls))
+    assert [l['primeiro'] for l in de('dwarf')[:3]] == [True, True, False], de('dwarf')
+    # sem poção nenhuma o botão fica desligado
+    t.pg.wait_for_function("() => cena('Turnos').bs[0].visible", timeout=7000)
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { for (const k in m.jogo.pocoes) m.jogo.pocoes[k] = 0; cena('Turnos').menu(); })")
+    assert not t.pg.evaluate("cena('Turnos').bs[4].ligado")
+
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 3; for (const k in m.jogo.pocoes) m.jogo.pocoes[k] = 3; acelerar(1); })")
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(400)
+    t.pg.evaluate("(() => { const s = cena('Tatico'); window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u])); for (const u of s.vivos(true)) u.vida = u.max = 9999; })()")
+    casa = lambda c, r: (240 + 64 * (c + .5), 176 + 64 * (r + .5))
+    livre = lambda: t.pg.wait_for_function("() => !cena('Tatico').ocupado", timeout=9000)
+    t.clicar(*casa(2, 2), 150)
+    t.foto('74-tatico-botoes')
+    t.clicar(900, 680, 150)
+    t.foto('75-tatico-fileira')
+    t.clicar(*casa(3, 2), 150)  # com a fileira aberta o tabuleiro não responde
+    assert t.pg.evaluate("[h.warrior.c, h.warrior.r, cena('Tatico').sel === h.warrior, !!cena('Tatico').frascos]") == [2, 2, True, True]
+    t.clicar(865, 680, 150)
+    assert t.pg.evaluate("[cena('Tatico').alcance.size > 1, cena('Tatico').frascos]") == [True, None]
+    t.clicar(900, 680, 150)
+    t.clicar(455, 672, 100)
+    livre()
+    assert t.pg.evaluate("[h.warrior.agiu, Object.keys(h.warrior.pocao), h.warrior.c]") == [True, ['pocao-forca'], 2]
+    t.clicar(*casa(2, 4), 150)
+    t.clicar(*casa(3, 4), 600)
+    assert t.pg.evaluate("[cena('Tatico').sel === h.dwarf, cena('Tatico').moveu]") == [True, True], 'com poção, mover não encerra a vez'
+    t.clicar(900, 680, 150)
+    t.clicar(675, 672, 100)
+    livre()
+    assert t.pg.evaluate('h.dwarf.agiu') and estoque()['pocao-rapidez'] == 2
+    t.foto('76-tatico-efeitos')
+    estado = "(() => { const s = cena('Tatico'); return [Math.max(...[...s.alcancar(h.dwarf).values()].map((n) => n.d)), Object.keys(h.warrior.pocao).length, Object.keys(h.dwarf.pocao).length]; })()"
+    t.pg.evaluate('acelerar(8)')
+    for volta, esperado in enumerate(([5, 1, 1], [5, 1, 1], [3, 0, 0])):
+        t.clicar(1140, 680)
+        livre()
+        assert t.pg.evaluate(estado) == esperado, (volta, t.pg.evaluate(estado))
+        if volta == 0:
+            t.clicar(*casa(*t.pg.evaluate('[h.dwarf.c, h.dwarf.r]')), 200)
+            t.foto('77-tatico-rapidez')
+            t.pg.evaluate("cena('Tatico').soltar()")
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { for (const k in m.jogo.pocoes) m.jogo.pocoes[k] = 0; })")
+    t.clicar(*casa(*t.pg.evaluate('[h.mage.c, h.mage.r]')), 200)
+    assert not t.pg.evaluate("cena('Tatico').bPocoes.ligado")
+    t.fechar()
+
 PARTES = {
+    'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 

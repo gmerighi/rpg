@@ -18,5 +18,11 @@
     {"em": [280, 860], "grupo": ["green-slime", "green-slime", "green-slime"]},
     {"em": [720, 980], "grupo": ["blue-slime", "blue-slime"]},
     {"em": [460, 1290], "grupo": ["blue-slime", "green-slime", "blue-slime"]}
+  ],
+  "baus": [
+    {"em": [170, 860], "tipo": "bau-madeira"},
+    {"em": [560, 1310], "tipo": "bau-madeira"},
+    {"em": [500, 830], "tipo": "bau-ferro"},
+    {"em": [770, 1255], "tipo": "bau-forja"}
   ]
 }

@@ -1,4 +1,6 @@
-// Números e configuração da fase 1. Balanceamento se mexe só aqui.
+// Números e configuração da fase 1. Balanceamento se mexe aqui; o dos itens, em itens.js.
+import { somaDe, corteDe } from './itens.js';
+
 export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf'];
 
 // vida/atk no nível 1; vel decide a ordem dos turnos; alc e mov valem no modo tático (em casas)
@@ -21,17 +23,6 @@ export const HEROIS = {
   dwarf: { nome: 'Anão', vida: 70, atk: 11, vel: 6, alc: 1, mov: 3, hab: { nome: 'Martelada', mult: 1.8, golpes: 1, tatico: { mult: 1.6, area: 'volta', raio: 1 } } },
 };
 export const USOS_HABILIDADE = 2; // por luta
-
-export const ITENS = {
-  'espada-gasta': { nome: 'Espada gasta', de: 'warrior', atk: 0, img: 'arma-warrior-1' },
-  'espada-aco': { nome: 'Espada de aço', de: 'warrior', atk: 5, img: 'arma-warrior-5' },
-  'cajado-cristal': { nome: 'Cajado de cristal', de: 'mage', atk: 4, img: 'arma-mage-5' },
-  'arco-reforcado': { nome: 'Arco reforçado', de: 'rogue', atk: 4, img: 'arma-rogue-5' },
-  'martelo-ferro': { nome: 'Martelo de ferro', de: 'dwarf', atk: 4, img: 'arma-dwarf-5' },
-  'cajado-galho': { nome: 'Cajado de galho', de: 'mage', atk: 0, img: 'arma-mage-1' },
-  'arco-simples': { nome: 'Arco simples', de: 'rogue', atk: 0, img: 'arma-rogue-1' },
-  'martelo-pedra': { nome: 'Martelo de pedra', de: 'dwarf', atk: 0, img: 'arma-dwarf-1' },
-};
 
 export const INIMIGOS = {
   'green-slime': { nome: 'Slime Verde', xp: 8, vida: 44, atk: 9, vel: 7, alt: 90 },
@@ -57,23 +48,26 @@ export const CHEFE = {
   fogo: { mult: 1.25, raio: 1 }, // cuspe marcado: acerta no turno seguinte quem ainda estiver na área
 };
 
-// Luta contra os slimes soltos no mapa: XP de cada um e, às vezes, uma arma que o grupo ainda não tem.
-const DROPS = ['cajado-cristal', 'arco-reforcado', 'martelo-ferro'], CHANCE_DROP = 0.12;
-export const lutaSolta = (inimigos) => ({ inimigos, xp: inimigos.reduce((a, t) => a + INIMIGOS[t].xp, 0), drops: DROPS, chance: CHANCE_DROP });
+// Luta contra os slimes soltos no mapa: XP de cada um; o que cai está em DROP (itens.js).
+export const lutaSolta = (inimigos) => ({ inimigos, xp: inimigos.reduce((a, t) => a + INIMIGOS[t].xp, 0), solta: true });
 
 // XP acumulada para chegar a cada nível (posição 0 = nível 1). A história leva ao 3; o 4 e o 5 vêm de farmar no mapa.
 export const XP_NIVEL = [0, 60, 130, 330, 600];
 export const nivelDe = (xp) => XP_NIVEL.filter((x) => xp >= x).length;
-export function atributos(cls, nivel, arma) {
+// `veste`: o que o herói usa, { lugar: item }. `protecao` é a fração do dano que a armadura corta.
+export function atributos(cls, nivel, veste) {
   const h = HEROIS[cls], k = 1 + 0.18 * (nivel - 1);
-  return { vida: Math.round(h.vida * k), atk: Math.round(h.atk * k) + (ITENS[arma]?.atk ?? 0), vel: h.vel };
+  return { vida: Math.round(h.vida * k), atk: Math.round(h.atk * k) + somaDe(veste, 'Ataque'), vel: h.vel, armadura: somaDe(veste, 'Armadura'), protecao: corteDe(somaDe(veste, 'Armadura')) };
 }
 export const vidaDoChefe = (nivel) => Math.round(INIMIGOS['red-slime'].vida * (1 + CHEFE.vidaPorNivel * Math.max(0, nivel - CHEFE.nivelBase)));
 export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => nivel >= a.nivel);
-// Dano que de fato entra: a defesa corta pela metade (turnos) e a Muralha corta a sua fração (tático).
+// Dano que de fato entra: a armadura vestida corta `protecao`, a defesa corta pela metade (turnos), a Muralha corta a sua fração (tático)
+// e a poção de proteção, a dela. Os cortes se multiplicam.
 export function danoEm(u, dano) {
+  if (u.protecao) dano *= 1 - u.protecao;
   if (u.defendendo) dano /= 2;
   if (u.armadura) dano *= 1 - u.armadura.corte;
+  if (u.pocao?.['pocao-protecao']) dano *= 1 - u.pocao['pocao-protecao'].corte;
   return Math.max(1, Math.round(dano));
 }
 // Alcance em casas no tático. Quem ataca de longe (Mago e Ladino) começa com 3 e ganha 1 por nível a partir do 4, até 6.

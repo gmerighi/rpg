@@ -1,31 +1,52 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, ITENS, LUTAS, nivelDe } from './dados.js';
+import { CLASSES, LUTAS, nivelDe } from './dados.js';
+import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, itemValido, sortearItem, sortearPocao, sortearBau } from './itens.js';
 
 const CHAVE = 'a-ultima-forja';
+const MAX_BOLSA = 300;
+const comum = (id) => ({ id, r: 'comum' });
 const novo = () => ({
-  versao: 1, intro: false, grupo: ['warrior'], xp: 0,
+  versao: 2, intro: false, grupo: ['warrior'], xp: 0,
   etapa: 0, // 0..2 = próxima luta em turnos, 3 = chefe, 4 = fase concluída
-  itens: ['espada-gasta', 'cajado-galho', 'arco-simples', 'martelo-pedra'],
-  armas: { warrior: 'espada-gasta', mage: 'cajado-galho', rogue: 'arco-simples', dwarf: 'martelo-pedra' },
+  veste: Object.fromEntries(CLASSES.map((c) => [c, { arma: comum(ARMA_INICIAL[c]) }])), // o que cada herói usa: { lugar: item }
+  bolsa: [], // itens guardados, do mais novo para o mais antigo; o que está vestido não fica aqui
+  pocoes: Object.fromEntries(Object.keys(POCAO).map((k) => [k, 0])),
+  baus: [], // baús do mapa já abertos (posição na lista de mapa.json)
   itemContado: false, fimContado: false,
   mapa: null, // onde o grupo parou no mapa-múndi, [x, y]
 });
 export const ETAPA_CHEFE = LUTAS.length;
 export const ETAPA_FIM = LUTAS.length + 1;
 
+// Até a 0.2.0 o registro era uma lista de armas e a escolhida de cada herói: viram itens comuns.
+function daVersao1(d) {
+  const tem = Object.values(ARMA_INICIAL).concat(Array.isArray(d.itens) ? d.itens : []);
+  const armas = Object.keys(ITENS).filter((i) => ITENS[i].lugar === 'arma' && tem.includes(i));
+  const veste = {}, usadas = [];
+  for (const c of CLASSES) {
+    const a = d.armas?.[c], id = armas.includes(a) && ITENS[a].de === c ? a : ARMA_INICIAL[c];
+    veste[c] = { arma: comum(id) }; usadas.push(id);
+  }
+  return { ...d, versao: 2, veste, bolsa: armas.filter((a) => !usadas.includes(a)).map(comum) };
+}
+
 function conferir(d) {
-  if (!d || typeof d !== 'object' || d.versao !== 1) return null;
-  const p = novo();
+  if (!d || typeof d !== 'object') return null;
+  if (d.versao === 1) d = daVersao1(d);
+  if (d.versao !== 2) return null;
+  const p = novo(), limpo = ({ id, r }) => ({ id, r });
   p.intro = d.intro === true;
   if (Array.isArray(d.grupo)) p.grupo = CLASSES.filter((c) => c === 'warrior' || d.grupo.includes(c));
   if (Number.isInteger(d.xp) && d.xp >= 0) p.xp = d.xp;
   if (Number.isInteger(d.etapa) && d.etapa >= 0 && d.etapa <= ETAPA_FIM) p.etapa = d.etapa;
-  if (Array.isArray(d.itens)) p.itens = Object.keys(ITENS).filter((i) => p.itens.includes(i) || d.itens.includes(i));
-  for (const c of CLASSES) {
-    const a = d.armas?.[c];
-    if (p.itens.includes(a) && ITENS[a].de === c) p.armas[c] = a;
+  if (Array.isArray(d.bolsa)) p.bolsa = d.bolsa.filter(itemValido).slice(0, MAX_BOLSA).map(limpo);
+  for (const c of CLASSES) for (const l of LUGARES_EM_USO) {
+    const i = d.veste?.[c]?.[l];
+    if (itemValido(i) && ITENS[i.id].de === c && ITENS[i.id].lugar === l) p.veste[c][l] = limpo(i);
   }
+  for (const k of Object.keys(POCAO)) if (Number.isInteger(d.pocoes?.[k]) && d.pocoes[k] > 0) p.pocoes[k] = Math.min(99, d.pocoes[k]);
+  if (Array.isArray(d.baus)) p.baus = [...new Set(d.baus.filter((n) => Number.isInteger(n) && n >= 0 && n < 100))];
   p.itemContado = d.itemContado === true;
   p.fimContado = d.fimContado === true;
   if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapa;
@@ -43,16 +64,60 @@ export function salvar() {
 export function comecarNovo() { jogo = novo(); salvar(); }
 export function continuar() { jogo = lerSalvo() ?? novo(); }
 
-// Aplica a vitória e devolve o que mostrar na tela de resultado.
-// Luta solta (com `drops`) não avança a história e sorteia uma arma que ainda falte.
-export function vencer({ xp, item, drops, chance }) {
-  const antes = jogo.xp;
-  jogo.xp += xp;
-  if (drops) {
-    const faltam = drops.filter((d) => !jogo.itens.includes(d));
-    if (faltam.length && Math.random() < chance) item = faltam[Math.floor(Math.random() * faltam.length)];
-  } else jogo.etapa += 1;
-  if (item && !jogo.itens.includes(item)) jogo.itens.push(item);
+// ---- mochila ----
+function guardar(item) { jogo.bolsa.unshift(item); jogo.bolsa.length = Math.min(jogo.bolsa.length, MAX_BOLSA); }
+// Veste um item da bolsa em quem pode usá-lo; o que estava no lugar volta para a mesma posição da bolsa.
+export function equipar(item) {
+  const n = jogo.bolsa.indexOf(item);
+  if (n < 0) return false;
+  const { de, lugar } = ITENS[item.id], antes = jogo.veste[de][lugar];
+  jogo.bolsa.splice(n, 1, ...(antes ? [antes] : []));
+  jogo.veste[de][lugar] = item;
   salvar();
-  return { xp, item, antes, depois: jogo.xp, nivelAntes: nivelDe(antes), nivel: nivelDe(jogo.xp) };
+  return true;
+}
+// Tira uma roupa e guarda. A arma não sai, só se troca: ninguém luta de mãos vazias.
+export function desequipar(cls, lugar) {
+  const item = jogo.veste[cls][lugar];
+  if (!item || lugar === 'arma') return false;
+  delete jogo.veste[cls][lugar];
+  guardar(item);
+  salvar();
+  return true;
+}
+// Gasta uma poção; devolve o efeito dela, ou null se não houver.
+export function gastarPocao(id) {
+  if (!(jogo.pocoes[id] > 0)) return null;
+  jogo.pocoes[id] -= 1;
+  salvar();
+  return POCAO[id];
+}
+// Abre um baú do mapa, uma vez só. O item já fica guardado, mesmo que o jogador feche antes de a animação acabar.
+export function abrirBau(n, tipo) {
+  if (jogo.baus.includes(n)) return null;
+  const item = sortearItem(BAU[tipo].minimo);
+  jogo.baus.push(n);
+  guardar(item);
+  salvar();
+  return item;
+}
+
+// Aplica a vitória e devolve o que mostrar na tela de resultado. Tudo o que caiu já está guardado.
+// Luta solta não avança a história e sorteia item, poção e baú; a da história dá o `item` marcado nela.
+export function vencer({ xp, item, solta }) {
+  const antes = jogo.xp, ganho = { item: null, pocao: null, bau: null }; // bau: { tipo, item }
+  jogo.xp += xp;
+  if (solta) {
+    if (Math.random() < DROP.item) ganho.item = sortearItem();
+    if (Math.random() < DROP.pocao) ganho.pocao = sortearPocao();
+    if (Math.random() < DROP.bau) { const tipo = sortearBau(); ganho.bau = { tipo, item: sortearItem(BAU[tipo].minimo) }; }
+  } else {
+    jogo.etapa += 1;
+    if (item) ganho.item = { id: item, r: 'comum' };
+  }
+  if (ganho.item) guardar(ganho.item);
+  if (ganho.bau) guardar(ganho.bau.item);
+  if (ganho.pocao) jogo.pocoes[ganho.pocao] = Math.min(99, jogo.pocoes[ganho.pocao] + 1);
+  salvar();
+  return { xp, ...ganho, antes, depois: jogo.xp, nivelAntes: nivelDe(antes), nivel: nivelDe(jogo.xp) };
 }

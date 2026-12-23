@@ -2,6 +2,8 @@
 import { CLASSES, INIMIGOS } from '../dados.js';
 import { L, A, COR } from '../cores.js';
 import { POSES, EFEITO_DE, PROJETEIS } from '../combate.js';
+import { ROUPAS } from '../itens.js';
+import { carregarPecas, carregarRoupas } from '../pecas.js';
 import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
 import { guardarParaOffline } from '../aparelho.js';
@@ -28,6 +30,8 @@ export class Carga extends Phaser.Scene {
       img('itens', `arma-${c}-1`, `arma-${c}-5`);
       img('herois', `retrato-${c}`, ...serie(`${c}-golpe`, 6), ...Object.entries(POSES).flatMap(([p, n]) => serie(`${c}-${p}`, n)));
     }
+    carregarPecas(this);
+    carregarRoupas(this, ROUPAS);
     for (const e of Object.values(EFEITO_DE)) img('efeitos', ...serie(`fx-${e.nome}`, 5));
     for (const p of Object.keys(PROJETEIS)) img('efeitos', ...serie(`fx-${p}`, 4));
   }

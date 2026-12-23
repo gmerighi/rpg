@@ -1,15 +1,16 @@
-// Telas fora do mapa e das lutas: título, introdução, diálogo, resultado e grupo.
+// Telas fora do mapa e das lutas: título, introdução, diálogo e grupo.
 import { VERSAO } from '../versao.js';
-import { HEROIS, ITENS, LUGARES, XP_NIVEL, alcanceDe, atributos, nivelDe } from '../dados.js';
+import { ITENS } from '../itens.js';
+import { HEROIS, LUGARES, XP_NIVEL, alcanceDe, atributos, nivelDe } from '../dados.js';
 import { INTRO, CONVERSAS } from '../falas.js';
 import { jogo, lerSalvo, comecarNovo, continuar, salvar, ETAPA_FIM } from '../progresso.js';
-import { L, A, COR } from '../cores.js';
+import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
 import { chapa } from '../chapas.js';
 import { clima, tocar, botaoSom } from '../som.js';
 
 // O fim da história acontece na vila; no resto, o jogo volta para o mapa assim que o grupo está completo.
-const aposLuta = () => (jogo.grupo.length < 4 || (jogo.etapa === ETAPA_FIM && !jogo.fimContado) ? 'Vila' : 'Mapa');
+export const aposLuta = () => (jogo.grupo.length < 4 || (jogo.etapa === ETAPA_FIM && !jogo.fimContado) ? 'Vila' : 'Mapa');
 
 export class Titulo extends Phaser.Scene {
   constructor() { super('Titulo'); }
@@ -110,43 +111,7 @@ export class Dialogo extends Phaser.Scene {
   completar() { this.digitando?.remove(); this.digitando = null; this.corpo.setText(this.frase); this.seta.setVisible(true); }
 }
 
-export class Resultado extends Phaser.Scene {
-  constructor() { super('Resultado'); }
-  create({ ganho, lugar }) {
-    entrar(this);
-    fundo(this, LUGARES[lugar].fundo, 0x4a5688);
-    painel(this, L / 2, 330, 720, 500);
-    texto(this, L / 2, 135, 'Vitória', 76, { titulo: true, color: COR.ouro });
-    jogo.grupo.forEach((c, i) => {
-      const s = this.add.sprite(L / 2 + (i - (jogo.grupo.length - 1) / 2) * 130, 330, `${c}-idle-1`).setOrigin(0.5, 1).play(`${c}-idle`);
-      s.setScale(120 / s.height);
-    });
-    const topo = XP_NIVEL.length, nivel = texto(this, L / 2 - 250, 370, `Nível ${ganho.nivelAntes}`, 30).setOrigin(0, 0.5);
-    texto(this, L / 2 + 250, 370, `+${ganho.xp} XP`, 30, { color: COR.ouro }).setOrigin(1, 0.5);
-    const g = this.add.graphics();
-    this.tweens.addCounter({ from: ganho.antes, to: ganho.depois, delay: 400, duration: 1100, onUpdate: (t) => {
-      const xp = t.getValue(), n = nivelDe(xp);
-      const de = XP_NIVEL[n - 1], ate = XP_NIVEL[n];
-      barra(g.clear(), L / 2 - 250, 400, 500, 18, n >= topo ? 1 : (xp - de) / (ate - de), 'xp');
-      if (n > ganho.nivelAntes && !this.subiu) {
-        this.subiu = true;
-        tocar(this, 'nivel');
-        nivel.setText(`Nível ${n}`).setColor(COR.ouro);
-        this.tweens.add({ targets: nivel, scale: 1.35, duration: 180, yoyo: true });
-      }
-    } });
-    this.subiu = false;
-    if (ganho.item) {
-      this.time.delayedCall(1900, () => tocar(this, 'item'));
-      const it = ITENS[ganho.item], im = this.add.image(L / 2 - 90, 490, it.img);
-      im.setScale(100 / im.height);
-      texto(this, L / 2 - 20, 490, it.nome, 32, { color: COR.ouro }).setOrigin(0, 0.5);
-    }
-    botao(this, L / 2, 640, 320, 76, 'Continuar', () => trocarCena(this, aposLuta()), { principal: true, tam: 34 });
-  }
-}
-
-// Ficha do grupo. Tocar na arma troca pela próxima que o herói tiver.
+// Ficha do grupo.
 export class Grupo extends Phaser.Scene {
   constructor() { super('Grupo'); }
   create({ de = 'Vila', n: lugar } = {}) {
@@ -164,25 +129,18 @@ export class Grupo extends Phaser.Scene {
     painel(this, x, 410, 290, 560);
     const h = this.add.sprite(x, 330, `${c}-idle-1`).setOrigin(0.5, 1).play(`${c}-idle`);
     h.setScale(170 / h.height);
-    texto(this, x, 362, HEROIS[c].nome, 32, { titulo: true, color: COR.ouro });
-    const at = atributos(c, n, jogo.armas[c]);
-    [['Vida', at.vida], ['Ataque', at.atk], ['Velocidade', at.vel], ['Alcance', alcanceDe(c, n)]].forEach(([r, v], k) => {
-      texto(this, x - 110, 402 + k * 28, r, 25).setOrigin(0, 0.5);
-      texto(this, x + 110, 402 + k * 28, String(v), 25, { color: COR.ouro }).setOrigin(1, 0.5);
+    texto(this, x, 358, HEROIS[c].nome, 32, { titulo: true, color: COR.ouro });
+    const at = atributos(c, n, jogo.veste[c]);
+    [['Vida', at.vida], ['Ataque', at.atk], ['Armadura', at.armadura], ['Velocidade', at.vel], ['Alcance', alcanceDe(c, n)]].forEach(([r, v], k) => {
+      texto(this, x - 110, 392 + k * 26, r, 25).setOrigin(0, 0.5);
+      texto(this, x + 110, 392 + k * 26, String(v), 25, { color: COR.ouro }).setOrigin(1, 0.5);
     });
-    const minhas = jogo.itens.filter((i) => ITENS[i].de === c), arma = ITENS[jogo.armas[c]];
-    const troca = minhas.length > 1;
-    const caixa = this.add.image(x, 588, chapa(this, 250, 160, troca ? 'comum' : 'casa'));
-    const im = this.add.image(x, 568, arma.img);
-    im.setScale(96 / im.height);
-    texto(this, x, 644, arma.nome, 23);
-    if (!troca) return;
-    texto(this, x + 104, 530, `${minhas.indexOf(jogo.armas[c]) + 1}/${minhas.length}`, 20, { color: COR.ouro });
-    caixa.setInteractive({ useHandCursor: true }).on('pointerup', () => {
-      jogo.armas[c] = minhas[(minhas.indexOf(jogo.armas[c]) + 1) % minhas.length];
-      salvar();
-      tocar(this, 'espada', 0.4);
-      this.scene.restart(this.volta);
-    });
+    // tocar na arma abre a mochila deste herói; `volta` guarda para onde o Grupo volta depois
+    const { id, r } = jogo.veste[c].arma, arma = ITENS[id];
+    this.add.image(x, 600, chapa(this, 250, 156, 'casa-cheia', RARIDADE[r].cor)).setInteractive({ useHandCursor: true })
+      .on('pointerup', () => { tocar(this, 'toque', 0.35); trocarCena(this, 'Mochila', { de: 'Grupo', cls: c, volta: this.volta }); });
+    const im = this.add.image(x, 580, arma.img);
+    im.setScale(92 / im.height);
+    texto(this, x, 653, arma.nome, 23);
   }
 }
