@@ -2982,7 +2982,7 @@ def regiao_musica(p, pasta):
 
 
 # ---- as Ruínas e o templo (etapas 8 a 15) ----
-def nas_ruinas(etapa=8, **k):
+def salvo_ruinas(etapa=8, **k):
     return salvo(**{'versao': 4, 'etapa': etapa, 'xp': 900, 'mapa': None, 'brasas': 1, 'fim2Contado': True, 'fim3Contado': etapa >= 12, **k})
 
 
@@ -3017,7 +3017,7 @@ def ruinas_mapa(p, pasta):
     estado = """(() => { const m = cena('Mapa'); return { livre: [[390, 440], [565, 440], [265, 175], [150, 415]].map(([x, y]) => m.livre(x, y)), baus: m.baus.map((b) => b.n),
       ossos: m.soltos.filter((s) => s.grupo[0].includes('skeleton') || s.grupo[0].includes('temple')).length, lugares: m.lugares.every((l) => m.livre(l.x, l.y) || l.i > m.jogoEtapa) }; })()"""
     for etapa in (7, 8):
-        t = Tela(p, pasta, nas_ruinas(etapa, mapa=[390, 555]))
+        t = Tela(p, pasta, salvo_ruinas(etapa, mapa=[390, 555]))
         t.ir('Mapa')
         t.pg.wait_for_timeout(600)
         d = t.pg.evaluate(estado)
@@ -3047,7 +3047,7 @@ def ruinas_mapa(p, pasta):
 
 def ruinas_lugares(p, pasta, etapas):
     """Os lugares novos, quatro por fase (o Chrome não passa de meio minuto): cada um com o seu fundo, caminho a pé até os inimigos e a conversa certa. A voz do anel não tem rosto."""
-    t = Tela(p, pasta, nas_ruinas(etapas[0]))
+    t = Tela(p, pasta, salvo_ruinas(etapas[0]))
     fundos, voz = [], False
     for etapa in etapas:
         t.pg.evaluate("async (e) => { const j = (await import('/js/progresso.js')).jogo; j.etapa = e; j.fim3Contado = e >= 12; }", etapa)
@@ -3090,7 +3090,7 @@ def ruinas_lugares(p, pasta, etapas):
 def ruinas_fins(p, pasta):
     """O fim das fases 3 e 4: contado uma vez, no lugar do chefe."""
     for etapa, lugar, marca in ((12, 11, 'fim3Contado'), (16, 15, 'fim4Contado')):
-        t = Tela(p, pasta, nas_ruinas(etapa, brasas=2 if etapa == 16 else 1, **{marca: False}))
+        t = Tela(p, pasta, salvo_ruinas(etapa, brasas=2 if etapa == 16 else 1, **{marca: False}))
         continuar_no_titulo(t, 'Vila')
         assert t.pg.evaluate("cena('Vila').n") == lugar
         t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=5000)
@@ -3110,15 +3110,11 @@ def ruinas_fins(p, pasta):
         t.fechar()
 
 
-# ---- as Ruínas e o templo (etapas 8 a 15): os esqueletos ----
-# enquanto a arte das Ruínas não existe, a floresta faz as vezes do fundo
-FUNDO_PROVISORIO = "import('/js/dados.js').then((m) => { for (const l of m.LUGARES.slice(8)) if (!jogo.textures.exists(l.fundo)) l.fundo = 'floresta'; })"
 
 
 def nas_ruinas(p, pasta, etapa, cena, **k):
     """O jogo aberto na etapa, já dentro da luta."""
     t = Tela(p, pasta, salvo(**{'versao': 4, 'etapa': etapa, 'xp': 1400 if etapa < 12 else 2600, 'mapa': None, **k}))
-    t.pg.evaluate(FUNDO_PROVISORIO)
     t.ir(cena)
     if cena == 'Turnos':
         t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)

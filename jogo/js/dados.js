@@ -40,7 +40,7 @@ export const INIMIGOS = {
   // `osso`: cai em pedaços; tem peito e pernas como o goblin, e se levanta uma vez (GOLPES.levantar)
   'skeleton-warrior': { nome: 'Esqueleto Guerreiro', xp: 30, moedas: 10, vida: 78, atk: 16, vel: 9, alt: 120, golpes: ['espadada', 'escudo'], fracos: ['base', 'impacto', 'fogo'], forte: 'perfuracao', osso: true, corpo: true },
   'temple-guard': { nome: 'Guarda do Templo', xp: 38, moedas: 13, vida: 96, atk: 18, vel: 7, alt: 132, golpes: ['montante', 'varrida'], fracos: ['nucleo', 'impacto', 'corte'], forte: 'perfuracao', osso: true, corpo: true },
-  'two-handed-skeleton': { nome: 'Esqueleto de Duas Mãos', moedas: 80, vida: 900, atk: 11, vel: 7, alt: 185, chefe: true, forte: 'perfuracao', osso: true, corpo: true },
+  'two-handed-skeleton': { nome: 'Esqueleto de Duas Mãos', moedas: 80, vida: 700, atk: 22, vel: 7, alt: 185, chefe: true, forte: 'perfuracao', osso: true, corpo: true },
   'skeleton-mage': { nome: 'Esqueleto Mago', moedas: 100, vida: 630, atk: 22, vel: 8, alt: 155, chefe: true, forte: 'fogo', osso: true, corpo: true },
 };
 
@@ -93,12 +93,12 @@ export const LUTAS = [
   { inimigos: ['goblin-scout', 'goblin-scout'], xp: 100, vida: 2.65, atk: 3.2 },
   { inimigos: ['goblin-scout', 'hopper-goblin', 'goblin-scout'], xp: 120, vida: 1.6, atk: 2.35 },
   { inimigos: ['hopper-goblin', 'goblin-scout', 'hopper-goblin'], xp: 150, vida: 1.6, atk: 2.45 },
-  { inimigos: ['skeleton-warrior', 'skeleton-warrior'], xp: 180, vida: 3.6, atk: 3 },
-  { inimigos: ['skeleton-warrior', 'skeleton-warrior', 'skeleton-warrior'], xp: 200, vida: 2.2, atk: 2.05 },
-  { inimigos: ['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], xp: 230, vida: 1.45, atk: 2.9 },
-  { inimigos: ['temple-guard', 'temple-guard'], xp: 280, vida: 5.5, atk: 2.7 },
-  { inimigos: ['temple-guard', 'skeleton-warrior', 'temple-guard'], xp: 310, vida: 3.3, atk: 2 },
-  { inimigos: ['temple-guard', 'temple-guard', 'temple-guard'], xp: 350, vida: 2.4, atk: 2.85 },
+  { inimigos: ['skeleton-warrior', 'skeleton-warrior'], xp: 180, vida: 2.4, atk: 4 },
+  { inimigos: ['skeleton-warrior', 'skeleton-warrior', 'skeleton-warrior'], xp: 200, vida: 1.5, atk: 2.9 },
+  { inimigos: ['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], xp: 230, vida: 1.4, atk: 3.2 },
+  { inimigos: ['temple-guard', 'temple-guard'], xp: 280, vida: 3.4, atk: 3.4 },
+  { inimigos: ['temple-guard', 'skeleton-warrior', 'temple-guard'], xp: 310, vida: 2.4, atk: 2.9 },
+  { inimigos: ['temple-guard', 'temple-guard', 'temple-guard'], xp: 350, vida: 2.1, atk: 3 },
 ];
 
 // O campo das lutas táticas, em casas [coluna, linha], e onde cada herói começa.
