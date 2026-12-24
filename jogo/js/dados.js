@@ -7,7 +7,7 @@ export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf'];
 // `hab.tatico`: a habilidade em área na luta do chefe, que acerta amigos também. `mira`: escolhe a casa; `volta`: em torno de si.
 // `apoio`: habilidades do modo tático que valem para o lado inteiro, liberadas por nível. Duram `turnos` vezes dos inimigos.
 // `mp`: o MP no nível 1; `custo`: o MP que a habilidade gasta. Vida e MP passam de uma luta para a outra (progresso.js).
-// `ataques`: só para quem tem mais de um; `perto` vai até o alvo. No tático, o Ladino usa a adaga em alvo encostado e o arco de longe.
+// `ataques`: só para quem tem mais de um; `icone`: o do botão, quando não é o do tipo de dano; `perto` vai até o alvo. No tático, o Ladino usa a adaga em alvo encostado e o arco de longe.
 export const HEROIS = {
   warrior: {
     nome: 'Guerreiro', tipo: 'corte', vida: 60, mp: 16, atk: 12, vel: 8, alc: 1, mov: 4, hab: { nome: 'Golpe forte', custo: 6, mult: 1.9, golpes: 1 },
@@ -19,7 +19,7 @@ export const HEROIS = {
   mage: { nome: 'Mago', tipo: 'fogo', vida: 38, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3, hab: { nome: 'Chama', custo: 10, mult: 1.1, golpes: 1, todos: true, tatico: { mult: 1.7, area: 'mira', raio: 1 } } },
   rogue: {
     nome: 'Ladino', tipo: 'perfuracao', vida: 45, mp: 20, atk: 10, vel: 12, alc: 3, mov: 4, hab: { nome: 'Flecha dupla', custo: 6, mult: 0.85, golpes: 2 },
-    ataques: [{ nome: 'Adaga', mult: 0.8, golpes: 1, perto: true, critico: { chance: 0.35, mult: 2.5 } }, { nome: 'Arco', mult: 1, golpes: 1 }],
+    ataques: [{ nome: 'Adaga', icone: 'adaga', mult: 0.8, golpes: 1, perto: true, critico: { chance: 0.35, mult: 2.5 } }, { nome: 'Arco', mult: 1, golpes: 1 }],
   },
   dwarf: { nome: 'Anão', tipo: 'impacto', vida: 70, mp: 16, atk: 11, vel: 6, alc: 1, mov: 3, hab: { nome: 'Martelada', custo: 6, mult: 1.8, golpes: 1, tatico: { mult: 1.6, area: 'volta', raio: 1 } } },
 };

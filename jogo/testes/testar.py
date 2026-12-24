@@ -276,7 +276,7 @@ def versoes(p, pasta):
         v = t.pg.evaluate("import('./js/versao.js').then((m) => m.VERSAO)")
         assert v != '0.0.1', v
         guardada(v)
-        assert not t.pg.evaluate("caches.keys().then((k) => k.includes('forja-0.0.1'))"), 'sobrou a cópia anterior'
+        t.pg.wait_for_function("async () => !(await caches.keys()).includes('forja-0.0.1')", timeout=5000)  # a cópia anterior sai logo depois de a nova ficar completa
         t.srv.shutdown()
         t.srv.server_close()
         t.pg.reload()
@@ -370,6 +370,8 @@ def turnos(p, pasta):
     t.ir('Turnos')
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').bs?.[0].visible", timeout=5000)
     t.foto('06-turnos-menu')
+    icones = t.pg.evaluate("jogo.scene.getScene('Turnos').bs.map((b) => b.list.at(-1).texture.key)")
+    assert icones[:2] + icones[3:4] == ['luta-adaga', 'luta-perfuracao', 'luta-perfuracao'], icones
     t.comando('bs[0]')  # adaga: vai até o slime
     t.monstro(0)
     t.foto('06-turnos-partes')

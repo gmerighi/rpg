@@ -2,6 +2,10 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.5.1 (24/12/2026)
+
+- O botão Adaga agora tem o ícone de adagas
+
 ## 0.5.0 (24/12/2026)
 
 - Fase 2: a estrada da floresta, com goblins e um chefe novo, o Goblin Mago

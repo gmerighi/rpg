@@ -1,7 +1,7 @@
 """Ícones da luta tirados da arte do jogo: a parte do corpo acesa em cada monstro, os tipos de dano e os golpes anunciados.
 Uso: uv run --with pillow --with numpy --with scipy python ferramentas/icones_luta.py
 
-Sai em jogo/img/icones: <parte>-<monstro>.webp (cabeca, nucleo, base) e <tipo>.webp (corte, impacto, perfuracao, fogo) e <golpe>.webp, todos quadrados.
+Sai em jogo/img/icones: <parte>-<monstro>.webp (cabeca, nucleo, base) e <tipo>.webp (corte, impacto, perfuracao, fogo) e <golpe>.webp, todos quadrados; adaga.webp é a do botão do Ladino.
 Os que não têm arte (roubo, atordoado, alvo, defender, voltar) saem de pecas.py.
 """
 from pathlib import Path
@@ -128,11 +128,25 @@ def contorno(im):
     return Image.alpha_composite(fundo, im)
 
 
+def adagas():
+    """As duas adagas do Ladino, cruzadas: a espada de aço em pé, com a lâmina encurtada."""
+    im = Image.open(R / 'sprites/armas/warrior-nivel-05.png').convert('RGBA').rotate(45, Image.BICUBIC, expand=True)
+    im = im.crop(im.getbbox())
+    guarda = round(im.height * 0.66)  # daqui para cima é só lâmina
+    lamina = im.crop((0, 0, im.width, guarda)).resize((im.width, round(guarda * 0.6)), Image.LANCZOS)
+    curta = Image.new('RGBA', (im.width, lamina.height + im.height - guarda))
+    curta.paste(lamina, (0, 0))
+    curta.paste(im.crop((0, guarda, im.width, im.height)), (0, lamina.height))
+    uma = contorno(quadro(curta.rotate(-38, Image.BICUBIC, expand=True)))
+    return Image.alpha_composite(uma.transpose(Image.FLIP_LEFT_RIGHT), uma)
+
+
 if __name__ == '__main__':
     SAIDA.mkdir(parents=True, exist_ok=True)
     for tipo, (arq, giro) in TIPOS.items():
         im = Image.open(R / arq).convert('RGBA')
         contorno(quadro(im.rotate(giro, Image.BICUBIC, expand=True))).save(SAIDA / f'{tipo}.webp', quality=90, method=4)
+    adagas().save(SAIDA / 'adaga.webp', quality=90, method=4)
     recortes = {}
     for golpe, (arq, (a, b, c, d)) in GOLPES.items():
         im = Image.open(R / f'jogo/img/{arq}.webp').convert('RGBA')

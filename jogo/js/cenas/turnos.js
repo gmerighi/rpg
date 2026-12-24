@@ -112,7 +112,7 @@ export class Turnos extends Phaser.Scene {
     const u = this.ativo, ataques = ataquesDe(u.cls);
     const [um, dois, defender, hab, pocoes] = this.bs, { tipo } = HEROIS[u.cls];
     const vista = this.destacar(u), usados = [um, ...(ataques[1] ? [dois] : []), hab, defender, pocoes];
-    ataques.forEach((a, i) => this.bs[i].desenho(tipo).rotular(a.nome));
+    ataques.forEach((a, i) => this.bs[i].desenho(a.icone ?? tipo).rotular(a.nome));
     const { nome, custo } = HEROIS[u.cls].hab;
     hab.desenho(tipo).rotular(`${nome} ${custo} MP`).ligar(u.mp >= custo);
     pocoes.ligar(temPocao());
