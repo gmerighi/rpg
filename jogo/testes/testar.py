@@ -65,11 +65,14 @@ class Mudo(SimpleHTTPRequestHandler):
     faltando = []  # endereços que deram 404 (cada parte roda no próprio processo)
 
     derrubar = None  # endereço que cai no meio do caminho, como numa rede ruim
+    lento = None  # endereço que demora 3 s
 
     def do_GET(self):
         if self.derrubar and self.path.startswith(self.derrubar):
             self.close_connection = True
             return self.connection.close()
+        if self.lento and self.path == self.lento:
+            time.sleep(3)
         super().do_GET()
 
     def send_error(self, code, *a, **k):
@@ -255,10 +258,17 @@ def versoes(p, pasta):
         combate.write_text(novo[0])
         versao.write_text(novo[1])
         Mudo.derrubar = '/js/combate.js'
+        # a página antiga ainda estava guardando arquivos quando a nova abriu: o fim disso não pode trazer a versão antiga de volta
+        Mudo.lento = '/js/dados.js?lento'
+        t.pg.evaluate("navigator.serviceWorker.ready.then((r) => r.active.postMessage({ versao: '0.0.1', lista: [location.origin + '/js/dados.js?lento'] }))")
+        t.pg.wait_for_timeout(300)
         t.pg.reload()
         t.pg.wait_for_timeout(800)
         veio = t.pg.evaluate("fetch('js/combate.js').then((r) => r.text()).catch(() => 'falhou')")
         assert 'versao anterior' not in veio, 'misturou versões'
+        t.pg.wait_for_timeout(3000)
+        agora = t.pg.evaluate("caches.open('forja-estado').then((c) => c.match('estado')).then((r) => r.json())")
+        assert agora['versao'] != '0.0.1', 'voltou para a versão anterior'
         Mudo.derrubar = None
         t.pg.reload()
         t.preparar()

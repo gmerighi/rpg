@@ -66,6 +66,7 @@ self.addEventListener('message', (e) => {
     const c = await caches.open(copiaDe(versao)), tem = new Set((await c.keys()).map((r) => r.url));
     const feitos = await Promise.allSettled(lista.filter((u) => !tem.has(u)).map((u) => c.add(u)));
     if (feitos.some((f) => f.status === 'rejected')) return;
+    if ((await estado()).versao !== antes.versao) return; // enquanto baixava, a página abriu em outra versão
     await mudar({ versao, semRede: false, completa: versao });
     await Promise.all([...tem].filter((u) => !lista.includes(u)).map((u) => c.delete(u)));
     // 'a-ultima-forja' é a cópia única que existia até a 0.4.0
