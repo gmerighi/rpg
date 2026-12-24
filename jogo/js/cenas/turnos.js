@@ -77,7 +77,7 @@ export class Turnos extends Phaser.Scene {
   }
 
   completar(u, at) {
-    Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, vel: at.vel, protecao: at.protecao, casa: { x: u.spr.x, y: u.spr.y } });
+    Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, atkPerto: at.atkPerto, vel: at.vel, protecao: at.protecao, casa: { x: u.spr.x, y: u.spr.y } });
     u.rotulo = texto(this, u.casa.x, u.casa.y + (u.heroi ? 38 : 34), '', 19).setDepth(5001);
     if (!u.heroi) { // o golpe anunciado, ao lado do monstro: nome, ícone e o retrato de quem vai receber
       Object.assign(u, { golpes: at.golpes, fechadas: new Set(), golpe: null, tonto: false, atraso: false, dentro: null, firme: false, saco: 0 }); // `saco`: moedas roubadas
@@ -199,7 +199,7 @@ export class Turnos extends Phaser.Scene {
   }
   async bater(u, alvos, golpe, parte = null) {
     const corpo = golpe.perto || !aDistancia(u.cls), avanco = { dx: 30, dy: 0 };
-    const acertar = (a) => { const { dano, critico } = rolarGolpe(atkDe(u), golpe); return ferir(this, a, dano * rende(a.tex, HEROIS[u.cls].tipo, parte) * peso, critico); };
+    const acertar = (a) => { const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe); return ferir(this, a, dano * rende(a.tex, HEROIS[u.cls].tipo, parte) * peso, critico); };
     const peso = parte ? PARTES[parte].mult * (alvos[0].fechadas.has(parte) ? FECHADA : 1) : 1;
     if (corpo) await this.caminhar(u, alvos[0].casa.x - 115, alvos[0].casa.y + 1);
     for (let i = 0; i < golpe.golpes && alvos.some((a) => a.vivo); i++) {

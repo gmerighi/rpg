@@ -1,10 +1,10 @@
 // Mochila: o boneco com o que cada herói veste, os itens guardados e as poções.
-import { jogo, equipar, desequipar, usarPocao, condicao } from '../progresso.js';
-import { ITENS, POCAO, LUGARES_EM_USO, valorDe, nomeDe } from '../itens.js';
+import { jogo, equipar, desequipar, podeEquipar, podeTirar, diferenca, usarPocao, condicao } from '../progresso.js';
+import { ITENS, POCAO, LUGARES_EM_USO, DUAS_ARMAS, fixo, valorDe, nomeDe } from '../itens.js';
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar } from '../interface.js';
 import { lugarDaEtapa, atributos, nivelDe } from '../dados.js';
-import { casaItem, boneco, abas, fumaca, contador } from '../pecas.js';
+import { casaItem, boneco, abas, fumaca, contador, caber } from '../pecas.js';
 import { tocar } from '../som.js';
 
 const TIPOS = [null, 'Armas', 'Roupas', 'Poções'], POR_PAGINA = 18;
@@ -41,12 +41,18 @@ export class Mochila extends Phaser.Scene {
       this.esq.add(h.focar(c === s.cls));
     });
     const equipado = Object.fromEntries(Object.entries(veste).map(([l, i]) => [l, item(i)]));
-    this.boneco = boneco(this, 285, 418, { cls: s.cls, equipado, lugares: LUGARES_EM_USO, cb: (l) => { if (veste[l]) { s.foco = veste[l]; this.desenhar(); } } });
+    const duas = ITENS[veste.arma.id].duas;
+    if (duas) equipado.apoio = { ...equipado.arma, apagado: true }; // a segunda casa mostra a mesma arma
+    const tocado = (l) => { const i = veste[l] ?? (l === 'apoio' && duas ? veste.arma : null); if (i) { s.foco = i; this.desenhar(); } };
+    this.boneco = boneco(this, 285, 418, { cls: s.cls, equipado, lugares: LUGARES_EM_USO, cb: tocado });
     this.esq.add(this.boneco);
     const at = atributos(s.cls, nivelDe(jogo.xp), veste);
     const agora = condicao(s.cls);
-    [['Vida', `${agora.vida}/${at.vida}`, 0, 646], ['MP', `${agora.mp}/${at.mp}`, 1, 646], ['Ataque', at.atk, 0, 678], ['Armadura', at.armadura, 1, 678]].forEach(([r, v, col, y]) => {
-      const a = texto(this, 100 + col * 220, y, r, 26).setOrigin(0, 0.5);
+    // o Ladino tem um ataque para o arco e outro para a adaga
+    const ataque = at.atkPerto === undefined ? [['Ataque', at.atk, 100, 678], ['Armadura', at.armadura, 320, 678]]
+      : [['Arco', at.atk, 100, 678], ['Adaga', at.atkPerto, 232, 678], ['Armadura', at.armadura, 374, 678]];
+    [['Vida', `${agora.vida}/${at.vida}`, 100, 646], ['MP', `${agora.mp}/${at.mp}`, 320, 646], ...ataque].forEach(([r, v, x, y]) => {
+      const a = texto(this, x, y, r, 26).setOrigin(0, 0.5);
       this.esq.add([a, texto(this, a.x + a.width + 8, y, String(v), 26, { color: COR.ouro }).setOrigin(0, 0.5)]);
     });
 
@@ -66,11 +72,11 @@ export class Mochila extends Phaser.Scene {
         botao(this, 1010, 540, 110, 50, '›', () => virar(1), { tam: 34 }).ligar(s.pagina < paginas - 1),
       ]);
     }
-    const usando = Object.values(veste).includes(s.foco);
-    if (usando) this.boneco.casas[ITENS[s.foco.id].lugar].focar(true);
-    this.verFicha(usando);
+    const onde = Object.keys(veste).find((l) => veste[l] === s.foco); // em que mão ou parte do corpo está
+    if (onde) this.boneco.casas[onde].focar(true);
+    this.verFicha(onde);
   }
-  verFicha(usando) {
+  verFicha(onde) {
     const s = this.estado, foco = s.foco, ficha = this.ficha, y = 628;
     ficha.removeAll(true);
     if (!foco) return;
@@ -90,10 +96,22 @@ export class Mochila extends Phaser.Scene {
     ficha.add(casaItem(this, 640, y, { lado: 108, img: it.img, raridade: it.r }));
     linha(-24, nomeDe(foco), 29, { titulo: true, color: r.cor });
     const v = linha(20, `${it.dado} ${valorDe(foco)}`, 27);
-    const dif = valorDe(foco) - valorDe(jogo.veste[s.cls][it.lugar]);
-    if (!usando && dif) linha(20, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' }, 712 + v.width + 14);
-    if (usando && it.lugar === 'arma') return; // a arma só se troca
-    ficha.add(botao(this, 1130, y, 190, 80, usando ? 'Tirar' : 'Equipar', () => this.trocar(it.lugar, usando), { principal: !usando, tam: 30 }));
+    const dif = onde ? 0 : diferenca(foco);
+    if (dif) linha(20, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' }, 712 + v.width + 14);
+    if (onde) {
+      if (!fixo(foco, onde)) ficha.add(botao(this, 1130, y, 190, 80, 'Tirar', () => this.tirar(onde), { tam: 30 }).ligar(podeTirar(s.cls, onde)));
+      return;
+    }
+    if (it.lugar === 'arma' && !it.duas && DUAS_ARMAS.includes(s.cls)) { // um botão por mão, na ordem das casas
+      ['arma', 'apoio'].forEach((lugar, k) => {
+        const b = botao(this, 1082 + k * 106, y, 96, 80, '', () => this.equipar(lugar), { principal: true });
+        const mao = caber(this.add.image(0, -1, 'lugar-maos'), 52).setFlipX(k === 1).setTintMode(Phaser.TintModes.FILL).setTint(0xfff1d6);
+        b.add(mao);
+        ficha.add(b.ligar(podeEquipar(foco, lugar)));
+      });
+      return;
+    }
+    ficha.add(botao(this, 1130, y, 190, 80, 'Equipar', () => this.equipar(), { principal: true, tam: 30 }).ligar(podeEquipar(foco)));
   }
   usar(id) {
     if (!usarPocao(this.estado.cls, id)) return;
@@ -101,12 +119,20 @@ export class Mochila extends Phaser.Scene {
     if (!jogo.pocoes[id]) this.estado.foco = null;
     this.desenhar();
   }
-  trocar(lugar, usando) {
-    const s = this.estado;
-    if (!(usando ? desequipar(s.cls, lugar) : equipar(s.foco))) return;
-    tocar(this, lugar === 'arma' ? 'espada' : 'martelo', 0.4);
-    if (usando) Object.assign(s, { foco: null, pagina: 0 });
+  equipar(lugar) {
+    const { foco } = this.estado;
+    if (equipar(foco, lugar)) this.trocou(foco);
+  }
+  tirar(lugar) {
+    const s = this.estado, item = jogo.veste[s.cls][lugar];
+    if (!desequipar(s.cls, lugar)) return;
+    Object.assign(s, { foco: null, pagina: 0 });
+    this.trocou(item);
+  }
+  trocou(item) {
+    const arma = ITENS[item.id].tipo === 'Armas';
+    tocar(this, arma ? 'espada' : 'martelo', 0.4);
     this.desenhar();
-    if (lugar !== 'arma') this.boneco.brilhar();
+    if (!arma) this.boneco.brilhar();
   }
 }

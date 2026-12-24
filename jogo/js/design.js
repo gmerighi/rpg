@@ -2,6 +2,7 @@
 // No site: /design/ (cópia de jogo/, com design.html no lugar do index.html). No Mac: jogo/rodar.sh e http://127.0.0.1:8766/design.html (#1 a #5 abre direto numa página).
 import { L, A, COR, BARRA, RARIDADE } from './cores.js';
 import { CLASSES, atributos } from './dados.js';
+import { ITENS as TABELA, DUAS_ARMAS, aoVestir, fixo, valorDe } from './itens.js';
 import { texto, fundo, painel, botao, barra } from './interface.js';
 import { tocar } from './som.js';
 import { POCOES, BAUS, ICONES, carregarPecas, carregarRoupas, caber, casaItem, abas, botaoIcone, contador, bau, boneco, fumaca } from './pecas.js';
@@ -22,11 +23,13 @@ const ITENS = [
   { nome: 'Poção de rapidez', img: 'pocao-rapidez', tipo: 'Poções', dado: 'Velocidade', qtd: 1 },
   { nome: 'Poção de mana', img: 'pocao-mana', tipo: 'Poções', dado: 'MP', qtd: 2 },
 ];
-const arma = (de, n, nome, r, v) => ({ nome, de, r, v, img: `arma-${de}-${n}`, tipo: 'Armas', lugar: 'arma', dado: 'Ataque' });
-const roupa = (de, n, lugar, nome, r, v) => ({ nome, de, n, r, v, img: `icone-${de}-${lugar}-${n}`, tipo: 'Roupas', lugar, dado: 'Armadura' });
+const mao = (id, r = 'comum') => ({ id, r, ...TABELA[id] });
+const roupa = (de, n, lugar, nome, r, v) => ({ id: `${de}-${lugar}-${n}`, nome, de, n, r, v, img: `icone-${de}-${lugar}-${n}`, tipo: 'Roupas', lugar, dado: 'Armadura' });
 // a primeira de cada herói é a que ele já está usando
-const ARMAS = [arma('warrior', 1, 'Espada gasta', 'comum', 0), arma('warrior', 5, 'Espada de aço', 'raro', 5), arma('mage', 1, 'Cajado de galho', 'comum', 0), arma('mage', 5, 'Cajado de cristal', 'epico', 4),
-  arma('rogue', 1, 'Arco simples', 'comum', 0), arma('rogue', 5, 'Arco reforçado', 'raro', 4), arma('dwarf', 1, 'Martelo de pedra', 'comum', 0), arma('dwarf', 5, 'Martelo de ferro', 'lendario', 4)];
+const ARMAS = [mao('espada-gasta'), mao('espada-aco', 'raro'), mao('cajado-galho'), mao('cajado-cristal', 'epico'),
+  mao('arco-simples'), mao('arco-reforcado', 'raro'), mao('martelo-pedra'), mao('martelo-ferro', 'lendario'),
+  mao('espadao', 'epico'), mao('martelo-guerra', 'raro'), mao('varinha-galho'), mao('varinha-cristal', 'raro'), mao('orbe', 'epico'), mao('livro-magia', 'raro'),
+  mao('adaga-gasta'), mao('adaga-aco', 'raro'), ...['warrior', 'mage', 'dwarf'].flatMap((c) => [mao(`${c}-escudo-5`, 'raro'), mao(`${c}-escudo-10`, 'epico')])];
 const conjunto = (de, n, r, pecas) => Object.entries(pecas).map(([lugar, [nome, v]]) => roupa(de, n, lugar, nome, r, v));
 const ROUPAS = [
   ...conjunto('warrior', 5, 'raro', { cabeca: ['Elmo de aço', 3], corpo: ['Peitoral de aço', 6], maos: ['Manoplas de aço', 2], pernas: ['Joelheiras de aço', 2], pes: ['Grevas de aço', 2] }),
@@ -86,33 +89,50 @@ class Catalogo extends Phaser.Scene {
     painel(this, 285, 395, 510, 610); painel(this, 900, 395, 700, 610);
     contador(this, 1080, 42, 'moeda', 240); contador(this, 1190, 42, 'chave', 3);
     // todos começam só com a arma, na roupa de baixo; o resto fica na mochila
-    const veste = Object.fromEntries(CLASSES.map((c) => [c, { arma: ARMAS.find((a) => a.de === c) }]));
-    const bolsa = [...ARMAS, ...ROUPAS].filter((i) => veste[i.de].arma !== i).concat(ITENS.filter((i) => i.qtd));
+    const veste = Object.fromEntries(CLASSES.map((c) => [c, { arma: ARMAS.find((a) => a.de === c), ...(c === 'rogue' && { apoio: ARMAS.find((a) => a.perto) }) }]));
+    let bolsa = [...ARMAS, ...ROUPAS].filter((i) => !Object.values(veste[i.de]).includes(i)).concat(ITENS.filter((i) => i.qtd));
     const s = this.estado = { cls: 'warrior', tipo: null, foco: null };
     const esq = this.add.container(), casas = this.add.container(), ficha = this.add.container();
-    const dado = (cls, d) => Object.values(veste[cls]).reduce((n, i) => n + (i?.dado === d ? i.v : 0), 0);
+    const nivel = 3, previa = (it, lugar) => aoVestir(veste[s.cls], bolsa.filter((i) => i.id), it, lugar);
 
-    const verFicha = (it, usando) => {
+    const verFicha = (it, onde) => {
       ficha.removeAll(true);
       if (!it) return;
       const cor = RARIDADE[it.r]?.cor ?? COR.ouro;
       if (RARIDADE[it.r]?.marcas > 2) ficha.add(fumaca(this, 640, 600, it.r, 90, 0.8));
       ficha.add([casaItem(this, 640, 620, { lado: 108, img: it.img, raridade: it.r }), texto(this, 712, 595, it.nome, 29, { titulo: true, color: cor }).setOrigin(0, 0.5)]);
       if (it.lugar) {
-        const dif = it.v - (veste[s.cls][it.lugar]?.v ?? 0);
-        const v = texto(this, 712, 640, `${it.dado} ${it.v}`, 27).setOrigin(0, 0.5);
+        const v = texto(this, 712, 640, `${it.dado} ${valorDe(it)}`, 27).setOrigin(0, 0.5), r = !onde && previa(it);
         ficha.add(v);
-        if (!usando && dif) ficha.add(texto(this, 712 + v.width + 14, 640, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' }).setOrigin(0, 0.5));
+        const campo = it.dado === 'MP' ? 'mp' : it.dado === 'Armadura' ? 'armadura' : it.perto ? 'atkPerto' : 'atk';
+        const dif = r ? atributos(s.cls, nivel, r.veste)[campo] - atributos(s.cls, nivel, veste[s.cls])[campo] : 0;
+        if (dif) ficha.add(texto(this, 712 + v.width + 14, 640, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' }).setOrigin(0, 0.5));
       } else ficha.add(texto(this, 712, 640, it.dado, 27).setOrigin(0, 0.5));
-      ficha.add(botao(this, 1130, 620, 190, 76, it.qtd ? 'Usar' : usando ? 'Tirar' : 'Equipar', () => { if (it.lugar) trocar(it, usando); }, { principal: !usando, tam: 30 }));
+      if (it.lugar && !onde && it.lugar === 'arma' && !it.duas && DUAS_ARMAS.includes(s.cls)) {
+        ['arma', 'apoio'].forEach((lugar, k) => {
+          const b = botao(this, 1082 + k * 106, 620, 96, 76, '', () => trocar(it, null, lugar), { principal: true });
+          b.add(caber(this.add.image(0, -1, 'lugar-maos'), 52).setFlipX(k === 1).setTintMode(Phaser.TintModes.FILL).setTint(0xfff1d6));
+          ficha.add(b.ligar(!!previa(it, lugar)));
+        });
+        return;
+      }
+      if (onde && fixo(it, onde)) return;
+      const b = botao(this, 1130, 620, 190, 76, it.qtd ? 'Usar' : onde ? 'Tirar' : 'Equipar', () => { if (it.lugar) trocar(it, onde); }, { principal: !onde, tam: 30 });
+      ficha.add(b.ligar(!it.lugar || !!onde || !!previa(it)));
     };
-    const trocar = (it, usando) => {
-      const v = veste[s.cls], antes = v[it.lugar];
-      if (usando) { v[it.lugar] = null; bolsa.unshift(it); } else { bolsa.splice(bolsa.indexOf(it), 1, ...(antes ? [antes] : [])); v[it.lugar] = it; }
-      tocar(this, it.lugar === 'arma' ? 'espada' : 'martelo', 0.4);
-      s.foco = usando ? null : it;
+    const trocar = (it, onde, lugar) => {
+      const v = veste[s.cls];
+      if (onde) { delete v[onde]; bolsa.unshift(it); } else {
+        const r = previa(it, lugar);
+        if (!r) return;
+        bolsa.splice(bolsa.indexOf(it), 1, ...r.saem);
+        bolsa = bolsa.filter((i) => !Object.values(r.veste).includes(i));
+        veste[s.cls] = r.veste;
+      }
+      tocar(this, it.tipo === 'Armas' ? 'espada' : 'martelo', 0.4);
+      s.foco = onde ? null : it;
       desenhar();
-      if (it.lugar !== 'arma') s.boneco.brilhar();
+      if (it.tipo !== 'Armas') s.boneco.brilhar();
     };
     const desenhar = () => {
       esq.removeAll(true); casas.removeAll(true);
@@ -121,22 +141,24 @@ class Catalogo extends Phaser.Scene {
         const h = casaItem(this, 105 + i * 120, 150, { lado: 88, img: `retrato-${c}`, cb: () => { s.cls = c; s.foco = null; desenhar(); } });
         esq.add(h.focar(c === s.cls));
       });
-      s.boneco = boneco(this, 285, 418, { cls: s.cls, equipado: v, cb: (l) => { if (v[l]) { s.foco = v[l]; desenhar(); } } });
+      const duas = v.arma.duas, equipado = duas ? { ...v, apoio: { ...v.arma, apagado: true } } : v;
+      s.boneco = boneco(this, 285, 418, { cls: s.cls, equipado, cb: (l) => { const i = v[l] ?? (l === 'apoio' && duas ? v.arma : null); if (i) { s.foco = i; desenhar(); } } });
       esq.add(s.boneco);
-      const at = atributos(s.cls, 3, null);
-      [['Vida', at.vida], ['Ataque', at.atk + dado(s.cls, 'Ataque')], ['Armadura', dado(s.cls, 'Armadura')]].forEach(([r, n], i) => {
-        const a = texto(this, 70 + [0, 125, 280][i], 658, r, 26).setOrigin(0, 0.5);
-        esq.add([a, texto(this, a.x + a.width + 8, 658, String(n), 26, { color: COR.ouro }).setOrigin(0, 0.5)]);
+      const at = atributos(s.cls, nivel, v);
+      const linhas = [['Vida', at.vida], ...(at.atkPerto === undefined ? [['Ataque', at.atk]] : [['Arco', at.atk], ['Adaga', at.atkPerto]]), ['Armadura', at.armadura]];
+      linhas.forEach(([r, n], i) => {
+        const a = texto(this, 70 + (linhas.length > 3 ? [0, 105, 210, 325] : [0, 125, 280])[i], 658, r, linhas.length > 3 ? 23 : 26).setOrigin(0, 0.5);
+        esq.add([a, texto(this, a.x + a.width + 6, 658, String(n), linhas.length > 3 ? 23 : 26, { color: COR.ouro }).setOrigin(0, 0.5)]);
       });
       const lista = bolsa.filter((i) => (!i.de || i.de === s.cls) && (!s.tipo || i.tipo === s.tipo)); // só o que serve no herói
-      const usando = Object.values(v).includes(s.foco);
+      const onde = Object.keys(v).find((l) => v[l] === s.foco);
       if (!s.foco) s.foco = lista[0] ?? null;
       for (let k = 0; k < 18; k++) {
         const it = lista[k], c = casaItem(this, 620 + (k % 6) * 112, 252 + Math.floor(k / 6) * 112, { lado: 98, img: it?.img, qtd: it?.qtd, raridade: it?.r, cb: it && (() => { s.foco = it; desenhar(); }) });
         casas.add(c.focar(!!it && it === s.foco));
       }
-      if (usando) s.boneco.casas[s.foco.lugar].focar(true);
-      verFicha(s.foco, usando);
+      if (onde) s.boneco.casas[onde].focar(true);
+      verFicha(s.foco, onde);
     };
     abas(this, 572, 145, ['Tudo', 'Armas', 'Roupas', 'Poções'], (i) => { s.tipo = [null, 'Armas', 'Roupas', 'Poções'][i]; s.foco = null; desenhar(); }, { larg: 156 });
     desenhar();

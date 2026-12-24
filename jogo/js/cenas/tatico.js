@@ -63,7 +63,7 @@ export class Tatico extends Phaser.Scene {
 
   pe(u, c, r) { return { x: OX + (c + u.tam / 2) * C, y: OY + (r + u.tam) * C - 10 }; }
   por(u, at, c, r, tam, alc, mov) {
-    Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, protecao: at.protecao, c, r, tam, alc, mov, agiu: false });
+    Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, atkPerto: at.atkPerto, protecao: at.protecao, c, r, tam, alc, mov, agiu: false });
     this.todos.push(u);
     return u;
   }
@@ -142,7 +142,7 @@ export class Tatico extends Phaser.Scene {
     if (dx) u.spr.setFlipX(dx < 0);
     const lista = ataquesDe(u.cls), encostado = dist(u, alvo) === 1, avanco = { dx: dx * 0.35, dy: dy * 0.35 };
     const golpe = lista.find((g) => !!g.perto === encostado) ?? lista[0];
-    const acertar = (a) => { const { dano, critico } = rolarGolpe(atkDe(u), golpe); return ferir(this, a, dano * rende(a.tex, HEROIS[u.cls].tipo), critico); };
+    const acertar = (a) => { const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe); return ferir(this, a, dano * rende(a.tex, HEROIS[u.cls].tipo), critico); };
     if (golpe.perto) await adagar(this, u, alvo, acertar, avanco);
     else await golpear(this, u, [alvo], acertar, aDistancia(u.cls) ? null : avanco);
     this.ocupado = false;

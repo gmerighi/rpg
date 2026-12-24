@@ -19,7 +19,8 @@ from playwright.sync_api import sync_playwright
 
 JOGO = Path(__file__).resolve().parent.parent
 GRUPO = ['warrior', 'mage', 'rogue', 'dwarf']
-SALVO, SALVO_ANTIGO = 'a-ultima-forja-3', 'a-ultima-forja'  # até a 0.4.2 o jogo salvo ficava na segunda chave
+SALVO, SALVO_V3, SALVO_ANTIGO = 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'  # a 0.5.0 gravava na segunda; até a 0.4.2, na terceira
+LER_SALVO = f"localStorage.getItem('{SALVO}') ?? localStorage.getItem('{SALVO_V3}') ?? localStorage.getItem('{SALVO_ANTIGO}')"
 
 # Acelera o relógio de todas as cenas e oferece jogadores automáticos que usam as mesmas funções dos botões.
 AJUDA = """
@@ -48,6 +49,9 @@ window.autoTatico = () => setInterval(() => { const s = cena('Tatico');
   if (n.d) s.tocar(n.c, n.r); else s.gastar(h); }, 20);
 0; // sem isto o Playwright chama a última função
 """
+
+
+ARMA_NO_BONECO, APOIO_NO_BONECO = (129, 524), (441, 524)  # as duas casas altas da mochila
 
 
 class Servidor(ThreadingHTTPServer):
@@ -103,7 +107,7 @@ class Tela:
         self.url = f'http://127.0.0.1:{self.srv.server_port}/'
         if progresso is not None:  # grava antes de abrir o jogo, numa página leve do mesmo endereço
             self.pg.goto(self.url + 'js/falas.js')
-            self.pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [SALVO if '"versao": 3' in progresso else SALVO_ANTIGO, progresso])
+            self.pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [SALVO if '"versao": 4' in progresso else SALVO_V3 if '"versao": 3' in progresso else SALVO_ANTIGO, progresso])
         self.pg.on('pageerror', lambda e: self.erros.append(str(e)))
         self.pg.on('console', lambda m: self.erros.append(f"{m.text} {m.location.get('url', '')}") if m.type == 'error' else None)
         self.pg.on('requestfailed', lambda r: self.erros.append('falhou ' + r.url))
@@ -156,7 +160,7 @@ class Tela:
         self.pg.screenshot(path=str(self.pasta / f'{nome}.png'))
 
     def dados(self):
-        return json.loads(self.pg.evaluate("localStorage.getItem('a-ultima-forja-3') ?? localStorage.getItem('a-ultima-forja')"))
+        return json.loads(self.pg.evaluate(LER_SALVO))
 
     def volumes(self):
         """Volume atual das músicas do mapa, da luta, do chefe e da forja."""
@@ -540,7 +544,7 @@ def telas(p, pasta):
     t.clicar(640, 430, 700)
     t.cena('Cidade')
     for ruim in ('{estragado', '{"versao":1,"xp":-5,"etapa":99,"grupo":["x"],"armas":7}', 'null'):
-        t.pg.evaluate("v => { localStorage.setItem('a-ultima-forja-3', v); localStorage.setItem('a-ultima-forja', v); }", ruim)
+        t.pg.evaluate("([ks, v]) => ks.forEach((k) => localStorage.setItem(k, v))", [[SALVO, SALVO_V3, SALVO_ANTIGO], ruim])
         t.pg.reload()
         t.preparar()
     t.fechar()
@@ -645,16 +649,17 @@ def salvo_antigo(p, pasta):
     """Quem jogou até a 0.2.0 mantém nível, armas e a arma escolhida, que viram itens comuns; item inventado some."""
     t = Tela(p, pasta, salvo(etapa=2, xp=130, itens=['espada-aco', 'martelo-ferro', 'x'], armas={'warrior': 'espada-aco'}))
     j = t.pg.evaluate("import('/js/progresso.js').then((m) => { m.salvar(); return m.jogo; })")
-    assert (j['versao'], j['etapa'], j['xp']) == (3, 2, 130), j
+    assert (j['versao'], j['etapa'], j['xp']) == (4, 2, 130), j
     assert j['veste']['warrior'] == {'arma': {'id': 'espada-aco', 'r': 'comum'}}, j
-    assert sorted(i['id'] for i in j['bolsa']) == ['espada-gasta', 'martelo-ferro'], j
+    assert j['veste']['rogue']['apoio'] == {'id': 'adaga-gasta', 'r': 'comum'}, j
+    assert sorted(i['id'] for i in j['bolsa']) == ['espada-gasta', 'martelo-ferro', 'varinha-galho'], j
     assert j['abates'] == {}, j
     t.fechar()
 
 
 def dificuldade(p, pasta):
     """Escolha no título: vale no jogo novo e no salvo, muda vida e ataque dos monstros, e o registro antigo fica intacto."""
-    ler = "JSON.parse(localStorage.getItem('a-ultima-forja-3'))"
+    ler = f"JSON.parse(localStorage.getItem('{SALVO}'))"
     antigo = json.loads(salvo(versao=2, etapa=3, xp=130))
     del antigo['dificuldade']
     t = Tela(p, pasta, json.dumps(antigo))
@@ -828,7 +833,7 @@ def mochila(p, pasta):
     botoes = lambda: t.pg.evaluate("cena('Mochila').ficha.list.filter((o) => o.rotular).length")
     camadas = lambda: t.pg.evaluate("cena('Mochila').boneco.camadas.map((i) => i.texture.key)")
     attrs = lambda: t.pg.evaluate("v => Promise.all([import('/js/dados.js'), import('/js/progresso.js')]).then(([d, p]) => d.atributos('warrior', 1, p.lerSalvo().veste.warrior).armadura)", None)
-    assert t.pg.evaluate("Object.keys(cena('Mochila').boneco.casas).sort()") == ['arma', 'cabeca', 'corpo', 'maos', 'pernas', 'pes']
+    assert t.pg.evaluate("Object.keys(cena('Mochila').boneco.casas).sort()") == ['apoio', 'arma', 'cabeca', 'corpo', 'maos', 'pernas', 'pes']
     t.foto('70-mochila')
     t.clicar(1130, 628, 300)  # o primeiro da grade já vem na ficha
     d = t.dados()
@@ -838,7 +843,7 @@ def mochila(p, pasta):
     t.clicar(1130, 628)  # Tirar
     d = t.dados()
     assert 'corpo' not in d['veste']['warrior'] and d['bolsa'][0] == i('warrior-corpo-5', 'epico') and attrs() == 0, d
-    t.clicar(465, 289)  # arma no boneco
+    t.clicar(*ARMA_NO_BONECO)
     assert botoes() == 0, 'arma vestida com botão'
     t.clicar(1010, 540)
     assert t.pg.evaluate("cena('Mochila').estado.pagina") == 1
@@ -873,7 +878,7 @@ def baus(p, pasta):
     t.pg.evaluate("(() => { const m = cena('Mapa'), b = m.baus[2], e = m.passeio; m.soltos.forEach((s) => s.u.spr.setVisible(false)); m.soltos = []; e.x = b.x - 90; e.y = b.y + 30; e.lider.spr.setPosition(e.x, e.y); e.destino = { x: b.x, y: b.y }; })()")
     t.pg.wait_for_function("() => cena('Mapa').camada", timeout=4000)
     d = t.dados()
-    assert d['baus'] == [2] and len(d['bolsa']) == 1 and d['bolsa'][0]['r'] != 'comum', d
+    assert d['baus'] == [2] and len(d['bolsa']) == 2 and d['bolsa'][0]['r'] != 'comum' and d['bolsa'][1]['id'] == 'varinha-galho', d
     onde = t.pg.evaluate("[cena('Mapa').passeio.x, cena('Mapa').passeio.y]")
     t.pg.wait_for_timeout(500)
     t.foto('70-bau-mapa-fechado')
@@ -887,7 +892,7 @@ def baus(p, pasta):
     t.ir('Mapa')
     t.pg.wait_for_timeout(500)
     d = t.dados()
-    assert t.pg.evaluate("[cena('Mapa').baus[2].aberto, cena('Mapa').camada]") == [True, None] and d['baus'] == [2] and len(d['bolsa']) == 1, d
+    assert t.pg.evaluate("[cena('Mapa').baus[2].aberto, cena('Mapa').camada]") == [True, None] and d['baus'] == [2] and len(d['bolsa']) == 2, d
     # chegar com o dedo na tela e soltar em cima do baú grande não o abre; o toque seguinte abre
     t.pg.mouse.move(640, 300)
     t.pg.mouse.down()
@@ -1043,7 +1048,7 @@ def recursos(p, pasta):
     t = Tela(p, pasta, salvo(versao=2, etapa=1, xp=70, pocoes={'pocao-mana': 3}))
     ler = "import('/js/progresso.js').then((m) => { m.salvar(); return m.jogo; })"
     j = t.pg.evaluate(ler)
-    assert (j['versao'], j['vida'], j['mp'], j['moedas'], j['xp']) == (3, {}, {}, 0, 70), j
+    assert (j['versao'], j['vida'], j['mp'], j['moedas'], j['xp']) == (4, {}, {}, 0, 70), j
     luta = lambda: (t.pg.evaluate("delete cena('Turnos').proximo"),  # a cena é reaproveitada: tira a trava da luta anterior
                     t.ir('Turnos'), t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000),
                     t.pg.evaluate("window.S = cena('Turnos'); window.h = Object.fromEntries(S.herois.map((u) => [u.cls, u])); 0"))
@@ -1356,8 +1361,8 @@ def lojas(p, pasta):
     t.foto('l9-grupo')
     t.ir('Mochila')
     t.pg.wait_for_timeout(300)
-    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = s.boneco && Object.values(JSON.parse(localStorage.getItem('a-ultima-forja-3') ?? localStorage.getItem('a-ultima-forja')).veste.warrior)[0]; })()")
-    t.clicar(465, 289)  # a arma no boneco
+    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = s.boneco && Object.values(JSON.parse(localStorage.getItem('a-ultima-forja-4')).veste.warrior)[0]; })()")
+    t.clicar(*ARMA_NO_BONECO)
     assert t.pg.evaluate("cena('Mochila').ficha.list.some((o) => o.text === 'Espada de aço +3')")
     t.foto('l10-mochila-arma')
     t.fechar()
@@ -1392,6 +1397,193 @@ def pocao_fora(p, pasta):
     t.fechar()
 
 
+# ---- as duas mãos (0.6.0) ----
+def it(id, r='comum', **k):
+    return {'id': id, 'r': r, **k}
+
+
+def prog(t, js):
+    return t.pg.evaluate("import('/js/progresso.js').then((m) => { " + js + " })")
+
+
+def maos_salvo(p, pasta):
+    "Salvos v1 e v2 da chave antiga e v3 da -3 viram v4 sem tocar nas antigas; combinação impossível vai para a bolsa; o MP do livro não se corta."
+    adaga, varinha = it('adaga-gasta'), it('varinha-galho')
+    casos = [(SALVO_ANTIGO, salvo(versao=1, etapa=2, xp=130, itens=['espada-aco'], armas={'warrior': 'espada-aco'}), ['espada-gasta', 'varinha-galho']),
+             (SALVO_ANTIGO, salvo(versao=2, etapa=2, xp=130, veste={'mage': {'arma': it('cajado-cristal', 'raro')}}, bolsa=[it('espada-aco')]), ['espada-aco', 'varinha-galho']),
+             (SALVO_V3, salvo(versao=3, etapa=2, xp=130, veste={'mage': {'arma': it('cajado-cristal', 'raro')}}, bolsa=[it('espada-aco')], vida={'mage': 7}), ['espada-aco', 'varinha-galho'])]
+    t = Tela(p, pasta)
+    for chave, registro, bolsa in casos:
+        t.pg.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, v); }", [chave, registro])
+        t.pg.reload()
+        t.preparar()
+        j = prog(t, "m.continuar(); m.salvar(); return m.jogo;")
+        assert j['versao'] == 4 and j['xp'] == 130 and j['veste']['rogue']['apoio'] == adaga and [i['id'] for i in j['bolsa']] == bolsa, j
+        assert t.pg.evaluate("k => localStorage.getItem(k)", chave) == registro, 'mexeu no registro antigo'
+        assert t.pg.evaluate("k => JSON.parse(localStorage.getItem(k)).versao", SALVO) == 4
+        if 'mage' in json.loads(registro).get('veste', {}):
+            assert j['veste']['mage'] == {'arma': it('cajado-cristal', 'raro')}, j
+        if chave == SALVO_V3:
+            assert j['vida'] == {'mage': 7}, j
+    # com a bolsa cheia a varinha entra assim mesmo, e nada sai
+    cheia = [it('espada-gasta')] * 300
+    t.pg.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, v); }", [SALVO_V3, salvo(versao=3, bolsa=cheia)])
+    t.pg.reload()
+    t.preparar()
+    for _ in range(2):  # gravado e relido
+        j = prog(t, "m.continuar(); m.salvar(); return m.jogo;")
+        assert len(j['bolsa']) == 301 and j['bolsa'][-1] == varinha, len(j['bolsa'])
+    # combinação impossível: o que sobra vai para a bolsa; segunda arma com ferreiro continua com o +N
+    veste = {'warrior': {'arma': it('espadao'), 'apoio': it('warrior-escudo-10')}, 'mage': {'arma': it('orbe'), 'apoio': it('varinha-cristal')},
+             'rogue': {'arma': it('adaga-aco'), 'apoio': it('arco-reforcado')}, 'dwarf': {'arma': it('martelo-ferro'), 'apoio': it('martelo-ferro', 'raro', m=2)}}
+    t.pg.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, v); }", [SALVO, salvo(versao=4, veste=veste, bolsa=[])])
+    t.pg.reload()
+    t.preparar()
+    j = prog(t, "m.continuar(); return m.jogo;")
+    assert j['veste'] == {'warrior': {'arma': it('espadao')}, 'mage': {'arma': it('cajado-galho')}, 'rogue': {'arma': it('arco-simples'), 'apoio': adaga},
+                          'dwarf': {'arma': it('martelo-ferro'), 'apoio': it('martelo-ferro', 'raro', m=2)}}, j['veste']
+    assert sorted(i['id'] for i in j['bolsa']) == sorted(['warrior-escudo-10', 'orbe', 'varinha-cristal', 'adaga-aco', 'arco-reforcado']), j['bolsa']
+    # o MP do livro vale ao recarregar (nível 1: 30 do Mago + 10)
+    registro = salvo(versao=4, grupo=GRUPO, veste={'mage': {'arma': it('varinha-galho'), 'apoio': it('livro-magia')}}, bolsa=[], mp={'mage': 37})
+    t.pg.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, v); }", [SALVO, registro])
+    t.pg.reload()
+    t.preparar()
+    assert prog(t, "m.continuar(); return [m.jogo.mp.mage, m.condicao('mage').mp];") == [37, 37]
+    t.fechar()
+
+
+def maos_equipar(p, pasta):
+    "Cada combinação de mãos dos quatro heróis, sem perder nem duplicar item, também com a bolsa cheia."
+    bolsa = [it(x) for x in ('espada-aco', 'espadao', 'warrior-escudo-5', 'mage-escudo-10', 'orbe', 'livro-magia', 'varinha-cristal', 'cajado-cristal',
+                             'martelo-ferro', 'martelo-guerra', 'dwarf-escudo-5', 'adaga-aco', 'arco-reforcado', 'varinha-galho')]
+    t = Tela(p, pasta, salvo(versao=4, veste={}, bolsa=bolsa))
+    # [item, mão, deu certo, herói, arma depois, apoio depois, Ataque, Armadura, MP] no nível 1
+    passos = [
+        ('espada-aco', None, True, 'warrior', 'espada-aco', None, 17, 0, 16),
+        ('espada-gasta', 'apoio', True, 'warrior', 'espada-aco', 'espada-gasta', 17, 0, 16),
+        ('warrior-escudo-5', None, True, 'warrior', 'espada-aco', 'warrior-escudo-5', 17, 4, 16),
+        ('espadao', None, True, 'warrior', 'espadao', None, 20, 0, 16),
+        ('espada-aco', 'apoio', False, 'warrior', 'espadao', None, 20, 0, 16),  # segunda arma não entra com duas mãos
+        ('warrior-escudo-5', None, True, 'warrior', 'espada-aco', 'warrior-escudo-5', 17, 4, 16),  # traz a melhor arma de uma mão
+        ('espada-gasta', 'arma', True, 'warrior', 'espada-gasta', 'warrior-escudo-5', 12, 4, 16),
+        ('espada-aco', 'apoio', True, 'warrior', 'espada-gasta', 'espada-aco', 15, 0, 16),  # metade de 5, arredondada para cima
+        ('martelo-ferro', 'arma', True, 'dwarf', 'martelo-ferro', None, 15, 0, 16),
+        ('martelo-pedra', 'apoio', True, 'dwarf', 'martelo-ferro', 'martelo-pedra', 15, 0, 16),
+        ('martelo-guerra', None, True, 'dwarf', 'martelo-guerra', None, 17, 0, 16),
+        ('dwarf-escudo-5', None, True, 'dwarf', 'martelo-ferro', 'dwarf-escudo-5', 15, 4, 16),
+        ('mage-escudo-10', None, True, 'mage', 'varinha-cristal', 'mage-escudo-10', 13, 7, 30),  # entra a melhor varinha
+        ('orbe', None, True, 'mage', 'varinha-cristal', 'orbe', 16, 0, 30),
+        ('varinha-galho', None, True, 'mage', 'varinha-galho', 'orbe', 12, 0, 30),
+        ('livro-magia', None, True, 'mage', 'varinha-galho', 'livro-magia', 9, 0, 40),
+        ('cajado-cristal', None, True, 'mage', 'cajado-cristal', None, 15, 0, 30),
+        ('adaga-aco', None, True, 'rogue', 'arco-simples', 'adaga-aco', 10, 0, 20),
+        ('arco-reforcado', None, True, 'rogue', 'arco-reforcado', 'adaga-aco', 14, 0, 20),
+    ]
+    contar = "const tudo = () => [...m.jogo.bolsa, ...Object.values(m.jogo.veste).flatMap(Object.values)].map((i) => i.id).sort().join();"
+    antes = prog(t, contar + "return tudo();")
+    for id, mao, certo, cls, arma, apoio, atk, armadura, mp in passos:
+        r = t.pg.evaluate("""async ([id, mao, cls]) => { const m = await import('/js/progresso.js'), d = await import('/js/dados.js');
+            const ok = m.equipar(m.jogo.bolsa.find((i) => i.id === id), mao ?? undefined), v = m.jogo.veste[cls], a = d.atributos(cls, 1, v);
+            return [ok, v.arma.id, v.apoio?.id ?? null, a.atk, a.armadura, a.mp]; }""", [id, mao, cls])
+        assert r == [certo, arma, apoio, atk, armadura, mp], (id, mao, r)
+        assert prog(t, contar + "return tudo();") == antes, (id, 'perdeu ou duplicou')
+    assert prog(t, "return import('/js/dados.js').then((d) => { const a = d.atributos('rogue', 1, m.jogo.veste.rogue); return [a.atk, a.atkPerto]; });") == [14, 14]
+    # o que não se tira: a arma principal e a adaga; o escudo, sim
+    assert prog(t, "return [m.desequipar('rogue', 'apoio'), m.desequipar('rogue', 'arma'), m.desequipar('warrior', 'arma'), m.desequipar('dwarf', 'apoio')];") == [False, False, False, True]
+    # sem arma de uma mão na bolsa, o apoio não entra com duas mãos
+    assert prog(t, """m.jogo.veste.mage = { arma: { id: 'cajado-galho', r: 'comum' } }; m.jogo.bolsa = [{ id: 'orbe', r: 'comum' }];
+        return [m.podeEquipar(m.jogo.bolsa[0]), m.equipar(m.jogo.bolsa[0]), m.jogo.veste.mage.arma.id, m.jogo.bolsa.length];""") == [False, False, 'cajado-galho', 1]
+    # bolsa cheia: troca de um por um passa; a que guardaria um item a mais não, e tirar também não
+    r = prog(t, """const i = (id) => ({ id, r: 'comum' }), cheia = () => Array.from({ length: 298 }, () => i('arco-simples'));
+        m.jogo.veste.warrior = { arma: i('espada-aco'), apoio: i('warrior-escudo-5') }; m.jogo.bolsa = [i('espadao'), i('warrior-escudo-10'), ...cheia()];
+        const duas = m.equipar(m.jogo.bolsa[0]), um = m.equipar(m.jogo.bolsa[1]), tirar = m.desequipar('warrior', 'apoio');
+        return [duas, um, tirar, m.jogo.bolsa.length, m.jogo.veste.warrior.arma.id, m.jogo.veste.warrior.apoio.id, m.jogo.bolsa[1].id];""")
+    assert r == [False, True, False, 300, 'espada-aco', 'warrior-escudo-10', 'warrior-escudo-5'], r
+    t.fechar()
+
+
+def maos_tela(p, pasta):
+    "Mochila por toque: os dois botões das mãos, tirar, a arma apagada na segunda casa e o MP do livro."
+    bolsa = [it('espada-gasta'), it('warrior-escudo-5'), it('espadao')]
+    t = Tela(p, pasta, salvo(versao=4, veste={'warrior': {'arma': it('espada-aco')}, 'mage': {'arma': it('varinha-galho')}}, bolsa=bolsa + [it('livro-magia'), it('cajado-galho')]))
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(450)
+    botoes = lambda: t.pg.evaluate("cena('Mochila').ficha.list.filter((o) => o.rotular).map((b) => b.ligado)")
+    v = lambda c='warrior': t.dados()['veste'][c]
+    assert botoes() == [True, True], botoes()
+    t.clicar(1188, 628, 300)  # o botão da direita: segunda mão
+    assert v() == {'arma': it('espada-aco'), 'apoio': it('espada-gasta')}, v()
+    t.clicar(*APOIO_NO_BONECO, 250)
+    assert botoes() == [True], 'a segunda arma se tira'
+    t.clicar(1130, 628, 300)
+    assert v() == {'arma': it('espada-aco')} and t.dados()['bolsa'][0] == it('espada-gasta'), v()
+    t.clicar(732, 244)  # o escudo
+    t.clicar(1130, 628, 300)
+    assert v()['apoio'] == it('warrior-escudo-5'), v()
+    t.clicar(732, 244)  # o espadão, que ocupou o lugar do escudo
+    assert botoes() == [True]
+    t.clicar(1130, 628, 300)
+    assert v() == {'arma': it('espadao')}, v()
+    t.foto('m1-duas-maos')
+    assert t.pg.evaluate("cena('Mochila').boneco.casas.apoio.list.find((o) => o.texture?.key.startsWith('arma-')).alpha") < 0.5
+    t.clicar(*APOIO_NO_BONECO, 250)
+    assert t.pg.evaluate("cena('Mochila').estado.foco.id") == 'espadao' and botoes() == [], 'a arma principal só se troca'
+    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = JSON.parse(localStorage.getItem('a-ultima-forja-4')).bolsa[0]; })()")
+    t.clicar(225, 150, 250)  # o Mago
+    t.clicar(620, 244)  # o livro
+    t.clicar(1130, 628, 300)
+    assert v('mage') == {'arma': it('varinha-galho'), 'apoio': it('livro-magia')}, v('mage')
+    assert t.pg.evaluate("cena('Mochila').esq.list.some((o) => o.text === '40/40')"), 'MP sem o livro'
+    t.foto('m2-livro')
+    t.fechar()
+
+
+def maos_luta(p, pasta):
+    "O Ladino bate com o arco no Arco e na Flecha dupla e com a adaga na Adaga, nas duas lutas."
+    veste = {'rogue': {'arma': it('arco-simples'), 'apoio': it('adaga-aco', 'lendario')}}
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=0, veste=veste))
+    for cena, etapa in (('Turnos', 1), ('Tatico', 3)):
+        prog(t, f"m.jogo.etapa = {etapa};")
+        t.ir(cena)
+        r = t.pg.evaluate("""async (nome) => { const d = await import('/js/dados.js'), h = await import('/js/habilidades.js'), s = cena(nome);
+            const u = (s.herois ?? s.vivos(true)).find((x) => x.cls === 'rogue'), [adaga, arco] = d.ataquesDe('rogue');
+            return [u.atk, u.atkPerto, h.atkDe(u, adaga), h.atkDe(u, arco), h.atkDe(u), h.atkDe({ ...u, pocao: { 'pocao-forca': { atk: 2 } } }, adaga)]; }""", cena)
+        assert r == [10, 18, 18, 10, 10, 36], (cena, r)
+        # o dano de verdade, com o sorteio fixo no meio (e sem crítico): 18 x 0,8 da adaga; 10 do arco
+        t.pg.evaluate("window.sorteio = Math.random; Math.random = () => 0.5")
+        for k, esperado in ((0, 14), (1, 10)):
+            if cena == 'Turnos':
+                dano = t.pg.evaluate("""async (k) => { const d = await import('/js/dados.js'), s = cena('Turnos'), u = s.herois.find((x) => x.cls === 'rogue'), a = s.inimigos[0];
+                    a.vida = 900; await s.bater(u, [a], d.ataquesDe('rogue')[k]); return 900 - a.vida; }""", k)
+            else:  # no tático a distância escolhe o golpe: encostado é a adaga
+                dano = t.pg.evaluate("""async (k) => { const s = cena('Tatico'), u = s.vivos(true).find((x) => x.cls === 'rogue'), a = s.chefe;
+                    s.ocupado = false; s.sel = u; a.vida = 900; u.c = a.c - (k ? 3 : 1); u.r = a.r; await s.atacar(u, a); return 900 - a.vida; }""", k)
+            assert dano == esperado, (cena, k, dano)
+        t.pg.evaluate("Math.random = window.sorteio")
+    t.fechar()
+
+
+def maos_mercado(p, pasta):
+    "Mercado: compara pela mesma regra do equipar; venda da segunda arma guardada."
+    t = Tela(p, pasta, salvo(versao=4, moedas=500, veste={'warrior': {'arma': it('espada-aco'), 'apoio': it('warrior-escudo-5')}},
+                             bolsa=[it('espada-gasta')], banca={'itens': [it('espadao'), it('warrior-escudo-10'), it('livro-magia', 'raro'), it('adaga-aco')], 'resta': 5}))
+    difs = prog(t, "return m.jogo.banca.itens.map((i) => m.diferenca(i));")
+    # espadão: 20 - 17; escudo ornado: 7 - 4; livro sem arma de uma mão na bolsa: não compara; adaga: 4
+    assert difs == [3, 3, 0, 4], difs
+    t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+    t.pg.wait_for_timeout(80)
+    t.pg.evaluate("() => { jogo.scene.start('Loja', { quem: 'mercadora' }); }")
+    t.cena('Loja')
+    t.pg.wait_for_timeout(450)
+    tem = lambda x: t.pg.evaluate("x => cena('Loja').conteudo.list.some((o) => o.text === x)", x)
+    assert tem('Ataque 8') and tem('+3'), 'espadão sem comparação'
+    t.foto('m3-mercado')
+    t.clicar(1110, 630, 300)
+    j = t.dados()
+    assert j['moedas'] == 460 and j['bolsa'][0] == it('espadao'), j
+    t.fechar()
+
+
 # ---- a floresta (etapas 4 a 7) ----
 LER = "import('/js/progresso.js').then((m) => { m.salvar(); return m.jogo; })"
 
@@ -1404,7 +1596,7 @@ def floresta_salvo(p, pasta):
     """Registro da etapa 4: com o fim contado abre no mapa, com a seta na floresta; sem ele, conta antes o fim na vila."""
     t = Tela(p, pasta, salvo(versao=3, etapa=4, xp=210))
     j = t.pg.evaluate(LER)
-    assert (j['versao'], j['etapa'], j['fim2Contado']) == (3, 4, False), j
+    assert (j['versao'], j['etapa'], j['fim2Contado']) == (4, 4, False), j
     t.clicar(640, 440)
     t.cena('Mapa')
     t.pg.wait_for_timeout(400)
@@ -1702,6 +1894,7 @@ PARTES = {
     'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     'cidade-entradas': cidade_entradas, 'cidade-celular': cidade_celular, 'lojas': lojas, 'pocao-fora': pocao_fora,
     'recursos': recursos, 'roupa': roupa,
+    'maos-salvo': maos_salvo, 'maos-equipar': maos_equipar, 'maos-tela': maos_tela, 'maos-luta': maos_luta, 'maos-mercado': maos_mercado,
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,

@@ -49,17 +49,27 @@ const { CLASSES, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, lutaSolta, ataquesDe } 
 const { ITENS, LUGARES_EM_USO } = await import('../js/itens.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });
 
-// `roupas`: o que cada herói veste além da arma; sem ele, só a arma inicial (e a espada de aço, se `espada`).
+// `roupas`: o que cada herói veste, as mãos incluídas; sem ele, só as armas iniciais (e a espada de aço, se `espada`).
+const comum = (id) => ({ id, r: 'comum' });
+const INICIAL = { warrior: { arma: comum('espada-gasta') }, mage: { arma: comum('cajado-galho') }, rogue: { arma: comum('arco-simples'), apoio: comum('adaga-gasta') }, dwarf: { arma: comum('martelo-pedra') } };
 const montar = (etapa, xp, espada, roupas) => {
   Object.assign(jogo, { grupo: [...CLASSES], etapa, xp, abates: {}, vida: {}, mp: {}, moedas: 100 }); // cada luta medida começa cheia, com o que roubar
-  for (const c of CLASSES) jogo.veste[c] = roupas?.[c] ?? { arma: { id: Object.keys(ITENS).find((k) => ITENS[k].de === c && ITENS[k].lugar === 'arma' && (!ITENS[k].v || (espada && c === 'warrior'))), r: 'comum' } };
-  if (espada && !roupas) jogo.veste.warrior.arma = { id: 'espada-aco', r: 'comum' };
+  for (const c of CLASSES) jogo.veste[c] = roupas?.[c] ?? { ...INICIAL[c] };
+  if (espada && !roupas) jogo.veste.warrior.arma = comum('espada-aco');
 };
-// Para cada lugar do corpo, a peça de maior valor entre os conjuntos dados (a arma nível 5 é a melhor que existe).
-const traje = (r, conjuntos) => Object.fromEntries(CLASSES.map((c) => [c, Object.fromEntries(LUGARES_EM_USO.flatMap((l) => {
-  const [id] = Object.keys(ITENS).filter((k) => ITENS[k].de === c && ITENS[k].lugar === l && (l === 'arma' ? ITENS[k].v > 0 : conjuntos.includes(ITENS[k].n))).sort((a, b) => ITENS[b].v - ITENS[a].v);
+// Para cada lugar do corpo, a peça de maior valor entre os conjuntos dados. Nas mãos, a arma nível 5 de sempre (e a adaga de aço do Ladino).
+const MELHOR = { warrior: ['espada-aco'], mage: ['cajado-cristal'], rogue: ['arco-reforcado', 'adaga-aco'], dwarf: ['martelo-ferro'] };
+const nasMaos = (r, [arma, apoio]) => ({ arma: { id: arma, r }, ...(apoio && { apoio: { id: apoio, r } }) });
+const traje = (r, conjuntos, maos = MELHOR) => Object.fromEntries(CLASSES.map((c) => [c, { ...Object.fromEntries(LUGARES_EM_USO.filter((l) => !['arma', 'apoio'].includes(l)).flatMap((l) => {
+  const [id] = Object.keys(ITENS).filter((k) => ITENS[k].de === c && ITENS[k].lugar === l && conjuntos.includes(ITENS[k].n)).sort((a, b) => ITENS[b].v - ITENS[a].v);
   return id ? [[l, { id, r }]] : [];
-}))]));
+})), ...nasMaos(r, maos[c]) }]));
+// As três formas de ocupar as mãos (o Ladino é sempre arco e adaga; o Mago não leva duas armas, e sim varinha e orbe).
+const MAOS = {
+  escudo: { warrior: ['espada-aco', 'warrior-escudo-10'], mage: ['varinha-cristal', 'mage-escudo-10'], rogue: MELHOR.rogue, dwarf: ['martelo-ferro', 'dwarf-escudo-10'] },
+  'duas armas': { warrior: ['espada-aco', 'espada-aco'], mage: ['varinha-cristal', 'orbe'], rogue: MELHOR.rogue, dwarf: ['martelo-ferro', 'martelo-ferro'] },
+  'duas maos': { warrior: ['espadao'], mage: ['cajado-cristal'], rogue: MELHOR.rogue, dwarf: ['martelo-guerra'] },
+};
 
 // atento, por turnos: interrompe martelo, fusão e engolido, defende-se do golpe pesado, confunde quem mira o mais fraco e foca um por vez.
 // atento: usa habilidades e foca o mais fraco. distraído: só ataca, em alvo qualquer, e não sai do fogo.
@@ -131,7 +141,7 @@ for (const [nome, f, ...estado] of [['Luta 1', turnos, 0, 0], ['Luta 2', turnos,
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
   ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5],
-  ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO]].filter(([n]) => !SO || n.startsWith(SO))) {
+  ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO]].filter(([n]) => !SO || n.startsWith(SO))) {
   for (const [modo, atento, apoio] of [['atento', true, true], ...(f === tatico ? [['sem apoio', true, false]] : []), ['distraído', false, false]]) {
     let v = 0, vida = 0, pe = 0, rod = 0;
     for (let i = 0; i < N; i++) {

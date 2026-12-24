@@ -2,7 +2,7 @@
 import { CLASSES, INIMIGOS } from '../dados.js';
 import { L, A, COR } from '../cores.js';
 import { POSES, EFEITO_DE, PROJETEIS } from '../combate.js';
-import { ROUPAS } from '../itens.js';
+import { ITENS, ROUPAS } from '../itens.js';
 import { carregarPecas, carregarRoupas } from '../pecas.js';
 import { carregarIcones } from '../icones.js';
 import { carregarVestido, prepararVestido } from '../vestido.js';
@@ -31,9 +31,7 @@ export class Carga extends Phaser.Scene {
     img('npcs', ...Object.keys(MORADORES).flatMap((q) => [q, `retrato-${q}`]), 'retrato-goblin-mage');
     img('mapa', 'mapa', 'veu-floresta', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...POSES_MONSTROS[m].map((p) => `${m}-${p}`)]));
-    for (const c of CLASSES) {
-      img('itens', `arma-${c}-1`, `arma-${c}-5`);
-    }
+    img('itens', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas').map((i) => i.img)));
     carregarVestido(this);
     carregarPecas(this);
     carregarIcones(this);

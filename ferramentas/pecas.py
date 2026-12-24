@@ -1,6 +1,7 @@
-"""Desenha poções, baús, ícones e lugares de equipar da interface. Uso: uv run --with pillow --with playwright python ferramentas/pecas.py [nome ...]
+"""Desenha poções, baús, ícones e lugares de equipar da interface. Uso: uv run --with pillow --with numpy --with playwright python ferramentas/pecas.py [nome ...]
 Com nomes (ex.: pocao-mana), desenha só esses e não mexe nas outras imagens.
 
+Os nichos (`nicho-LxA`) e as silhuetas entalhadas (`gravado-<lugar>`) do boneco da mochila saem no dobro do tamanho de tela.
 Sai em jogo/img/pecas. Traço escuro e grosso, luz de cima à esquerda, como nas armas. Arte do Gemini com o mesmo nome entra no lugar.
 """
 import base64
@@ -8,7 +9,8 @@ import io
 import sys
 from pathlib import Path
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 from playwright.sync_api import sync_playwright
 
 R = Path(__file__).resolve().parent.parent
@@ -139,9 +141,55 @@ LUGARES = {
 }
 
 
+# As casas do boneco, em px de tela (as mesmas de `NICHOS`, em jogo/js/pecas.js), e o lado da silhueta entalhada em cada uma.
+NICHOS = {'cabeca': (63, 63, 39), 'corpo': (71, 88, 44), 'pernas': (71, 88, 44), 'maos': (71, 71, 44), 'pes': (71, 71, 44), 'arma': (88, 204, 60), 'apoio': (88, 204, 60)}
+
+
+def nicho(w, h):
+    """Nicho de pedra: borda chanfrada, fundo afundado, sombra no alto e um rebite em cada canto."""
+    W, H = w * 2, h * 2
+    im = Image.new('RGBA', (W, H))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, W - 1, H - 1], fill=(8, 5, 6, 255))
+    d.rectangle([3, 3, W - 4, H - 4], fill=(92, 72, 50, 255))
+    d.polygon([(3, 3), (W - 4, 3), (W - 12, 11), (11, 11), (11, H - 12), (3, H - 4)], fill=(150, 120, 78, 255))
+    y, x = np.mgrid[0:H - 24, 0:W - 24]
+    g = 26 + 16 * (y / (H - 24)) - 10 * np.exp(-x / 18) - 12 * np.exp(-y / 18)
+    r = np.random.default_rng(3).normal(0, 1.6, g.shape)
+    fundo = np.dstack([g + r + 6, g * 0.82 + r, g * 0.8 + r, np.full(g.shape, 255)]).clip(0, 255).astype(np.uint8)
+    im.paste(Image.fromarray(fundo, 'RGBA'), (12, 12))
+    d = ImageDraw.Draw(im)
+    for px, py in ((8, 8), (W - 9, 8), (8, H - 9), (W - 9, H - 9)):
+        d.ellipse([px - 5, py - 5, px + 5, py + 5], fill=(214, 172, 96), outline=(40, 24, 14))
+    return im
+
+
+def gravado(lugar, lado):
+    """Silhueta entalhada na pedra, a partir de `lugar-<nome>.webp`: luz embaixo, sombra em cima."""
+    a = Image.open(D / f'lugar-{lugar}.webp').convert('RGBA').getchannel('A')
+    a = a.crop(a.getbbox())
+    a.thumbnail((lado * 2, lado * 2), Image.LANCZOS)
+    t = Image.new('L', (a.width + 20, a.height + 20))
+    t.paste(a, (10, 10))
+    v = np.asarray(t.filter(ImageFilter.GaussianBlur(1))).astype(float) / 255
+    sombra, luz = np.roll(v, (3, 2), (0, 1)), np.roll(v, (-3, -2), (0, 1))
+    borda = np.clip(sombra - v, 0, 1)
+    base = np.zeros(v.shape + (4,))
+    base[..., :3] = np.array([62, 47, 42]) * v[..., None] + np.array([128, 101, 76]) * borda[..., None] - 40 * np.clip(v - luz, 0, 1)[..., None]
+    base[..., 3] = np.clip(np.maximum(v, borda * 0.8), 0, 1) * 235
+    return Image.fromarray(base.clip(0, 255).astype(np.uint8), 'RGBA')
+
+
 def svg(miolo):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">{miolo}</svg>'
 
+
+
+def desenhar_casas(casas):
+    """Depois das peças: a silhueta sai de `lugar-*.webp`."""
+    for nome, (f, *a) in casas.items():
+        f(*a).save(D / f'{nome}.webp', quality=92, method=6)
+    print(len(casas), 'casas')
 
 
 if __name__ == '__main__':
@@ -152,8 +200,13 @@ if __name__ == '__main__':
         tudo[f'{nome}-aberto'] = bau(corpo, faixa, True, brilho, nome == 'bau-forja')
     tudo |= {f'icone-{n}': f'<defs>{OURO}</defs>{m}' for n, m in ICONES.items()}
     tudo |= {f'lugar-{n}': m for n, m in LUGARES.items()}
+    casas = {f'nicho-{w}x{h}': (nicho, w, h) for w, h, _ in NICHOS.values()} | {f'gravado-{n}': (gravado, n, lado) for n, (_, _, lado) in NICHOS.items()}
     if sys.argv[1:]:
-        tudo = {n: tudo[n] for n in sys.argv[1:]}
+        casas = {n: f for n, f in casas.items() if n in sys.argv[1:]}
+        tudo = {n: tudo[n] for n in sys.argv[1:] if n not in casas}
+    if not tudo:  # só casas: não precisa do navegador
+        desenhar_casas(casas)
+        sys.exit()
     # tudo numa página e numa foto só: o Chrome desta máquina fecha sozinho em 30 s
     col = 6
     url = lambda m: 'data:image/svg+xml;base64,' + base64.b64encode(svg(m).encode()).decode()
@@ -167,4 +220,5 @@ if __name__ == '__main__':
     for k, nome in enumerate(tudo):
         im = folha.crop((k % col * 256, k // col * 256, k % col * 256 + 256, k // col * 256 + 256))
         im.crop(im.getbbox()).save(D / f'{nome}.webp', quality=90, method=6)
+    desenhar_casas(casas)
     print(len(tudo), 'peças,', sum(f.stat().st_size for f in D.glob('*.webp')) // 1024, 'KB')

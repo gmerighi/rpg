@@ -135,16 +135,19 @@ export class Grupo extends Phaser.Scene {
     h.setScale(170 / h.height);
     texto(this, x, 358, HEROIS[c].nome, 32, { titulo: true, color: COR.ouro });
     const at = atributos(c, n, jogo.veste[c]), agora = condicao(c);
-    [['Vida', `${agora.vida}/${at.vida}`], ['MP', `${agora.mp}/${at.mp}`], ['Ataque', at.atk], ['Armadura', at.armadura], ['Velocidade', at.vel], ['Alcance', alcanceDe(c, n)]].forEach(([r, v], k) => {
-      texto(this, x - 110, 386 + k * 24, r, 24).setOrigin(0, 0.5);
-      texto(this, x + 110, 386 + k * 24, String(v), 24, { color: COR.ouro }).setOrigin(1, 0.5);
+    const ataque = at.atkPerto === undefined ? [['Ataque', at.atk]] : [['Arco', at.atk], ['Adaga', at.atkPerto]]; // o Ladino tem os dois
+    const linhas = [['Vida', `${agora.vida}/${at.vida}`], ['MP', `${agora.mp}/${at.mp}`], ...ataque, ['Armadura', at.armadura], ['Velocidade', at.vel], ['Alcance', alcanceDe(c, n)]];
+    const passo = linhas.length > 6 ? 22 : 24; // sete linhas ainda cabem acima da arma
+    linhas.forEach(([r, v], k) => {
+      texto(this, x - 110, 386 + k * passo, r, 24).setOrigin(0, 0.5);
+      texto(this, x + 110, 386 + k * passo, String(v), 24, { color: COR.ouro }).setOrigin(1, 0.5);
     });
     // tocar na arma abre a mochila deste herói; `volta` guarda para onde o Grupo volta depois
     const { id, r } = jogo.veste[c].arma, arma = ITENS[id];
-    this.add.image(x, 600, chapa(this, 250, 156, 'casa-cheia', RARIDADE[r].cor)).setInteractive({ useHandCursor: true })
+    this.add.image(x, 606, chapa(this, 250, 144, 'casa-cheia', RARIDADE[r].cor)).setInteractive({ useHandCursor: true })
       .on('pointerup', () => { tocar(this, 'toque', 0.35); trocarCena(this, 'Mochila', { de: 'Grupo', cls: c, volta: this.volta }); });
-    const im = this.add.image(x, 580, arma.img);
-    im.setScale(92 / im.height);
-    texto(this, x, 653, nomeDe(jogo.veste[c].arma), 23);
+    const im = this.add.image(x, 588, arma.img);
+    im.setScale(86 / im.height);
+    texto(this, x, 655, nomeDe(jogo.veste[c].arma), 23);
   }
 }

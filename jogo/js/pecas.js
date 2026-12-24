@@ -9,10 +9,15 @@ import { VERSAO } from './versao.js';
 export const POCOES = ['pocao-vida', 'pocao-forca', 'pocao-protecao', 'pocao-rapidez', 'pocao-mana'];
 export const BAUS = ['bau-madeira', 'bau-ferro', 'bau-forja'];
 export const ICONES = ['mochila', 'grupo', 'mapa', 'inicio', 'moeda', 'chave'];
-// Lugares de equipar, nas duas colunas em volta do boneco. `apoio` é a segunda mão: escudo, adaga ou orbe.
-export const LUGARES_CORPO = [['cabeca', 'corpo', 'maos', 'pernas', 'pes'], ['arma', 'apoio', 'amuleto', 'anel']];
+// Casas em volta do boneco, [x, y, largura, altura] a partir do centro dele. `apoio` é a segunda mão: escudo, adaga, orbe ou livro.
+// As imagens do nicho e da silhueta entalhada saem de ferramentas/pecas.py, no dobro do tamanho.
+export const NICHOS = {
+  cabeca: [0, -187, 63, 63], corpo: [-156, -158, 71, 88], pernas: [156, -158, 71, 88], maos: [-156, -56, 71, 71], pes: [156, -56, 71, 71],
+  arma: [-156, 106, 88, 204], apoio: [156, 106, 88, 204],
+};
 export function carregarPecas(scene) {
-  for (const k of [...LUGARES_CORPO.flat().map((l) => `lugar-${l}`), ...POCOES, ...BAUS.flatMap((b) => [b, `${b}-aberto`]), ...ICONES.map((i) => `icone-${i}`)]) scene.load.image(k, `img/pecas/${k}.webp?v=${VERSAO}`);
+  const casas = Object.entries(NICHOS).flatMap(([l, [, , w, h]]) => [`nicho-${w}x${h}`, `gravado-${l}`]);
+  for (const k of new Set(['lugar-maos', ...casas, ...POCOES, ...BAUS.flatMap((b) => [b, `${b}-aberto`]), ...ICONES.map((i) => `icone-${i}`)])) scene.load.image(k, `img/pecas/${k}.webp?v=${VERSAO}`);
 }
 
 export function caber(im, lado) { return im.setScale(lado / Math.max(im.width, im.height)); }
@@ -27,20 +32,62 @@ export function casaItem(scene, x, y, { lado = 96, img, qtd, raridade, em = fals
   ct.add([f, foco]);
   if (vazio && !img) ct.add(caber(scene.add.image(0, 0, vazio), lado * 0.56)); // silhueta do que cabe ali
   if (img) ct.add(caber(scene.add.image(0, r ? -3 : 0, img), lado * 0.72));
-  if (r) {
-    const g = scene.add.graphics();
-    for (let i = 0; i < r.marcas; i++) {
-      const px = (i - (r.marcas - 1) / 2) * 13, py = lado / 2 - 12;
-      for (const [t, cor] of [[7, COR.noite], [4.5, r.corN]]) g.fillStyle(cor, 1).fillTriangle(px - t, py, px + t, py, px, py - t).fillTriangle(px - t, py, px + t, py, px, py + t);
-    }
-    ct.add(g);
-  }
+  if (r) ct.add(losangos(scene, r, lado / 2 - 12));
   if (qtd > 1) ct.add(texto(scene, lado / 2 - 9, lado / 2 - 16, String(qtd), 25).setOrigin(1, 0.5));
   if (em) { // em uso: canto dourado
     const k = lado / 2 - 5, e = scene.add.graphics();
     e.fillStyle(COR.noite, 1).fillTriangle(-k, -k, -k + 36, -k, -k, -k + 36).fillStyle(COR.ouroN, 1).fillTriangle(-k, -k, -k + 30, -k, -k, -k + 30);
     e.lineStyle(4, COR.noite, 1).beginPath().moveTo(-k + 5, -k + 10).lineTo(-k + 9, -k + 14).lineTo(-k + 17, -k + 5).strokePath();
     ct.add(e);
+  }
+  ct.focar = (v) => { foco.setVisible(v); return ct; };
+  if (cb) f.setInteractive({ useHandCursor: true }).on('pointerup', () => { tocar(scene, 'toque', 0.35); cb(ct); });
+  return ct;
+}
+
+function losangos(scene, r, py) {
+  const g = scene.add.graphics();
+  for (let i = 0; i < r.marcas; i++) {
+    const px = (i - (r.marcas - 1) / 2) * 13;
+    for (const [t, cor] of [[7, COR.noite], [4.5, r.corN]]) g.fillStyle(cor, 1).fillTriangle(px - t, py, px + t, py, px, py - t).fillTriangle(px - t, py, px + t, py, px, py + t);
+  }
+  return g;
+}
+
+// A arte das armas é na diagonal: nas casas altas ela fica em pé. Gira e apara as sobras, uma vez por imagem.
+function emPe(scene, chave) {
+  const nome = `${chave}-empe`;
+  if (scene.textures.exists(nome)) return nome;
+  const im = scene.textures.get(chave).getSourceImage(), lado = Math.ceil(Math.hypot(im.width, im.height));
+  const c = document.createElement('canvas'); c.width = c.height = lado;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.translate(lado / 2, lado / 2); g.rotate(-Math.PI / 4); g.drawImage(im, -im.width / 2, -im.height / 2);
+  const d = g.getImageData(0, 0, lado, lado).data;
+  let x0 = lado, y0 = lado, x1 = 0, y1 = 0;
+  for (let y = 0; y < lado; y++) for (let x = 0; x < lado; x++) if (d[(y * lado + x) * 4 + 3] > 12) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  const t = scene.textures.createCanvas(nome, x1 - x0 + 1, y1 - y0 + 1);
+  t.getContext().drawImage(c, -x0, -y0);
+  t.refresh();
+  return nome;
+}
+
+// Uma casa do boneco: o nicho, o que está nele (ou a silhueta entalhada) e o filete da raridade.
+// `it.apagado`: a arma de duas mãos repetida na segunda casa.
+function nichoItem(scene, lugar, it, cb) {
+  const [x, y, w, h] = NICHOS[lugar], ct = scene.add.container(x, y), r = RARIDADE[it?.r];
+  const f = scene.add.image(0, 0, `nicho-${w}x${h}`).setScale(0.5);
+  const foco = scene.add.graphics().lineStyle(4, COR.ouroN, 1).strokeRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8).setVisible(false);
+  ct.add([f, foco]);
+  if (!it) ct.add(scene.add.image(0, 0, `gravado-${lugar}`).setScale(0.5));
+  else {
+    const chave = it.tipo === 'Armas' && !it.deFrente ? emPe(scene, it.img) : it.img;
+    const im = scene.add.image(0, -3, chave);
+    ct.add(im.setScale(Math.min((w * 0.8) / im.width, (h * 0.82) / im.height)).setAlpha(it.apagado ? 0.32 : 1));
+  }
+  if (r) {
+    const g = scene.add.graphics();
+    for (const [larg, alfa] of [[12, 0.1], [8, 0.16], [4, 0.24], [1.5, 1]]) g.lineStyle(larg, r.corN, alfa).strokeRect(-w / 2 + 7, -h / 2 + 7, w - 14, h - 14);
+    ct.add([g, losangos(scene, r, h / 2 - 13)]);
   }
   ct.focar = (v) => { foco.setVisible(v); return ct; };
   if (cb) f.setInteractive({ useHandCursor: true }).on('pointerup', () => { tocar(scene, 'toque', 0.35); cb(ct); });
@@ -59,9 +106,10 @@ export function carregarRoupas(scene, roupas) {
   }
 }
 
-// O boneco: o herói de frente, com a roupa de baixo e só as peças equipadas por cima, e os lugares de equipar dos dois lados.
-// `equipado`: { lugar: { n, img, r } }. `lugares`: quais casas aparecem, cada uma na sua posição. A fumaça em volta segue o item mais raro. Tocar num lugar chama `cb(lugar, casa)`.
-export function boneco(scene, x, y, { cls, equipado = {}, lado = 78, passo = 86, afasta = 180, alt = 400, lugares = LUGARES_CORPO.flat(), cb }) {
+// O boneco: o herói de frente, com a roupa de baixo e só as peças equipadas por cima, e as casas de equipar em volta.
+// `equipado`: { lugar: { n, img, r, tipo, deFrente, apagado } }. `lugares`: quais casas aparecem (amuleto e anel ainda não têm casa).
+// A fumaça em volta segue o item mais raro. Tocar num lugar chama `cb(lugar, casa)`.
+export function boneco(scene, x, y, { cls, equipado = {}, alt = 285, lugares = Object.keys(NICHOS), cb }) {
   const ct = scene.add.container(x, y), casas = {}, corpo = scene.add.container(0, alt / 2 - 10), chao = alt / 2 - 16;
   const melhor = Object.values(equipado).filter(Boolean).map((i) => i.r).sort((a, b) => (RARIDADE[b]?.marcas ?? 0) - (RARIDADE[a]?.marcas ?? 0))[0];
   const rara = RARIDADE[melhor]?.marcas > 1;
@@ -71,12 +119,11 @@ export function boneco(scene, x, y, { cls, equipado = {}, lado = 78, passo = 86,
     .map(([c, n]) => vestida(cls, c, n)).filter((k) => scene.textures.exists(k)).map((k) => scene.add.image(0, 0, k).setOrigin(0.5, 1));
   corpo.add(camadas).setScale(alt / camadas[0].height);
   ct.add(rara ? [luz, fumaca(scene, 0, chao - 30, melhor, 210, 1.7), corpo, fumaca(scene, 0, chao + 4, melhor, 170, 0.8)] : [luz, corpo]);
-  LUGARES_CORPO.forEach((coluna, i) => coluna.forEach((l, k) => {
-    if (!lugares.includes(l)) return;
-    const it = equipado[l];
-    casas[l] = casaItem(scene, (i ? 1 : -1) * afasta, (k - (coluna.length - 1) / 2) * passo, { lado, img: it?.img, raridade: it?.r, vazio: `lugar-${l}`, cb: (c) => cb?.(l, c) });
+  for (const l of Object.keys(NICHOS)) {
+    if (!lugares.includes(l)) continue;
+    casas[l] = nichoItem(scene, l, equipado[l], (c) => cb?.(l, c));
     ct.add(casas[l]);
-  }));
+  }
   // clarão ao vestir
   ct.brilhar = () => {
     camadas.forEach((im) => im.setTintMode(Phaser.TintModes.FILL).setTint(0xffe3a0));

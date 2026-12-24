@@ -140,8 +140,10 @@ export const XP_NIVEL = [0, 60, 130, 330, 600, 950];
 export const nivelDe = (xp) => XP_NIVEL.filter((x) => xp >= x).length;
 // `veste`: o que o herói usa, { lugar: item }. `protecao` é a fração do dano que a armadura corta.
 export function atributos(cls, nivel, veste) {
-  const h = HEROIS[cls], k = 1 + 0.18 * (nivel - 1);
-  return { vida: Math.round(h.vida * k), mp: h.mp + MP_POR_NIVEL * (nivel - 1), atk: Math.round(h.atk * k) + somaDe(veste, 'Ataque'), vel: h.vel, armadura: somaDe(veste, 'Armadura'), protecao: corteDe(somaDe(veste, 'Armadura')) };
+  const h = HEROIS[cls], k = 1 + 0.18 * (nivel - 1), base = Math.round(h.atk * k), armadura = somaDe(veste, 'Armadura');
+  const at = { vida: Math.round(h.vida * k), mp: h.mp + MP_POR_NIVEL * (nivel - 1) + somaDe(veste, 'MP'), atk: base + somaDe(veste, 'Ataque'), vel: h.vel, armadura, protecao: corteDe(armadura) };
+  if (h.ataques) at.atkPerto = base + somaDe(veste, 'Ataque', true); // o golpe de perto usa a adaga, e não o arco
+  return at;
 }
 export const vidaDoChefe = (nivel, tex = 'red-slime') => Math.round(INIMIGOS[tex].vida * (1 + CHEFES[tex].vidaPorNivel * Math.max(0, nivel - CHEFES[tex].nivelBase)));
 export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => nivel >= a.nivel);

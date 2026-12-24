@@ -1,21 +1,23 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
 import { CLASSES, INIMIGOS, DIFICULDADES, ETAPA_FLORESTA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe } from './dados.js';
-import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, sortearItem, sortearPocao, sortearBau,
+import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau,
   sortearBanca } from './itens.js';
 
-const CHAVE = 'a-ultima-forja-3', ANTIGA = 'a-ultima-forja'; // a antiga (até a 0.4.2) só é lida: uma versão velha aberta sem internet não grava por cima do progresso novo
+// As antigas (até a 0.5.0) só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo.
+const CHAVE = 'a-ultima-forja-4', ANTIGAS = ['a-ultima-forja-3', 'a-ultima-forja'];
 const MAX_BOLSA = 300;
+const FOLGA = 8; // na leitura, o que a conversão ou o conserto manda para a bolsa cheia não se perde
 const comum = (id) => ({ id, r: 'comum' });
 const novo = () => ({
-  versao: 3, dificuldade: 'padrao', intro: false, grupo: ['warrior'], xp: 0,
+  versao: 4, dificuldade: 'padrao', intro: false, grupo: ['warrior'], xp: 0,
   vida: {}, mp: {}, // como cada herói saiu da última luta, { classe: número }; sem registro = cheio
   moedas: 0,
   brasas: 0, // brasas já recuperadas: com uma, a forja da vila acende
   banca: { itens: [], resta: 0 }, // peças à venda no mercado e quantas vitórias faltam para renovar (0 = renova ao abrir)
   etapa: 0, // a próxima luta, em ETAPAS (dados.js); ETAPA_FIM = a história contada até aqui acabou
-  veste: Object.fromEntries(CLASSES.map((c) => [c, { arma: comum(ARMA_INICIAL[c]) }])), // o que cada herói usa: { lugar: item }
-  bolsa: [], // itens guardados, do mais novo para o mais antigo; o que está vestido não fica aqui
+  veste: Object.fromEntries(CLASSES.map((c) => [c, { arma: comum(ARMA_INICIAL[c]), ...(c === 'rogue' && { apoio: comum('adaga-gasta') }) }])), // o que cada herói usa: { lugar: item }
+  bolsa: [comum('varinha-galho')], // itens guardados, do mais novo para o mais antigo; o que está vestido não fica aqui
   pocoes: Object.fromEntries(Object.keys(POCAO).map((k) => [k, 0])),
   abates: {}, // quantos de cada monstro já foram derrotados, { tipo: n }
   baus: [], // baús do mapa já abertos (posição na lista de mapa.json)
@@ -38,11 +40,18 @@ function daVersao1(d) {
 // Até a 0.4.2 cada luta começava do zero e não havia moedas.
 const daVersao2 = (d) => ({ ...d, versao: 3, vida: {}, mp: {}, moedas: 0 });
 
+// Até a 0.5.0 não havia segunda mão: o Ladino ganha a adaga gasta vestida, e o Mago a varinha de galho na bolsa.
+const daVersao3 = (d) => ({
+  ...d, versao: 4, veste: { ...d.veste, rogue: { ...d.veste?.rogue, apoio: comum('adaga-gasta') } },
+  bolsa: [...(Array.isArray(d.bolsa) ? d.bolsa.slice(0, MAX_BOLSA) : []), comum('varinha-galho')],
+});
+
 function conferir(d) {
   if (!d || typeof d !== 'object') return null;
   if (d.versao === 1) d = daVersao1(d);
   if (d.versao === 2) d = daVersao2(d);
-  if (d.versao !== 3) return null;
+  if (d.versao === 3) d = daVersao3(d);
+  if (d.versao !== 4) return null;
   const p = novo(), limpo = ({ id, r, m }) => (ITENS[id].lugar === 'arma' && Number.isInteger(m) && m >= 1 && m <= MAX_MELHORIA ? { id, r, m } : { id, r });
   p.intro = d.intro === true;
   if (Object.hasOwn(DIFICULDADES, d.dificuldade)) p.dificuldade = d.dificuldade;
@@ -52,17 +61,23 @@ function conferir(d) {
   if (Number.isInteger(d.brasas) && d.brasas >= 0 && d.brasas <= 6) p.brasas = d.brasas;
   if (Array.isArray(d.banca?.itens)) p.banca.itens = d.banca.itens.filter((i) => itemValido(i) && PRECO.peca[i.r]).slice(0, BANCA.comum + BANCA.raro).map(({ id, r }) => ({ id, r }));
   if (Number.isInteger(d.banca?.resta) && d.banca.resta >= 0 && d.banca.resta <= BANCA.vitorias) p.banca.resta = d.banca.resta;
+  if (Array.isArray(d.bolsa)) p.bolsa = d.bolsa.filter(itemValido).slice(0, MAX_BOLSA + FOLGA).map(limpo);
   for (const c of CLASSES) {
-    const at = atributos(c, nivelDe(p.xp)), vida = d.vida?.[c], mp = d.mp?.[c];
+    for (const l of LUGARES_EM_USO) {
+      const i = d.veste?.[c]?.[l];
+      if (!itemValido(i)) continue;
+      if (cabeEm(i.id, c, l)) p.veste[c][l] = limpo(i);
+      else if (l === 'arma' || l === 'apoio') p.bolsa.push(limpo(i)); // mão errada: vai para a bolsa, sem perder
+    }
+    const { arma, apoio } = p.veste[c];
+    if (apoio && ITENS[arma.id].duas) { delete p.veste[c].apoio; p.bolsa.push(apoio); } // arma de duas mãos não deixa mão livre
+  }
+  for (const c of CLASSES) {
+    const at = atributos(c, nivelDe(p.xp), p.veste[c]), vida = d.vida?.[c], mp = d.mp?.[c];
     if (Number.isInteger(vida) && vida > 0) p.vida[c] = Math.min(at.vida, vida);
     if (Number.isInteger(mp) && mp >= 0) p.mp[c] = Math.min(at.mp, mp);
   }
   if (Number.isInteger(d.etapa) && d.etapa >= 0 && d.etapa <= ETAPA_FIM) p.etapa = d.etapa;
-  if (Array.isArray(d.bolsa)) p.bolsa = d.bolsa.filter(itemValido).slice(0, MAX_BOLSA).map(limpo);
-  for (const c of CLASSES) for (const l of LUGARES_EM_USO) {
-    const i = d.veste?.[c]?.[l];
-    if (itemValido(i) && ITENS[i.id].de === c && ITENS[i.id].lugar === l) p.veste[c][l] = limpo(i);
-  }
   for (const k of Object.keys(POCAO)) if (Number.isInteger(d.pocoes?.[k]) && d.pocoes[k] > 0) p.pocoes[k] = Math.min(99, d.pocoes[k]);
   for (const k of Object.keys(INIMIGOS)) if (Number.isInteger(d.abates?.[k]) && d.abates[k] > 0) p.abates[k] = Math.min(9999, d.abates[k]);
   if (Array.isArray(d.baus)) p.baus = [...new Set(d.baus.filter((n) => Number.isInteger(n) && n >= 0 && n < 100))];
@@ -74,7 +89,13 @@ function conferir(d) {
 }
 
 export function lerSalvo() {
-  try { return conferir(JSON.parse(localStorage.getItem(CHAVE))) ?? conferir(JSON.parse(localStorage.getItem(ANTIGA))); } catch { return null; }
+  try {
+    for (const k of [CHAVE, ...ANTIGAS]) {
+      const d = conferir(JSON.parse(localStorage.getItem(k)));
+      if (d) return d;
+    }
+    return null;
+  } catch { return null; }
 }
 export let jogo = lerSalvo() ?? novo();
 export function salvar() {
@@ -122,21 +143,45 @@ export function perder() {
 
 // ---- mochila ----
 function guardar(item) { jogo.bolsa.unshift(item); jogo.bolsa.length = Math.min(jogo.bolsa.length, MAX_BOLSA); }
-// Veste um item da bolsa em quem pode usá-lo; o que estava no lugar volta para a mesma posição da bolsa.
-export function equipar(item) {
-  const n = jogo.bolsa.indexOf(item);
-  if (n < 0) return false;
-  const { de, lugar } = ITENS[item.id], antes = jogo.veste[de][lugar];
-  jogo.bolsa.splice(n, 1, ...(antes ? [antes] : []));
-  jogo.veste[de][lugar] = item;
+// Como fica a roupa ao equipar um item (da bolsa ou da banca): { veste, saem, bolsa }, ou null se não der.
+export function previsao(item, mao) {
+  const r = aoVestir(jogo.veste[ITENS[item.id].de], jogo.bolsa, item, mao);
+  if (!r) return null;
+  const vestidos = Object.values(r.veste), n = jogo.bolsa.indexOf(item), bolsa = [...jogo.bolsa];
+  bolsa.splice(n < 0 ? 0 : n, n < 0 ? 0 : 1, ...r.saem); // o que sai volta para a posição do que entrou
+  return { ...r, bolsa: bolsa.filter((i) => !vestidos.includes(i)) };
+}
+// Com a bolsa cheia, só a troca que não aumenta o que está guardado.
+export const podeEquipar = (item, mao) => {
+  const r = previsao(item, mao);
+  return !!r && r.bolsa.length <= Math.max(MAX_BOLSA, jogo.bolsa.length);
+};
+// Quanto muda o atributo do item (Ataque, Armadura, MP, ou o ataque da adaga) se ele for equipado.
+export function diferenca(item, mao) {
+  const r = previsao(item, mao), it = ITENS[item.id];
+  if (!r) return 0;
+  const campo = it.dado === 'MP' ? 'mp' : it.dado === 'Armadura' ? 'armadura' : it.perto ? 'atkPerto' : 'atk';
+  const de = (veste) => atributos(it.de, nivelDe(jogo.xp), veste)[campo];
+  return de(r.veste) - de(jogo.veste[it.de]);
+}
+// Veste um item da bolsa em quem pode usá-lo; o que estava no lugar volta para a bolsa.
+export function equipar(item, mao) {
+  if (!jogo.bolsa.includes(item) || !podeEquipar(item, mao)) return false;
+  const { veste, bolsa } = previsao(item, mao), { de } = ITENS[item.id];
+  jogo.veste[de] = veste;
+  jogo.bolsa = bolsa;
   salvar();
   mudouRoupa(de);
   return true;
 }
-// Tira uma roupa e guarda. A arma não sai, só se troca: ninguém luta de mãos vazias.
-export function desequipar(cls, lugar) {
+// Tira e guarda o que não é fixo. Com a bolsa cheia não tira: o item mais antigo se perderia.
+export const podeTirar = (cls, lugar) => {
   const item = jogo.veste[cls][lugar];
-  if (!item || lugar === 'arma') return false;
+  return !!item && !fixo(item, lugar) && jogo.bolsa.length < MAX_BOLSA;
+};
+export function desequipar(cls, lugar) {
+  if (!podeTirar(cls, lugar)) return false;
+  const item = jogo.veste[cls][lugar];
   delete jogo.veste[cls][lugar];
   guardar(item);
   salvar();

@@ -10,7 +10,7 @@ import { COLS, LINHAS, C, OX, OY, casas } from './grade.js';
 
 // ---- poções: valem nos dois modos; o efeito fica em `u.pocao[id]` e não passa para a próxima luta ----
 export const temPocao = () => Object.keys(POCAO).some((id) => jogo.pocoes[id] > 0);
-export const atkDe = (u) => u.atk * (u.pocao?.['pocao-forca']?.atk ?? 1);
+export const atkDe = (u, golpe) => (golpe?.perto && u.atkPerto !== undefined ? u.atkPerto : u.atk) * (u.pocao?.['pocao-forca']?.atk ?? 1);
 export const rapido = (u) => (u.pocao?.['pocao-rapidez'] ? 1 : 0);
 // Beber vale para quem bebe. `nova`: a vez gasta bebendo não conta na duração; beber de novo renova, sem acumular.
 export async function beber(scene, u, id) {

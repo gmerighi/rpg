@@ -1,5 +1,5 @@
 // As lojas da vila: taverna, tenda, mercado e ferreiro. Quem atende aparece à esquerda; as regras de cada negócio estão em progresso.js.
-import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, vender, melhorar } from '../progresso.js';
+import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, vender, melhorar, diferenca } from '../progresso.js';
 import { ITENS, POCAO, PRECO, MAX_MELHORIA, valorDe, nomeDe } from '../itens.js';
 import { HEROIS, lugarDaEtapa, atributos, nivelDe } from '../dados.js';
 import { MORADORES } from '../falas.js';
@@ -102,11 +102,11 @@ export class Loja extends Phaser.Scene {
     }
     const foco = s.foco, y = 630;
     if (!foco) return;
-    const it = ITENS[foco.id], r = RARIDADE[foco.r], usado = jogo.veste[it.de][it.lugar];
+    const it = ITENS[foco.id], r = RARIDADE[foco.r];
     if (r.marcas > 2) this.por(fumaca(this, 490, y - 20, foco.r, 90, 0.8));
     this.por(casaItem(this, 490, y, { lado: 108, img: it.img, raridade: foco.r }));
     this.linha(562, y - 24, nomeDe(foco), 29, { titulo: true, color: r.cor });
-    const v = this.linha(562, y + 20, `${it.dado} ${valorDe(foco)}`), dif = valorDe(foco) - valorDe(usado);
+    const v = this.linha(562, y + 20, `${it.dado} ${valorDe(foco)}`), dif = diferenca(foco); // comparado com o que o herói veste
     if (dif) this.linha(562 + v.width + 14, y + 20, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
     this.por(casaItem(this, 940, y, { lado: 72, img: `retrato-${it.de}` }));
     if (s.vendendo) this.pago(1110, y, 230, 'Vender', PRECO.venda[foco.r], true, () => this.feito(vender(foco)), 0);
