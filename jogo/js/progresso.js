@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPA_FLORESTA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau,
   sortearBanca } from './itens.js';
 
@@ -85,6 +85,8 @@ function conferir(d) {
   p.fimContado = d.fimContado === true;
   p.fim2Contado = d.fim2Contado === true;
   if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapa;
+  const luta = conferirLuta(d.luta, p);
+  if (luta) p.luta = luta;
   return p;
 }
 
@@ -138,7 +140,50 @@ export function condicao(cls) {
 export function perder() {
   for (const c of jogo.grupo) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDe(jogo.xp)).vida * VIDA_DERROTA));
   jogo.mapa = null;
+  delete jogo.luta;
   salvar();
+}
+
+// ---- foto de antes da luta ----
+// `luta`: { solta: null (a da história) ou { n, grupo }, vida, mp, pocoes }. Existe só enquanto a luta não termina.
+export function fotografarLuta(solta) {
+  jogo.luta = { solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes } };
+  salvar();
+}
+export function apagarLuta() {
+  if (!jogo.luta) return;
+  delete jogo.luta;
+  salvar();
+}
+// Jogo fechado no meio da luta: volta vida, MP e poções da foto e devolve a foto, para recomeçar; sem foto, null.
+export function retomarLuta() {
+  const foto = jogo.luta;
+  if (!foto) return null;
+  Object.assign(jogo, { vida: { ...foto.vida }, mp: { ...foto.mp }, pocoes: { ...foto.pocoes } });
+  salvar();
+  return foto;
+}
+// "Tentar de novo" depois da derrota: vida, MP e lugar no mapa de antes; a poção gasta continua gasta.
+export function repetirLuta({ vida, mp }, mapa) {
+  Object.assign(jogo, { vida: { ...vida }, mp: { ...mp }, mapa });
+  salvar();
+}
+function conferirLuta(d, p) {
+  if (!d || typeof d !== 'object') return null;
+  let solta = null;
+  if (d.solta) {
+    const { n, grupo } = d.solta;
+    if (!Number.isInteger(n) || n < 0 || n >= 100 || !Array.isArray(grupo) || !grupo.length || grupo.length > 3 || !grupo.every((t) => Object.hasOwn(INIMIGOS, t))) return null;
+    solta = { n, grupo: [...grupo] };
+  } else if (!ETAPAS[p.etapa]) return null;
+  const foto = { solta, vida: {}, mp: {}, pocoes: {} };
+  for (const c of CLASSES) {
+    const at = atributos(c, nivelDe(p.xp), p.veste[c]), vida = d.vida?.[c], mp = d.mp?.[c];
+    if (Number.isInteger(vida) && vida > 0) foto.vida[c] = Math.min(at.vida, vida);
+    if (Number.isInteger(mp) && mp >= 0) foto.mp[c] = Math.min(at.mp, mp);
+  }
+  for (const k of Object.keys(POCAO)) foto.pocoes[k] = Number.isInteger(d.pocoes?.[k]) && d.pocoes[k] > 0 ? Math.min(99, d.pocoes[k]) : 0;
+  return foto;
 }
 
 // ---- mochila ----
@@ -301,6 +346,7 @@ export function vencer({ xp, item, solta, inimigos, brasa }, { herois = [], derr
   if (ganho.item) guardar(ganho.item);
   if (ganho.bau) guardar(ganho.bau.item);
   if (ganho.pocao) jogo.pocoes[ganho.pocao] = Math.min(99, jogo.pocoes[ganho.pocao] + 1);
+  delete jogo.luta;
   salvar();
   return { xp, ...ganho, antes, depois: jogo.xp, nivelAntes: nivelDe(antes), nivel: nivelDe(jogo.xp) };
 }

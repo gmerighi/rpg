@@ -1,7 +1,7 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, ETAPA_FLORESTA, ETAPA_FIM, lutaSolta } from '../dados.js';
-import { jogo, salvar, abrirBau, fimPendente } from '../progresso.js';
+import { jogo, salvar, abrirBau, fimPendente, apagarLuta } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { casaItem, bau, fumaca, contador } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
@@ -14,6 +14,8 @@ import { explorar } from '../partidas.js';
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
 const vencidos = new Map(); // índice do grupo -> quando foi vencido (só nesta sessão)
+// Os dados de uma luta solta: `n` é o índice do grupo em mapa.json (o título os remonta para retomar a luta).
+export const lutaDoMapa = (n, grupo) => ({ solta: lutaSolta(grupo), n, aoVencer: () => vencidos.set(n, Date.now()) });
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
 export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
@@ -23,6 +25,7 @@ export class Mapa extends Phaser.Scene {
   create() {
     entrar(this);
     explorar();
+    apagarLuta(); // no mapa não há luta em curso, seja como for que se tenha saído dela
     const m = this.cache.json.get('mapa');
     clima(this, jogo.brasas ? 'forja' : 'misterio');
     this.add.image(0, 0, 'mapa').setOrigin(0).setDisplaySize(m.largura, m.altura).setDepth(-10);
@@ -154,7 +157,7 @@ export class Mapa extends Phaser.Scene {
 
     this.trava = this.trava.filter((q) => eu.dist(q) < 120);
     const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q));
-    if (s) { this.sair('Turnos', { solta: lutaSolta(s.grupo), aoVencer: () => vencidos.set(s.i, Date.now()) }); return; }
+    if (s) { this.sair('Turnos', lutaDoMapa(s.i, s.grupo)); return; }
     const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
     if (b) { this.abrir(b); return; }
     const acao = eu.acao();
