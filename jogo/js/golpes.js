@@ -2,12 +2,16 @@
 // As artes saem de ferramentas/recortar_golpes.py: as poses de cada slime e os efeitos, quase todos virados para a esquerda.
 import { espera, tween } from './interface.js';
 import { tocar } from './som.js';
-import { pular, efeito, respirar, pararRespiro, posar } from './combate.js';
+import { INIMIGOS } from './dados.js';
+import { pular, efeito, numero, projetil, respirar, pararRespiro, posar } from './combate.js';
 
 export const POSES_MONSTROS = {
   'green-slime': ['dano', 'encher', 'cuspir', 'armar', 'bater'],
   'blue-slime': ['dano', 'armar', 'bater', 'boca', 'cheio'],
   'red-slime': ['dano', 'encher', 'cuspir', 'armar', 'bracos'],
+  'goblin-scout': ['dano', 'armar', 'bater', 'caido'],
+  'hopper-goblin': ['dano', 'agachar', 'salto', 'bater', 'caido'],
+  'goblin-mage': ['dano', 'erguer', 'atirar', 'caido'],
 };
 // quadros por segundo de cada efeito, todos com 4 quadros
 export const FX_MONSTROS = { cuspe: 14, acido: 9, 'gosma-azul': 9, punho: 14, brasa: 12, 'chicote-verde': 14, 'chicote-azul': 14, fusao: 8 };
@@ -95,7 +99,7 @@ export async function erguerMartelo(scene, u) {
 export function desfazerMartelo(scene, u) {
   if (!u.arma) return;
   u.arma = u.base = null;
-  respingar(scene, u.tex === 'red-slime' ? 'brasa' : 'gosma-azul', u.spr.x, u.spr.y - u.alt * 0.7, 0.6);
+  if (!INIMIGOS[u.tex].goblin) respingar(scene, u.tex === 'red-slime' ? 'brasa' : 'gosma-azul', u.spr.x, u.spr.y - u.alt * 0.7, 0.6);
   if (u.vivo) posar(u);
 }
 export async function martelar(scene, u, alvo, aoAcertar) {
@@ -215,4 +219,112 @@ export async function chover(scene, u, pontos) {
     scene.time.delayedCall(170, () => { b.setTexture('fx-brasa-4'); scene.tweens.add({ targets: b, alpha: 0, delay: 250, duration: 350, onComplete: () => b.destroy() }); });
   }));
   murchar(scene, u);
+}
+
+// ---- golpes dos goblins ----
+// Corre até ficar colado no alvo, faz `no` e volta para onde estava.
+async function investir(scene, u, alvo, no, longe = 92) {
+  const x0 = u.spr.x, y0 = u.spr.y, lado = alvo.spr.x > x0 ? -1 : 1; // de que lado do alvo ele para
+  pararRespiro(u);
+  virar(u, alvo.spr.x);
+  u.spr.setDepth(alvo.spr.y + 1);
+  await tween(scene, { targets: u.spr, x: alvo.spr.x + lado * longe, y: alvo.spr.y + 1, duration: 300, ease: 'Sine.easeInOut' });
+  await no(lado);
+  posar(u);
+  virar(u, x0);
+  await tween(scene, { targets: u.spr, x: x0, y: y0, duration: 300, ease: 'Sine.easeInOut' });
+  u.spr.setFlipX(false).setDepth(y0);
+  if (u.vivo && !u.respiro) respirar(scene, u);
+}
+// Uma estocada: arma, avança e corta. `antes`: quanto fica armando.
+async function estocar(scene, u, alvo, aoAcertar, lado, antes = 180) {
+  const x = u.spr.x;
+  posar(u, scene.textures.exists(`${u.tex}-armar`) ? 'armar' : 'agachar');
+  await espera(scene, antes);
+  posar(u, 'bater');
+  await tween(scene, { targets: u.spr, x: x - lado * 30, duration: 90, ease: 'Quad.easeIn' });
+  tocar(scene, 'adaga');
+  const p = peito(alvo);
+  efeito(scene, 'warrior', p.x, p.y, 0.65);
+  return { golpe: aoAcertar(alvo), x };
+}
+export async function facada(scene, u, alvo, aoAcertar, longe) {
+  await investir(scene, u, alvo, async (lado) => { await (await estocar(scene, u, alvo, aoAcertar, lado)).golpe; await espera(scene, 100); }, longe);
+}
+export async function duplo(scene, u, alvo, aoAcertar) {
+  await investir(scene, u, alvo, async (lado) => {
+    const um = await estocar(scene, u, alvo, aoAcertar, lado);
+    await espera(scene, 130);
+    u.spr.x = um.x;
+    const dois = await estocar(scene, u, alvo, aoAcertar, lado, 110);
+    await Promise.all([um.golpe, dois.golpe]);
+  });
+}
+// Salto: numa vez agacha (`u.base` guarda a pose e `u.arma` avisa a luta, como no martelo), na outra cai no alvo.
+export async function agachar(scene, u) {
+  pararRespiro(u);
+  u.arma = true; u.base = 'agachar';
+  posar(u);
+  tocar(scene, 'gosma', 0.25);
+  await tween(scene, { targets: u.spr, scaleY: u.esc * 0.9, duration: 160, yoyo: true, hold: 160 });
+  if (u.vivo) respirar(scene, u);
+}
+export async function saltar(scene, u, alvo, aoAcertar) {
+  const x0 = u.spr.x, y0 = u.spr.y, { x, y } = alvo.spr;
+  pararRespiro(u);
+  posar(u, 'agachar');
+  virar(u, x);
+  await espera(scene, 160);
+  posar(u, 'salto');
+  u.arma = u.base = null;
+  await pular(scene, u, x + (x0 > x ? 70 : -70), y + 1, 170, 420);
+  posar(u, 'bater');
+  tocar(scene, 'marreta', 0.8);
+  scene.cameras.main.shake(200, 0.008);
+  efeito(scene, 'dwarf', x, y, 0.8);
+  await aoAcertar(alvo);
+  await espera(scene, 100);
+  posar(u);
+  virar(u, x0);
+  await pular(scene, u, x0, y0);
+  u.spr.setFlipX(false).setDepth(y0);
+}
+// Moedas voando de um para o outro, e a conta em cima de quem perdeu ou recebeu (o contador não aparece na luta).
+export function moedas(scene, de, para, n, sinal) {
+  tocar(scene, 'item', 0.5);
+  const a = peito(de), b = peito(para), quem = sinal < 0 ? de : para;
+  for (let i = 0; i < n; i++) {
+    const m = scene.add.image(a.x, a.y, 'icone-moeda').setDisplaySize(30, 30).setDepth(8900);
+    scene.tweens.add({ targets: m, x: b.x, y: b.y, delay: i * 70, duration: 420, ease: 'Sine.easeIn', onComplete: () => m.destroy() });
+  }
+  const x = quem.spr.x + 46, y = quem.spr.y - quem.alt - 26;
+  numero(scene, x, y, `${sinal < 0 ? '-' : '+'}${n}`, false, false, '#f2c46b');
+  const ic = scene.add.image(x + 46, y, 'icone-moeda').setDisplaySize(34, 34).setDepth(9000);
+  scene.tweens.add({ targets: ic, y: y - 70, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => ic.destroy() });
+}
+
+// ---- golpes do Goblin Mago ----
+// Ergue o cajado e segura até soltar (`u.base`).
+export async function erguerCajado(scene, u) {
+  tocar(scene, 'fogo', 0.35);
+  u.base = 'erguer';
+  pararRespiro(u);
+  posar(u);
+  await tween(scene, { targets: u.spr, scaleY: u.esc * 1.08, duration: 160, yoyo: true });
+  if (u.vivo) respirar(scene, u);
+}
+// Solta o fogo em cada ponto de `pontos`; `k`: tamanho da bola.
+export async function atirarFogo(scene, u, pontos, k = 1.4) {
+  virar(u, pontos[0].x);
+  posar(u, 'atirar');
+  tocar(scene, 'fogo', 0.7);
+  const x = u.spr.x + (u.spr.flipX ? 1 : -1) * u.alt * 0.25, y = u.spr.y - u.alt * 0.65;
+  await Promise.all(pontos.map(async (p, i) => {
+    if (i) await espera(scene, i * 40);
+    await projetil(scene, 'bola-de-fogo', x, y, p.x, p.y, k);
+    efeito(scene, 'mage', p.x, p.y, pontos.length > 1 ? 0.8 : k);
+  }));
+  u.base = null;
+  if (u.vivo) posar(u);
+  u.spr.setFlipX(false);
 }

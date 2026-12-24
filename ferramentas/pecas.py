@@ -1,9 +1,11 @@
-"""Desenha poções, baús, ícones e lugares de equipar da interface. Uso: uv run --with pillow --with playwright python ferramentas/pecas.py
+"""Desenha poções, baús, ícones e lugares de equipar da interface. Uso: uv run --with pillow --with playwright python ferramentas/pecas.py [nome ...]
+Com nomes (ex.: pocao-mana), desenha só esses e não mexe nas outras imagens.
 
 Sai em jogo/img/pecas. Traço escuro e grosso, luz de cima à esquerda, como nas armas. Arte do Gemini com o mesmo nome entra no lugar.
 """
 import base64
 import io
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -19,30 +21,62 @@ def grad(i, *cores, x2=0, y2=1):
     return f'<linearGradient id="{i}" x1="0" y1="0" x2="{x2}" y2="{y2}">' + ''.join(f'<stop offset="{k / (len(cores) - 1):.2f}" stop-color="{c}"/>' for k, c in enumerate(cores)) + '</linearGradient>'
 
 
-def pocao(corpo, pescoco, nivel, claro, meio, escuro, emblema):
-    """corpo: contorno do vidro; pescoco: (x, y, largura, altura); nivel: altura do líquido."""
-    x, y, w, h = pescoco
-    return f'''<defs>{OURO}{grad('liq', claro, meio, escuro)}{grad('rolha', '#c99360', '#7a4a26')}<clipPath id="v"><path d="{corpo}"/></clipPath>
-<radialGradient id="luz" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
-<path d="M{x + 5} {y - 26} H{x + w - 5} L{x + w - 9} {y + 8} H{x + 9} Z" fill="url(#rolha)" {T}/>
-<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="#8fa6b5" {T}/>
-<path d="{corpo}" fill="#40505e" {T}/>
-<g clip-path="url(#v)"><path d="M0 {nivel} Q64 {nivel - 12} 128 {nivel} T256 {nivel} V256 H0 Z" fill="url(#liq)"/><path d="M0 {nivel} Q64 {nivel - 12} 128 {nivel} T256 {nivel}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5"/>
-<rect width="256" height="256" fill="url(#luz)"/><circle cx="160" cy="{nivel + 28}" r="6" fill="#fff" opacity=".5"/><circle cx="145" cy="{nivel + 46}" r="4" fill="#fff" opacity=".4"/></g>
-<path d="{corpo}" fill="none" {T}/>
-<rect x="{x - 7}" y="{y + h - 14}" width="{w + 14}" height="17" rx="5" fill="url(#ouro)" {T}/>{emblema}'''
+M = 'stroke="#140b0e" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"'  # traço dos detalhes, mais fino que o do contorno
+METAL = '<linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a5220"/><stop offset=".22" stop-color="#ffedb8"/><stop offset=".5" stop-color="#e0a548"/><stop offset=".8" stop-color="#9a5f22"/><stop offset="1" stop-color="#5f3412"/></linearGradient>'
 
 
-E = 'fill="#fff4dc" stroke="#140b0e" stroke-width="6" stroke-linejoin="round"'
-CORACAO = f'<path d="M128 208 C92 184 88 160 104 151 C116 145 126 153 128 162 C130 153 140 145 152 151 C168 160 164 184 128 208 Z" {E}/>'
-PUNHAL = f'<path d="M128 122 L139 140 V176 H154 V188 H136 V208 H120 V188 H102 V176 H117 V140 Z" {E}/>'
-ESCUDO = f'<path d="M100 144 Q128 146 128 136 Q128 146 156 144 V170 Q154 196 128 208 Q102 196 100 170 Z" {E}/>'
-RAIO = f'<path d="M138 118 L108 168 H126 L118 208 L150 154 H131 Z" {E}/>'
+def pocao(corpo, boca, nivel, cores, armacao, tampa, emblema, medalha=(128, 176)):
+    """corpo: contorno do vidro; boca: (y, meia largura) do gargalo; nivel: altura do líquido; cores: do claro ao escuro;
+    armacao: (ouro na frente do vidro, pé); tampa: cristal, com a base em y=50; emblema: desenho de 48 px em volta de 0,0."""
+    claro, vivo, meio, escuro = cores
+    y, m = boca
+    mx, my = medalha
+    faiscas = ''.join(f'<circle cx="{a}" cy="{b}" r="{r}" fill="{c}" opacity="{o}"/>' for a, b, r, c, o in (
+        (84, 206, 4, claro, .9), (174, 204, 5, claro, .8), (164, 146, 4, '#fff', .8), (92, 150, 3.5, '#fff', .75), (182, 176, 3, '#fff', .7), (112, 222, 3, '#fff', .6)))
+    return f"""<defs>{OURO}{METAL}{grad('cristal', '#fff', claro, vivo, escuro)}<clipPath id="v"><path d="{corpo}"/></clipPath>
+<radialGradient id="liq" gradientUnits="userSpaceOnUse" cx="128" cy="196" r="104"><stop offset="0" stop-color="{claro}"/><stop offset=".38" stop-color="{vivo}"/><stop offset=".72" stop-color="{meio}"/><stop offset="1" stop-color="{escuro}"/></radialGradient>
+<radialGradient id="esmalte" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="{meio}"/><stop offset="1" stop-color="{escuro}"/></radialGradient>
+<linearGradient id="vidro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dcecf5"/><stop offset=".45" stop-color="#6c8595"/><stop offset="1" stop-color="#2b3844"/></linearGradient></defs>
+{tampa}{armacao[1]}
+<path d="{corpo}" fill="url(#vidro)" {T}/>
+<g clip-path="url(#v)"><rect y="0" width="256" height="{nivel}" fill="#1c1a24" opacity=".5"/>
+<rect y="{nivel}" width="256" height="256" fill="url(#liq)"/><ellipse cx="128" cy="{nivel}" rx="92" ry="9" fill="{claro}"/><ellipse cx="128" cy="{nivel + 3}" rx="92" ry="7" fill="{vivo}"/>
+<path d="M52 212 C84 176 78 160 116 152 S176 142 206 {nivel + 6} M66 232 C120 226 176 222 200 168" fill="none" stroke="{claro}" stroke-opacity=".5" stroke-width="7" stroke-linecap="round"/>{faiscas}
+<path d="{corpo}" fill="none" stroke="#e6f4fb" stroke-opacity=".38" stroke-width="24"/><path d="{corpo}" fill="none" stroke="{escuro}" stroke-opacity=".5" stroke-width="13" transform="translate(-3 -4)"/></g>
+<path d="{corpo}" fill="none" {T}/>{armacao[0]}
+<path d="M{128 - m} {y} H{128 + m} V{y + 34} H{128 - m} Z" fill="url(#vidro)" {M}/><path d="M{128 - m + 9} {y + 6} V{y + 26}" stroke="#fff" stroke-opacity=".8" stroke-width="5" stroke-linecap="round"/>
+<rect x="{128 - m - 8}" y="{y - 6}" width="{2 * m + 16}" height="13" rx="6" fill="url(#metal)" {M}/>
+<rect x="{128 - m - 10}" y="{y + 27}" width="{2 * m + 20}" height="17" rx="7" fill="url(#metal)" {M}/>
+<circle cx="{mx}" cy="{my}" r="40" fill="url(#metal)" {M}/><circle cx="{mx}" cy="{my}" r="31" fill="url(#esmalte)" stroke="#5f3412" stroke-width="3"/>
+<path d="M{mx - 30} {my - 19} A35 35 0 0 1 {mx - 5} {my - 35}" fill="none" stroke="#fff8dc" stroke-width="4" stroke-linecap="round"/><g transform="translate({mx} {my}) scale(1.12)">{emblema}</g>"""
+
+
+E = 'fill="#fff3cf" stroke="#140b0e" stroke-width="4" stroke-linejoin="round"'
+CORACAO = f'<path d="M0 21 C-22 7 -25 -8 -14 -15 C-7 -19 -1 -14 0 -8 C1 -14 7 -19 14 -15 C25 -8 22 7 0 21 Z" {E}/>'
+PUNHAL = f'<path d="M0 -25 L7 -14 V6 H15 V13 H5 V24 H-5 V13 H-15 V6 H-7 V-14 Z" {E}/>'
+ESCUDO = f'<path d="M-18 -16 Q-6 -15 0 -21 Q6 -15 18 -16 V0 Q16 15 0 23 Q-16 15 -18 0 Z" {E}/><path d="M0 -14 V15" stroke="#8a4f1c" stroke-width="4"/>'
+RAIO = f'<path d="M7 -25 L-14 4 H-2 L-7 25 L15 -6 H3 Z" {E}/>'
+ESTRELA = f'<path d="M0 -25 L6 -6 L25 0 L6 6 L0 25 L-6 6 L-25 0 L-6 -6 Z" {E}/>'
+C = f'fill="url(#cristal)" {T}'
+G = f'fill="url(#metal)" {M}'
+FIO = 'fill="none" stroke-linecap="round" stroke-linejoin="round"'
+arame = lambda d: f'<path d="{d}" {FIO} stroke="#140b0e" stroke-width="16"/><path d="{d}" {FIO} stroke="#d79a40" stroke-width="8"/><path d="{d}" {FIO} stroke="#ffedb8" stroke-width="2.5" transform="translate(-1.5 -1.5)"/>'  # filete de ouro, com contorno e luz
 POCOES = {
-    'pocao-vida': pocao('M108 82 V98 C66 110 46 140 46 170 C46 212 82 238 128 238 C174 238 210 212 210 170 C210 140 190 110 148 98 V82 Z', (106, 48, 44, 44), 134, '#ff8f7e', '#d92b3a', '#6e0d22', CORACAO),
-    'pocao-forca': pocao('M108 82 V104 L48 216 Q42 238 64 238 H192 Q214 238 208 216 L148 104 V82 Z', (106, 48, 44, 44), 142, '#ffd27a', '#f2701c', '#7d2408', PUNHAL),
-    'pocao-protecao': pocao('M106 82 V96 H74 Q54 96 54 116 V208 Q54 238 84 238 H172 Q202 238 202 208 V116 Q202 96 182 96 H150 V82 Z', (104, 48, 48, 44), 124, '#9fdcff', '#2f7fd6', '#12306e', ESCUDO),
-    'pocao-rapidez': pocao('M110 76 V92 C84 104 78 122 78 142 V206 C78 228 98 240 128 240 C158 240 178 228 178 206 V142 C178 122 172 104 146 92 V76 Z', (108, 42, 40, 44), 118, '#c9f58a', '#4fae3a', '#154a22', RAIO),
+    'pocao-vida': pocao('M106 80 V96 C62 108 42 138 42 168 C42 210 80 236 128 236 C176 236 214 210 214 168 C214 138 194 108 150 96 V80 Z', (54, 20), 130, ('#ffc2a8', '#ff4a4a', '#c4142c', '#4a0618'),
+        (arame('M94 104 C64 118 50 142 54 168 C58 190 74 200 92 192') + arame('M162 104 C192 118 206 142 202 168 C198 190 182 200 164 192'), f'<path d="M84 228 H172 L186 248 H70 Z" {G}/>'),
+        f'<path d="M128 52 C92 34 94 6 112 6 C122 6 127 13 128 19 C129 13 134 6 144 6 C162 6 164 34 128 52 Z" {C}/><path d="M108 16 Q104 24 112 32" {FIO} stroke="#fff" stroke-width="4"/>', CORACAO),
+    'pocao-forca': pocao('M106 80 V104 L42 212 Q36 236 62 236 H194 Q220 236 214 212 L150 104 V80 Z', (54, 20), 138, ('#fff0a0', '#ffa62e', '#e2560f', '#5c1804'),
+        (f'<path d="M34 238 L42 200 L62 214 L78 238 Z M222 238 L214 200 L194 214 L178 238 Z" {G}/>' + arame('M98 118 L64 176') + arame('M158 118 L192 176'), f'<path d="M50 230 H206 L212 248 H44 Z" {G}/>'),
+        f'<path d="M128 4 C132 18 152 22 150 38 Q148 52 128 52 Q108 52 106 38 C106 28 114 26 114 16 C122 18 126 14 128 4 Z" {C}/><path d="M128 26 Q138 36 128 46 Q118 38 128 26 Z" fill="#fff6c8"/>', PUNHAL, (128, 184)),
+    'pocao-protecao': pocao('M104 80 V94 H72 Q50 94 50 116 V206 Q50 236 82 236 H174 Q206 236 206 206 V116 Q206 94 184 94 H152 V80 Z', (52, 22), 120, ('#d6f4ff', '#58b4ff', '#1f63c4', '#0b2154'),
+        (f'<path d="M44 122 V104 Q46 88 64 88 H86 L78 104 Q62 106 60 122 Z M212 122 V104 Q210 88 192 88 H170 L178 104 Q194 106 196 122 Z M44 204 V224 Q48 242 68 242 H90 L80 226 Q62 224 60 204 Z M212 204 V224 Q208 242 188 242 H166 L176 226 Q194 224 196 204 Z" {G}/>' + arame('M56 176 H90') + arame('M166 176 H200'), ''),
+        f'<path d="M100 50 L92 18 L112 30 L128 6 L144 30 L164 18 L156 50 Z" {C}/><circle cx="128" cy="38" r="6" fill="#fff"/>', ESCUDO),
+    'pocao-rapidez': pocao('M108 76 V92 C82 104 74 122 74 144 V204 C74 228 96 238 128 238 C160 238 182 228 182 204 V144 C182 122 174 104 148 92 V76 Z', (50, 18), 116, ('#f4ffb0', '#8ee23c', '#2f9a2c', '#0b3a1a'),
+        (f'<path d="M80 132 Q48 128 22 96 Q26 124 42 138 Q32 138 24 134 Q32 156 52 162 Q44 164 38 162 Q52 182 82 178 Z M176 132 Q208 128 234 96 Q230 124 214 138 Q224 138 232 134 Q224 156 204 162 Q212 164 218 162 Q204 182 174 178 Z" {G}/>', f'<path d="M92 230 H164 L176 249 H80 Z" {G}/>'),
+        f'<path d="M128 2 L146 28 L138 50 H118 L110 28 Z" {C}/><path d="M128 8 V48 M112 28 H144" stroke="#fff" stroke-opacity=".7" stroke-width="3"/>', RAIO, (128, 180)),
+    'pocao-mana': pocao('M106 80 V98 L54 136 Q40 148 42 166 Q44 184 60 198 L104 232 Q128 246 152 232 L196 198 Q212 184 214 166 Q216 148 202 136 L150 98 V80 Z', (54, 20), 126, ('#f0dcff', '#a77bff', '#5a35d6', '#1a0d54'),
+        (arame('M98 110 L62 140 Q50 152 54 168') + arame('M158 110 L194 140 Q206 152 202 168') + f'<path d="M94 222 L128 206 L162 222 L150 240 Q128 252 106 240 Z" {G}/>', ''),
+        f'<path d="M142 2 A26 26 0 1 0 154 42 A19 19 0 0 1 142 2 Z" {C}/><path d="M158 6 L161 14 L169 17 L161 20 L158 28 L155 20 L147 17 L155 14 Z" fill="#fff" stroke="#140b0e" stroke-width="2"/>', ESTRELA, (128, 166)),
 }
 
 
@@ -80,6 +114,12 @@ ICONES = {
     'mapa': f'<path d="M24 62 L92 34 L164 62 L232 34 V194 L164 222 L92 194 L24 222 Z" {O}/><path d="M92 34 V194 M164 62 V222" fill="none" {T}/><path d="M50 172 L74 150 M112 142 L136 154 M186 128 L210 104 M210 128 L186 104" fill="none" stroke="#8f1f1a" stroke-width="13" stroke-linecap="round"/>',
     'inicio': f'<path d="M128 28 L236 122 H204 V226 H52 V122 H20 Z" {O}/><path d="M104 226 V160 Q104 146 128 146 Q152 146 152 160 V226 Z" fill="#3a2226" {T}/>',
     'moeda': f'<circle cx="128" cy="128" r="100" {O}/><circle cx="128" cy="128" r="74" fill="none" stroke="#8a5a26" stroke-width="8"/><path d="M70 104 H186 V122 Q164 124 156 138 V152 H170 V172 H86 V152 H100 V138 Q88 124 70 122 Z" fill="#8a4f1c"/>',
+    # avisos e botões da luta
+    'roubo': f'<defs>{grad("couro", "#d29a5c", "#8f5a2c", "#4f2c14")}</defs><path d="M96 82 C44 108 26 150 32 190 Q38 234 92 236 H164 Q218 234 224 190 C230 150 212 108 160 82 Z" fill="url(#couro)" {T}/><path d="M92 74 L70 32 Q92 42 104 28 Q116 42 128 28 Q140 42 152 28 Q164 42 186 32 L164 74 Z" fill="url(#couro)" {T}/><path d="M84 74 H172 V90 H84 Z" {O}/><path d="M58 150 Q66 122 88 108" fill="none" stroke="#ffe0b0" stroke-opacity=".6" stroke-width="8" stroke-linecap="round"/><circle cx="128" cy="166" r="42" {O}/><circle cx="128" cy="166" r="28" fill="none" stroke="#8a5a26" stroke-width="5"/><path d="M108 152 H148 V160 Q138 162 136 170 V176 H142 V184 H114 V176 H120 V170 Q118 162 108 160 Z" fill="#8a4f1c"/>',
+    'atordoado': f'<ellipse cx="128" cy="150" rx="102" ry="46" fill="none" stroke="#140b0e" stroke-width="22"/><ellipse cx="128" cy="150" rx="102" ry="46" fill="none" stroke="#fff0b8" stroke-width="8"/>' + ''.join(f'<path transform="translate({x} {y}) scale({k}) rotate({r})" d="M0 -40 L11 -14 L39 -11 L18 7 L25 35 L0 20 L-25 35 L-18 7 L-39 -11 L-11 -14 Z" {O}/>' for x, y, k, r in ((128, 78, 1.35, 0), (52, 166, 1.1, -14), (204, 166, 1.1, 14))),
+    'alvo': f'<defs>{grad("rubro", "#ffb09c", "#e8493c", "#8a1a1e")}</defs><path d="M20 98 H132 V44 L240 128 L132 212 V158 H20 L48 128 Z" fill="url(#rubro)" {T}/><path d="M42 110 H144 V74 L192 112" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
+    'voltar': f'<path d="M114 36 L20 122 L114 208 V158 C168 154 206 172 234 220 C236 142 192 88 114 86 Z" {O}/><path d="M102 64 L42 120 M124 98 C158 100 184 114 200 138" fill="none" stroke="#fffbe8" stroke-opacity=".75" stroke-width="7" stroke-linecap="round"/>',
+    'defender': f'<defs>{grad("aco", "#f2f6fa", "#9fb0bf", "#4b5a69")}{grad("campo", "#5fb0ff", "#2563b8", "#0f2c66")}</defs><path d="M30 50 Q90 52 128 20 Q166 52 226 50 V122 Q220 196 128 240 Q36 196 30 122 Z" fill="url(#aco)" {T}/><path d="M56 74 Q98 74 128 52 Q158 74 200 74 V122 Q194 178 128 210 Q62 178 56 122 Z" fill="url(#campo)" stroke="#140b0e" stroke-width="5"/><path d="M128 78 L142 116 L180 128 L142 140 L128 182 L114 140 L76 128 L114 116 Z" {O}/><path d="M46 68 Q86 68 114 48" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>',
     'chave': f'<g transform="rotate(-45 128 128)"><path fill-rule="evenodd" d="M70 78 A50 50 0 1 0 116 146 H176 V174 H198 V146 H214 V166 H238 V112 H116 A50 50 0 0 0 70 78 Z M70 106 A22 22 0 1 1 69.9 106 Z" {O}/></g>',
 }
 
@@ -112,6 +152,8 @@ if __name__ == '__main__':
         tudo[f'{nome}-aberto'] = bau(corpo, faixa, True, brilho, nome == 'bau-forja')
     tudo |= {f'icone-{n}': f'<defs>{OURO}</defs>{m}' for n, m in ICONES.items()}
     tudo |= {f'lugar-{n}': m for n, m in LUGARES.items()}
+    if sys.argv[1:]:
+        tudo = {n: tudo[n] for n in sys.argv[1:]}
     # tudo numa página e numa foto só: o Chrome desta máquina fecha sozinho em 30 s
     col = 6
     url = lambda m: 'data:image/svg+xml;base64,' + base64.b64encode(svg(m).encode()).decode()

@@ -6,28 +6,36 @@ export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf'];
 // vida/atk no nível 1; vel decide a ordem dos turnos; alc e mov valem no modo tático (em casas)
 // `hab.tatico`: a habilidade em área na luta do chefe, que acerta amigos também. `mira`: escolhe a casa; `volta`: em torno de si.
 // `apoio`: habilidades do modo tático que valem para o lado inteiro, liberadas por nível. Duram `turnos` vezes dos inimigos.
+// `mp`: o MP no nível 1; `custo`: o MP que a habilidade gasta. Vida e MP passam de uma luta para a outra (progresso.js).
 // `ataques`: só para quem tem mais de um; `perto` vai até o alvo. No tático, o Ladino usa a adaga em alvo encostado e o arco de longe.
 export const HEROIS = {
   warrior: {
-    nome: 'Guerreiro', tipo: 'corte', vida: 60, atk: 12, vel: 8, alc: 1, mov: 4, hab: { nome: 'Golpe forte', mult: 1.9, golpes: 1 },
+    nome: 'Guerreiro', tipo: 'corte', vida: 60, mp: 16, atk: 12, vel: 8, alc: 1, mov: 4, hab: { nome: 'Golpe forte', custo: 6, mult: 1.9, golpes: 1 },
     apoio: [
-      { id: 'muralha', nome: 'Muralha', nivel: 2, usos: 1, em: 'amigos', turnos: 2, corte: 0.4 }, // tira 40% do dano de todos
-      { id: 'provocar', nome: 'Provocar', nivel: 3, usos: 2, em: 'inimigos', turnos: 1 }, // os inimigos vão atrás de quem provocou
+      { id: 'muralha', nome: 'Muralha', nivel: 2, custo: 8, em: 'amigos', turnos: 2, corte: 0.4 }, // tira 40% do dano de todos
+      { id: 'provocar', nome: 'Provocar', nivel: 3, custo: 4, em: 'inimigos', turnos: 1 }, // os inimigos vão atrás de quem provocou
     ],
   },
-  mage: { nome: 'Mago', tipo: 'fogo', vida: 38, atk: 9, vel: 10, alc: 3, mov: 3, hab: { nome: 'Chama', mult: 1.1, golpes: 1, todos: true, tatico: { mult: 1.7, area: 'mira', raio: 1 } } },
+  mage: { nome: 'Mago', tipo: 'fogo', vida: 38, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3, hab: { nome: 'Chama', custo: 10, mult: 1.1, golpes: 1, todos: true, tatico: { mult: 1.7, area: 'mira', raio: 1 } } },
   rogue: {
-    nome: 'Ladino', tipo: 'perfuracao', vida: 45, atk: 10, vel: 12, alc: 3, mov: 4, hab: { nome: 'Flecha dupla', mult: 0.85, golpes: 2 },
+    nome: 'Ladino', tipo: 'perfuracao', vida: 45, mp: 20, atk: 10, vel: 12, alc: 3, mov: 4, hab: { nome: 'Flecha dupla', custo: 6, mult: 0.85, golpes: 2 },
     ataques: [{ nome: 'Adaga', mult: 0.8, golpes: 1, perto: true, critico: { chance: 0.35, mult: 2.5 } }, { nome: 'Arco', mult: 1, golpes: 1 }],
   },
-  dwarf: { nome: 'Anão', tipo: 'impacto', vida: 70, atk: 11, vel: 6, alc: 1, mov: 3, hab: { nome: 'Martelada', mult: 1.8, golpes: 1, tatico: { mult: 1.6, area: 'volta', raio: 1 } } },
+  dwarf: { nome: 'Anão', tipo: 'impacto', vida: 70, mp: 16, atk: 11, vel: 6, alc: 1, mov: 3, hab: { nome: 'Martelada', custo: 6, mult: 1.8, golpes: 1, tatico: { mult: 1.6, area: 'volta', raio: 1 } } },
 };
-export const USOS_HABILIDADE = 2; // por luta
+export const MP_POR_NIVEL = 4;
+export const MP_DEFENDER = 3; // defender, na luta por turnos, devolve isto
+// Fração da vida máxima com que volta quem caiu numa vitória, e com que o grupo acorda na vila depois de perder.
+export const VIDA_CAIDO = 0.25, VIDA_DERROTA = 0.5;
 
 export const INIMIGOS = {
-  'green-slime': { nome: 'Slime Verde', xp: 8, vida: 44, atk: 9, vel: 7, alt: 90, golpes: ['acido', 'chicote'], fracos: ['nucleo', 'fogo', 'perfuracao'], forte: 'impacto' },
-  'blue-slime': { nome: 'Slime Azul', xp: 14, vida: 72, atk: 12, vel: 9, alt: 100, golpes: ['martelo', 'engolir'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'fogo' },
-  'red-slime': { nome: 'Slime Vermelho', vida: 310, atk: 17, vel: 7, alt: 150, chefe: true, forte: 'fogo' },
+  'green-slime': { nome: 'Slime Verde', xp: 8, moedas: 3, vida: 44, atk: 9, vel: 7, alt: 90, golpes: ['acido', 'chicote'], fracos: ['nucleo', 'fogo', 'perfuracao'], forte: 'impacto' },
+  'blue-slime': { nome: 'Slime Azul', xp: 14, moedas: 5, vida: 72, atk: 12, vel: 9, alt: 100, golpes: ['martelo', 'engolir'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'fogo' },
+  'red-slime': { nome: 'Slime Vermelho', moedas: 40, vida: 310, atk: 17, vel: 7, alt: 150, chefe: true, forte: 'fogo' },
+  // `goblin`: cai em vez de achatar, tem peito e pernas no lugar do núcleo e da base, e não se funde nem engole
+  'goblin-scout': { nome: 'Goblin Batedor', xp: 18, moedas: 6, vida: 60, atk: 13, vel: 10, alt: 108, golpes: ['facada', 'roubo'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'perfuracao', goblin: true },
+  'hopper-goblin': { nome: 'Goblin Saltador', xp: 22, moedas: 8, vida: 52, atk: 15, vel: 11, alt: 100, golpes: ['duplo', 'salto'], fracos: ['base', 'perfuracao', 'fogo'], forte: 'corte', goblin: true },
+  'goblin-mage': { nome: 'Goblin Mago', moedas: 60, vida: 540, atk: 18, vel: 8, alt: 150, chefe: true, forte: 'fogo', goblin: true },
 };
 
 // Golpes dos monstros na luta por turnos. Todo golpe é anunciado uma vez antes de sair.
@@ -37,21 +45,27 @@ export const GOLPES = {
   martelo: { nome: 'Martelo de gosma', mult: 2.1 }, // uma vez erguendo, outra batendo; atordoa quem não se defendeu
   engolir: { nome: 'Engolir', mult: 0.5, digere: 0.6 }, // prende até acertarem o núcleo; `digere`: fração do ataque a cada vez do monstro
   fusao: { nome: 'Fusão', ferido: 0.5, vida: 1.25, atk: 1.35 }, // Verde e Azul com até metade da vida viram um só; uma vez por luta
+  facada: { nome: 'Facada', mult: 1.2 },
+  roubo: { nome: 'Roubo', mult: 0.6, moedas: 5 }, // leva até `moedas`; voltam quando ele cai ou leva golpe no peito
+  duplo: { nome: 'Corte duplo', mult: 0.65, golpes: 2 }, // um aparo anula os dois
+  salto: { nome: 'Salto', mult: 2 }, // uma vez agacha, na outra cai; acertar as pernas dele agachado cancela
 };
 // Aparar: tocar até `janela` ms antes do golpe chegar anula o dano e o efeito, e quem aparou revida com `contra` vezes o ataque.
 export const APARAR = { janela: 240, contra: 1 };
 // Onde mirar. `mult`: dano; o efeito de cada parte está em turnos.js. A parte atingida fica fechada até a próxima vez do monstro.
 export const PARTES = {
   cabeca: { nome: 'Cabeça', mult: 0.9, erro: 0.45 }, // chance de o próximo golpe dele errar
-  nucleo: { nome: 'Núcleo', mult: 1 }, // interrompe martelo erguido (não dois seguidos do mesmo slime) e fusão, e solta quem foi engolido
-  base: { nome: 'Base', mult: 0.9 }, // joga a vez dele para o fim
+  nucleo: { nome: 'Núcleo', goblin: 'Peito', mult: 1 }, // interrompe martelo erguido (não dois seguidos do mesmo slime) e fusão, solta quem foi engolido e devolve moedas
+  base: { nome: 'Base', goblin: 'Pernas', mult: 0.9 }, // joga a vez dele para o fim e cancela o salto
 };
+// Cada monstro tem o seu ícone para cada parte (icones.js).
+export const iconeDaParte = (tex, p) => (PARTES[p] ? `${p}-${tex}` : p);
 export const FECHADA = 0.5; // com as três fechadas ainda dá para bater, com metade do dano e sem efeito
 
 // Fraquezas: a cada `ABATES` derrotados de um tipo, a próxima da lista `fracos` é revelada.
 export const ABATES = 10, POR_FRAQUEZA = 0.1, CORTE_FORTE = 0.7, DANO_MESTRE = 0.05;
 // Região do mapa: com todas as fraquezas dos seus monstros reveladas, o grupo ganha o Dano Mestre dela, que soma com os das outras.
-export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }];
+export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }, { monstros: ['goblin-scout', 'hopper-goblin'] }];
 export const reveladas = (abates, tex) => (INIMIGOS[tex].fracos ?? []).slice(0, Math.floor((abates[tex] ?? 0) / ABATES));
 export const mestres = (abates) => REGIOES.filter((r) => r.monstros.every((m) => reveladas(abates, m).length === INIMIGOS[m].fracos.length)).length;
 // Quanto o golpe rende: o ponto forte corta; a fraqueza já revelada soma, se o golpe acertar nela; o Dano Mestre vale contra chefe.
@@ -65,35 +79,71 @@ export const LUTAS = [
   { inimigos: ['green-slime', 'green-slime'], xp: 30 },
   { inimigos: ['green-slime', 'blue-slime', 'green-slime'], xp: 40, vida: 1.15, atk: 1.25 },
   { inimigos: ['blue-slime', 'green-slime', 'blue-slime'], xp: 60, item: 'espada-aco', vida: 1.5, atk: 1.8 },
+  { inimigos: ['goblin-scout', 'goblin-scout'], xp: 100, vida: 2.65, atk: 3.2 },
+  { inimigos: ['goblin-scout', 'hopper-goblin', 'goblin-scout'], xp: 120, vida: 1.6, atk: 2.35 },
+  { inimigos: ['hopper-goblin', 'goblin-scout', 'hopper-goblin'], xp: 150, vida: 1.6, atk: 2.45 },
 ];
 
-// Luta tática do chefe. Casas em [coluna, linha]; `obst` cobre o que estiver desenhado no fundo.
-export const CHEFE = {
-  xp: 80, cols: 12, linhas: 7, casa: 64, ox: 240, oy: 176,
-  obst: [],
-  herois: { warrior: [2, 2], dwarf: [2, 4], mage: [0, 3], rogue: [1, 5] },
-  chefe: [8, 2],
-  nivelBase: 3, vidaPorNivel: 0.2, // a vida em INIMIGOS vale até o nível em que a história chega aqui; cada nível farmado soma essa fração
-  reforco: { com: 0.5, tex: 'green-slime', em: [[11, 1], [11, 5]] }, // chega quando a vida cai a essa fração
-  // Golpes marcados no chão: acertam no turno seguinte quem ainda estiver na área. Revezam nesta ordem, um a cada dois turnos.
-  marcas: ['fogo', 'punho', 'chuva'],
-  fogo: { mult: 1.25, raio: 1 },
-  punho: { nome: 'Punho de magma', mult: 1.1 }, // faixa de duas casas, do chefe até a borda
-  chuva: { nome: 'Chuva de brasas', mult: 0.6, soltas: 4 }, // a casa de cada herói e mais algumas
+// O campo das lutas táticas, em casas [coluna, linha], e onde cada herói começa.
+export const CAMPO = { cols: 12, linhas: 7, casa: 64, ox: 240, oy: 176, herois: { warrior: [2, 2], dwarf: [2, 4], mage: [0, 3], rogue: [1, 5] } };
+
+// Os chefes. `modo`: o nome na contagem de partidas; `em`: a casa onde começa; `tam`: casas de lado; `obst` cobre o que estiver desenhado no fundo.
+// `nivelBase`: a vida em INIMIGOS vale até o nível em que a história chega aqui; cada nível farmado soma `vidaPorNivel`.
+// `marcas`: os golpes anunciados, que revezam nesta ordem, um a cada dois turnos. Os de área acertam no turno seguinte quem ainda estiver nela.
+export const CHEFES = {
+  'red-slime': {
+    tex: 'red-slime', modo: 'chefe', xp: 80, tam: 2, mov: 3, em: [8, 2], obst: [], nivelBase: 3, vidaPorNivel: 0.2,
+    reforco: { com: 0.5, tex: 'green-slime', em: [[11, 1], [11, 5]] }, // chega quando a vida cai a essa fração
+    marcas: ['fogo', 'punho', 'chuva'],
+    golpes: {
+      fogo: { mult: 1.25, raio: 1 },
+      punho: { nome: 'Punho de magma', mult: 1.1 }, // faixa de duas casas, do chefe até a borda
+      chuva: { nome: 'Chuva de brasas', mult: 0.6, soltas: 4 }, // a casa de cada herói e mais algumas
+    },
+  },
+  // Ataca de longe e se afasta de quem encosta. `basico`: o golpe de todo turno, quando tem alguém no alcance.
+  'goblin-mage': {
+    tex: 'goblin-mage', modo: 'chefe-2', xp: 150, brasa: 1, tam: 1, mov: 2, alc: 4, foge: true, em: [8, 3], obst: [], nivelBase: 5, vidaPorNivel: 0.2,
+    basico: { mult: 1.3 },
+    marcas: ['bola', 'parede', 'chamar'],
+    golpes: {
+      bola: { nome: 'Bola de fogo', mult: 1.7, raio: 1 },
+      parede: { nome: 'Parede de chamas', mult: 1.4, turnos: 2, resto: 0.7 }, // o fogo fica `turnos` e fere quem terminar nele
+      chamar: { nome: 'Chamar batedores', tex: 'goblin-scout', vivos: 2, em: [[11, 0], [11, 6], [6, 0], [6, 6]] }, // entram pelas bordas, até `vivos`
+    },
+  },
 };
+
+// A história, uma etapa por vitória: a luta ou o chefe que espera, o lugar (em LUGARES) e a conversa antes dele.
+// `item`: ao chegar ali o Anão mostra o que caiu na etapa anterior. Depois da última vem ETAPA_FIM.
+export const ETAPAS = [
+  { luta: LUTAS[0], lugar: 0, conversa: 'luta1' },
+  { luta: LUTAS[1], lugar: 1, conversa: 'luta2' },
+  { luta: LUTAS[2], lugar: 2, conversa: 'luta3' },
+  { chefe: CHEFES['red-slime'], lugar: 3, conversa: 'chefe', item: true },
+  { luta: LUTAS[3], lugar: 4, conversa: 'f2-luta1' },
+  { luta: LUTAS[4], lugar: 5, conversa: 'f2-luta2' },
+  { luta: LUTAS[5], lugar: 6, conversa: 'f2-luta3' },
+  { chefe: CHEFES['goblin-mage'], lugar: 7, conversa: 'f2-chefe' },
+];
+export const ETAPA_FLORESTA = 4; // a primeira da floresta: antes dela, a fase 1 acabou
+export const ETAPA_FIM = ETAPAS.length;
+
+// Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro. XP, moedas e itens não mudam.
+export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1 }, padrao: { nome: 'Padrão', vida: 1.3, atk: 1.3 }, dificil: { nome: 'Difícil', vida: 1.5, atk: 1.5 } };
 
 // Luta contra os slimes soltos no mapa: XP de cada um; o que cai está em DROP (itens.js).
 export const lutaSolta = (inimigos) => ({ inimigos, xp: inimigos.reduce((a, t) => a + INIMIGOS[t].xp, 0), solta: true });
 
-// XP acumulada para chegar a cada nível (posição 0 = nível 1). A história leva ao 3; o 4 e o 5 vêm de farmar no mapa.
-export const XP_NIVEL = [0, 60, 130, 330, 600];
+// XP acumulada para chegar a cada nível (posição 0 = nível 1). A história leva ao 3; do 4 ao 6 vêm de farmar no mapa.
+export const XP_NIVEL = [0, 60, 130, 330, 600, 950];
 export const nivelDe = (xp) => XP_NIVEL.filter((x) => xp >= x).length;
 // `veste`: o que o herói usa, { lugar: item }. `protecao` é a fração do dano que a armadura corta.
 export function atributos(cls, nivel, veste) {
   const h = HEROIS[cls], k = 1 + 0.18 * (nivel - 1);
-  return { vida: Math.round(h.vida * k), atk: Math.round(h.atk * k) + somaDe(veste, 'Ataque'), vel: h.vel, armadura: somaDe(veste, 'Armadura'), protecao: corteDe(somaDe(veste, 'Armadura')) };
+  return { vida: Math.round(h.vida * k), mp: h.mp + MP_POR_NIVEL * (nivel - 1), atk: Math.round(h.atk * k) + somaDe(veste, 'Ataque'), vel: h.vel, armadura: somaDe(veste, 'Armadura'), protecao: corteDe(somaDe(veste, 'Armadura')) };
 }
-export const vidaDoChefe = (nivel) => Math.round(INIMIGOS['red-slime'].vida * (1 + CHEFE.vidaPorNivel * Math.max(0, nivel - CHEFE.nivelBase)));
+export const vidaDoChefe = (nivel, tex = 'red-slime') => Math.round(INIMIGOS[tex].vida * (1 + CHEFES[tex].vidaPorNivel * Math.max(0, nivel - CHEFES[tex].nivelBase)));
 export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => nivel >= a.nivel);
 // Dano que de fato entra: a armadura vestida corta `protecao`, a defesa corta pela metade (turnos), a Muralha corta a sua fração (tático)
 // e a poção de proteção, a dela. Os cortes se multiplicam.
@@ -116,9 +166,10 @@ export function rolarGolpe(atk, g) {
   return { dano: rolar(atk, g.mult * (critico ? g.critico.mult : 1)), critico };
 }
 
-// Lugares da fase, um por etapa: a cada vitória o grupo avança para o próximo. O último volta à vila, ao amanhecer.
-// Todos saem da arte batalha-1, por recorte (ver ferramentas/preparar_jogo.py); a luz vai da noite ao amanhecer.
-// Ao chegar a arte da cidade 1, só o primeiro e o último mudam: `fundo` vira 'vila', com posições e contorno novos.
+// Lugares da história, um por etapa (o número do lugar é o da etapa), e a vila ao amanhecer, do fim da fase 1.
+// Os da vila saem da arte batalha-1, por recorte (ver ferramentas/preparar_jogo.py), e a luz vai da noite ao amanhecer;
+// os da floresta saem de floresta, floresta-2 e floresta-3, com a tarde caindo aos poucos.
+// `zoomLuta`: na luta o fundo cresce a partir de baixo, para a carroça e as estacas ficarem acima de quem luta.
 const CHAO = [[250, 215], [430, 215], [640, 195], [960, 215], [1090, 165], [1140, 190], [1030, 270], [980, 330], [1000, 430], [1010, 560],
   [900, 590], [730, 600], [640, 640], [380, 650], [250, 600], [230, 420]];
 const recortar = (x0, y0, espelhar) => ([x, y]) => [espelhar ? 1280 - (x - x0) * 1.6 : (x - x0) * 1.6, (y - y0) * 1.6];
@@ -126,10 +177,49 @@ const vila = {
   fundo: 'batalha-1', inicio: [430, 470], saida: [1010, 245], chao: CHAO,
   pessoas: { mage: [640, 270], rogue: [900, 430], dwarf: [600, 590] },
 };
+// a clareira de cada arte, fora das árvores, da carroça e das estacas
+const CLAREIRA = [[110, 390], [230, 340], [300, 305], [470, 300], [560, 255], [660, 215], [730, 220], [750, 255], [930, 265], [1090, 325],
+  [1180, 385], [1190, 520], [1070, 570], [930, 610], [870, 650], [640, 660], [360, 650], [250, 585], [110, 500]];
+const CLAREIRA_2 = [[60, 430], [200, 390], [360, 345], [430, 320], [700, 310], [720, 280], [780, 215], [900, 205], [970, 255], [1230, 265],
+  [1250, 420], [1210, 660], [900, 690], [400, 690], [200, 620], [60, 540]];
+const CLAREIRA_3 = [[40, 420], [200, 380], [420, 340], [440, 275], [700, 265], [760, 220], [890, 205], [920, 250], [1000, 320], [1060, 345],
+  [1240, 370], [1250, 650], [900, 690], [350, 690], [150, 620], [40, 520]];
 export const LUGARES = [
   { ...vila, tom: 0x7d8cc4, tomLuta: 0xa9b2dc },
   { fundo: 'lugar-2', inicio: [200, 540], saida: [870, 270], chao: CHAO.map(recortar(480, 80, false)), tom: 0x929ad2, tomLuta: 0xb4b9e2 },
   { fundo: 'lugar-3', inicio: [190, 540], saida: [850, 400], chao: CHAO.map(recortar(60, 60, true)), tom: 0xb39ccc, tomLuta: 0xcdbde0 },
   { fundo: 'lugar-4', inicio: [230, 420], saida: [960, 400], chao: CHAO.map(recortar(230, 180, true)), tom: 0xc4a6b8, tomLuta: 0xc9b6cc },
-  { ...vila, tom: 0xffe2c0, tomLuta: 0xffffff },
+  { fundo: 'floresta', inicio: [270, 540], saida: [930, 370], chao: CLAREIRA, tom: 0xfff2dc, tomLuta: 0xfff4e4, zoomLuta: 1.25 },
+  { fundo: 'floresta-2', inicio: [220, 560], saida: [1040, 370], chao: CLAREIRA_2, tom: 0xffe4c2, tomLuta: 0xffead0, zoomLuta: 1.25 },
+  { fundo: 'floresta-3', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xf4ceac, tomLuta: 0xf8dabe, zoomLuta: 1.25 },
+  { fundo: 'floresta', inicio: [330, 610], saida: [920, 420], chao: CLAREIRA, tom: 0xdcb8aa, tomLuta: 0xe8c8ba, zoomLuta: 1.25 },
 ];
+export const AMANHECER = { ...vila, tom: 0xffe2c0, tomLuta: 0xffffff };
+// Fundo das telas de fora da luta: o lugar onde a história está (no fim, o último).
+export const lugarDaEtapa = (etapa) => LUGARES[Math.min(etapa, LUGARES.length - 1)];
+
+// A vila de dia (cenas/cidade.js). Pontos medidos na arte em 1280x720; o mundo é essa arte vezes `escala`.
+// `chao`: onde se anda; `buracos`: o que há no meio dele (poço, bancos, bancas, casa).
+export const CIDADE = {
+  escala: 1.5,
+  chao: [[50, 376], [82, 380], [84, 381], [150, 382], [170, 357], [212, 342], [245, 346], [270, 340], [400, 334], [458, 312], [488, 314], [555, 300], [562, 284],
+    [606, 282], [668, 282], [740, 284], [790, 316], [840, 290], [855, 275], [935, 275], [940, 305], [952, 325], [955, 358], [972, 374], [1012, 386],
+    [1040, 404], [1072, 414], [1072, 545], [1054, 575], [1054, 605], [1090, 638], [1150, 670], [1190, 715], [1060, 715], [1015, 668], [1005, 630], [965, 644], [905, 678],
+    [892, 640], [888, 600], [862, 562], [820, 540], [768, 488], [722, 540], [700, 585], [690, 622], [662, 620], [646, 545], [615, 503], [590, 478],
+    [518, 525], [470, 562], [455, 598], [420, 592], [350, 584], [292, 590], [262, 578], [272, 540], [272, 505], [250, 480], [244, 462], [276, 448],
+    [298, 428], [332, 450], [405, 456], [412, 440], [406, 362], [310, 362], [296, 354], [240, 372], [150, 392], [60, 390]],
+  buracos: [
+    [[590, 385], [600, 345], [648, 328], [694, 350], [702, 420], [672, 440], [620, 440], [590, 418]], // poço
+    [[402, 324], [462, 322], [468, 342], [440, 358], [404, 350]], [[488, 280], [548, 278], [550, 310], [490, 312]], // bancos da taverna
+    [[842, 292], [878, 292], [880, 338], [842, 336]], [[892, 322], [948, 320], [950, 356], [894, 358]], // bigorna e canos
+    [[295, 488], [374, 446], [424, 476], [424, 552], [346, 562], [295, 540]], // banca de potes
+    [[874, 505], [878, 448], [918, 383], [1000, 392], [1060, 470], [1052, 530], [978, 556], [920, 522]], // casa
+    [[82, 312], [146, 312], [146, 376], [82, 376]], // mesa da tenda
+  ],
+  inicio: [915, 535], // perto do portão
+  moradores: {
+    maga: [225, 350], taverneira: [470, 318], anciao: [650, 300], aprendiz: [912, 305],
+    mercadora: [300, 448], guarda: [1042, 622], campones: [965, 378], menina: [1065, 430],
+  },
+  forja: [1350, 330], // canto do recorte da forja apagada, já no tamanho do mundo
+};

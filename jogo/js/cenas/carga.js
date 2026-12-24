@@ -4,11 +4,13 @@ import { L, A, COR } from '../cores.js';
 import { POSES, EFEITO_DE, PROJETEIS } from '../combate.js';
 import { ROUPAS } from '../itens.js';
 import { carregarPecas, carregarRoupas } from '../pecas.js';
+import { carregarIcones } from '../icones.js';
 import { carregarVestido, prepararVestido } from '../vestido.js';
 import { FX_MONSTROS, POSES_MONSTROS } from '../golpes.js';
 import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
 import { guardarParaOffline } from '../aparelho.js';
+import { MORADORES } from '../falas.js';
 
 export class Carga extends Phaser.Scene {
   constructor() { super('Carga'); }
@@ -25,14 +27,16 @@ export class Carga extends Phaser.Scene {
     // a versão no endereço faz a arte nova aparecer na hora: o servidor manda guardar imagem por 7 dias
     const img = (pasta, ...chaves) => chaves.forEach((k) => this.load.image(k, `img/${pasta}/${k}.webp?v=${VERSAO}`));
     const serie = (nome, n) => Array.from({ length: n }, (_, i) => `${nome}-${i + 1}`);
-    img('cenarios', 'batalha-1', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6');
-    img('mapa', 'mapa', ...[0, 1, 2, 3].map((i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
+    img('cenarios', 'batalha-1', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6', 'vila', 'vila-forja-apagada', 'floresta', 'floresta-2', 'floresta-3');
+    img('npcs', ...Object.keys(MORADORES).flatMap((q) => [q, `retrato-${q}`]), 'retrato-goblin-mage');
+    img('mapa', 'mapa', 'veu-floresta', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...POSES_MONSTROS[m].map((p) => `${m}-${p}`)]));
     for (const c of CLASSES) {
       img('itens', `arma-${c}-1`, `arma-${c}-5`);
     }
     carregarVestido(this);
     carregarPecas(this);
+    carregarIcones(this);
     carregarRoupas(this, ROUPAS);
     for (const e of Object.values(EFEITO_DE)) img('efeitos', ...serie(`fx-${e.nome}`, 5));
     for (const p of [...Object.keys(PROJETEIS), ...Object.keys(FX_MONSTROS)]) img('efeitos', ...serie(`fx-${p}`, 4));

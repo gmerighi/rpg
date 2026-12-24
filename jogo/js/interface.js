@@ -64,7 +64,7 @@ export function entrar(scene) {
   scene.cameras.main.fadeIn(350, 10, 7, 8);
 }
 
-// Abre a conversa por cima da cena atual; resolve quando a última fala termina.
+// Abre a conversa por cima da cena atual; resolve quando a última fala termina. `chave`: de CONVERSAS, ou as próprias falas.
 export function conversar(scene, chave) {
   scene.input.enabled = false;
   return new Promise((ok) => {
@@ -84,6 +84,7 @@ export function barra(g, x, y, w, h, frac, tipo) {
   if (h >= 14) g.lineStyle(2, COR.ouroN, 0.75).strokeRect(x - 3, y - 3, w + 6, h + 6);
 }
 export const barraVida = (g, x, y, w, h, frac, heroi) => barra(g, x, y, w, h, frac, heroi ? 'heroi' : 'inimigo');
+export const barraMp = (g, x, y, w, h, frac) => barra(g, x, y, w, h, frac, 'mp');
 
 export const espera = (scene, ms) => new Promise((r) => { scene.time.delayedCall(ms, r); });
 export const tween = (scene, cfg) => new Promise((r) => { scene.tweens.add({ ...cfg, onComplete: r }); });

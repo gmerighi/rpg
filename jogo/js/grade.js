@@ -1,7 +1,7 @@
 // Medidas do campo tático e contas em casas.
-import { CHEFE } from './dados.js';
+import { CAMPO } from './dados.js';
 
-export const { cols: COLS, linhas: LINHAS, casa: C, ox: OX, oy: OY } = CHEFE;
+export const { cols: COLS, linhas: LINHAS, casa: C, ox: OX, oy: OY } = CAMPO;
 export const chave = (c, r) => `${c},${r}`;
 export const casas = (u, c = u.c, r = u.r) => {
   const out = [];

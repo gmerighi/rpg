@@ -60,7 +60,8 @@ export function posar(u, pose = u.base) {
 }
 // Respiração: o corpo estica e achata por código.
 export function respirar(scene, u) {
-  u.respiro = scene.tweens.add({ targets: u.spr, scaleX: u.esc * 1.05, scaleY: u.esc * 0.94, duration: 620 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  const k = INIMIGOS[u.tex].goblin ? 0.3 : 1; // goblin só arfa; slime estica e achata
+  u.respiro = scene.tweens.add({ targets: u.spr, scaleX: u.esc * (1 + 0.05 * k), scaleY: u.esc * (1 - 0.06 * k), duration: 620 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 }
 export function pararRespiro(u) { u.respiro?.remove(); u.respiro = null; u.spr.setScale(u.esc); }
 
@@ -92,7 +93,8 @@ export async function ferir(scene, u, dano, critico = false) {
   dano = danoEm(u, dano);
   u.vida = Math.max(0, u.vida - dano);
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, dano, u.heroi, critico);
-  tocar(scene, u.heroi ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
+  const goblin = !u.heroi && !!INIMIGOS[u.tex].goblin;
+  tocar(scene, u.heroi || goblin ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
   u.spr.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff);
   scene.time.delayedCall(100, () => { u.spr.clearTint(); u.spr.setTintMode(Phaser.TintModes.MULTIPLY); if (u.heroi && (!u.vivo || u.agiu)) u.spr.setTint(u.vivo ? 0x8a8a9a : 0x666666); });
   if (!u.heroi) posar(u, 'dano');
@@ -100,7 +102,10 @@ export async function ferir(scene, u, dano, critico = false) {
     u.vivo = false;
     if (u.heroi) { u.spr.stop(); u.spr.setAlpha(0.45); } else {
       pararRespiro(u);
-      scene.tweens.add({ targets: u.spr, alpha: 0, scaleY: u.esc * 0.12, scaleX: u.esc * 1.4, duration: 480, ease: 'Quad.easeIn' });
+      if (goblin) { // cai e some, em vez de achatar como slime
+        posar(u, 'caido');
+        scene.tweens.add({ targets: u.spr, alpha: 0, delay: 650, duration: 350 });
+      } else scene.tweens.add({ targets: u.spr, alpha: 0, scaleY: u.esc * 0.12, scaleX: u.esc * 1.4, duration: 480, ease: 'Quad.easeIn' });
     }
   } else {
     // treme pela origem, e não pelo x, para não brigar com quem estiver em movimento

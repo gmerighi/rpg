@@ -27,15 +27,18 @@ CENTRO
 
 CONSTRUÇÕES
 - Casa do ancião: a maior da vila, madeira e telhado de palha, com um pequeno sino.
-- Taverna e pousada: dois andares, varanda com mesas, chaminé com fumaça.
-- Ferreiro simples: oficina aberta, com forja, bigorna e ferramentas de fazenda.
-- Loja de poções: barraca com toldo listrado, frascos coloridos e ervas penduradas.
+- Taverna e pousada: dois andares, varanda com mesas e barris, chaminé com fumaça.
+- Ferreiro: oficina aberta, com forja de pedra, bigorna, armas e escudos na parede.
+- Mercado: três barracas com toldos listrados, frutas, tecidos, potes e caixotes.
+- Tenda do mago: tenda redonda de pano azul-escuro com estrelas douradas, frascos coloridos, cristais e ervas penduradas.
+- Três casas simples de moradores.
 - Celeiro vermelho com feno e um moinho de vento.
 
 ARREDORES
 - Plantações de trigo dourado, horta com abóboras e repolhos, cercas de madeira.
 - Galinhas e ovelhas num cercado pequeno.
 - Riacho com ponte de madeira.
+- Cada construção tem a porta ou o balcão virado para a praça, à vista, com caminho livre até ele.
 - Portão simples de madeira na parte de baixo, à direita, com a estrada saindo da vila.
 - Ao fundo, colinas verdes e o começo da floresta.
 
@@ -45,6 +48,42 @@ CORES
 NÃO INCLUIR
 - Pessoas, personagens ou monstros.
 - Textos, letras em placas, nomes, molduras ou botões.
+```
+
+## NPCs da vila
+
+- Anexar: `artes/personagens-poses-animacao.jpeg`
+- Salvar como: `artes/npcs-vila.jpeg`
+
+```text
+Crie uma folha de personagens para um RPG 2D, proporção 16:9, na maior resolução possível.
+
+Use a imagem anexada só como referência de estilo: mesmo traço, mesmas proporções de corpo e mesma escala. Os personagens são outros, moradores de uma vila agrícola medieval.
+
+GRADE
+- 2 linhas de altura igual e 4 colunas de largura igual: 8 células, um personagem diferente em cada.
+- Um único desenho por célula, de corpo inteiro, em pé, centralizado, sem encostar no vizinho nem na borda.
+- Espaço vazio largo entre as células. Mesma linha do chão em cada linha.
+
+PERSONAGENS
+- 1: ancião da vila, barba branca longa, manto simples e bengala.
+- 2: taverneira de meia-idade, avental, mangas dobradas e uma caneca na mão.
+- 3: aprendiz de ferreiro jovem e forte, humano, avental de couro, luvas e um martelo pequeno.
+- 4: mercadora com chapéu largo, bolsa de moedas e uma cesta de frutas.
+- 5: maga idosa da tenda, túnica azul-escura com estrelas douradas e um frasco brilhante na mão.
+- 6: guarda do portão, capacete simples, gibão acolchoado e lança.
+- 7: camponês com chapéu de palha e forcado.
+- 8: menina camponesa de vestido simples, segurando uma galinha.
+
+ESTILO
+- Desenho de fantasia com contorno escuro e sombreado suave, igual à imagem anexada.
+- Em vista de três quartos, virados para a DIREITA, com expressão amigável.
+- Corpos opacos.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem.
+- Sem sombra no chão, sem linhas de grade, sem textos, sem nomes e sem números.
+- Nada de rosa ou magenta nos personagens.
 ```
 
 ## Mapa-múndi
@@ -170,6 +209,73 @@ NÃO INCLUIR
 - Textos, letras em placas, grades, molduras ou botões.
 ```
 
+## Campo de batalha: estrada da floresta (fase 2)
+
+- Anexar: `artes/batalhas/batalha-1-niveis-01-05-vila.jpeg`
+- Salvar como: `artes/batalhas/batalha-1e-floresta.jpeg`
+
+```text
+Crie um cenário de batalha para um RPG 2D, proporção 16:9, na maior resolução possível.
+
+Use a imagem anexada como referência de estilo: mesmo traço, mesmo ângulo de câmera visto de cima, mesma escala das árvores, cercas e pedras. O lugar é outro, na mesma região.
+
+LUGAR
+- Estrada de terra que atravessa uma floresta fechada e antiga, longe da vila.
+- Carvalhos e pinheiros altos ao fundo e nos lados, com raízes, samambaias, cogumelos e troncos caídos com musgo.
+- Sinais de saque dos goblins, só nas bordas: uma carroça tombada, sacos de grãos rasgados, caixotes quebrados e uma cerca de estacas pontudas malfeita.
+
+ESPAÇO DE JOGO
+- O centro da imagem é chão livre e plano, ocupando pelo menos 60% da largura e 60% da altura.
+- Nada de pedras, árvores ou objetos dentro dessa área livre.
+- Os detalhes ficam só nas bordas.
+- O caminho entra pela esquerda e continua pela direita.
+
+CORES
+- Verdes profundos, terra marrom e feixes suaves de luz entre as copas.
+- Luz de dia, neutra: o jogo escurece a imagem quando for noite.
+
+NÃO INCLUIR
+- Pessoas, personagens ou monstros.
+- Textos, letras em placas, grades, molduras ou botões.
+```
+
+## Armas da segunda mão e de duas mãos (0.6.0)
+
+- Anexar: `artes/armas-progressao-nivel-1-a-30.jpeg`
+- Salvar como: `artes/armas-segunda-mao.jpeg`
+
+```text
+Crie uma folha de itens para um RPG 2D, proporção 16:9, na maior resolução possível.
+
+A imagem anexada mostra as armas do jogo. Use exatamente o mesmo traço: contorno escuro, sombreado suave, luz vinda de cima à esquerda e os mesmos materiais.
+
+GRADE
+- 10 itens, em 2 linhas de 5. Um único item por célula, inteiro, centralizado, sem encostar no vizinho nem na borda.
+- Só os objetos: sem personagem e sem mãos.
+
+LINHA 1, da esquerda para a direita
+- Escudo de aço: médio, em forma de brasão, madeira escura com borda e centro de aço. De frente.
+- Escudo ornado: mesma forma, maior e mais rico, aço polido com filetes de ouro e uma gema laranja no centro. De frente.
+- Adaga gasta: lâmina curta e riscada, cabo de couro velho.
+- Adaga de aço: lâmina curta de aço limpo, guarda de bronze e cabo de couro trançado.
+- Espadão de duas mãos: lâmina larga e muito longa de aço, guarda larga e cabo comprido para duas mãos.
+
+LINHA 2, da esquerda para a direita
+- Varinha de galho: curta e fina, de madeira torcida, com a ponta em espiral.
+- Varinha de cristal: curta, de madeira escura com anéis de prata e um pequeno cristal azul na ponta.
+- Orbe: esfera de vidro azul com luz girando por dentro, presa numa pequena garra de prata. De frente.
+- Livro de magia: fechado, em pé, capa de couro roxo com cantos e fecho de metal e uma estrela dourada na capa. Sem letras.
+- Martelo de guerra de duas mãos: cabeça enorme de pedra e ferro e cabo muito comprido enrolado em couro.
+
+POSIÇÃO
+- Adagas, varinhas, espadão e martelo na diagonal, com a ponta ou a cabeça para o canto SUPERIOR DIREITO, como na imagem anexada.
+- Escudos, orbe e livro retos, de frente.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem.
+- Sem sombra no chão, sem linhas de grade, sem textos e sem números. Nada de rosa ou magenta nos itens.
+```
+
 ## Golpe: Ladino com adaga
 
 - Anexar: `artes/golpe-rogue.jpeg` e `artes/personagens-poses-animacao.jpeg`
@@ -249,6 +355,46 @@ FUNDO
 - Nada de rosa ou magenta nos personagens nem nos efeitos.
 - Corpos opacos: nada de transparência que deixe o fundo aparecer.
 - Brilhos e rastros com borda definida, sem névoa se misturando ao fundo.
+```
+
+## Ações: goblins Saltador e Mago (fase 2)
+
+- Anexar: `artes/inimigos-nivel-01-10.jpeg` e `artes/acoes-inimigos-nivel-01-10.jpeg`
+- Salvar como: `artes/acoes-inimigos-goblins.jpeg`
+
+```text
+Crie uma folha de sprites para um RPG 2D, proporção 16:9, na maior resolução possível.
+
+A primeira imagem anexada mostra os personagens. Use só o HOPPER GOBLIN e o GOBLIN MAGE. Mantenha exatamente o mesmo desenho, roupas, cores e proporções.
+A segunda imagem anexada mostra o formato que eu quero: mesma disposição, mesmo traço e mesmo fundo.
+
+GRADE
+- 2 linhas de altura igual e 5 colunas de largura igual: 10 células.
+- Uma linha por personagem, sempre o mesmo personagem na linha inteira.
+- Um único desenho por célula, inteiro, centralizado, sem encostar no vizinho nem na borda.
+- Espaço vazio largo entre as células. Armas, efeitos e rastros não podem invadir a célula ao lado.
+- Mesmo tamanho de personagem e mesma linha do chão nas 5 colunas.
+
+LINHAS
+- Linha 1: Goblin Saltador, com molas nos pés e uma faca curva em cada mão. Prepara o ataque agachado, com as molas comprimidas; ataca num salto, com as duas facas cortando para a esquerda.
+- Linha 2: Goblin Mago, com capuz verde, capa e cajado de galho com cristal. Prepara o ataque erguendo o cajado, com uma brasa laranja acesa na ponta; ataca apontando o cajado para a esquerda, com uma chama laranja curta saindo dele.
+
+COLUNAS
+- Coluna 1: parado, em guarda.
+- Coluna 2: recebendo dano, corpo jogado para trás, expressão de dor.
+- Coluna 3: preparando o ataque.
+- Coluna 4: no auge do ataque, golpeando para a ESQUERDA.
+- Coluna 5: derrotado, caído no chão, com a arma ao lado.
+
+ESTILO
+- Desenho de fantasia com contorno escuro e sombreado suave, igual às imagens anexadas.
+- Todos virados para a esquerda, em vista de três quartos.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem.
+- Sem sombra no chão, sem grade, sem linhas, sem textos, sem nomes e sem números.
+- Nada de rosa ou magenta nos personagens nem nos efeitos.
+- Corpos opacos: nada de transparência que deixe o fundo aparecer.
 ```
 
 ## Ações: orcs, níveis 11 a 20

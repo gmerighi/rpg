@@ -1,11 +1,12 @@
 """Gera as artes leves do jogo em jogo/img. Uso: uv run --with pillow python ferramentas/preparar_jogo.py
 
 Golpes, efeitos, projéteis e poses saem com metade do tamanho: na tela eles aparecem bem menores que o original.
-Quando artes/cidades/cidade-1-niveis-01-05-vila.jpeg existir, ela vira jogo/img/cenarios/vila.webp (ver LUGARES em jogo/js/dados.js).
+Quando artes/cidades/cidade-1-niveis-01-05-vila.jpeg existir, ela vira jogo/img/cenarios/vila.webp e o recorte da forja apagada
+(ver CIDADE em jogo/js/dados.js).
 """
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 R = Path(__file__).resolve().parent.parent
 D = R / 'jogo/img'
@@ -38,6 +39,28 @@ def cenario(origem, nome):
     Image.open(origem).convert('RGB').resize((1280, 720), Image.LANCZOS).save(D / f'{nome}.webp', quality=80, method=4)
 
 
+FORJA = (1350, 330, 1545, 480)  # o mesmo canto de CIDADE.forja, em jogo/js/dados.js
+
+
+def vila(origem):
+    """A vila no tamanho do mundo (1920x1080) e o pedaço da forja sem o fogo, para cobrir até a primeira brasa."""
+    im = Image.open(origem).convert('RGB').resize((1920, 1080), Image.LANCZOS)
+    im.save(D / 'cenarios/vila.webp', quality=80, method=4)
+    pedaco = im.crop(FORJA)
+    frio = ImageEnhance.Brightness(ImageEnhance.Color(pedaco).enhance(0.45)).enhance(0.62)
+    px, novo = pedaco.load(), frio.load()
+    for y in range(pedaco.height):
+        for x in range(pedaco.width):
+            r, g, b = px[x, y]
+            if r > 150 and r - b > 55:  # chama e brasa viram carvão
+                c = 22 + (r + g + b) // 40
+                novo[x, y] = (c + 4, c, c)
+    alfa = Image.new('L', pedaco.size, 0)
+    ImageDraw.Draw(alfa).ellipse((22, 18, pedaco.width - 22, pedaco.height - 18), fill=255)
+    frio.putalpha(alfa.filter(ImageFilter.GaussianBlur(10)))
+    frio.save(D / 'cenarios/vila-forja-apagada.webp', quality=86, method=4)
+
+
 def recorte(origem, nome, x, y, espelhar):
     """Um pedaço de 800x450 do campo (medidas na tela de 1280x720), ampliado: outro ponto da mesma estrada."""
     im = Image.open(origem).convert('RGB')
@@ -68,9 +91,9 @@ def tarefas():
         yield recorte, R / 'artes/batalhas/batalha-1-niveis-01-05-vila.jpeg', f'cenarios/lugar-{n}', x, y, espelhar
     for n, f in ((3, '3-niveis-11-15-mina'), (4, '4-niveis-16-20-montanha'), (6, '6-niveis-26-30-vulcao')):
         yield cenario, R / f'artes/cidades/cidade-{f}.jpeg', f'cenarios/cidade-{n}'
-    vila = R / 'artes/cidades/cidade-1-niveis-01-05-vila.jpeg'
-    if vila.exists():
-        yield cenario, vila, 'cenarios/vila'
+    arte = R / 'artes/cidades/cidade-1-niveis-01-05-vila.jpeg'
+    if arte.exists():
+        yield vila, arte
 
 
 if __name__ == '__main__':

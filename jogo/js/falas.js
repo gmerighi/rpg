@@ -49,4 +49,40 @@ export const CONVERSAS = {
     ['rogue', 'As pegadas são de goblin.'],
     ['warrior', 'Então o caminho é por ali.'],
   ],
+  // Fase 2, a estrada da floresta: aprovadas em 23/12/2026, ainda sem cena que as use.
+  'f2-luta1': [
+    ['rogue', 'Pegadas de goblin. E marcas de carroça.'],
+    ['dwarf', 'Levaram a colheita da vila inteira.'],
+    ['warrior', 'Então a gente traz de volta.'],
+  ],
+  'f2-luta2': [
+    ['mage', 'Goblins têm medo de fogo. Por que estes não fogem?'],
+    ['rogue', 'Porque têm mais medo de quem manda neles.'],
+  ],
+  'f2-luta3': [
+    ['warrior', 'Eles estão protegendo alguma coisa.'],
+    ['mage', 'A brasa. Eu sinto o calor daqui.'],
+  ],
+  'f2-chefe': [
+    ['goblin-mage', 'Fogo meu! O homem de capuz me deu!'],
+    ['dwarf', 'Esse fogo tem dono, e não é você.'],
+  ],
+  'f2-fim': [
+    ['mage', 'A primeira brasa. Ainda está viva.'],
+    ['dwarf', 'A nossa forja vai acordar hoje.'],
+    ['rogue', 'E quem é o homem de capuz?'],
+    ['warrior', 'Vamos descobrir. A estrada segue para as ruínas.'],
+  ],
+};
+
+// Moradores da vila, aprovadas em 23/12/2026. `antes` e `depois` da primeira brasa.
+export const MORADORES = {
+  anciao: { nome: 'Ancião', antes: 'A colheita sumiu pela estrada da floresta. Sem ela, a vila não passa do inverno.', depois: 'A forja acordou. Faltam cinco brasas, e as ruínas ficam ao norte.' },
+  taverneira: { nome: 'Taverneira', antes: 'Sentem. A sopa está quente, e é a única coisa quente por aqui.', depois: 'Um homem de capuz dormiu aqui. Pagou bem e não tirou as luvas.' },
+  aprendiz: { nome: 'Aprendiz de ferreiro', antes: 'Sem fogo, só consigo varrer o chão. Traga uma brasa e eu trabalho a noite toda.', depois: 'Olha essa chama! Me dá a sua arma aqui.' },
+  mercadora: { nome: 'Mercadora', antes: 'Os goblins levaram minha carroça. O que sobrou está na banca.', depois: 'A estrada abriu de novo. Pode olhar, tem coisa boa.' },
+  maga: { nome: 'Maga da tenda', antes: 'Poção não precisa de forja, só de paciência. Qual vai levar?', depois: 'Uma brasa acesa. As outras cinco também sentiram.' },
+  guarda: { nome: 'Guarda', antes: 'Os goblins andam em bando. Voltem antes de escurecer.', depois: 'Esta noite ninguém passou pelo portão. Nem slime.' },
+  campones: { nome: 'Camponês', antes: 'Levaram o trigo todo. Até o espantalho.', depois: 'O trigo voltou. O espantalho, não.' },
+  menina: { nome: 'Menina', antes: 'A Pipoca não bota ovo desde que o fogo apagou.', depois: 'A Pipoca botou um ovo! Está quentinho!' },
 };

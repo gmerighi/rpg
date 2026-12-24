@@ -20,6 +20,7 @@ const ITENS = [
   { nome: 'Poção de força', img: 'pocao-forca', tipo: 'Poções', dado: 'Ataque', qtd: 2 },
   { nome: 'Poção de proteção', img: 'pocao-protecao', tipo: 'Poções', dado: 'Armadura', qtd: 3 },
   { nome: 'Poção de rapidez', img: 'pocao-rapidez', tipo: 'Poções', dado: 'Velocidade', qtd: 1 },
+  { nome: 'Poção de mana', img: 'pocao-mana', tipo: 'Poções', dado: 'MP', qtd: 2 },
 ];
 const arma = (de, n, nome, r, v) => ({ nome, de, r, v, img: `arma-${de}-${n}`, tipo: 'Armas', lugar: 'arma', dado: 'Ataque' });
 const roupa = (de, n, lugar, nome, r, v) => ({ nome, de, n, r, v, img: `icone-${de}-${lugar}-${n}`, tipo: 'Roupas', lugar, dado: 'Armadura' });
@@ -59,7 +60,7 @@ class Catalogo extends Phaser.Scene {
     botao(this, 180, 200, 220, 70, 'Atacar', nada, { principal: true });
     botao(this, 420, 200, 220, 70, 'Defender', nada);
     botao(this, 180, 295, 220, 70, 'Apagar', nada, { perigo: true });
-    botao(this, 420, 295, 220, 70, 'Muralha (0)', nada).ligar(false);
+    botao(this, 420, 295, 220, 70, 'Muralha 8 MP', nada).ligar(false);
     this.secao(70, 375, 'Ícones');
     ICONES.slice(0, 4).forEach((k, i) => botaoIcone(this, 110 + i * 92, 445, k, nada));
     contador(this, 465, 425, 'moeda', 240); contador(this, 465, 475, 'chave', 3);
@@ -67,7 +68,7 @@ class Catalogo extends Phaser.Scene {
     abas(this, 70, 600, ['Tudo', 'Armas', 'Poções'], nada, { larg: 160 });
     this.secao(690, 130, 'Barras');
     const g = this.add.graphics();
-    Object.keys(BARRA).forEach((t, i) => barra(g, 700, 170 + i * 42, 500, 18, [0.8, 0.55, 0.35][i], t));
+    Object.keys(BARRA).forEach((t, i) => barra(g, 700, 168 + i * 36, 500, 18, [0.8, 0.55, 0.35, 0.6][i], t));
     this.secao(690, 325, 'Casas');
     casaItem(this, 748, 405); casaItem(this, 862, 405, { img: 'pocao-vida', qtd: 5 });
     casaItem(this, 976, 405, { img: 'arma-rogue-1', raridade: 'comum', em: true }); casaItem(this, 1090, 405, { img: 'arma-warrior-5', raridade: 'raro' }).focar(true);
@@ -77,7 +78,7 @@ class Catalogo extends Phaser.Scene {
   itens() {
     painel(this, L / 2, 235, 1220, 290); painel(this, L / 2, 545, 1220, 310);
     this.secao(70, 125, 'Poções');
-    POCOES.forEach((k, i) => { caber(this.add.image(190 + i * 300, 240, k), 170); texto(this, 190 + i * 300, 348, ITENS[6 + i].nome, 26); });
+    POCOES.forEach((k, i) => { caber(this.add.image(160 + i * 240, 240, k), 170); texto(this, 160 + i * 240, 348, ITENS[6 + i].nome, 26); });
     this.secao(70, 425, 'Baús');
     BAUS.forEach((k, i) => { caber(this.add.image(160 + i * 390, 555, k), 170); caber(this.add.image(335 + i * 390, 555, `${k}-aberto`), 170); texto(this, 248 + i * 390, 668, ['Madeira', 'Ferro', 'Forja'][i], 26); });
   }

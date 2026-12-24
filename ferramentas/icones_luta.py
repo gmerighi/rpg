@@ -1,0 +1,150 @@
+"""Ícones da luta tirados da arte do jogo: a parte do corpo acesa em cada monstro, os tipos de dano e os golpes anunciados.
+Uso: uv run --with pillow --with numpy --with scipy python ferramentas/icones_luta.py
+
+Sai em jogo/img/icones: <parte>-<monstro>.webp (cabeca, nucleo, base) e <tipo>.webp (corte, impacto, perfuracao, fogo) e <golpe>.webp, todos quadrados.
+Os que não têm arte (roubo, atordoado, alvo, defender, voltar) saem de pecas.py.
+"""
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+from scipy import ndimage
+
+R = Path(__file__).resolve().parent.parent
+SAIDA = R / 'jogo/img/icones'
+LADO = 128
+TIPOS = {  # arte e giro, em graus
+    'corte': ('sprites/armas/warrior-nivel-10.png', 0), 'impacto': ('sprites/armas/dwarf-nivel-10.png', 0),
+    'perfuracao': ('sprites/projeteis/flecha-1.png', 45), 'fogo': ('sprites/projeteis/bola-de-fogo-1.png', -90),
+}
+# por monstro, onde a cabeça acaba e onde a base começa, em fração da altura; `miolo`: centro e raios do núcleo do slime, em fração da figura;
+# `perto`: o quadro de cada parte (centro x, centro y e lado, em fração da altura): nos goblins o corpo inteiro ficaria miúdo
+MONSTROS = {
+    'green-slime': dict(cabeca=0.42, base=0.72, miolo=(0.5, 0.6, 0.2, 0.25)), 'blue-slime': dict(cabeca=0.42, base=0.72, miolo=(0.5, 0.6, 0.2, 0.25)),
+    'goblin-scout': dict(cabeca=0.43, base=0.68, perto={'cabeca': (0, 0.25, 0.72), 'nucleo': (0.05, 0.54, 0.5), 'base': (0.04, 0.8, 0.52)}), 'hopper-goblin': dict(cabeca=0.41, base=0.63, perto={'cabeca': (-0.04, 0.24, 0.72), 'nucleo': (0.05, 0.51, 0.5), 'base': (0.08, 0.79, 0.54)}),
+}
+GOLPES = {  # arte e recorte (esquerda, alto, direita, baixo), em fração da figura
+    'martelo': ('inimigos/blue-slime-armar', (0.24, 0, 1, 0.56)), 'engolir': ('inimigos/blue-slime-boca', (0, 0, 1, 1)),
+    'acido': ('efeitos/fx-acido-2', (0, 0, 1, 1)), 'chicote': ('efeitos/fx-chicote-verde-3', (0, 0, 1, 1)), 'chicote-azul': ('efeitos/fx-chicote-azul-3', (0, 0, 1, 1)), 'fusao': ('efeitos/fx-fusao-2', (0, 0, 1, 1)),
+    'salto': ('inimigos/hopper-goblin-salto', (0, 0, 1, 1)), 'faca': ('inimigos/goblin-scout', (0, 0.18, 0.3, 0.61)),
+}
+OURO = np.array([255, 205, 96])
+
+
+def quadro(im):
+    im = im.crop(im.getbbox())
+    k = (LADO - 6) / max(im.size)
+    im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    tela = Image.new('RGBA', (LADO, LADO))
+    tela.paste(im, ((LADO - im.width) // 2, (LADO - im.height) // 2))
+    return tela
+
+
+def suave(v, borda=0.02):
+    return np.clip(v / borda + 0.5, 0, 1)
+
+
+def acender(im, parte, cabeca, base, miolo=None, perto=None):
+    """O monstro inteiro apagado, com a parte em cor viva e um fio dourado em volta dela."""
+    if perto:
+        cx, cy, lado = (n * im.height for n in perto[parte])
+        x, y = im.width / 2 + cx - lado / 2, cy - lado / 2
+        k = (LADO - 6) / lado
+        fig = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+        x0, y0, x1, y1 = 3 - x * k, 3 - y * k, 3 - x * k + fig.width, 3 - y * k + fig.height
+        im = Image.new('RGBA', (LADO, LADO))
+        im.paste(fig, (round(x0), round(y0)))
+    else:
+        im = quadro(im)
+        x0, y0, x1, y1 = im.getbbox()
+    p = np.asarray(im).astype(float)
+    cor, alfa = p[..., :3], p[..., 3] / 255
+    yy, xx = np.mgrid[0:LADO, 0:LADO]
+    v, u = (yy - y0) / (y1 - y0), (xx - x0) / (x1 - x0)
+    if parte == 'cabeca':
+        m = suave(cabeca - v)
+    elif parte == 'base':
+        m = suave(v - base)
+    elif miolo:
+        cx, cy, rx, ry = miolo
+        m = suave(1 - np.hypot((u - cx) / rx, (v - cy) / ry), 0.25)
+    else:
+        m = suave(v - cabeca) * suave(base - v)
+    m = m * alfa
+    cinza = cor.mean(-1, keepdims=True)
+    apagado = cinza * np.array([0.50, 0.45, 0.56]) + 20
+    vivo = np.clip(cor * (1.45 if perto else 1.12) + 14, 0, 255)
+    if perto:
+        apagado = cinza * np.array([0.26, 0.22, 0.30]) + 10
+    if miolo and parte == 'nucleo':  # o núcleo não aparece no desenho do slime: vira uma brasa no meio dele
+        cx, cy, rx, ry = miolo
+        d = np.clip(1 - np.hypot((u - cx) / rx, (v - cy) / ry), 0, 1)[..., None]
+        q = np.clip(d * 1.5, 0, 1)
+        vivo = np.array([226, 74, 14]) * (1 - q) + np.array([255, 190, 60]) * q
+        vivo += (np.array([255, 252, 225]) - vivo) * np.clip(d * 2.2 - 1, 0, 1) ** 0.8  # do laranja da borda ao branco do centro
+        vivo = np.clip(vivo, 0, 255)
+    fim = apagado * (1 - m[..., None]) + vivo * m[..., None]
+    marca = Image.fromarray((m * 255).astype(np.uint8))
+    fio = np.asarray(marca.filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.GaussianBlur(1))).astype(float) / 255
+    fio = np.clip(fio - m, 0, 1)[..., None]
+    if (parte != 'nucleo' or not miolo) and not perto:
+        fio = fio * (1 - alfa[..., None])  # só no contorno de fora: no corte entre as partes, a troca de cor já separa
+    halo = np.asarray(marca.filter(ImageFilter.GaussianBlur(7))).astype(float)[..., None] / 255 * 0.55
+    # fora da figura fica o fio e o brilho; dentro, só o fio
+    a = np.maximum(alfa[..., None], np.maximum(fio, halo * (1 - alfa[..., None])))
+    dentro = fim * (1 - fio) + OURO * fio
+    rgb = dentro * alfa[..., None] + OURO * (1 - alfa[..., None])
+    if perto:  # o corpo que segue para fora do quadro some aos poucos
+        d = np.hypot(xx - LADO / 2, yy - LADO / 2) / (LADO / 2)
+        a = a * np.maximum(np.clip((1.02 - d) / 0.22, 0, 1), np.clip(m * 1.0, 0, 1) * np.clip((1.12 - d) / 0.1, 0, 1))[..., None]
+    return Image.fromarray(np.dstack([rgb, a * 255]).clip(0, 255).astype(np.uint8), 'RGBA')
+
+
+def sem_mao(im):
+    """Tira da faca a mão verde do goblin e os restos soltos dela."""
+    p = np.asarray(im).copy()
+    r, g, b = (p[..., k].astype(int) for k in range(3))
+    p[..., 3][(g > r + 4) & (g > b + 14)] = 0
+    partes, n = ndimage.label(ndimage.binary_opening(p[..., 3] > 90, iterations=2))
+    maior = partes == 1 + np.argmax(ndimage.sum(partes > 0, partes, range(1, n + 1)))
+    p[..., 3][~ndimage.binary_dilation(maior, iterations=3)] = 0
+    return Image.fromarray(p, 'RGBA')
+
+
+def sem_corte(im, faixa=0.16):
+    """Some aos poucos com o que o recorte deixou reto embaixo e à esquerda."""
+    p = np.asarray(im).astype(float)
+    h, w = p.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    p[..., 3] *= np.clip((h - 1 - yy) / (faixa * h), 0, 1) * np.clip(xx / (faixa * w), 0, 1)
+    return Image.fromarray(p.astype(np.uint8), 'RGBA')
+
+
+def contorno(im):
+    """Traço escuro em volta, para a arma não sumir no fundo da ficha."""
+    a = im.getchannel('A').point(lambda v: 255 if v > 90 else 0).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.8))
+    fundo = Image.new('RGBA', im.size, (12, 7, 9, 255))
+    fundo.putalpha(a)
+    return Image.alpha_composite(fundo, im)
+
+
+if __name__ == '__main__':
+    SAIDA.mkdir(parents=True, exist_ok=True)
+    for tipo, (arq, giro) in TIPOS.items():
+        im = Image.open(R / arq).convert('RGBA')
+        contorno(quadro(im.rotate(giro, Image.BICUBIC, expand=True))).save(SAIDA / f'{tipo}.webp', quality=90, method=4)
+    recortes = {}
+    for golpe, (arq, (a, b, c, d)) in GOLPES.items():
+        im = Image.open(R / f'jogo/img/{arq}.webp').convert('RGBA')
+        im = im.crop(im.getbbox())
+        im = im.crop((round(a * im.width), round(b * im.height), round(c * im.width), round(d * im.height)))
+        recortes[golpe] = quadro({'faca': sem_mao, 'martelo': sem_corte}.get(golpe, lambda i: i)(im))
+    faca = recortes.pop('faca')
+    recortes['facada'] = faca
+    recortes['duplo'] = Image.alpha_composite(contorno(faca), contorno(faca.transpose(Image.FLIP_LEFT_RIGHT)))
+    for golpe, im in recortes.items():
+        contorno(im).save(SAIDA / f'{golpe}.webp', quality=90, method=4)
+    for nome, cfg in MONSTROS.items():
+        im = Image.open(R / f'jogo/img/inimigos/{nome}.webp').convert('RGBA')
+        for parte in ('cabeca', 'nucleo', 'base'):
+            acender(im, parte, **cfg).save(SAIDA / f'{parte}-{nome}.webp', quality=90, method=4)

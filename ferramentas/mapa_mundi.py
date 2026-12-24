@@ -2,6 +2,9 @@
 
 Se artes/mapa-mundi.jpeg existir, ela é a base; senão o mapa é desenhado aqui, provisório, a partir de jogo/dados/mapa.json.
 Nos dois casos a névoa cobre as regiões com "aberta": false. Abriu uma região nova? Mude o JSON e rode de novo.
+Região com "etapa" (a floresta) sai de dentro de outra: não entra no desenho, só limpa a névoa. A de onde saiu guarda em
+"desenho" o contorno antigo, para o resto do mapa não mudar. A névoa tirada vira veu-<id>.webp, no retângulo "veu"
+[x0, y0, x1, y1], que o jogo põe por cima até a história chegar lá.
 """
 import json
 from pathlib import Path
@@ -15,6 +18,8 @@ D = R / 'jogo/img'
 M = json.loads((R / 'jogo/dados/mapa.json').read_text())
 W, H = M['largura'], M['altura']
 rng = np.random.default_rng(21)
+BASE = [{**r, 'terra': r.get('desenho', r['terra'])} for r in M['regioes'] if 'etapa' not in r]  # o que se desenha
+LUGARES = M['lugares'][:4]  # os da floresta vieram depois e não abrem clareira
 TINTA = (38, 28, 24)
 COR = {'vila': (126, 168, 74), 'ruinas': (120, 132, 82), 'mina': (178, 140, 92), 'montanha': (222, 230, 238), 'arcana': (124, 104, 158), 'vulcao': (92, 62, 58)}
 
@@ -37,7 +42,7 @@ def mascara(pontos, folga=0):
 
 def desenhar():
     mar = np.array([58, 112, 150.]) + ruido(90)[..., None] * 16
-    ms = {r['id']: mascara(r['terra']) for r in M['regioes']}
+    ms = {r['id']: mascara(r['terra']) for r in BASE}
     terra = np.clip(sum(ms.values()) * 1.6, 0, 1)
     img = mar + gaussian_filter(terra, 22)[..., None] * np.array([46, 44, 26.])  # água rasa perto da costa
     peso = np.stack([ms[k] for k in COR]) + 1e-6
@@ -62,7 +67,7 @@ def desenhar():
         for (x0, y0), (x1, y1) in zip(e, e[1:]):
             for k in np.linspace(0, 1, 40):
                 x, y = int(x0 + (x1 - x0) * k), int(y0 + (y1 - y0) * k); trilha[max(0, y - 34):y + 112, max(0, x - 52):x + 52] = True
-    for x, y in [r['cidade'] for r in M['regioes']] + M['lugares']: trilha[max(0, y - 90):y + 130, max(0, x - 110):x + 110] = True
+    for x, y in [r['cidade'] for r in BASE] + LUGARES: trilha[max(0, y - 90):y + 130, max(0, x - 110):x + 110] = True
     dono = np.array(list(COR))[peso.argmax(0)]
     pes = []
     for y in range(60, H - 30, 34):
@@ -73,7 +78,7 @@ def desenhar():
     dens = {'vila': .2, 'ruinas': .42, 'mina': .4, 'montanha': .5, 'arcana': .4, 'vulcao': .4}
     for y, x, k in sorted(pes):
         if rng.random() < dens[k]: enfeite(im, d, x, y, k)
-    cx, cy = next(r['cidade'] for r in M['regioes'] if r['id'] == 'vulcao')
+    cx, cy = next(r['cidade'] for r in BASE if r['id'] == 'vulcao')
     vulcao(d, cx, cy - 60)
     return im
 
@@ -148,13 +153,22 @@ def vulcao(d, x, y):
 
 def nevoa(im):
     f = np.zeros((H, W))
-    for r in M['regioes']:
+    for r in BASE:
         if not r['aberta']: f = np.maximum(f, mascara(r['terra'], 14))
-    for r in M['regioes']:
+    for r in BASE:
         if r['aberta']: f *= 1 - mascara(r['terra'], 6)
     f = np.clip(f * 1.3, 0, 1) * (.62 + ruido(120) * .16)
     a = np.asarray(im, float)
-    return Image.fromarray(np.clip(a * (1 - f[..., None]) + np.array([34, 32, 52.]) * f[..., None], 0, 255).astype('uint8'))
+    cobrir = lambda f: Image.fromarray(np.clip(a * (1 - f[..., None]) + np.array([34, 32, 52.]) * f[..., None], 0, 255).astype('uint8'))
+    antes = cobrir(f)
+    for r in M['regioes']:  # depois do ruído da névoa, para ele sair igual ao de antes
+        if 'etapa' not in r: continue
+        m = mascara(r['terra'], 6)
+        veu = antes.convert('RGBA')
+        veu.putalpha(Image.fromarray((np.clip(m * 1.4, 0, 1) * (f > .02) * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(6)))
+        veu.crop(r['veu']).save(D / f'mapa/veu-{r["id"]}.webp', quality=86, method=4)
+        f = f * (1 - m)
+    return cobrir(f)
 
 
 def medalhao(origem, nome, caixa, apagada=False):
@@ -171,14 +185,17 @@ def medalhao(origem, nome, caixa, apagada=False):
 if __name__ == '__main__':
     arte = R / 'artes/mapa-mundi.jpeg'
     base = Image.open(arte).convert('RGB').resize((W, H), Image.LANCZOS) if arte.exists() else desenhar()
-    if not arte.exists():
-        base.save(R / 'artes/mapa-mundi-rascunho.jpeg', quality=90)  # para anexar no prompt do Gemini
+    rascunho = R / 'artes/mapa-mundi-rascunho.jpeg'
+    if not arte.exists() and not rascunho.exists():
+        base.save(rascunho, quality=90)  # para anexar no prompt do Gemini
     nevoa(base).save(D / 'mapa/mapa.webp', quality=84, method=4)
     B = R / 'artes/batalhas/batalha-1-niveis-01-05-vila.jpeg'
     for i, c in enumerate(((.055, 0, .13), (.64, .06, .22), (.1, .02, .22), (.36, .17, .26))): medalhao(B, f'lugar-mapa-{i}', c)
     for r, f, c in (('ruinas', '2-niveis-06-10-ruinas', (.35, .06, .32)), ('mina', '3-niveis-11-15-mina', (.35, .06, .32)), ('montanha', '4-niveis-16-20-montanha', (.52, .02, .32)),
                     ('arcana', '5-niveis-21-25-arcana', (.35, .04, .32)), ('vulcao', '6-niveis-26-30-vulcao', (.13, .01, .32))):
         medalhao(R / f'artes/cidades/cidade-{f}.jpeg', f'cidade-mapa-{r}', c, apagada=not next(x for x in M['regioes'] if x['id'] == r)['aberta'])
+    for i, (arq, c) in enumerate((('floresta', (.22, .05, .24)), ('floresta-2', (.74, .03, .24)), ('floresta-3', (.13, .05, .28)), ('floresta', (.38, .0, .24))), 4):
+        medalhao(D / f'cenarios/{arq}.webp', f'lugar-mapa-{i}', c)
     for c in ('mage', 'rogue', 'dwarf'):  # armas que podem cair dos slimes
         Image.open(R / f'sprites/armas/{c}-nivel-05.png').convert('RGBA').save(D / f'itens/arma-{c}-5.webp', quality=86)
     print('mapa', (D / 'mapa/mapa.webp').stat().st_size // 1024, 'KB')

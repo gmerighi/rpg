@@ -133,4 +133,4 @@ def cancelar(c: Chave):
     return {'ok': True}
 
 
-montar(app, abrir, modos=('luta-1', 'luta-2', 'luta-3', 'chefe', 'mapa'), fora=('explorar',))
+montar(app, abrir, modos=('luta-1', 'luta-2', 'luta-3', 'chefe', 'luta-5', 'luta-6', 'luta-7', 'chefe-2', 'mapa'), fora=('explorar',))

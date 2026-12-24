@@ -28,7 +28,9 @@ export const LUGARES_EM_USO = ['cabeca', 'corpo', 'maos', 'pernas', 'pes', 'arma
 // Da menor para a maior. `chance` em %, `forca` multiplica o valor do item. As cores ficam em RARIDADE (cores.js).
 export const RARIDADES = [{ id: 'comum', chance: 80, forca: 1 }, { id: 'raro', chance: 16, forca: 1.25 }, { id: 'epico', chance: 3.5, forca: 1.5 }, { id: 'lendario', chance: 0.5, forca: 2 }];
 export const itemValido = (i) => !!i && Object.hasOwn(ITENS, i.id) && RARIDADES.some((r) => r.id === i.r);
-export const valorDe = (i) => (i ? Math.round(ITENS[i.id].v * RARIDADES.find((r) => r.id === i.r).forca) : 0);
+// `m`: melhorias do ferreiro, só em arma (+1 de ataque cada).
+export const valorDe = (i) => (i ? Math.round(ITENS[i.id].v * RARIDADES.find((r) => r.id === i.r).forca) + (i.m ?? 0) : 0);
+export const nomeDe = (i) => ITENS[i.id].nome + (i.m ? ` +${i.m}` : '');
 // Soma do que está vestido, por dado: 'Ataque' ou 'Armadura'. `veste` é { lugar: item }.
 export const somaDe = (veste, dado) => Object.values(veste ?? {}).reduce((n, i) => n + (i && ITENS[i.id].dado === dado ? valorDe(i) : 0), 0);
 // Cada ponto de armadura corta 1% do dano, até o teto.
@@ -41,7 +43,18 @@ export const POCAO = {
   'pocao-forca': { nome: 'Poção de força', dado: 'Ataque', peso: 1, atk: 1.3, turnos: 2 },
   'pocao-protecao': { nome: 'Poção de proteção', dado: 'Armadura', peso: 1, corte: 0.3, turnos: 2 },
   'pocao-rapidez': { nome: 'Poção de rapidez', dado: 'Velocidade', peso: 1, primeiro: true, turnos: 2 },
+  'pocao-mana': { nome: 'Poção de mana', dado: 'MP', peso: 2, mp: 0.4 },
 };
+// Preços em moedas, nas lojas da vila.
+export const PRECO = {
+  descanso: 20, melhorar: 50,
+  pocao: { 'pocao-vida': 15, 'pocao-mana': 15, 'pocao-forca': 20, 'pocao-protecao': 20, 'pocao-rapidez': 20 },
+  peca: { comum: 40, raro: 120 }, venda: { comum: 10, raro: 30, epico: 100, lendario: 300 },
+};
+export const MAX_MELHORIA = 3;
+// Banca do mercado: quantas peças de cada raridade e a cada quantas vitórias ela se renova.
+export const BANCA = { comum: 4, raro: 2, vitorias: 5 };
+
 // `peso`: chance de cada tipo quando um baú cai de um monstro. `minimo`: a menor raridade que sai dele.
 export const BAU = { 'bau-madeira': { peso: 85, minimo: 'comum' }, 'bau-ferro': { peso: 13, minimo: 'raro' }, 'bau-forja': { peso: 2, minimo: 'epico' } };
 export const DROP = { item: 0.15, pocao: 0.15, bau: 0.04 }; // chances na luta contra os slimes do mapa
@@ -58,3 +71,4 @@ const CAEM = Object.fromEntries(Object.keys(ITENS).filter((k) => ITENS[k].v > 0)
 export const sortearItem = (minimo) => ({ id: sortear(CAEM), r: sortearRaridade(minimo) });
 export const sortearPocao = () => sortear(Object.fromEntries(Object.entries(POCAO).map(([k, p]) => [k, p.peso])));
 export const sortearBau = () => sortear(Object.fromEntries(Object.entries(BAU).map(([k, b]) => [k, b.peso])));
+export const sortearBanca = () => ['comum', 'raro'].flatMap((r) => Array.from({ length: BANCA[r] }, () => ({ id: sortear(CAEM), r })));

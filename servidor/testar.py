@@ -101,3 +101,16 @@ assert joga(id='b' * 32, modo='explorar') == 204
 r = c.get('/api/painel').json()
 assert r['agora'] == 1 and r['total']['partidas'] == 1 and r['total']['terminadas'] == 1 and [m['modo'] for m in r['modos']] == ['luta-1']
 print('partidas ok')
+
+# aparelho: um por visita, lista fechada, e o modelo que chega depois completa sem apagar
+AP = dict(sistema='Android', versao='15', modelo='', navegador='Chrome')
+novo = dict(id='e' * 32, visita='f' * 32, modo='luta-1')
+manda_ap = lambda a, **k: c.post('/api/partida', json={**novo, 'aparelho': a, **k}).status_code
+for ruim in (dict(sistema='<b>'), dict(modelo='<img>'), dict(modelo='x' * 41), dict(versao='abc'), dict(navegador='x')):
+    assert manda_ap({**AP, **ruim}) == 422, ruim
+vistos = lambda: [(a['sistema'], a['modelo'], a['visitas'], a['partidas']) for a in c.get('/api/painel').json()['aparelhos'] if a['sistema']]
+assert vistos() == [] and manda_ap(AP) == 204 and vistos() == [('Android', '', 1, 1)]
+assert manda_ap({**AP, 'modelo': 'SM-A546E'}) == 204 and manda_ap(AP) == 204 and vistos() == [('Android', 'SM-A546E', 1, 1)]
+assert manda_ap({**AP, 'sistema': 'iPhone'}, visita='0' * 32) == 204 and len(vistos()) == 1  # partida de outra visita não grava aparelho
+assert c.get('/api/painel').json()['aparelhos'][-1]['sistema'] in ('', 'Android')
+print('aparelhos ok')

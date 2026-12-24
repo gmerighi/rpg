@@ -1,11 +1,13 @@
 import { L, A } from './cores.js';
-import { caberNaTela } from './aparelho.js';
+import { caberNaTela, atualizarAoVoltar } from './aparelho.js';
 import { Carga } from './cenas/carga.js';
 import { Titulo, Intro, Dialogo, Grupo } from './cenas/telas.js';
 import { Resultado } from './cenas/resultado.js';
 import { Mochila } from './cenas/mochila.js';
 import { Mapa } from './cenas/mapa.js';
 import { Vila } from './cenas/vila.js';
+import { Cidade } from './cenas/cidade.js';
+import { Loja } from './cenas/loja.js';
 import { Turnos } from './cenas/turnos.js';
 import { Tatico } from './cenas/tatico.js';
 
@@ -14,6 +16,6 @@ window.jogo = new Phaser.Game({
   type: Phaser.AUTO, parent: 'jogo', width: L, height: A, backgroundColor: '#0a0708',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   loader: { imageLoadType: 'HTMLImageElement' }, // o padrão usa blob:, que a política de segurança do site bloqueia
-  scene: [Carga, Titulo, Intro, Mapa, Vila, Turnos, Tatico, Resultado, Grupo, Mochila, Dialogo],
+  scene: [Carga, Titulo, Intro, Mapa, Vila, Cidade, Loja, Turnos, Tatico, Resultado, Grupo, Mochila, Dialogo],
 });
-window.jogo.events.once(Phaser.Core.Events.READY, () => caberNaTela(window.jogo));
+window.jogo.events.once(Phaser.Core.Events.READY, () => { caberNaTela(window.jogo); atualizarAoVoltar(window.jogo); });

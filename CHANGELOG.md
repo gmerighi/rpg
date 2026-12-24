@@ -2,6 +2,16 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.5.0 (24/12/2026)
+
+- Fase 2: a estrada da floresta, com goblins e um chefe novo, o Goblin Mago
+- A vila abriu: taverna, mercado, ferreiro e tenda de poções
+- Moedas: os monstros derrotados deixam moedas para gastar na vila
+- Vida e MP agora passam de uma luta para a outra
+- Poção de mana, e poções de vida e de mana também fora da luta
+- Nível máximo: 6
+- Três níveis de dificuldade: Fácil, Padrão e Difícil
+
 ## 0.4.2 (23/12/2026)
 
 - O Slime Azul ficou mais esperto: acertar o núcleo desfaz um martelo, mas o próximo ele não larga

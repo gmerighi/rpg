@@ -3,7 +3,7 @@
 import { L, A, COR } from './cores.js';
 import { texto } from './interface.js';
 import { chapa } from './chapas.js';
-import { desenhar } from './icones.js';
+import { porIcone } from './icones.js';
 import { tocar } from './som.js';
 
 const cada = (o, f) => { f(o); o.list?.forEach((x) => cada(x, f)); };
@@ -52,13 +52,14 @@ function tarja(scene, w, h, tipo) {
 
 const TOQUE = 84; // altura mínima para o dedo, a mesma de `botao`
 const losango = (g, x, y, r) => g.fillPoints([{ x, y: y - r }, { x: x + r, y }, { x, y: y + r }, { x: x - r, y }], true);
-// Comando do leque. A posição é a da ponta esquerda, no meio da altura. `opc.icone`: desenho de icones.js.
+// Comando do leque. A posição é a da ponta esquerda, no meio da altura. `opc.icone`: nome em icones.js.
 export function comando(scene, w, rotulo, cb, opc = {}) {
   const h = opc.alt ?? 62, tipo = opc.principal ? 'principal' : 'comum', ct = scene.add.container(0, 0).setDepth(7000).setRotation(opc.reto ? 0 : -0.05);
   const f = scene.add.image(0, 0, tarja(scene, w, h, tipo)).setOrigin(0, 0.5), g = scene.add.graphics();
   const t = texto(scene, 66, -2, rotulo, opc.tam ?? 33, { titulo: true }).setOrigin(0, 0.5);
-  ct.add([f, g, t]);
-  let icone = opc.icone, cargas = null, aceso = false, apertado = false;
+  const im = scene.add.image(0, 0, '__DEFAULT').setVisible(false); // o ícone passa um pouco da borda do losango
+  ct.add([f, g, t, im]);
+  let icone = opc.icone, aceso = false, apertado = false;
   const pintar = () => {
     f.setTexture(tarja(scene, w, h, !ct.ligado ? 'desligado' : aceso ? 'sobre' : tipo)).setX(aceso ? 12 : 0);
     t.setColor(aceso ? '#241318' : COR.osso).setStroke(aceso ? '#f7d99a' : '#0a0708', aceso ? 0 : 4).setAlpha(ct.ligado ? 1 : 0.45).setX(aceso ? 78 : 66);
@@ -66,12 +67,7 @@ export function comando(scene, w, rotulo, cb, opc = {}) {
     g.clear().fillStyle(COR.noite, 1); losango(g, x, 0, 35);
     g.fillStyle(ct.ligado ? COR.ouroN : 0x6d5a45, 1); losango(g, x, 0, 31);
     g.fillStyle(0x24161b, 1); losango(g, x, 0, 27);
-    if (icone) desenhar(g, icone, x, 0, 14);
-    if (cargas) for (let i = 0; i < cargas.total; i++) {
-      const px = w - 34 - (cargas.total - 1 - i) * 26;
-      g.fillStyle(COR.noite, 1); losango(g, px, 0, 12);
-      g.fillStyle(i < cargas.tem ? COR.brasa : 0x4d3d33, 1); losango(g, px, 0, 8.5);
-    }
+    if (icone) porIcone(im, icone, x, 0, 50).setVisible(true).setAlpha(ct.ligado ? 1 : 0.45);
   };
   ct.ligado = true;
   f.setInteractive({ hitArea: new Phaser.Geom.Rectangle(0, (h - TOQUE) / 2, w, TOQUE), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
@@ -81,9 +77,8 @@ export function comando(scene, w, rotulo, cb, opc = {}) {
   f.on('pointerdown', (p, lx, ly, ev) => { ev.stopPropagation(); if (ct.ligado) { apertado = true; acender(true); } });
   f.on('pointerup', (p, lx, ly, ev) => { ev.stopPropagation(); const vale = apertado && ct.ligado; apertado = false; acender(false); if (vale) { tocar(scene, 'toque', 0.35); cb(); } });
   ct.ligar = (v) => { ct.ligado = v; if (!v) aceso = false; pintar(); return ct; };
-  ct.rotular = (s) => { t.setText(s); t.setScale(Math.min(1, (w - 66 - (cargas ? 24 + cargas.total * 26 : 30)) / t.width)); return ct; };
+  ct.rotular = (s) => { t.setText(s); t.setScale(Math.min(1, (w - 96) / t.width)); return ct; };
   ct.desenho = (id) => { icone = id; pintar(); return ct; };
-  ct.carregar = (tem, total) => { cargas = { tem, total }; pintar(); return ct; };
   // aparece deslizando, um depois do outro
   ct.surgir = (x, y, i = 0) => {
     scene.tweens.killTweensOf(ct);

@@ -16,7 +16,11 @@ export const rapido = (u) => (u.pocao?.['pocao-rapidez'] ? 1 : 0);
 export async function beber(scene, u, id) {
   const e = gastarPocao(id);
   if (!e) return;
-  if (e.cura) {
+  if (e.mp) {
+    const ganho = Math.min(u.mpMax - u.mp, Math.round(u.mpMax * e.mp));
+    u.mp += ganho;
+    numero(scene, u.spr.x, u.spr.y - u.alt - 10, ganho, true, false, '#7fc4ff');
+  } else if (e.cura) {
     const ganho = Math.min(u.max - u.vida, Math.round(u.max * e.cura));
     u.vida += ganho;
     numero(scene, u.spr.x, u.spr.y - u.alt - 10, ganho, true, false, '#8ee07a');
@@ -35,9 +39,9 @@ export function passarPocoes(u) {
 }
 // As poções que há, lado a lado e centradas junto com o "Voltar"; `voltar` é o x onde a cena põe o botão dela.
 export function fileiraPocoes(scene, y, lado, cb) {
-  const tem = Object.keys(POCAO).filter((id) => jogo.pocoes[id] > 0), total = tem.length * 110 + 260, x0 = 640 - total / 2 + 55;
+  const tem = Object.keys(POCAO).filter((id) => jogo.pocoes[id] > 0), total = tem.length * 110 + 260, x0 = 640 - total / 2 + 55; // com as cinco, o Voltar ainda fica fora do Fim do turno
   const casas = tem.map((id, i) => casaItem(scene, x0 + i * 110, y, { lado, img: id, qtd: jogo.pocoes[id], cb: () => cb(id) }).setDepth(7000));
-  return { casas, voltar: 640 + total / 2 - 125 };
+  return { casas, voltar: 640 + total / 2 - 135 };
 }
 // Um ícone por efeito ativo, a partir de (x, y), andando (dx, dy) a cada um.
 export function iconesPocao(scene, u, x, y, lado, dx, dy) {
@@ -83,7 +87,7 @@ export const habilidades = {
     return this.todos.filter((o) => o.vivo && !(area === 'volta' && o === u) && casas(o).some(([x, y]) => Math.abs(x - c) <= raio && Math.abs(y - r) <= raio));
   },
   podeHab(u) {
-    if (!u?.usos) return false;
+    if (!u || u.mp < HEROIS[u.cls].hab.custo) return false;
     if (!HEROIS[u.cls].hab.tatico) return this.noAlcance(u).length > 0;
     return this.centros(u).some((p) => this.naArea(u, p).some((o) => !o.heroi));
   },
@@ -119,7 +123,7 @@ export const habilidades = {
   },
 
   // ---- apoio: vale para um lado inteiro, sem escolher casa ----
-  podeApoio(u, a) { return !!a && u.apoios.includes(a) && u.usosApoio[a.id] > 0; },
+  podeApoio(u, a) { return !!a && u.apoios.includes(a) && u.mp >= a.custo; },
   alvosApoio(a) { return this.vivos(a.em === 'amigos'); },
   mirarApoio(a) {
     if (this.ocupado || this.fim || !this.sel || !this.podeApoio(this.sel, a)) return;
@@ -129,7 +133,7 @@ export const habilidades = {
   async usarApoio(a) {
     const u = this.sel, alvos = this.alvosApoio(a);
     this.ocupado = true; this.mira = null; this.alcance = new Map(); this.alvos = [];
-    u.usosApoio[a.id] -= 1;
+    u.mp -= a.custo;
     u.spr.play(`${u.cls}-defend`);
     tocar(this, a.id === 'muralha' ? 'martelo' : 'espada', 0.7);
     await tween(this, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.12, duration: 160, yoyo: true });
@@ -167,7 +171,7 @@ export const habilidades = {
   async usarHab(alvos, centro = null) {
     const u = this.sel, hab = HEROIS[u.cls].hab;
     this.ocupado = true; this.mira = null; this.alcance = new Map(); this.alvos = [];
-    u.usos -= 1;
+    u.mp -= hab.custo;
     if (centro) {
       const p = { x: OX + (centro[0] + 0.5) * C, y: OY + (centro[1] + 0.5) * C };
       if (p.x !== u.spr.x) u.spr.setFlipX(p.x < u.spr.x);

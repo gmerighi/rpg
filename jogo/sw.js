@@ -51,7 +51,7 @@ async function buscar(e) {
 }
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
+  if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope) || e.request.url.endsWith('?agora')) return; // `?agora`: a versão que está no servidor, para o jogo aberto se comparar
   e.respondWith(e.request.mode === 'navigate' ? abrirPagina(e) : buscar(e));
 });
 

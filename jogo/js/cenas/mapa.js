@@ -1,9 +1,9 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
-import { INIMIGOS, lutaSolta } from '../dados.js';
-import { jogo, salvar, abrirBau, ETAPA_FIM } from '../progresso.js';
+import { INIMIGOS, ETAPA_FLORESTA, ETAPA_FIM, lutaSolta } from '../dados.js';
+import { jogo, salvar, abrirBau, fimPendente } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
-import { casaItem, bau, fumaca } from '../pecas.js';
+import { casaItem, bau, fumaca, contador } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, botao, trocarCena, entrar } from '../interface.js';
 import { criarInimigo, pular } from '../combate.js';
@@ -15,7 +15,7 @@ const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
 const vencidos = new Map(); // índice do grupo -> quando foi vencido (só nesta sessão)
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
-const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
+export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
 export class Mapa extends Phaser.Scene {
   constructor() { super('Mapa'); }
@@ -23,19 +23,24 @@ export class Mapa extends Phaser.Scene {
   create() {
     entrar(this);
     explorar();
-    const m = this.cache.json.get('mapa'), final = jogo.etapa === ETAPA_FIM;
-    clima(this, final ? 'forja' : 'misterio');
+    const m = this.cache.json.get('mapa');
+    clima(this, jogo.brasas ? 'forja' : 'misterio');
     this.add.image(0, 0, 'mapa').setOrigin(0).setDisplaySize(m.largura, m.altura).setDepth(-10);
-    const abertas = m.regioes.filter((r) => r.aberta).map((r) => new Phaser.Geom.Polygon(r.terra.flat()));
+    const chegou = (r) => !r.etapa || jogo.etapa >= r.etapa;
+    const abertas = m.regioes.filter((r) => r.aberta && chegou(r)).map((r) => new Phaser.Geom.Polygon(r.terra.flat()));
     const livre = (x, y) => abertas.some((p) => p.contains(x, y));
     this.livre = livre;
     this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa }));
     for (const r of m.regioes) {
+      // a estrada que a história ainda não abriu fica sob a névoa; a imagem sai de ferramentas/mapa_mundi.py
+      if (!chegou(r)) this.add.image(r.veu[0], r.veu[1], `veu-${r.id}`).setOrigin(0).setDepth(-5);
+      if (!r.nome) continue;
       const [x, y] = r.cidade;
       if (!r.aberta) this.add.image(x, y, `cidade-mapa-${r.id}`).setScale(0.9).setDepth(0);
       texto(this, x, y + 88, r.nome, 26, { titulo: true, color: r.aberta ? COR.ouro : '#a79c94' }).setDepth(1);
     }
     for (const p of this.lugares) {
+      if (p.i >= ETAPA_FLORESTA && jogo.etapa < ETAPA_FLORESTA) continue;
       const im = this.add.image(p.x, p.y, `lugar-mapa-${p.i}`).setScale(p.i ? 0.62 : 0.9).setDepth(0);
       if (!p.aberto) im.setTint(0x5a5a6a);
       else im.setInteractive({ useHandCursor: true }).on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
@@ -48,7 +53,7 @@ export class Mapa extends Phaser.Scene {
 
     const agora = Date.now();
     this.soltos = [];
-    m.slimes.forEach((s, i) => { if (agora - (vencidos.get(i) ?? 0) > VOLTA) this.soltar(s, i); });
+    m.slimes.forEach((s, i) => { if (livre(...s.em) && agora - (vencidos.get(i) ?? 0) > VOLTA) this.soltar(s, i); });
     this.camada = null; // o que cobre a tela enquanto um baú é aberto
     this.baus = m.baus.map(({ em: [x, y], tipo }, n) => this.porBau(n, tipo, x, y));
     // quem já está encostado ao abrir o mapa não dispara: é preciso sair de perto primeiro
@@ -59,7 +64,8 @@ export class Mapa extends Phaser.Scene {
     this.cameras.main.centerOn(...guardado);
     const fixos = [botao(this, 90, 50, 140, 60, 'Grupo', () => this.sair('Grupo', { de: 'Mapa' }), { tam: 26 }),
       botao(this, 250, 50, 160, 60, 'Mochila', () => this.sair('Mochila', { de: 'Mapa' }), { tam: 26 }),
-      botao(this, L - 90, 50, 140, 60, 'Início', () => this.sair('Titulo'), { tam: 26 }), botaoSom(this, L - 205, 50)];
+      botao(this, L - 90, 50, 140, 60, 'Início', () => this.sair('Titulo'), { tam: 26 }), botaoSom(this, L - 205, 50),
+      contador(this, 370, 50, 'moeda', jogo.moedas).setDepth(7000)];
     fixos.forEach(fixar);
 
     this.segurando = false;
@@ -69,7 +75,7 @@ export class Mapa extends Phaser.Scene {
 
   soltar({ em: [x, y], grupo }, i) {
     const maior = grupo.reduce((a, b) => (INIMIGOS[b].vida > INIMIGOS[a].vida ? b : a));
-    const u = criarInimigo(this, maior, x, y, 40 + grupo.length * 7);
+    const u = criarInimigo(this, maior, x, y, (INIMIGOS[maior].goblin ? 54 : 40) + grupo.length * 7);
     const s = { u, i, grupo, casa: { x, y }, get x() { return u.spr.x; }, get y() { return u.spr.y; } };
     this.soltos.push(s);
     this.rondar(s);
@@ -154,6 +160,11 @@ export class Mapa extends Phaser.Scene {
     const acao = eu.acao();
     const l = this.lugares.find((q) => q.aberto && eu.dist(q) < 44);
     // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele
-    if (l && (acao || this.rumo === l || !this.trava.includes(l))) this.sair('Vila', { n: jogo.etapa === ETAPA_FIM && l.i === 0 ? ETAPA_FIM : l.i });
+    if (l && (acao || this.rumo === l || !this.trava.includes(l))) {
+      // a vila de dia, depois da primeira luta; no fim da fase 1, só depois da conversa final, que é na outra
+      const falta = fimPendente() === 'fim';
+      if (l.i === 0 && jogo.grupo.length === 4 && jogo.etapa > 0 && !falta) this.sair('Cidade');
+      else this.sair('Vila', { n: falta && l.i === 0 ? 'fim' : l.i });
+    }
   }
 }

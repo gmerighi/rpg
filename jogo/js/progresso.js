@@ -1,24 +1,27 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, LUTAS, INIMIGOS, reveladas, mestres, rendimento, nivelDe } from './dados.js';
-import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, itemValido, sortearItem, sortearPocao, sortearBau } from './itens.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPA_FLORESTA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe } from './dados.js';
+import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, sortearItem, sortearPocao, sortearBau,
+  sortearBanca } from './itens.js';
 
-const CHAVE = 'a-ultima-forja';
+const CHAVE = 'a-ultima-forja-3', ANTIGA = 'a-ultima-forja'; // a antiga (até a 0.4.2) só é lida: uma versão velha aberta sem internet não grava por cima do progresso novo
 const MAX_BOLSA = 300;
 const comum = (id) => ({ id, r: 'comum' });
 const novo = () => ({
-  versao: 2, intro: false, grupo: ['warrior'], xp: 0,
-  etapa: 0, // 0..2 = próxima luta em turnos, 3 = chefe, 4 = fase concluída
+  versao: 3, dificuldade: 'padrao', intro: false, grupo: ['warrior'], xp: 0,
+  vida: {}, mp: {}, // como cada herói saiu da última luta, { classe: número }; sem registro = cheio
+  moedas: 0,
+  brasas: 0, // brasas já recuperadas: com uma, a forja da vila acende
+  banca: { itens: [], resta: 0 }, // peças à venda no mercado e quantas vitórias faltam para renovar (0 = renova ao abrir)
+  etapa: 0, // a próxima luta, em ETAPAS (dados.js); ETAPA_FIM = a história contada até aqui acabou
   veste: Object.fromEntries(CLASSES.map((c) => [c, { arma: comum(ARMA_INICIAL[c]) }])), // o que cada herói usa: { lugar: item }
   bolsa: [], // itens guardados, do mais novo para o mais antigo; o que está vestido não fica aqui
   pocoes: Object.fromEntries(Object.keys(POCAO).map((k) => [k, 0])),
   abates: {}, // quantos de cada monstro já foram derrotados, { tipo: n }
   baus: [], // baús do mapa já abertos (posição na lista de mapa.json)
-  itemContado: false, fimContado: false,
+  itemContado: false, fimContado: false, fim2Contado: false,
   mapa: null, // onde o grupo parou no mapa-múndi, [x, y]
 });
-export const ETAPA_CHEFE = LUTAS.length;
-export const ETAPA_FIM = LUTAS.length + 1;
 
 // Até a 0.2.0 o registro era uma lista de armas e a escolhida de cada herói: viram itens comuns.
 function daVersao1(d) {
@@ -32,14 +35,28 @@ function daVersao1(d) {
   return { ...d, versao: 2, veste, bolsa: armas.filter((a) => !usadas.includes(a)).map(comum) };
 }
 
+// Até a 0.4.2 cada luta começava do zero e não havia moedas.
+const daVersao2 = (d) => ({ ...d, versao: 3, vida: {}, mp: {}, moedas: 0 });
+
 function conferir(d) {
   if (!d || typeof d !== 'object') return null;
   if (d.versao === 1) d = daVersao1(d);
-  if (d.versao !== 2) return null;
-  const p = novo(), limpo = ({ id, r }) => ({ id, r });
+  if (d.versao === 2) d = daVersao2(d);
+  if (d.versao !== 3) return null;
+  const p = novo(), limpo = ({ id, r, m }) => (ITENS[id].lugar === 'arma' && Number.isInteger(m) && m >= 1 && m <= MAX_MELHORIA ? { id, r, m } : { id, r });
   p.intro = d.intro === true;
+  if (Object.hasOwn(DIFICULDADES, d.dificuldade)) p.dificuldade = d.dificuldade;
   if (Array.isArray(d.grupo)) p.grupo = CLASSES.filter((c) => c === 'warrior' || d.grupo.includes(c));
   if (Number.isInteger(d.xp) && d.xp >= 0) p.xp = d.xp;
+  if (Number.isInteger(d.moedas) && d.moedas >= 0) p.moedas = Math.min(999999, d.moedas);
+  if (Number.isInteger(d.brasas) && d.brasas >= 0 && d.brasas <= 6) p.brasas = d.brasas;
+  if (Array.isArray(d.banca?.itens)) p.banca.itens = d.banca.itens.filter((i) => itemValido(i) && PRECO.peca[i.r]).slice(0, BANCA.comum + BANCA.raro).map(({ id, r }) => ({ id, r }));
+  if (Number.isInteger(d.banca?.resta) && d.banca.resta >= 0 && d.banca.resta <= BANCA.vitorias) p.banca.resta = d.banca.resta;
+  for (const c of CLASSES) {
+    const at = atributos(c, nivelDe(p.xp)), vida = d.vida?.[c], mp = d.mp?.[c];
+    if (Number.isInteger(vida) && vida > 0) p.vida[c] = Math.min(at.vida, vida);
+    if (Number.isInteger(mp) && mp >= 0) p.mp[c] = Math.min(at.mp, mp);
+  }
   if (Number.isInteger(d.etapa) && d.etapa >= 0 && d.etapa <= ETAPA_FIM) p.etapa = d.etapa;
   if (Array.isArray(d.bolsa)) p.bolsa = d.bolsa.filter(itemValido).slice(0, MAX_BOLSA).map(limpo);
   for (const c of CLASSES) for (const l of LUGARES_EM_USO) {
@@ -51,12 +68,13 @@ function conferir(d) {
   if (Array.isArray(d.baus)) p.baus = [...new Set(d.baus.filter((n) => Number.isInteger(n) && n >= 0 && n < 100))];
   p.itemContado = d.itemContado === true;
   p.fimContado = d.fimContado === true;
+  p.fim2Contado = d.fim2Contado === true;
   if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapa;
   return p;
 }
 
 export function lerSalvo() {
-  try { return conferir(JSON.parse(localStorage.getItem(CHAVE))); } catch { return null; }
+  try { return conferir(JSON.parse(localStorage.getItem(CHAVE))) ?? conferir(JSON.parse(localStorage.getItem(ANTIGA))); } catch { return null; }
 }
 export let jogo = lerSalvo() ?? novo();
 export function salvar() {
@@ -66,8 +84,41 @@ export function salvar() {
 // Quem desenha os heróis (vestido.js) se inscreve aqui para saber que a roupa mudou: de um herói, ou de todos (sem argumento).
 let mudouRoupa = () => {};
 export function quandoVestir(f) { mudouRoupa = f; }
-export function comecarNovo() { jogo = novo(); salvar(); mudouRoupa(); }
+export function comecarNovo() { jogo = { ...novo(), dificuldade: jogo.dificuldade }; salvar(); mudouRoupa(); }
+// No título: vale para o jogo salvo, na hora, e para o próximo jogo novo.
+export function mudarDificuldade(d) {
+  const salvo = lerSalvo();
+  if (salvo) { jogo = salvo; mudouRoupa(); }
+  jogo.dificuldade = d;
+  if (salvo) salvar();
+}
+export const forcaDosMonstros = () => DIFICULDADES[jogo.dificuldade];
 export function continuar() { jogo = lerSalvo() ?? novo(); mudouRoupa(); }
+
+// A conversa de fim de fase que ainda falta ('fim' ou 'fim2'), e o lugar onde a história está ('fim' = a vila ao amanhecer).
+export const fimPendente = () => (jogo.etapa === ETAPA_FLORESTA && !jogo.fimContado ? 'fim' : jogo.etapa === ETAPA_FIM && !jogo.fim2Contado ? 'fim2' : null);
+export const lugarAtual = () => (fimPendente() === 'fim' ? 'fim' : Math.min(jogo.etapa, ETAPA_FIM - 1));
+
+// Moedas levadas na luta saem na hora e ficam salvas; `recuperar` devolve. Sair no meio não cria nem dobra moeda.
+export function furtar(max) {
+  const n = Math.min(max, jogo.moedas);
+  jogo.moedas -= n;
+  if (n) salvar();
+  return n;
+}
+export function recuperar(n) { jogo.moedas = Math.min(999999, jogo.moedas + n); salvar(); }
+
+// ---- vida e MP, que passam de uma luta para a outra ----
+export function condicao(cls) {
+  const at = atributos(cls, nivelDe(jogo.xp), jogo.veste[cls]);
+  return { vida: Math.min(at.vida, jogo.vida[cls] ?? at.vida), mp: Math.min(at.mp, jogo.mp[cls] ?? at.mp) };
+}
+// Derrota: nada se perde; o grupo acorda na vila com parte da vida e o MP que tinha antes da luta.
+export function perder() {
+  for (const c of jogo.grupo) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDe(jogo.xp)).vida * VIDA_DERROTA));
+  jogo.mapa = null;
+  salvar();
+}
 
 // ---- mochila ----
 function guardar(item) { jogo.bolsa.unshift(item); jogo.bolsa.length = Math.min(jogo.bolsa.length, MAX_BOLSA); }
@@ -99,6 +150,68 @@ export function gastarPocao(id) {
   salvar();
   return POCAO[id];
 }
+// Fora da luta, só as poções de vida e de mana se usam.
+export function usarPocao(cls, id) {
+  const p = POCAO[id], campo = p?.cura ? 'vida' : p?.mp ? 'mp' : null;
+  if (!campo) return false;
+  const max = atributos(cls, nivelDe(jogo.xp), jogo.veste[cls])[campo], agora = condicao(cls)[campo];
+  if (agora >= max || !gastarPocao(id)) return false;
+  jogo[campo][cls] = Math.min(max, agora + Math.round(max * (p.cura ?? p.mp)));
+  salvar();
+  return true;
+}
+
+// ---- lojas da vila: conferem o saldo, mudam, salvam e dizem se deu certo ----
+function pagar(preco) {
+  if (jogo.moedas < preco) return false;
+  jogo.moedas -= preco;
+  return true;
+}
+export const cansado = () => jogo.grupo.some((c) => {
+  const at = atributos(c, nivelDe(jogo.xp), jogo.veste[c]), u = condicao(c);
+  return u.vida < at.vida || u.mp < at.mp;
+});
+export function descansar() {
+  if (!cansado() || !pagar(PRECO.descanso)) return false;
+  Object.assign(jogo, { vida: {}, mp: {} });
+  salvar();
+  return true;
+}
+export function comprarPocao(id) {
+  if (!Object.hasOwn(POCAO, id) || jogo.pocoes[id] >= 99 || !pagar(PRECO.pocao[id])) return false;
+  jogo.pocoes[id] += 1;
+  salvar();
+  return true;
+}
+export function abrirBanca() {
+  if (jogo.banca.resta <= 0) { jogo.banca = { itens: sortearBanca(), resta: BANCA.vitorias }; salvar(); }
+  return jogo.banca.itens;
+}
+export function comprarPeca(item) {
+  const n = jogo.banca.itens.indexOf(item);
+  if (n < 0 || jogo.bolsa.length >= MAX_BOLSA || !pagar(PRECO.peca[item.r])) return false;
+  jogo.banca.itens.splice(n, 1);
+  guardar(item);
+  salvar();
+  return true;
+}
+// Só o que está na bolsa se vende: o vestido não fica nela.
+export function vender(item) {
+  const n = jogo.bolsa.indexOf(item);
+  if (n < 0) return false;
+  jogo.bolsa.splice(n, 1);
+  jogo.moedas = Math.min(999999, jogo.moedas + PRECO.venda[item.r]);
+  salvar();
+  return true;
+}
+export function melhorar(cls) {
+  const arma = jogo.veste[cls].arma;
+  if ((arma.m ?? 0) >= MAX_MELHORIA || !pagar(PRECO.melhorar)) return false;
+  arma.m = (arma.m ?? 0) + 1;
+  salvar();
+  return true;
+}
+
 // Abre um baú do mapa, uma vez só. O item já fica guardado, mesmo que o jogador feche antes de a animação acabar.
 export function abrirBau(n, tipo) {
   if (jogo.baus.includes(n)) return null;
@@ -121,9 +234,15 @@ function contarAbates(inimigos = []) {
 
 // Aplica a vitória e devolve o que mostrar na tela de resultado. Tudo o que caiu já está guardado.
 // Luta solta não avança a história e sorteia item, poção e baú; a da história dá o `item` marcado nela.
-export function vencer({ xp, item, solta, inimigos }) {
+// `herois`: como terminaram a luta; `derrotados`: os monstros que caíram, para as moedas (no chefe, não vêm da luta).
+export function vencer({ xp, item, solta, inimigos, brasa }, { herois = [], derrotados = inimigos ?? [] } = {}) {
   const antes = jogo.xp, ganho = { item: null, pocao: null, bau: null }; // bau: { tipo, item }
   jogo.xp += xp;
+  ganho.moedas = derrotados.reduce((n, m) => n + INIMIGOS[m].moedas, 0);
+  jogo.moedas += ganho.moedas;
+  if (jogo.banca.resta > 0) jogo.banca.resta -= 1;
+  if (nivelDe(jogo.xp) > nivelDe(antes)) Object.assign(jogo, { vida: {}, mp: {} }); // subiu de nível: todos cheios
+  else for (const u of herois) { jogo.vida[u.cls] = u.vivo ? u.vida : Math.max(1, Math.round(u.max * VIDA_CAIDO)); jogo.mp[u.cls] = u.mp; }
   Object.assign(ganho, contarAbates(inimigos));
   if (solta) {
     if (Math.random() < DROP.item) ganho.item = sortearItem();
@@ -131,6 +250,7 @@ export function vencer({ xp, item, solta, inimigos }) {
     if (Math.random() < DROP.bau) { const tipo = sortearBau(); ganho.bau = { tipo, item: sortearItem(BAU[tipo].minimo) }; }
   } else {
     jogo.etapa += 1;
+    if (brasa) jogo.brasas = Math.max(jogo.brasas, brasa);
     if (item) ganho.item = { id: item, r: 'comum' };
   }
   if (ganho.item) guardar(ganho.item);

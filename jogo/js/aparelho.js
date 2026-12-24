@@ -1,5 +1,6 @@
 // Ajustes ao aparelho: caber na parte visível da tela e guardar o jogo para abrir sem internet.
 import { VERSAO } from './versao.js';
+import { jogo as salvo, salvar } from './progresso.js';
 
 // No iPhone as barras do Safari ficam por cima da página: a altura vem do que está visível de fato, e não da janela.
 // `estilo.css` já limita a 100svh (a tela com todas as barras) e desconta a borda de baixo; aqui só encolhe mais, se preciso.
@@ -17,6 +18,32 @@ export function caberNaTela(jogo) {
   window.addEventListener('orientationchange', () => { [100, 400, 1000].forEach((ms) => setTimeout(ajustar, ms)); });
   document.addEventListener('fullscreenchange', () => setTimeout(ajustar, 300));
   ajustar();
+}
+
+// Quem volta ao jogo que ficou aberto pega a versão nova na hora. Só na tela inicial e no mapa, onde nada se perde;
+// no meio de uma luta, conversa ou loja, fica para a próxima volta. Sem internet, ou com a mesma versão, nada acontece.
+export function atualizarAoVoltar(jogo) {
+  const parado = () => {
+    const [cena, outra] = jogo.scene.getScenes(true);
+    return !!cena && !outra && !cena.saindo && (cena.scene.key === 'Titulo' || (cena.scene.key === 'Mapa' && !cena.camada));
+  };
+  let vendo = false;
+  const conferir = async () => {
+    if (document.hidden || vendo || !parado()) return;
+    vendo = true;
+    try {
+      const r = await fetch('js/versao.js?agora', { cache: 'no-store' }); // o sw.js não guarda este endereço
+      const nova = r.ok && (await r.text()).match(/VERSAO = '([\d.]+)'/)?.[1];
+      if (nova && nova !== VERSAO && parado()) {
+        const { passeio } = jogo.scene.getScenes(true)[0];
+        if (passeio) { salvo.mapa = [Math.round(passeio.x), Math.round(passeio.y)]; salvar(); }
+        location.reload();
+      }
+    } catch { /* sem internet: segue na versão aberta */ }
+    vendo = false;
+  };
+  document.addEventListener('visibilitychange', conferir);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) conferir(); });
 }
 
 // Chamado com tudo carregado: entrega ao sw.js a lista do que o jogo usou, para ele guardar.

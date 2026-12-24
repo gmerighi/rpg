@@ -6,7 +6,7 @@ const N = Number(process.argv[2]) || 150;
 const VISUAL = `
 import { danoEm } from '${new URL('../js/dados.js', import.meta.url).href}';
 const q = globalThis.qualquer;
-export const texto = q, painel = q, fundo = q, botao = q, trocarCena = q, entrar = q, barraVida = q, efeito = q;
+export const texto = q, painel = q, fundo = q, botao = q, trocarCena = q, entrar = q, barraVida = q, barraMp = q, efeito = q;
 export const espera = async () => {}, tween = async () => {}, projetil = async () => {};
 export const aDistancia = (c) => c === 'mage' || c === 'rogue';
 const spr = (x, y) => new Proxy({ x, y }, { get: (o, k) => (k in o ? o[k] : q) });
@@ -15,6 +15,7 @@ export const criarInimigo = (s, tex, x, y, alt = 1) => ({ tex, heroi: false, viv
 export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
 export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d)); u.vivo = u.vida > 0; };
 export const numero = q, auraDeItem = q;
+export const posar = q;
 export const adagar = async (s, u, a, f) => { await f(a); };
 export const golpear = async (s, u, alvos, f) => { for (const a of alvos) await f(a); };
 `;
@@ -22,6 +23,8 @@ export const golpear = async (s, u, alvos, f) => { for (const a of alvos) await 
 const GOLPES = `
 const bate = async (s, u, alvo, f) => { await f(alvo); }, nada = async () => {};
 export const cuspir = bate, chicotear = bate, martelar = bate, engolir = bate, digerir = bate;
+export const facada = bate, saltar = bate, duplo = async (s, u, alvo, f) => { await f(alvo); await f(alvo); };
+export const agachar = nada, moedas = nada, erguerCajado = nada, atirarFogo = nada;
 export const erguerMartelo = nada, desfazerMartelo = nada, devolver = nada, fundir = nada, desviar = nada, punho = nada, respingar = nada, chover = nada, soprar = nada;
 `;
 // objeto que aceita qualquer chamada ou propriedade e não faz nada
@@ -42,13 +45,13 @@ registerHooks({ resolve(alvo, ctx, prox) {
 const { Turnos } = await import('../js/cenas/turnos.js');
 const { Tatico } = await import('../js/cenas/tatico.js');
 const { jogo } = await import('../js/progresso.js');
-const { CLASSES, HEROIS, PARTES, INIMIGOS, lutaSolta, ataquesDe } = await import('../js/dados.js');
+const { CLASSES, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, lutaSolta, ataquesDe } = await import('../js/dados.js');
 const { ITENS, LUGARES_EM_USO } = await import('../js/itens.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });
 
 // `roupas`: o que cada herói veste além da arma; sem ele, só a arma inicial (e a espada de aço, se `espada`).
 const montar = (etapa, xp, espada, roupas) => {
-  Object.assign(jogo, { grupo: [...CLASSES], etapa, xp, abates: {} });
+  Object.assign(jogo, { grupo: [...CLASSES], etapa, xp, abates: {}, vida: {}, mp: {}, moedas: 100 }); // cada luta medida começa cheia, com o que roubar
   for (const c of CLASSES) jogo.veste[c] = roupas?.[c] ?? { arma: { id: Object.keys(ITENS).find((k) => ITENS[k].de === c && ITENS[k].lugar === 'arma' && (!ITENS[k].v || (espada && c === 'warrior'))), r: 'comum' } };
   if (espada && !roupas) jogo.veste.warrior.arma = { id: 'espada-aco', r: 'comum' };
 };
@@ -66,14 +69,15 @@ async function turnos(atento, apoio, solta = null) {
   s.menu = () => {
     vezes += 1;
     const v = s.vivos(false).sort((a, b) => a.vida - b.vida), u = s.ativo;
-    const lista = ataquesDe(u.cls);
+    const lista = ataquesDe(u.cls), tem = u.mp >= HEROIS[u.cls].hab.custo;
     if (atento) {
-      const aberta = (e, p) => !e.fechadas.has(p), urgente = v.find((e) => aberta(e, 'nucleo') && (e.golpe?.erguido || e.dentro || e.golpe?.id === 'fusao'));
-      const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (e.golpe.id !== 'martelo' || e.golpe.erguido));
+      const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((e.golpe?.id === 'martelo' && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
+      const armado = v.find((e) => aberta(e, 'base') && e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme), urgente = nucleo ?? armado;
+      const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
       if (!urgente && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
-      if (!urgente && u.cls === 'mage' && u.usos && v.length > 1) { s.mirar(HEROIS.mage.hab); return; }
-      const alvo = urgente ?? v[0], ordem = urgente ? ['nucleo'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
-      s.mirar(u.usos && u.cls !== 'mage' ? HEROIS[u.cls].hab : lista.at(-1));
+      if (!urgente && u.cls === 'mage' && tem && v.length > 1) { s.mirar(HEROIS.mage.hab); return; }
+      const alvo = urgente ?? v[0], ordem = urgente ? [nucleo ? 'nucleo' : 'base'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
+      s.mirar(tem && u.cls !== 'mage' ? HEROIS[u.cls].hab : lista.at(-1));
       s.aoEscolher(alvo);
       s.escolherParte(ordem.find((p) => aberta(alvo, p)) ?? 'nucleo');
       return;
@@ -116,10 +120,18 @@ async function tatico(atento, apoio = atento) {
   return [s, s.rodada];
 }
 
+jogo.dificuldade = process.argv[4] ?? 'facil'; // facil, padrao ou dificil
+if (process.env.FORCA) [DIFICULDADES[jogo.dificuldade].vida, DIFICULDADES[jogo.dificuldade].atk] = process.env.FORCA.split(',').map(Number); // para experimentar números
 const SO = process.argv[3]; // opcional: só os casos cujo nome começa assim
+// floresta: conjunto 5 comum (e a arma nível 5), o que dá para ter depois do Slime Vermelho
+const C5 = traje('comum', [5]), RARO = traje('raro', [5, 10]); // RARO: o que se junta farmando
+const floresta = [4, 5, 6].flatMap((etapa, i) => [4, 5].map((nv) => [`Floresta ${i + 1} no nível ${nv}`, turnos, etapa, XP_NIVEL[nv - 1], false, C5]));
 for (const [nome, f, ...estado] of [['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
-  ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])]].filter(([n]) => !SO || n.startsWith(SO))) {
+  ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
+  ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
+  ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5],
+  ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO]].filter(([n]) => !SO || n.startsWith(SO))) {
   for (const [modo, atento, apoio] of [['atento', true, true], ...(f === tatico ? [['sem apoio', true, false]] : []), ['distraído', false, false]]) {
     let v = 0, vida = 0, pe = 0, rod = 0;
     for (let i = 0; i < N; i++) {

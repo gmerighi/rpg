@@ -1,12 +1,12 @@
 // Vitória: XP, nível e o que caiu na luta.
-import { LUGARES, XP_NIVEL, DANO_MESTRE, nivelDe } from '../dados.js';
+import { LUGARES, XP_NIVEL, DANO_MESTRE, nivelDe, iconeDaParte } from '../dados.js';
 import { ITENS, POCAO } from '../itens.js';
-import { casaItem, bau, fumaca } from '../pecas.js';
-import { jogo, ETAPA_FIM } from '../progresso.js';
+import { casaItem, bau, fumaca, contador } from '../pecas.js';
+import { jogo } from '../progresso.js';
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, entrar } from '../interface.js';
 import { tocar, musicaFinal } from '../som.js';
-import { desenhar } from '../icones.js';
+import { icone } from '../icones.js';
 import { aposLuta } from './telas.js';
 
 export class Resultado extends Phaser.Scene {
@@ -23,6 +23,7 @@ export class Resultado extends Phaser.Scene {
     });
     const topo = XP_NIVEL.length, nivel = texto(this, L / 2 - 250, 370, `Nível ${ganho.nivelAntes}`, 30).setOrigin(0, 0.5);
     const xpGanho = texto(this, L / 2 + 250, 370, `+${ganho.xp} XP`, 30, { color: COR.ouro }).setOrigin(1, 0.5);
+    if (ganho.moedas) contador(this, L / 2 - 30, 370, 'moeda', `+${ganho.moedas}`).setDepth(2);
     const g = this.add.graphics();
     this.tweens.addCounter({ from: ganho.antes, to: ganho.depois, delay: 400, duration: 1100, onUpdate: (t) => {
       const xp = t.getValue(), n = nivelDe(xp);
@@ -48,7 +49,7 @@ export class Resultado extends Phaser.Scene {
       const x = L / 2 + (i - (lista.length - 1) / 2) * passo;
       if (que.fraco) this.descoberta(x, que);
       else if (que === 'mestre') {
-        desenhar(this.add.graphics(), 'corte', x, 470, 38);
+        icone(this, 'corte', x, 470, 92);
         texto(this, x, 546, `Dano Mestre\n+${mestre * DANO_MESTRE * 100}%`, 22, { color: COR.ouro, align: 'center' });
       } else if (que === 'item') this.peca(x, ITENS[item.id].img, ITENS[item.id].nome, item.r);
       else if (que === 'pocao') this.peca(x, pocao, POCAO[pocao].nome);
@@ -66,7 +67,7 @@ export class Resultado extends Phaser.Scene {
     casaItem(this, x, 478, { lado: 100, img: tex });
     const g = this.add.graphics().setDepth(5);
     g.fillStyle(COR.noite, 0.95).fillCircle(x + 42, 512, 24).lineStyle(2, COR.ouroN, 1).strokeCircle(x + 42, 512, 24);
-    desenhar(g, fraco, x + 42, 512, 16);
+    icone(this, iconeDaParte(tex, fraco), x + 42, 512, 40).setDepth(5);
     texto(this, x, 553, 'Fraquezas', 24, { color: COR.ouro });
   }
   peca(x, img, nome, raridade) {

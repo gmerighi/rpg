@@ -7,12 +7,15 @@ const quase = (lista, nota) => { const l = [...lista].sort((a, b) => nota(b) - n
 const fraco = (h) => 1 - h.vida / h.max + (h.vida < 30 ? 0.3 : 0);
 const mira = (e) => (e.golpe?.alvo?.vivo ? e.golpe.alvo : null);
 
-// `herois`: os que podem ser atingidos (vivos e fora da barriga de um slime); `monstros`: os vivos.
-export function decidir(e, { herois, monstros, fundiu }) {
+// `herois`: os que podem ser atingidos (vivos e fora da barriga de um slime); `monstros`: os vivos; `moedas`: as que dá para roubar.
+export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
   const outros = monstros.filter((m) => m !== e), focados = outros.map(mira).filter((h) => h && herois.includes(h));
-  if (!fundiu) {
+  const fragil = () => quase(herois, (h) => fraco(h) + (focados.includes(h) ? 0.4 : 0));
+  if (e.golpes.includes('facada')) return { id: moedas > 0 && !e.saco && sorte(0.4) ? 'roubo' : 'facada', alvo: fragil() };
+  if (e.golpes.includes('salto')) return { id: sorte(0.45) ? 'salto' : 'duplo', alvo: fragil() };
+  if (!fundiu) { // fusão e engolir, só entre slimes
     const ferido = (m) => m.vida <= m.max * GOLPES.fusao.ferido && !m.dentro;
-    const par = ferido(e) && outros.find((m) => m.tex !== e.tex && INIMIGOS[m.tex].fracos && ferido(m) && m.golpe?.id !== 'fusao');
+    const par = ferido(e) && outros.find((m) => m.tex !== e.tex && !INIMIGOS[m.tex].goblin && ferido(m) && m.golpe?.id !== 'fusao');
     if (par) return { id: 'fusao', par };
   }
   const tem = (id) => e.golpes.includes(id);

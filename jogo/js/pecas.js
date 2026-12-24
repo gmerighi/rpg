@@ -4,14 +4,15 @@ import { CLASSES } from './dados.js';
 import { texto, botao } from './interface.js';
 import { chapa } from './chapas.js';
 import { tocar } from './som.js';
+import { VERSAO } from './versao.js';
 
-export const POCOES = ['pocao-vida', 'pocao-forca', 'pocao-protecao', 'pocao-rapidez'];
+export const POCOES = ['pocao-vida', 'pocao-forca', 'pocao-protecao', 'pocao-rapidez', 'pocao-mana'];
 export const BAUS = ['bau-madeira', 'bau-ferro', 'bau-forja'];
 export const ICONES = ['mochila', 'grupo', 'mapa', 'inicio', 'moeda', 'chave'];
 // Lugares de equipar, nas duas colunas em volta do boneco. `apoio` é a segunda mão: escudo, adaga ou orbe.
 export const LUGARES_CORPO = [['cabeca', 'corpo', 'maos', 'pernas', 'pes'], ['arma', 'apoio', 'amuleto', 'anel']];
 export function carregarPecas(scene) {
-  for (const k of [...LUGARES_CORPO.flat().map((l) => `lugar-${l}`), ...POCOES, ...BAUS.flatMap((b) => [b, `${b}-aberto`]), ...ICONES.map((i) => `icone-${i}`)]) scene.load.image(k, `img/pecas/${k}.webp`);
+  for (const k of [...LUGARES_CORPO.flat().map((l) => `lugar-${l}`), ...POCOES, ...BAUS.flatMap((b) => [b, `${b}-aberto`]), ...ICONES.map((i) => `icone-${i}`)]) scene.load.image(k, `img/pecas/${k}.webp?v=${VERSAO}`);
 }
 
 export function caber(im, lado) { return im.setScale(lado / Math.max(im.width, im.height)); }
@@ -106,8 +107,7 @@ export function botaoIcone(scene, x, y, icone, cb, { lado = 76, ...opc } = {}) {
 
 // Moedas ou chaves: ícone e quantidade.
 export function contador(scene, x, y, icone, n) {
-  caber(scene.add.image(x, y, `icone-${icone}`), 40);
-  return texto(scene, x + 30, y, String(n), 30, { color: COR.ouro }).setOrigin(0, 0.5);
+  return scene.add.container(x, y, [caber(scene.add.image(0, 0, `icone-${icone}`), 40), texto(scene, 30, 0, String(n), 30, { color: COR.ouro }).setOrigin(0, 0.5)]);
 }
 
 // Texturas da fumaça, da fagulha e dos raios de luz, desenhadas uma vez.
