@@ -1,13 +1,15 @@
 // "Há coisa melhor na mochila": o que o ponto dourado marca e o que o botão "Equipar melhor" veste.
 // No corpo vale a peça de maior valor. Nas mãos, o herói segue lutando do mesmo jeito: a troca é só por peça do mesmo tipo.
+// A segunda mão vazia de quem usa arma de uma mão recebe o melhor item que couber nela.
 import { jogo, equipar, podeEquipar } from './progresso.js';
-import { ITENS, LUGARES_EM_USO, valorNaMao } from './itens.js';
+import { ITENS, LUGARES_EM_USO, valorNaMao, cabeEm } from './itens.js';
 
 const tipo = (id) => { const i = ITENS[id]; return `${i.lugar} ${i.dado} ${!!i.duas} ${!!i.perto}`; };
 // Quanto o item soma a mais do que está no lugar `l` de quem o usa; 0 se não é troca para ali.
 function ganho(item, l) {
-  const it = ITENS[item.id], atual = jogo.veste[it.de][l], naMao = l === 'arma' || l === 'apoio';
-  if (naMao ? !atual || tipo(atual.id) !== tipo(item.id) : it.lugar !== l) return 0; // mão vazia continua vazia
+  const it = ITENS[item.id], { arma, [l]: atual } = jogo.veste[it.de], naMao = l === 'arma' || l === 'apoio';
+  if (l === 'apoio' && !atual) return arma && !ITENS[arma.id].duas && cabeEm(item.id, it.de, l) ? valorNaMao(item, l) : 0;
+  if (naMao ? !atual || tipo(atual.id) !== tipo(item.id) : it.lugar !== l) return 0;
   return Math.max(0, valorNaMao(item, l) - (atual ? valorNaMao(atual, l) : 0));
 }
 export const ehMelhor = (item) => LUGARES_EM_USO.some((l) => ganho(item, l) > 0);

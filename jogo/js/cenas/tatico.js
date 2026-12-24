@@ -117,11 +117,17 @@ export class Tatico extends Phaser.Scene {
       if (u && this.alvos.includes(u)) { this.atacar(sel, u); return; }
       if (!u && this.alcance.has(chave(c, r))) { this.mover(sel, c, r); return; }
       if (u === sel) { if (this.moveu) this.gastar(sel); else this.soltar(); return; }
-      if (this.moveu) return; // já andou: só resta atacar ou tocar em si para encerrar
+      if (this.moveu) { // já andou: só resta atacar ou tocar em si para encerrar
+        if (!(u?.heroi && !u.agiu && this.semAcao(sel))) return;
+        this.gastar(sel); // sem o que fazer, tocar em outro herói encerra a vez dele e já escolhe o outro
+      }
     }
     if (u?.heroi && !u.agiu) { this.sel = u; this.moveu = false; this.alcance = this.alcancar(u); this.alvos = this.noAlcance(u); } else this.soltar();
   }
   soltar() { this.fecharPocoes(); this.sel = null; this.moveu = false; this.passo = null; this.mira = null; this.alcance = new Map(); this.alvos = []; }
+
+  // Sem alvo, habilidade, apoio nem poção para o herói selecionado.
+  semAcao(u) { return !this.alvos.length && !this.podeHab(u) && !u.apoios.some((a) => this.podeApoio(u, a)) && !temPocao(); }
 
   // Tocar num monstro que não é alvo mostra até onde ele chega; o toque seguinte limpa. Não gasta nada.
   // Devolve true quando o toque era só para isso.
@@ -157,7 +163,8 @@ export class Tatico extends Phaser.Scene {
   // Com herói vivo sem agir, o primeiro toque só pergunta, por 3 s; o segundo encerra.
   pedirFim() {
     if (this.fim || this.ocupado) return;
-    if (this.armadoFim === null && this.vivos(true).some((h) => !h.agiu)) {
+    const feito = this.moveu && this.semAcao(this.sel) ? this.sel : null; // quem já andou e não tem o que fazer não é pendência
+    if (this.armadoFim === null && this.vivos(true).some((h) => !h.agiu && h !== feito)) {
       this.armadoFim = this.time.now; // o prazo conta no relógio real da cena (update), sem a aceleração da luta
       this.rotularFim('Encerrar mesmo assim?');
       return;
@@ -204,7 +211,8 @@ export class Tatico extends Phaser.Scene {
       return;
     }
     this.alvos = this.noAlcance(u);
-    if (!this.alvos.length && !this.podeHab(u) && !u.apoios.some((a) => this.podeApoio(u, a)) && !temPocao()) this.gastar(u);
+    // sem o que fazer, a vez só fica aberta para poder desfazer o passo
+    if (!this.passo && this.semAcao(u)) this.gastar(u);
   }
   async atacar(u, alvo) {
     this.ocupado = true; this.alcance = new Map(); this.alvos = [];
