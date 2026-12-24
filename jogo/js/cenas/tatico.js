@@ -82,10 +82,15 @@ export class Tatico extends Phaser.Scene {
   }
 
   // Casas alcançáveis (busca em largura), com o caminho de volta em `pai`.
+  // Com fogo no chão, o herói dá a volta sempre que os passos dele bastam; só atravessa se não houver outro caminho.
   alcancar(u, mov = u.mov + 2 * rapido(u)) { // poção de rapidez: +2 casas
+    if (!u.heroi || !this.fogo) return this.buscar(u, mov);
+    return new Map([...this.buscar(u, mov), ...this.buscar(u, mov, this.fogo.area)]);
+  }
+  buscar(u, mov, desvia) {
     const inicio = { c: u.c, r: u.r, d: 0, pai: null }, mapa = new Map([[chave(u.c, u.r), inicio]]), fila = [inicio];
     for (let n = fila.shift(); n; n = fila.shift()) {
-      if (n.d >= mov) continue;
+      if (n.d >= mov || (n.pai && desvia?.has(chave(n.c, n.r)))) continue;
       for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const c = n.c + dc, r = n.r + dr;
         if (mapa.has(chave(c, r)) || !this.cabe(u, c, r)) continue;
@@ -133,6 +138,11 @@ export class Tatico extends Phaser.Scene {
     this.alcance = new Map(); this.alvos = [];
     await this.andar(u, mapa, c, r);
     this.ocupado = false; this.moveu = true;
+    if (!u.vivo) { // caiu no fogo do caminho
+      this.soltar();
+      if (!this.acabou() && this.vivos(true).every((h) => h.agiu)) this.vezDosInimigos();
+      return;
+    }
     this.alvos = this.noAlcance(u);
     if (!this.alvos.length && !this.podeHab(u) && !u.apoios.some((a) => this.podeApoio(u, a)) && !temPocao()) this.gastar(u);
   }
@@ -166,12 +176,19 @@ export class Tatico extends Phaser.Scene {
       return;
     }
     u.spr.play(`${u.cls}-walk`);
+    let queimou = false;
     for (const n of passos) {
       const p = this.pe(u, n.c, n.r);
       if (p.x !== u.spr.x) u.spr.setFlipX(p.x < u.spr.x);
       u.c = n.c; u.r = n.r;
       u.spr.setDepth(p.y);
       await tween(this, { targets: u.spr, x: p.x, y: p.y, duration: 160 });
+      // atravessar o fogo fere uma vez por caminhada; quem para nele se queima no fim do turno (queimar)
+      if (!queimou && n !== passos.at(-1) && this.fogo?.area.has(chave(n.c, n.r))) {
+        queimou = true;
+        const dor = this.arder(u);
+        if (!u.vivo) { await dor; return; }
+      }
     }
     u.spr.play(`${u.cls}-idle`);
   }
@@ -276,14 +293,15 @@ export class Tatico extends Phaser.Scene {
     }
     this.marca = null;
   }
+  arder(h) {
+    tocar(this, 'fogo', 0.6);
+    efeito(this, 'mage', h.spr.x, h.spr.y - h.alt / 2, 0.8);
+    return ferir(this, h, rolar(this.chefe.atk, this.cfg.golpes.parede.resto));
+  }
   // O fogo da parede fere quem terminou o turno nele, e apaga depois de `turnos` vezes.
   async queimar() {
     const { area } = this.fogo, pegos = this.vivos(true).filter((h) => area.has(chave(h.c, h.r)));
-    if (pegos.length) {
-      tocar(this, 'fogo', 0.6);
-      for (const h of pegos) efeito(this, 'mage', h.spr.x, h.spr.y - h.alt / 2, 0.8);
-      await Promise.all(pegos.map((h) => ferir(this, h, rolar(this.chefe.atk, this.cfg.golpes.parede.resto))));
-    }
+    await Promise.all(pegos.map((h) => this.arder(h)));
     if ((this.fogo.turnos -= 1) <= 0) this.fogo = null;
   }
   // Um slime ou goblin que entra pela borda, na casa (c, r).
