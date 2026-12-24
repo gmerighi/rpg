@@ -1,6 +1,6 @@
 """Armas da segunda mão e de duas mãos (0.6.0): recorta a folha do Gemini (grade 2x5 em fundo magenta).
-Uso: uv run --with pillow --with numpy python ferramentas/recortar_segunda_mao.py [--folha <arquivo>] [--saida <pasta>]
-     uv run --with pillow --with numpy python ferramentas/recortar_segunda_mao.py --provisorias [--saida <pasta>]
+Uso: uv run --with pillow --with numpy --with scipy python ferramentas/recortar_segunda_mao.py [--folha <arquivo>] [--saida <pasta>]
+     uv run --with pillow --with numpy --with scipy python ferramentas/recortar_segunda_mao.py --provisorias [--saida <pasta>]
 
 Sai em jogo/img/itens/arma-<nome>.webp, com o maior lado no tamanho das outras armas. A ordem é a de artes/prompts-gemini.md.
 `--provisorias` desenha imagens simples com os mesmos nomes, só para o jogo funcionar até a folha chegar. NÃO publicar com elas.
@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+from scipy.ndimage import center_of_mass, label
 
 R = Path(__file__).resolve().parent.parent
 NOMES = ('escudo-5', 'escudo-10', 'adaga-1', 'adaga-5', 'warrior-duas',
@@ -39,16 +40,21 @@ def guardar(im, destino):
 
 
 def recortar(folha, saida):
+    """Separa pelo contorno, e não pela grade: no Gemini, cabo comprido passa para a célula vizinha."""
     im = sem_magenta(Image.open(folha))
-    w, h = im.width / 5, im.height / 2
+    px = np.asarray(im)
+    grupos, n = label(px[..., 3] > 24, np.ones((3, 3)))
+    tamanho = np.bincount(grupos.ravel())
+    dono = {}  # célula -> grupos cujo centro cai nela; sujeira de poucos pontos fica de fora
+    for g, (y, x) in enumerate(center_of_mass(grupos > 0, grupos, range(1, n + 1)), 1):
+        if tamanho[g] >= 60:
+            dono.setdefault(int(y // (im.height / 2)) * 5 + int(x // (im.width / 5)), []).append(g)
     for i, nome in enumerate(NOMES):
-        celula = im.crop((round(i % 5 * w), round(i // 5 * h), round((i % 5 + 1) * w), round((i // 5 + 1) * h)))
-        caixa = celula.getchannel('A').point(lambda a: 255 if a > 24 else 0).getbbox()
-        if caixa is None:
+        if i not in dono:
             raise SystemExit(f'célula vazia: {nome}')
-        if caixa[0] == 0 or caixa[1] == 0 or caixa[2] == celula.width or caixa[3] == celula.height:
-            print(f'atenção: {nome} encosta na borda da célula, confira o recorte')
-        guardar(celula, saida / f'arma-{nome}.webp')
+        so = px.copy()
+        so[..., 3] *= np.isin(grupos, dono[i])
+        guardar(Image.fromarray(so, 'RGBA'), saida / f'arma-{nome}.webp')
 
 
 # ---- provisórias: formas lisas com contorno escuro; as de haste saem na diagonal, como a arte das armas ----
