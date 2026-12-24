@@ -76,15 +76,14 @@ export const habilidades = {
 
   // Casas onde a habilidade em área pode ser centrada.
   centros(u) {
-    const { area } = HEROIS[u.cls].hab.tatico, out = [];
-    if (area === 'volta') return [[u.c, u.r]];
+    const out = [];
     for (let c = 0; c < COLS; c++) for (let r = 0; r < LINHAS; r++) if (Math.abs(c - u.c) + Math.abs(r - u.r) <= u.alc) out.push([c, r]);
     return out;
   },
-  // Todos os que estão na área, dos dois lados. Só a martelada poupa quem golpeia.
+  // Todos os que estão na área, dos dois lados.
   naArea(u, [c, r]) {
-    const { area, raio } = HEROIS[u.cls].hab.tatico;
-    return this.todos.filter((o) => o.vivo && !(area === 'volta' && o === u) && casas(o).some(([x, y]) => Math.abs(x - c) <= raio && Math.abs(y - r) <= raio));
+    const { raio } = HEROIS[u.cls].hab.tatico;
+    return this.todos.filter((o) => o.vivo && casas(o).some(([x, y]) => Math.abs(x - c) <= raio && Math.abs(y - r) <= raio));
   },
   podeHab(u) {
     if (!u || u.mp < HEROIS[u.cls].hab.custo) return false;
@@ -97,7 +96,7 @@ export const habilidades = {
     const t = HEROIS[u.cls].hab.tatico;
     this.alcance = new Map();
     this.alvos = t ? [] : this.noAlcance(u);
-    this.mira = { area: !!t, centros: t ? this.centros(u) : [], centro: t?.area === 'volta' ? [u.c, u.r] : null };
+    this.mira = { area: !!t, centros: t ? this.centros(u) : [], centro: null };
   },
   largarMira() {
     const u = this.sel;
@@ -181,10 +180,15 @@ export const habilidades = {
         await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult) * (a.heroi ? 1 : rende(a.tex, HEROIS[u.cls].tipo)))));
       });
     } else {
-      const [a] = alvos, dx = a.spr.x - u.spr.x, dy = a.spr.y - u.spr.y;
-      if (dx) u.spr.setFlipX(dx < 0);
-      for (let i = 0; i < hab.golpes && a.vivo; i++) {
-        await golpear(this, u, [a], (o) => ferir(this, o, rolar(atkDe(u), hab.mult) * rende(o.tex, HEROIS[u.cls].tipo)), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
+      for (let i = 0; i < hab.golpes; i++) {
+        const outros = hab.outro && i ? this.noAlcance(u).filter((e) => e !== alvos[0]) : [];
+        const a = outros.length ? Phaser.Utils.Array.GetRandom(outros) : alvos[0];
+        if (!a.vivo) break;
+        const dx = a.spr.x - u.spr.x, dy = a.spr.y - u.spr.y;
+        if (dx) u.spr.setFlipX(dx < 0);
+        const bater = (o, k = 1) => ferir(this, o, rolar(atkDe(u), hab.mult) * k * rende(o.tex, HEROIS[u.cls].tipo));
+        const perto = hab.volta ? this.vivos(false).filter((o) => o !== a && casas(o).some(([x, y]) => Math.abs(x - u.c) <= 1 && Math.abs(y - u.r) <= 1)) : [];
+        await golpear(this, u, [a], (o) => Promise.all([bater(o), ...perto.map((v) => bater(v, hab.volta))]), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
       }
     }
     this.ocupado = false;

@@ -85,6 +85,11 @@ async function turnos(atento, apoio, solta = null) {
       const armado = v.find((e) => aberta(e, 'base') && e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme), urgente = nucleo ?? armado;
       const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
       if (!urgente && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
+      if (!urgente && apoio && u.apoios.length) { // Muralha com três golpes à vista; Provocar quando um amigo fraco está na mira e o Guerreiro aguenta
+        const [muralha, provocar] = u.apoios, mirados = v.filter((e) => e.golpe?.alvo && e.golpe.alvo !== u);
+        const a = provocar && u.mp >= provocar.custo && u.vida > u.max * 0.6 && mirados.some((e) => e.golpe.alvo.vida < e.golpe.alvo.max * 0.4) ? provocar : u.mp >= muralha.custo && !u.armadura && v.length > 1 ? muralha : null;
+        if (a) { s.apoiar(a); return; }
+      }
       if (!urgente && u.cls === 'mage' && tem && v.length > 1) { s.mirar(HEROIS.mage.hab); return; }
       const alvo = urgente ?? v[0], ordem = urgente ? [nucleo ? 'nucleo' : 'base'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
       s.mirar(tem && u.cls !== 'mage' ? HEROIS[u.cls].hab : lista.at(-1));
@@ -142,7 +147,7 @@ for (const [nome, f, ...estado] of [['Luta 1', turnos, 0, 0], ['Luta 2', turnos,
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
   ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5], ['Nível 10 Mago raro', tatico, 7, 3400, false, RARO], ['Nível 10 Slime raro', tatico, 3, 3400, false, RARO],
   ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO]].filter(([n]) => !SO || n.startsWith(SO))) {
-  for (const [modo, atento, apoio] of [['atento', true, true], ...(f === tatico ? [['sem apoio', true, false]] : []), ['distraído', false, false]]) {
+  for (const [modo, atento, apoio] of [['atento', true, true], ['sem apoio', true, false], ['distraído', false, false]]) {
     let v = 0, vida = 0, pe = 0, rod = 0;
     for (let i = 0; i < N; i++) {
       montar(...estado);

@@ -6,6 +6,7 @@ import { ITENS, ROUPAS } from '../itens.js';
 import { carregarPecas, carregarRoupas } from '../pecas.js';
 import { carregarIcones } from '../icones.js';
 import { carregarVestido, prepararVestido } from '../vestido.js';
+import { quadrosParado, TAXA } from '../parado.js';
 import { FX_MONSTROS, POSES_MONSTROS } from '../golpes.js';
 import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
@@ -42,9 +43,9 @@ export class Carga extends Phaser.Scene {
   create() {
     const vestidos = prepararVestido(this);
     const quadros = (k, n) => Array.from({ length: n }, (_, i) => ({ key: `${k}-${i + 1}` }));
-    const taxa = { idle: 3, walk: 9, defend: 4 };
+    const taxa = { idle: TAXA, walk: 9, defend: 4 };
     for (const c of CLASSES) for (const [p, n] of Object.entries(POSES)) {
-      this.anims.create({ key: `${c}-${p}`, frames: quadros(`${c}-${p}`, n), frameRate: taxa[p], repeat: p === 'idle' || p === 'walk' ? -1 : 0 });
+      this.anims.create({ key: `${c}-${p}`, frames: p === 'idle' ? quadrosParado(`${c}-idle-1`) : quadros(`${c}-${p}`, n), frameRate: taxa[p], repeat: p === 'idle' || p === 'walk' ? -1 : 0 });
     }
     for (const e of Object.values(EFEITO_DE)) this.anims.create({ key: `fx-${e.nome}`, frames: quadros(`fx-${e.nome}`, 5), frameRate: 16 });
     for (const p of Object.keys(PROJETEIS)) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });

@@ -449,7 +449,7 @@ def chefe(p, pasta):
 
 
 def habilidades(p, pasta):
-    """No chefe: a Chama fere o amigo que está na área, a Martelada e a habilidade de um alvo só gastam MP."""
+    """No chefe: a Chama fere o amigo que está na área, e a Martelada e a dos outros, de um alvo só, gastam MP."""
     t = Tela(p, pasta, salvo(etapa=3, xp=130))
     t.ir('Tatico')
     t.pg.wait_for_timeout(450)
@@ -473,10 +473,10 @@ def habilidades(p, pasta):
     t.clicar(*casa(5, 4))
     t.clicar(640, 680)
     t.foto('22-hab-martelada')
-    t.clicar(510, 680, 100)
+    t.clicar(*casa(5, 3), 100)
     livre()
     d2 = vida()
-    assert d2['chefe'] < d['chefe'] and d2['warrior'] < d['warrior'] and d2['dwarf'] == d['dwarf'], (d, d2)
+    assert d2['chefe'] < d['chefe'] and d2['warrior'] == d['warrior'] and d2['dwarf'] == d['dwarf'], (d, d2)
     t.clicar(*casa(4, 3))
     t.clicar(640, 680)
     t.clicar(*casa(5, 3), 100)
@@ -531,6 +531,62 @@ def apoio(p, pasta):
         d = t.pg.evaluate("[cena('Tatico').todos.find((u) => u.cls === 'warrior').apoios.map((a) => a.id), cena('Tatico').chefe.max]")
         assert d == [apoios, vida], (xp, d)
     t.fechar()
+
+
+def turnos_apoio(p, pasta):
+    """Em turnos: Muralha e Provocar do Guerreiro, a Flecha dupla em dois alvos e a Martelada que espalha 15%."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=2, xp=130))
+    t.ir('Turnos')
+    t.pg.evaluate("""(() => { const s = window.S = cena('Turnos'); s.proximo = () => {}; window.h = Object.fromEntries(s.herois.map((u) => [u.cls, u]));
+      s.todos.forEach((u) => { u.vida = u.max = 900; }); window.vez = (c) => { s.ativo = h[c]; s.menu(); }; })()""")
+    t.pg.wait_for_timeout(900)
+    n = t.pg.evaluate("S.inimigos.length")
+    assert n > 1, n
+    t.pg.evaluate("vez('warrior')")
+    t.pg.wait_for_timeout(700)
+    t.foto('60-turnos-guerreiro')
+    ys = t.pg.evaluate("S.bs.filter((b) => b.visible).map((b) => b.y)")
+    assert len(ys) == 6 and min(ys) > 100 and max(ys) < 690, ys
+    mp = t.pg.evaluate("h.warrior.mp")
+    t.comando('bs[5]', 1100)  # Muralha
+    assert t.pg.evaluate("S.herois.map((u) => u.armadura?.turnos)") == [2] * 4
+    assert t.pg.evaluate("import('/js/dados.js').then((m) => m.danoEm(h.mage, 100))") == 60
+    t.pg.evaluate("S.inimigos.forEach((e) => { e.golpe = { id: 'chicote', alvo: h.mage }; }); vez('warrior')")
+    t.comando('bs[6]', 1100)  # Provocar
+    assert t.pg.evaluate("S.inimigos.every((e) => e.golpe.alvo === h.warrior && e.provocado.por === h.warrior)")
+    assert t.pg.evaluate("h.warrior.mp") == mp - 12
+    t.foto('61-turnos-apoio')
+    # a Muralha conta pelas vezes de quem a ergueu
+    t.pg.evaluate("S.passarMuralha((por) => por === h.mage)")
+    assert t.pg.evaluate("h.mage.armadura.turnos") == 2
+    t.pg.evaluate("[1, 2].forEach(() => S.passarMuralha((por) => por === h.warrior))")
+    assert t.pg.evaluate("S.herois.every((u) => !u.armadura)")
+    # o monstro provocado bate em quem provocou e depois fica livre
+    t.pg.evaluate("S.vezDoInimigo(S.inimigos[0])")
+    t.pg.wait_for_function("() => !S.inimigos[0].provocado", timeout=6000)
+    assert t.pg.evaluate("[h.warrior.vida < 900, h.mage.vida]") == [True, 900]
+    t.pg.wait_for_timeout(700)
+    # sem travar o sorteio: com ele fixo, dois números de dano na mesma hora ganham o mesmo nome no Phaser
+    golpe = """async ([c, sos]) => { const d = await import('/js/dados.js'), s = S; s.inimigos.forEach((e, i) => { e.vivo = !sos || i === 0; e.vida = 900; e.fechadas.clear(); });
+      await s.bater(h[c], [s.inimigos[0]], d.HEROIS[c].hab, 'nucleo'); return s.inimigos.map((e) => 900 - e.vida); }"""
+    flecha = t.pg.evaluate(golpe, ['rogue', False])
+    assert flecha[0] > 0 and sum(1 for x in flecha if x) == 2, flecha
+    so = t.pg.evaluate(golpe, ['rogue', True])
+    assert so[0] > 1.4 * flecha[0] and not any(so[1:]), (so, flecha)
+    martelo = t.pg.evaluate(golpe, ['dwarf', False])
+    assert all(0 < x < martelo[0] * 0.3 for x in martelo[1:]), martelo
+    # no chefe, a segunda flecha vai para outro monstro ao alcance
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 7; })")
+    t.ir('Tatico')
+    d = t.pg.evaluate("""async () => { const s = cena('Tatico'), u = s.vivos(true).find((x) => x.cls === 'rogue'); s.gastar = () => {}; s.ocupado = true; await s.chamar(); const outro = s.vivos(false).find((e) => e !== s.chefe);
+      s.noAlcance = () => [s.chefe, outro]; s.sel = u; s.chefe.vida = outro.vida = 900; await s.usarHab([s.chefe]); return [900 - s.chefe.vida, 900 - outro.vida]; }""")
+    assert all(x > 0 for x in d), d
+    m = t.pg.evaluate("""async () => { const s = cena('Tatico'), u = s.vivos(true).find((x) => x.cls === 'dwarf'), g = s.vivos(true).find((x) => x.cls === 'warrior'), outro = s.vivos(false).find((e) => e !== s.chefe);
+      u.c = s.chefe.c - 1; u.r = s.chefe.r; outro.c = u.c; outro.r = u.r + 1; g.c = u.c; g.r = u.r - 1; const antes = g.vida; s.sel = u; s.chefe.vida = outro.vida = 900;
+      await s.usarHab([s.chefe]); return [900 - s.chefe.vida, 900 - outro.vida, antes - g.vida]; }""")
+    assert m[0] > m[1] * 3 > 0 and m[2] == 0, m
+    t.fechar()
+    return f'flecha {flecha}, uma só {so}, martelada {martelo}, tático {d}'
 
 
 def telas(p, pasta):
@@ -1935,7 +1991,7 @@ PARTES = {
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,
-    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
+    'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'turnos-apoio': turnos_apoio, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 
 

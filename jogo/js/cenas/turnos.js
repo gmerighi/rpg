@@ -1,5 +1,5 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
-import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, nivelDe, rolar, rolarGolpe, ataquesDe } from '../dados.js';
+import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, apoiosDe } from '../dados.js';
 import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
@@ -44,7 +44,7 @@ export class Turnos extends Phaser.Scene {
       const at = atributos(c, nivel, jogo.veste[c]);
       const u = criarHeroi(this, c, ...LUGAR_HEROI[c], c === 'dwarf' ? 108 : 122);
       auraDeItem(this, u, jogo.veste[c]);
-      return Object.assign(this.completar(u, at), condicao(c), { mpMax: at.mp });
+      return Object.assign(this.completar(u, at), condicao(c), { mpMax: at.mp, apoios: apoiosDe(c, nivel) });
     });
     const forca = forcaDosMonstros();
     this.inimigos = this.luta.inimigos.map((t, i) => {
@@ -64,6 +64,7 @@ export class Turnos extends Phaser.Scene {
       cmd('Defender', 'defender', () => this.defender()),
       cmd('', 'corte', () => this.mirar(HEROIS[this.ativo.cls].hab)),
       cmd('Poções', 'pocao', () => this.mirarPocoes()),
+      ...[0, 1].map((i) => cmd('', 'muralha', () => this.apoiar(this.ativo.apoios[i]))),
     ];
     this.bPartes = Object.entries(PARTES).map(([p, { nome }]) => naTela(comando(this, 236, nome, () => this.escolherParte(p), { principal: true, aoAcender: (v) => { this.acesa = v ? p : null; } })));
     this.bVoltar = naTela(comando(this, 210, 'Voltar', () => this.menu(), { icone: 'voltar', reto: true, tam: 30 }));
@@ -110,11 +111,12 @@ export class Turnos extends Phaser.Scene {
   menu() {
     this.esconder();
     const u = this.ativo, ataques = ataquesDe(u.cls);
-    const [um, dois, defender, hab, pocoes] = this.bs, { tipo } = HEROIS[u.cls];
-    const vista = this.destacar(u), usados = [um, ...(ataques[1] ? [dois] : []), hab, defender, pocoes];
+    const [um, dois, defender, hab, pocoes, ...apoios] = this.bs, { tipo } = HEROIS[u.cls];
+    const vista = this.destacar(u), usados = [um, ...(ataques[1] ? [dois] : []), hab, ...apoios.slice(0, u.apoios.length), defender, pocoes];
     ataques.forEach((a, i) => this.bs[i].desenho(a.icone ?? tipo).rotular(a.nome));
     const { nome, custo } = HEROIS[u.cls].hab;
     hab.desenho(tipo).rotular(`${nome} ${custo} MP`).ligar(u.mp >= custo);
+    u.apoios.forEach((a, i) => apoios[i].desenho(a.id).rotular(`${a.nome} ${a.custo} MP`).ligar(u.mp >= a.custo));
     pocoes.ligar(temPocao());
     emLeque(usados, Math.max(400, (u.casa.x - vista.x) * vista.zoom + 95), (u.casa.y - u.alt * 0.5 - vista.y) * vista.zoom);
   }
@@ -128,8 +130,12 @@ export class Turnos extends Phaser.Scene {
     if (this.fim) return;
     if (this.ativo?.heroi) passarPocoes(this.ativo);
     this.fila = this.fila.filter((u) => u.vivo);
-    if (!this.fila.length) this.fila = this.porVelocidade();
+    if (!this.fila.length) {
+      this.fila = this.porVelocidade();
+      this.passarMuralha((por) => !por.vivo); // quem ergueu caiu: conta por rodada
+    }
     const u = this.ativo = this.fila.shift();
+    this.passarMuralha((por) => por === u);
     u.atraso = false;
     if (u.defendendo) { u.defendendo = false; u.spr.play(`${u.cls}-idle`); }
     this.seta.setVisible(true).setPosition(u.casa.x, u.casa.y - u.alt - 24);
@@ -189,6 +195,27 @@ export class Turnos extends Phaser.Scene {
     this.proximo();
   }
 
+  // Muralha e Provocar. A Muralha conta pelas vezes de quem a ergueu, para cobrir a vez de todos os monstros; o Provocar, pela vez de cada monstro.
+  async apoiar(a) {
+    const u = this.ativo;
+    this.esconder();
+    this.palco.focar();
+    this.seta.setVisible(false);
+    u.mp -= a.custo;
+    u.spr.play(`${u.cls}-defend`);
+    tocar(this, a.id === 'muralha' ? 'martelo' : 'espada', 0.7);
+    await tween(this, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.12, duration: 160, yoyo: true });
+    if (a.id === 'muralha') for (const h of this.vivos(true)) h.armadura = { corte: a.corte, turnos: a.turnos, por: u };
+    else for (const e of this.vivos(false)) {
+      e.provocado = { por: u, turnos: a.turnos };
+      if (e.golpe?.alvo) e.golpe.alvo = u; // o golpe já anunciado muda de alvo
+    }
+    await espera(this, 420);
+    u.spr.setScale(u.esc).play(`${u.cls}-idle`);
+    await this.encerrar();
+  }
+  passarMuralha(vale) { for (const h of this.herois) if (h.armadura && vale(h.armadura.por) && (h.armadura.turnos -= 1) <= 0) h.armadura = null; }
+
   async agir(u, alvos, golpe, parte = null) {
     this.palco.focar();
     this.seta.setVisible(false);
@@ -199,12 +226,20 @@ export class Turnos extends Phaser.Scene {
   }
   async bater(u, alvos, golpe, parte = null) {
     const corpo = golpe.perto || !aDistancia(u.cls), avanco = { dx: 30, dy: 0 };
-    const acertar = (a) => { const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe); return ferir(this, a, dano * rende(a.tex, HEROIS[u.cls].tipo, parte) * peso, critico); };
+    const { tipo } = HEROIS[u.cls], outros = () => this.vivos(false).filter((e) => e !== alvos[0]);
+    // a parte escolhida só vale no alvo escolhido
+    const acertar = async (a) => {
+      const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe), fixo = a === alvos[0], perto = golpe.volta ? outros() : [];
+      await Promise.all([ferir(this, a, dano * rende(a.tex, tipo, fixo ? parte : null) * (fixo ? peso : 1), critico),
+        ...perto.map((e) => ferir(this, e, dano * golpe.volta * rende(e.tex, tipo)))]);
+    };
     const peso = parte ? PARTES[parte].mult * (alvos[0].fechadas.has(parte) ? FECHADA : 1) : 1;
     if (corpo) await this.caminhar(u, alvos[0].casa.x - 115, alvos[0].casa.y + 1);
-    for (let i = 0; i < golpe.golpes && alvos.some((a) => a.vivo); i++) {
+    for (let i = 0; i < golpe.golpes; i++) {
+      const sorteado = golpe.outro && i ? Phaser.Utils.Array.GetRandom(outros()) : null, quem = sorteado ? [sorteado] : alvos.filter((a) => a.vivo);
+      if (!quem.length) break;
       if (u.cls === 'rogue' && golpe.perto) await adagar(this, u, alvos[0], acertar, avanco);
-      else await golpear(this, u, alvos.filter((a) => a.vivo), acertar, corpo ? avanco : null);
+      else await golpear(this, u, quem, acertar, corpo ? avanco : null);
     }
     if (corpo) { u.spr.setFlipX(true); await this.caminhar(u, u.casa.x, u.casa.y); u.spr.setFlipX(false); }
   }
@@ -228,6 +263,7 @@ export class Turnos extends Phaser.Scene {
       const g = u.golpe, fica = g ? await this.executar(u, g) : u; // sem golpe: foi interrompido e só se recompõe
       if (fica.vivo && !fica.dentro && !fica.golpe?.erguido) this.anunciar(fica);
     }
+    if (u.provocado && (u.provocado.turnos -= 1) <= 0) u.provocado = null;
     await this.encerrar();
   }
   // Devolve quem fica em campo: na fusão pode ser o outro.
@@ -362,11 +398,12 @@ export class Turnos extends Phaser.Scene {
         g.por(a.id === 'chicote' && e.tex === 'blue-slime' ? 'chicote-azul' : a.id, x + 84, y, 50);
         if (a.alvo) { g.por('alvo', x + 125, y, 26); e.rosto.setX(x + 158).setTexture(`retrato-${a.alvo.cls}`).setDisplaySize(46, 46); }
       }
+      if (v && e.provocado?.por.vivo) g.por('provocar', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 66, 40);
       if (v && e.tonto) g.por('atordoado', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 20, 44);
     }
     for (const h of this.herois) {
       if (!h.vivo) continue;
-      ['acido', h.atordoado && 'atordoado', h.preso && 'engolir'].filter((k) => k && (k !== 'acido' || h.acido)).forEach((k, i) => g.por(k, h.casa.x - 78 - i * 38, h.casa.y + 8, 36));
+      ['acido', h.atordoado && 'atordoado', h.preso && 'engolir', h.armadura && 'muralha'].filter((k) => k && (k !== 'acido' || h.acido)).forEach((k, i) => g.por(k, h.casa.x - 78 - i * 38, h.casa.y + 8, 36));
     }
   }
 

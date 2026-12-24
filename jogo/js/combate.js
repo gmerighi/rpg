@@ -4,6 +4,7 @@ import { COR, RARIDADE } from './cores.js';
 import { fumaca } from './pecas.js';
 import { texto, espera, tween } from './interface.js';
 import { tocar } from './som.js';
+import { QUADROS, mexerParado } from './parado.js';
 
 export const POSES = { idle: 2, walk: 3, defend: 2 };
 // De onde sai o tiro no quadro 5 do golpe: x a partir do centro, y a partir dos pés (px da textura)
@@ -19,8 +20,9 @@ export const aDistancia = (cls) => !!PROJETIL_DE[cls];
 
 // Unidade de luta: sprite e atributos. `alt` é a altura na tela.
 export function criarHeroi(scene, cls, x, y, alt = 120) {
-  const spr = scene.add.sprite(x, y, `${cls}-idle-1`).setOrigin(0.5, 1).play(`${cls}-idle`).setDepth(y);
+  const spr = scene.add.sprite(x, y, `${cls}-idle-1`).setOrigin(0.5, 1).setDepth(y);
   const esc = alt / spr.height;
+  spr.play({ key: `${cls}-idle`, startFrame: Math.floor(Math.random() * QUADROS) }); // cada um respira no seu tempo
   spr.setScale(esc);
   return { cls, heroi: true, vivo: true, nome: HEROIS[cls].nome, spr, alt, esc };
 }
@@ -29,6 +31,7 @@ export function criarInimigo(scene, tex, x, y, alt = INIMIGOS[tex].alt) {
   const esc = alt / spr.height;
   spr.setScale(esc);
   const u = { tex, heroi: false, vivo: true, nome: INIMIGOS[tex].nome, spr, alt, esc };
+  mexerParado(spr, tex, tex);
   respirar(scene, u);
   return u;
 }
@@ -56,11 +59,13 @@ export function auraDeItem(scene, u, veste) {
 export function posar(u, pose = u.base) {
   if (!u.spr.active) return;
   const k = pose ? `${u.tex}-${pose}` : u.tex;
-  u.spr.setTexture(u.spr.scene.textures.exists(k) ? k : `${u.tex}-boca`); // o Azul que se fundiu cospe com a boca dele
+  const chave = u.spr.scene.textures.exists(k) ? k : `${u.tex}-boca`; // o Azul que se fundiu cospe com a boca dele
+  u.spr.stop().setTexture(chave);
+  if (u.vivo && pose === u.base) mexerParado(u.spr, chave, u.tex); // de descanso, ou segurando o golpe
 }
 // Respiração: o corpo estica e achata por código.
 export function respirar(scene, u) {
-  const k = INIMIGOS[u.tex].goblin ? 0.3 : 1; // goblin só arfa; slime estica e achata
+  const k = INIMIGOS[u.tex].goblin ? 0 : 0.8; // o goblin respira pelos quadros de parado.js; o slime também estica e achata
   u.respiro = scene.tweens.add({ targets: u.spr, scaleX: u.esc * (1 + 0.05 * k), scaleY: u.esc * (1 - 0.06 * k), duration: 620 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 }
 export function pararRespiro(u) { u.respiro?.remove(); u.respiro = null; u.spr.setScale(u.esc); }

@@ -4,6 +4,7 @@ import { CLASSES } from './dados.js';
 import { ITENS, ROUPAS } from './itens.js';
 import { jogo, quandoVestir } from './progresso.js';
 import { VERSAO } from './versao.js';
+import { fazerParado, quadrosParado } from './parado.js';
 
 // Lugar de cada pose na folha de peças, o mesmo de folha_roupas.py: 5 por linha, pés no meio de baixo da célula.
 const K = 0.6, LARG = 1613, ALT = 907;
@@ -29,6 +30,7 @@ export function prepararVestido(scene) {
     for (const p of POSES) textures.createCanvas(`${c}-${p}`, ...TELA[c][p.startsWith('golpe') ? 1 : 0]);
     textures.createCanvas(`retrato-${c}`, ...TELA[c][0]);
   }
+  for (const c of CLASSES) for (const { key } of quadrosParado(`${c}-idle-1`)) textures.createCanvas(key, ...TELA[c][0]);
   const { game } = scene;
   quandoVestir((cls) => { for (const c of cls ? [cls] : CLASSES) vestir(game, c); });
   return Promise.all(CLASSES.map((c) => vestir(game, c)));
@@ -58,6 +60,7 @@ async function montar({ textures, cache }, cls) {
   };
   POSES.forEach((p, i) => copiar(`${cls}-${p}`, i));
   copiar(`retrato-${cls}`, 0);
+  fazerParado(textures, `${cls}-idle-1`, cls);
   folha.width = folha.height = 0; // devolve a memória na hora: o Safari demora a soltar
   pronto[cls] = pecas.join();
 }

@@ -4,8 +4,9 @@ import { somaDe, corteDe } from './itens.js';
 export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf'];
 
 // vida/atk no nível 1; vel decide a ordem dos turnos; alc e mov valem no modo tático (em casas)
-// `hab.tatico`: a habilidade em área na luta do chefe, que acerta amigos também. `mira`: escolhe a casa; `volta`: em torno de si.
-// `apoio`: habilidades do modo tático que valem para o lado inteiro, liberadas por nível. Duram `turnos` vezes dos inimigos.
+// `hab.tatico`: a habilidade em área na luta do chefe, que acerta amigos também. `mira`: escolhe a casa.
+// `apoio`: habilidades que valem para o lado inteiro, liberadas por nível, nas duas lutas. Duram `turnos` vezes dos inimigos.
+// `outro`: do segundo golpe em diante, o alvo é outro monstro, sorteado (sem outro, repete o mesmo). `volta`: fração do dano que pega nos outros monstros (no chefe, os que estão encostados em quem golpeia).
 // `mp`: o MP no nível 1; `custo`: o MP que a habilidade gasta. Vida e MP passam de uma luta para a outra (progresso.js).
 // `ataques`: só para quem tem mais de um; `icone`: o do botão, quando não é o do tipo de dano; `perto` vai até o alvo. No tático, o Ladino usa a adaga em alvo encostado e o arco de longe.
 export const HEROIS = {
@@ -18,10 +19,10 @@ export const HEROIS = {
   },
   mage: { nome: 'Mago', tipo: 'fogo', vida: 38, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3, hab: { nome: 'Chama', custo: 10, mult: 1.1, golpes: 1, todos: true, tatico: { mult: 1.7, area: 'mira', raio: 1 } } },
   rogue: {
-    nome: 'Ladino', tipo: 'perfuracao', vida: 45, mp: 20, atk: 10, vel: 12, alc: 3, mov: 4, hab: { nome: 'Flecha dupla', custo: 6, mult: 0.85, golpes: 2 },
+    nome: 'Ladino', tipo: 'perfuracao', vida: 45, mp: 20, atk: 10, vel: 12, alc: 3, mov: 4, hab: { nome: 'Flecha dupla', custo: 6, mult: 0.85, golpes: 2, outro: true },
     ataques: [{ nome: 'Adaga', icone: 'adaga', mult: 0.8, golpes: 1, perto: true, critico: { chance: 0.35, mult: 2.5 } }, { nome: 'Arco', mult: 1, golpes: 1 }],
   },
-  dwarf: { nome: 'Anão', tipo: 'impacto', vida: 70, mp: 16, atk: 11, vel: 6, alc: 1, mov: 3, hab: { nome: 'Martelada', custo: 6, mult: 1.8, golpes: 1, tatico: { mult: 1.6, area: 'volta', raio: 1 } } },
+  dwarf: { nome: 'Anão', tipo: 'impacto', vida: 70, mp: 16, atk: 11, vel: 6, alc: 1, mov: 3, hab: { nome: 'Martelada', custo: 6, mult: 1.8, golpes: 1, volta: 0.15 } },
 };
 export const MP_POR_NIVEL = 4;
 export const MP_DEFENDER = 3; // defender, na luta por turnos, devolve isto
