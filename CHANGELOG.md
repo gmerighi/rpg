@@ -2,6 +2,10 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.6.1 (24/12/2026)
+
+- A floresta ganhou música própria: três, sorteadas
+
 ## 0.6.0 (24/12/2026)
 
 - Armas de duas mãos e segunda mão: escudos, segunda arma, varinhas, orbe, livro de magia e adagas

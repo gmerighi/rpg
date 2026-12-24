@@ -1,10 +1,11 @@
-// Música: as de vitória e derrota (três de cada, sorteadas), a do mapa e a da forja (no mesmo compasso, as da landing), a das lutas e a do chefe; efeitos, os volumes e o botão do som.
+// Música: as de vitória e derrota (três de cada, sorteadas), a do mapa e a da forja (no mesmo compasso, as da landing), as de cada região (três, sorteadas), a das lutas e a do chefe; efeitos, os volumes e o botão do som.
 import { COR, L } from './cores.js';
 import { chapa } from './chapas.js';
 
 const CAMADAS = { misterio: 48, forja: 48, luta: 24 * 240 / 130, chefe: 48 * 240 / 150 }; // duração do laço, em s (compassos inteiros)
 const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir'];
 const FINAIS = ['vitoria', 'derrota'], VERSOES = 3; // músicas da tela de resultado
+const REGIOES = { floresta: 72 }, VOLTAS = 2; // região com música própria: duração do laço, em s, e quantas voltas até sortear outra
 const VOLUME = 0.5, FADE = 1400; // ms para uma camada entrar ou sair por completo
 const CHAVE = 'a-ultima-forja-som', CHAVE_VOLUMES = 'a-ultima-forja-volumes';
 export const NIVEIS = 5;
@@ -34,12 +35,15 @@ export function carregarSons(scene) {
   for (const n of [...Object.keys(CAMADAS), ...EFEITOS]) scene.load.audio(`som-${n}`, `som/${n}.mp3`);
   // estas ficam guardadas comprimidas e só abrem na hora de tocar: as seis abertas ocupariam uns 60 MB
   for (const n of FINAIS) for (let i = 1; i <= VERSOES; i++) scene.load.binary(`final-${n}-${i}`, `som/${n}-${i}.mp3`);
+  for (const n of Object.keys(REGIOES)) for (let i = 1; i <= VERSOES; i++) scene.load.binary(`regiao-${n}-${i}`, `som/${n}-${i}.mp3`);
 }
+export const temMusica = (regiao) => Object.hasOwn(REGIOES, regiao);
 
 // Muda o clima aos poucos. A música é do jogo, e não da cena, então atravessa as trocas de tela sem recomeçar.
 export function clima(scene, nome) {
   pararFinal(scene);
   // a luta entra sempre do começo da música dela; as outras seguem de onde estavam
+  if (temMusica(nome) && scene.game.sound.context) { atual = nome; musicaRegiao(scene, nome); if (faixas) return; }
   if (faixas && nome !== atual && (nome === 'luta' || nome === 'chefe') && !faixas[nome].volume) faixas[nome].play('laco');
   atual = nome;
   if (faixas) return;
@@ -58,14 +62,50 @@ export function clima(scene, nome) {
   }));
 }
 
+// Uma das três versões, sem repetir a anterior.
+const anterior = {};
+function sortear(nome) {
+  return anterior[nome] = Phaser.Utils.Array.GetRandom(Array.from({ length: VERSOES }, (_, i) => i + 1).filter((i) => i !== anterior[nome]));
+}
+
+// Música da região: abre só a sorteada (aberta, cada uma ocupa uns 30 MB) e, depois de VOLTAS, abaixa e sorteia outra.
+// Quem sai da região faz a música abaixar; se voltar antes do silêncio, ela sobe de novo.
+let regiao = null;
+function musicaRegiao(scene, nome) {
+  if (regiao?.nome === nome) return;
+  const { sound, cache, events } = scene.game, chave = `regiao-${nome}-${sortear(nome)}`, dado = cache.binary.get(chave);
+  if (!dado) return;
+  const esta = regiao = { nome, chave, som: null };
+  const largar = () => { if (regiao === esta) regiao = null; };
+  sound.context.decodeAudioData(dado.slice(0)).then((aberta) => {
+    if (atual !== nome || regiao !== esta) { largar(); return; } // já saiu de lá
+    cache.audio.add(chave, aberta);
+    const som = esta.som = sound.add(chave);
+    let voltas = 0;
+    som.on('looped', () => voltas++);
+    som.addMarker({ name: 'laco', start: 0.25, duration: REGIOES[nome], config: { loop: true, volume: 0 } });
+    som.play('laco');
+    const passar = (t, dt) => {
+      const alvo = atual === nome && voltas < VOLTAS ? daMusica() : 0, d = alvo - som.volume, passo = Math.min(dt, 100) / FADE * VOLUME;
+      if (d) som.setVolume(Math.abs(d) <= passo ? alvo : som.volume + Math.sign(d) * passo);
+      if (som.volume || (atual === nome && voltas < VOLTAS)) return;
+      events.off('step', passar);
+      som.destroy();
+      cache.audio.remove(chave);
+      largar();
+      if (atual === nome) musicaRegiao(scene, nome);
+    };
+    events.on('step', passar);
+  }).catch(largar);
+}
+export const regiaoTocando = () => (regiao?.som?.isPlaying ? regiao.chave : null);
+
 // Vitória ou derrota: sorteia uma das três, sem repetir a anterior, e toca até a próxima chamada de `clima`.
 let final = null;
-const anterior = {};
 export function musicaFinal(scene, nome) {
   pararFinal(scene);
   atual = null; // as outras músicas abaixam sozinhas
-  const { sound, cache } = scene.game, opcoes = Array.from({ length: VERSOES }, (_, i) => i + 1).filter((i) => i !== anterior[nome]);
-  const i = anterior[nome] = Phaser.Utils.Array.GetRandom(opcoes), chave = `final-${nome}-${i}`, dado = cache.binary.get(chave);
+  const { sound, cache } = scene.game, chave = `final-${nome}-${sortear(nome)}`, dado = cache.binary.get(chave);
   if (!dado || !sound.context) return; // sem Web Audio não há como abrir
   const este = final = { nome: chave, som: null };
   sound.context.decodeAudioData(dado.slice(0)).then((aberta) => {

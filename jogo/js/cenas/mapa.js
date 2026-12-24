@@ -8,7 +8,7 @@ import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, botao, trocarCena, entrar } from '../interface.js';
 import { criarInimigo, pular } from '../combate.js';
 import { Caminhada } from '../andar.js';
-import { clima, botaoSom } from '../som.js';
+import { clima, temMusica, botaoSom } from '../som.js';
 import { explorar } from '../partidas.js';
 import { caminho } from '../rota.js';
 import { temMelhor } from '../melhor.js';
@@ -32,12 +32,12 @@ export class Mapa extends Phaser.Scene {
     explorar();
     apagarLuta(); // no mapa não há luta em curso, seja como for que se tenha saído dela
     const m = this.cache.json.get('mapa');
-    clima(this, jogo.brasas ? 'forja' : 'misterio');
     this.add.image(0, 0, 'mapa').setOrigin(0).setDisplaySize(m.largura, m.altura).setDepth(-10);
     const chegou = (r) => !r.etapa || jogo.etapa >= r.etapa;
     const abertas = m.regioes.filter((r) => r.aberta && chegou(r)).map((r) => new Phaser.Geom.Polygon(r.terra.flat()));
     const livre = (x, y) => abertas.some((p) => p.contains(x, y));
     this.livre = livre;
+    this.comMusica = m.regioes.filter((r) => r.aberta && chegou(r) && temMusica(r.id)).map((r) => ({ id: r.id, terra: new Phaser.Geom.Polygon(r.terra.flat()) }));
     this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa }));
     for (const r of m.regioes) {
       // a estrada que a história ainda não abriu fica sob a névoa; a imagem sai de ferramentas/mapa_mundi.py
@@ -57,6 +57,8 @@ export class Mapa extends Phaser.Scene {
     const guardado = jogo.mapa && livre(...jogo.mapa) ? jogo.mapa : m.lugares[0];
     this.passeio = new Caminhada(this, ...guardado, { alt: 66, fila: 34, vel: 0.21, livre });
     jogo.grupo.slice(1).forEach((c) => this.passeio.juntar(c));
+    this.musica = null;
+    this.trocarMusica();
     this.rumo = null;
     this.estradas = m.estradas;
     this.rota = null; // o caminho que a seta manda seguir
@@ -185,6 +187,13 @@ export class Mapa extends Phaser.Scene {
     eu.destino = r.destino = r.pontos[0];
   }
 
+  // A música é a da região onde o grupo está. Na divisa vale a que já toca, para não trocar a cada passo.
+  trocarMusica() {
+    const { x, y } = this.passeio, aqui = this.comMusica.filter((r) => r.terra.contains(x, y));
+    const nome = (aqui.find((r) => r.id === this.musica) ?? aqui[0])?.id ?? (jogo.brasas ? 'forja' : 'misterio');
+    if (nome !== this.musica) clima(this, this.musica = nome);
+  }
+
   update(tempo, dt) {
     const eu = this.passeio, prox = jogo.etapa < ETAPA_FIM ? this.lugares[jogo.etapa] : null;
     this.apontar(prox, tempo);
@@ -196,6 +205,7 @@ export class Mapa extends Phaser.Scene {
     if (this.segurando && p.isDown) { const w = this.cameras.main.getWorldPoint(p.x, p.y); eu.destino = { x: w.x, y: w.y }; }
     if (eu.direcao()) this.rumo = null;
     eu.passo(dt);
+    this.trocarMusica();
     if (this.rota && !eu.destino) this.rota = null; // chegou, ou parou na borda do chão
 
     this.trava = this.trava.filter((q) => eu.dist(q) < 120);

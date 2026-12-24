@@ -1,7 +1,7 @@
 # corta um laço exato (compassos inteiros), com a emenda cruzada, volume igualado e 0,25 s de sobra em cada ponta
 import subprocess,sys,numpy as np
 SR=44100
-def ler(f): return np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',f,'-ac','2','-ar',str(SR),'-f','f32le','-'],capture_output=True).stdout,'f4').reshape(-1,2)
+def ler(f): return np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',f,'-vn','-ac','2','-ar',str(SR),'-f','f32le','-'],capture_output=True).stdout,'f4').reshape(-1,2)
 def fazer(f,ini,dur,sai,lufs):
     x=ler(f);a=int(ini*SR);n=int(round(dur*SR));c=int(.03*SR);y=x[a:a+n].copy();r=np.linspace(0,1,c)[:,None]
     y[-c:]=y[-c:]*np.cos(r*np.pi/2)+x[a-c:a]*np.sin(r*np.pi/2)
@@ -15,6 +15,9 @@ R='/Volumes/HD EXTERNO/Projetos/rpg/'
 if len(sys.argv)<2: # com argumento, só refaz vitória e derrota
     fazer(R+'trilha/luta/luta-bigorna.wav',18.46,24*240/130,R+'jogo/som/luta.mp3',-18.5)
     fazer(R+'trilha/chefe/chefe-salao-verde.wav',5.6+.085,76.8,R+'jogo/som/chefe.mp3',-17.5)
+    # música por região: 24 compassos a 80 (floresta), 20 e 16 compassos a 70 (ruínas, à espera do mapa abrir)
+    for i,ini in enumerate((2.0,5.6,5.64),1): fazer(R+f'trilha/regioes/floresta/{i}.wav',ini,72,R+f'jogo/som/floresta-{i}.mp3',-18.5)
+    for i,(ini,c) in enumerate(((5.08,20),(26.72,16),(20.76,16)),1): fazer(R+f'trilha/regioes/ruinas/{i}.wav',ini,c*240/70,R+f'trilha/regioes/ruinas-{i}.mp3',-18.5)
 
 # Vitória e derrota: tocam do começo e repetem inteiras. O fim apaga em 1 s e a volta entra no ataque da abertura.
 def inteira(f,dur,sai,lufs):

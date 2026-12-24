@@ -2918,7 +2918,39 @@ def uni_alto(p, pasta):
     t.fechar()
 
 
+def regiao_musica(p, pasta):
+    """Na floresta toca uma das três músicas dela, sorteada; depois de duas voltas entra outra; fora de lá ela some da memória."""
+    t = Tela(p, pasta, salvo(versao=3, etapa=4, xp=210, mapa=[430, 700]))
+    t.ir('Mapa')
+    t.pg.evaluate("import('/js/som.js').then((m) => { window.som = m; const c = cena('Mapa'); c.soltos = []; c.baus = []; })")
+    t.clicar(640, 30)  # o som só abre depois do primeiro toque
+    viva = "jogo.sound.getAll().filter((s) => !s.pendingRemove && s.key.startsWith('regiao-')).map((s) => [s.key, s.volume])"
+    cheia = lambda: t.pg.wait_for_function(f"() => {{ const v = {viva}; return v.length === 1 && v[0][1] > 0.45; }}", timeout=15000)
+    cheia()
+    ouvidas = []
+    for _ in range(6):
+        ouvidas.append(t.pg.evaluate('som.regiaoTocando()'))
+        assert t.pg.evaluate("jogo.cache.audio.getKeys().filter((k) => k.startsWith('regiao-')).length") == 1, 'só a que toca fica aberta'
+        t.pg.evaluate("(() => { const s = jogo.sound.getAll().find((q) => !q.pendingRemove && q.key.startsWith('regiao-')); s.emit('looped'); s.emit('looped'); })()")
+        t.pg.wait_for_function('(k) => som.regiaoTocando() && som.regiaoTocando() !== k', arg=ouvidas[-1], timeout=15000)
+        cheia()
+    assert set(ouvidas) == {f'regiao-floresta-{k}' for k in (1, 2, 3)} or len(set(ouvidas)) == 2, ouvidas
+    assert all(a != b for a, b in zip(ouvidas, ouvidas[1:])), ouvidas
+    assert max(t.volumes()) < 0.01, t.volumes()
+    # de volta à terra da vila: entra a música de antes, e a da floresta sai da memória
+    t.pg.evaluate("(() => { const q = cena('Mapa').passeio; q.destino = null; q.x = 430; q.y = 900; })()")
+    t.pg.wait_for_function(f"() => !{viva}.length && !jogo.cache.audio.getKeys().some((k) => k.startsWith('regiao-'))", timeout=8000)
+    t.pg.wait_for_timeout(1500)
+    assert sum(v > 0.4 for v in t.volumes()) == 1, t.volumes()
+    # entrou e saiu no mesmo instante: nada fica tocando sozinho
+    t.pg.evaluate("(() => { const c = cena('Mapa'); som.clima(c, 'floresta'); som.clima(c, 'luta'); })()")
+    t.pg.wait_for_timeout(2500)
+    assert not t.pg.evaluate(viva) and t.volumes()[1] > 0.4, (t.pg.evaluate(viva), t.volumes())
+    t.fechar()
+
+
 PARTES = {
+    'regiao-musica': regiao_musica,
     'uni-tudo': uni_tudo, 'uni-chefe': uni_chefe, 'uni-som': uni_som, 'uni-desfazer': uni_desfazer, 'uni-mao': uni_mao, 'uni-alto': uni_alto,
     'a-desfazer': a_desfazer, 'a-fim': a_fim, 'a-alcance': a_alcance, 'a-retomar': a_retomar, 'a-tentar': a_tentar,
     'c-progresso': c_progresso, 'c-seta': c_seta, 'c-melhor': c_melhor, 'c-instalar': c_instalar, 'c-volumes': c_volumes,

@@ -19,7 +19,7 @@ export class Vila extends Phaser.Scene {
     explorar();
     this.alvo = null; this.falando = false; this.n = n;
     const amanhecer = n === 'fim';
-    clima(this, amanhecer || jogo.brasas ? 'forja' : 'misterio');
+    clima(this, n >= ETAPA_FLORESTA ? 'floresta' : amanhecer || jogo.brasas ? 'forja' : 'misterio');
     botaoSom(this, L - 205, 50);
     const lugar = this.lugar = amanhecer ? AMANHECER : LUGARES[n];
     // acabada a fase 1, os lugares dela ficam com a luz do amanhecer
