@@ -1,21 +1,30 @@
 // Telas fora do mapa e das lutas: título, introdução, diálogo e grupo.
 import { VERSAO } from '../versao.js';
 import { ITENS, nomeDe } from '../itens.js';
-import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, XP_NIVEL, alcanceDe, atributos, nivelDe } from '../dados.js';
+import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, ETAPAS, XP_NIVEL, alcanceDe, atributos, nivelDe } from '../dados.js';
 import { INTRO, CONVERSAS, MORADORES } from '../falas.js';
-import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, salvar, condicao, fimPendente, trazer } from '../progresso.js';
+import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, salvar, condicao, fimPendente, trazer, retomarLuta } from '../progresso.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
 import { chapa } from '../chapas.js';
 import { abas } from '../pecas.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { parar } from '../partidas.js';
+import { lutaDoMapa } from './mapa.js';
 import { versaoNoAr, podeInstalar } from '../aparelho.js';
 import { guardarCopia, escolherCopia } from '../copia.js';
 import { botaoInstalar } from '../instalar.js';
 
 // O fim de cada fase se conta no lugar (cenas/vila.js); no resto, o jogo volta para o mapa assim que o grupo está completo.
 export const aposLuta = () => (jogo.grupo.length < 4 || fimPendente() ? 'Vila' : 'Mapa');
+
+// "Continuar" no título: com uma luta interrompida, recomeça-a; sem ela, o de sempre.
+function continuarDeOndeParou(scene) {
+  const foto = retomarLuta();
+  if (!foto) trocarCena(scene, aposLuta());
+  else if (foto.solta) trocarCena(scene, 'Turnos', lutaDoMapa(foto.solta.n, foto.solta.grupo));
+  else trocarCena(scene, ETAPAS[jogo.etapa].chefe ? 'Tatico' : 'Turnos');
+}
 
 export class Titulo extends Phaser.Scene {
   constructor() { super('Titulo'); }
@@ -33,7 +42,7 @@ export class Titulo extends Phaser.Scene {
     const inicio = () => { telaCheia(); comecarNovo(); trocarCena(this, 'Intro'); };
     const menu = [];
     if (salvo?.intro) {
-      menu.push(botao(this, L / 2, 440, 320, 76, 'Continuar', () => { telaCheia(); continuar(); trocarCena(this, aposLuta()); }, { principal: true, tam: 34 }));
+      menu.push(botao(this, L / 2, 440, 320, 76, 'Continuar', () => { telaCheia(); continuar(); continuarDeOndeParou(this); }, { principal: true, tam: 34 }));
       menu.push(botao(this, L / 2, 540, 320, 76, 'Novo jogo', () => {
         menu.forEach((b) => b.setVisible(false));
         texto(this, L / 2, 420, 'Apagar o progresso salvo?', 34);

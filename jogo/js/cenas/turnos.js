@@ -1,6 +1,6 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
 import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, apoiosDe } from '../dados.js';
-import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros } from '../progresso.js';
+import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, aDistancia, auraDeItem } from '../combate.js';
@@ -23,8 +23,8 @@ const ALTURA_DA_PARTE = { cabeca: 0.82, nucleo: 0.45, base: 0.1 }; // onde cada 
 export class Turnos extends Phaser.Scene {
   constructor() { super('Turnos'); }
 
-  // `solta`: luta do mapa, fora da história; `aoVencer` e `aoFugir` avisam o mapa
-  create({ solta = null, aoVencer = null, aoFugir = null } = {}) {
+  // `solta`: luta do mapa, fora da história; `aoVencer` e `aoFugir` avisam o mapa; `n`: qual grupo do mapa é
+  create({ solta = null, aoVencer = null, aoFugir = null, n = 0 } = {}) {
     entrar(this);
     this.volta = { solta, aoVencer, aoFugir };
     this.fim = false; this.fila = []; this.aoEscolher = null; this.ativo = null; this.frascos = null;
@@ -33,6 +33,7 @@ export class Turnos extends Phaser.Scene {
     // grupo solto luta no cenário da região: goblins na floresta, slimes no último lugar da vila a que o grupo chegou
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : INIMIGOS[solta.inimigos[0]].goblin ? ETAPA_FLORESTA : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
+    fotografarLuta(solta && { n, grupo: [...solta.inimigos] });
     clima(this, 'luta');
     this.palco = prepararPalco(this);
     const { naTela } = this.palco;
@@ -472,10 +473,13 @@ function fichaDoMonstro(scene, tex) {
 // Tela de derrota, usada também na luta do chefe. Nada se perde: o grupo acorda na vila.
 export function derrota(scene) {
   terminarLuta('derrota');
+  // só a luta da história se repete; a foto se lê antes de `perder`, que a apaga
+  const foto = scene.volta?.solta ? null : jogo.luta, mapa = jogo.mapa;
   perder();
   tocar(scene, 'derrota');
   musicaFinal(scene, 'derrota');
   scene.add.rectangle(L / 2, A / 2, L, A, COR.noite, 0.7).setDepth(20000);
   texto(scene, L / 2, 270, 'Derrota', 92, { titulo: true, color: '#ff8a70' }).setDepth(20001);
-  botao(scene, L / 2, 430, 320, 80, 'Continuar', () => trocarCena(scene, 'Cidade'), { principal: true, tam: 32, prof: 20001 });
+  botao(scene, L / 2 + (foto ? 180 : 0), 430, 320, 80, 'Continuar', () => trocarCena(scene, 'Cidade'), { principal: !foto, tam: 32, prof: 20001 });
+  if (foto) botao(scene, L / 2 - 180, 430, 320, 80, 'Tentar de novo', () => { repetirLuta(foto, mapa); trocarCena(scene, scene.scene.key); }, { principal: true, tam: 32, prof: 20001 });
 }
