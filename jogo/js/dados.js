@@ -37,6 +37,11 @@ export const INIMIGOS = {
   'goblin-scout': { nome: 'Goblin Batedor', xp: 18, moedas: 6, vida: 60, atk: 13, vel: 10, alt: 108, golpes: ['facada', 'roubo'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'perfuracao', goblin: true },
   'hopper-goblin': { nome: 'Goblin Saltador', xp: 22, moedas: 8, vida: 52, atk: 15, vel: 11, alt: 100, golpes: ['duplo', 'salto'], fracos: ['base', 'perfuracao', 'fogo'], forte: 'corte', goblin: true },
   'goblin-mage': { nome: 'Goblin Mago', moedas: 60, vida: 540, atk: 18, vel: 8, alt: 150, chefe: true, forte: 'fogo', goblin: true },
+  // `osso`: cai em pedaços; tem peito e pernas como o goblin, e se levanta uma vez (GOLPES.levantar)
+  'skeleton-warrior': { nome: 'Esqueleto Guerreiro', xp: 30, moedas: 10, vida: 78, atk: 16, vel: 9, alt: 120, golpes: ['espadada', 'escudo'], fracos: ['base', 'impacto', 'fogo'], forte: 'perfuracao', osso: true },
+  'temple-guard': { nome: 'Guarda do Templo', xp: 38, moedas: 13, vida: 96, atk: 18, vel: 7, alt: 132, golpes: ['montante', 'varrida'], fracos: ['nucleo', 'impacto', 'corte'], forte: 'perfuracao', osso: true },
+  'two-handed-skeleton': { nome: 'Esqueleto de Duas Mãos', moedas: 80, vida: 760, atk: 22, vel: 7, alt: 185, chefe: true, forte: 'perfuracao', osso: true },
+  'skeleton-mage': { nome: 'Esqueleto Mago', moedas: 100, vida: 900, atk: 23, vel: 8, alt: 155, chefe: true, forte: 'fogo', osso: true },
 };
 
 // Golpes dos monstros na luta por turnos. Todo golpe é anunciado uma vez antes de sair.
@@ -50,6 +55,11 @@ export const GOLPES = {
   roubo: { nome: 'Roubo', mult: 0.6, moedas: 5 }, // leva até `moedas`; voltam quando ele cai ou leva golpe no peito
   duplo: { nome: 'Corte duplo', mult: 0.65, golpes: 2 }, // um aparo anula os dois
   salto: { nome: 'Salto', mult: 2 }, // uma vez agacha, na outra cai; acertar as pernas dele agachado cancela
+  espadada: { nome: 'Espadada', mult: 1.2 },
+  escudo: { nome: 'Escudo erguido', corte: 0.5 }, // até a próxima vez dele, corta o dano de cabeça e peito; golpe nas pernas derruba o escudo
+  montante: { nome: 'Montante', mult: 2.1 }, // uma vez erguendo, outra batendo; golpe no peito cancela
+  varrida: { nome: 'Varrida', mult: 0.75, alvos: 2 }, // pega dois heróis; o aparo de quem foi mirado cancela para os dois
+  levantar: { nome: 'Levantar', vida: 0.4 }, // esqueleto que cai se levanta uma vez, na vez dele, com esta fração da vida; não se levanta se caiu com golpe na cabeça ou de impacto, nem se todos caíram
 };
 // Aparar anula o dano e o efeito, e quem aparou revida com `contra` vezes o ataque. O tempo para tocar está em DIFICULDADES.
 export const APARAR = { contra: 1 };
@@ -66,7 +76,7 @@ export const FECHADA = 0.5; // com as três fechadas ainda dá para bater, com m
 // Fraquezas: a cada `ABATES` derrotados de um tipo, a próxima da lista `fracos` é revelada.
 export const ABATES = 10, POR_FRAQUEZA = 0.1, CORTE_FORTE = 0.7, DANO_MESTRE = 0.05;
 // Região do mapa: com todas as fraquezas dos seus monstros reveladas, o grupo ganha o Dano Mestre dela, que soma com os das outras.
-export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }, { monstros: ['goblin-scout', 'hopper-goblin'] }];
+export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }, { monstros: ['goblin-scout', 'hopper-goblin'] }, { monstros: ['skeleton-warrior', 'temple-guard'] }];
 export const reveladas = (abates, tex) => (INIMIGOS[tex].fracos ?? []).slice(0, Math.floor((abates[tex] ?? 0) / ABATES));
 export const mestres = (abates) => REGIOES.filter((r) => r.monstros.every((m) => reveladas(abates, m).length === INIMIGOS[m].fracos.length)).length;
 // Quanto o golpe rende: o ponto forte corta; a fraqueza já revelada soma, se o golpe acertar nela; o Dano Mestre vale contra chefe.
@@ -83,6 +93,12 @@ export const LUTAS = [
   { inimigos: ['goblin-scout', 'goblin-scout'], xp: 100, vida: 2.65, atk: 3.2 },
   { inimigos: ['goblin-scout', 'hopper-goblin', 'goblin-scout'], xp: 120, vida: 1.6, atk: 2.35 },
   { inimigos: ['hopper-goblin', 'goblin-scout', 'hopper-goblin'], xp: 150, vida: 1.6, atk: 2.45 },
+  { inimigos: ['skeleton-warrior', 'skeleton-warrior'], xp: 180 },
+  { inimigos: ['skeleton-warrior', 'skeleton-warrior', 'skeleton-warrior'], xp: 200 },
+  { inimigos: ['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], xp: 230 },
+  { inimigos: ['temple-guard', 'temple-guard'], xp: 280 },
+  { inimigos: ['temple-guard', 'skeleton-warrior', 'temple-guard'], xp: 310 },
+  { inimigos: ['temple-guard', 'temple-guard', 'temple-guard'], xp: 350 },
 ];
 
 // O campo das lutas táticas, em casas [coluna, linha], e onde cada herói começa.
@@ -113,6 +129,27 @@ export const CHEFES = {
       chamar: { nome: 'Chamar batedores', tex: 'goblin-scout', vivos: 2, em: [[11, 0], [11, 6], [6, 0], [6, 6]] }, // entram pelas bordas, até `vivos`
     },
   },
+  // Guarda a porta: lento, forte de perto. A investida o leva até o fim da faixa.
+  'two-handed-skeleton': {
+    tex: 'two-handed-skeleton', modo: 'chefe-3', xp: 260, tam: 2, mov: 2, em: [8, 2], obst: [], nivelBase: 7, vidaPorNivel: 0.15,
+    marcas: ['giro', 'investida', 'chamar'],
+    golpes: {
+      giro: { nome: 'Giro da espada', mult: 1.5, raio: 2 }, // todas as casas a até `raio` dele
+      investida: { nome: 'Investida', mult: 1.6 }, // faixa de duas casas até a borda, e ele termina nela
+      chamar: { nome: 'Chamar a guarda', tex: 'skeleton-warrior', vivos: 2, em: [[11, 0], [11, 6], [6, 0], [6, 6]] },
+    },
+  },
+  // Atira de longe e se afasta, como o Goblin Mago. `barreira`: fração do dano cortada enquanto houver esqueleto erguido por ele em campo.
+  'skeleton-mage': {
+    tex: 'skeleton-mage', modo: 'chefe-4', xp: 400, brasa: 2, tam: 1, mov: 2, alc: 4, foge: true, em: [8, 3], obst: [], nivelBase: 8, vidaPorNivel: 0.15, barreira: 0.4,
+    basico: { mult: 1.2 },
+    marcas: ['chamar', 'cruz', 'chuva'],
+    golpes: {
+      chamar: { nome: 'Erguer os mortos', tex: 'skeleton-warrior', vivos: 2, em: [[11, 0], [11, 6], [6, 0], [6, 6]] },
+      cruz: { nome: 'Cruz de chama azul', mult: 1.4, turnos: 2, resto: 0.6 }, // a linha e a coluna do alvo; o fogo fica, como a parede
+      chuva: { nome: 'Chuva de almas', mult: 0.9, soltas: 6 },
+    },
+  },
 };
 
 // A história, uma etapa por vitória: a luta ou o chefe que espera, o lugar (em LUGARES) e a conversa antes dele.
@@ -126,8 +163,17 @@ export const ETAPAS = [
   { luta: LUTAS[4], lugar: 5, conversa: 'f2-luta2' },
   { luta: LUTAS[5], lugar: 6, conversa: 'f2-luta3' },
   { chefe: CHEFES['goblin-mage'], lugar: 7, conversa: 'f2-chefe' },
+  { luta: LUTAS[6], lugar: 8, conversa: 'f3-luta1' },
+  { luta: LUTAS[7], lugar: 9, conversa: 'f3-luta2' },
+  { luta: LUTAS[8], lugar: 10, conversa: 'f3-luta3' },
+  { chefe: CHEFES['two-handed-skeleton'], lugar: 11, conversa: 'f3-chefe' },
+  { luta: LUTAS[9], lugar: 12, conversa: 'f4-luta1' },
+  { luta: LUTAS[10], lugar: 13, conversa: 'f4-luta2' },
+  { luta: LUTAS[11], lugar: 14, conversa: 'f4-luta3' },
+  { chefe: CHEFES['skeleton-mage'], lugar: 15, conversa: 'f4-chefe' },
 ];
 export const ETAPA_FLORESTA = 4; // a primeira da floresta: antes dela, a fase 1 acabou
+export const ETAPA_RUINAS = 8, ETAPA_TEMPLO = 12; // a primeira das Ruínas (fase 3) e a do templo enterrado (fase 4)
 export const ETAPA_FIM = ETAPAS.length;
 
 // Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro; `aparar`: até quantos ms antes do golpe o toque vale. XP, moedas e itens não mudam.
@@ -196,6 +242,14 @@ export const LUGARES = [
   { fundo: 'floresta-2', inicio: [220, 560], saida: [1040, 370], chao: CLAREIRA_2, tom: 0xffe4c2, tomLuta: 0xffead0, zoomLuta: 1.25 },
   { fundo: 'floresta-3', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xf4ceac, tomLuta: 0xf8dabe, zoomLuta: 1.25 },
   { fundo: 'floresta', inicio: [330, 610], saida: [920, 420], chao: CLAREIRA, tom: 0xdcb8aa, tomLuta: 0xe8c8ba, zoomLuta: 1.25 },
+  { fundo: 'ruinas', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
+  { fundo: 'ruinas-2', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
+  { fundo: 'ruinas-3', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
+  { fundo: 'ruinas', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
+  { fundo: 'templo', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
+  { fundo: 'templo-2', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
+  { fundo: 'templo-3', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
+  { fundo: 'templo', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
 ];
 export const AMANHECER = { ...vila, tom: 0xffe2c0, tomLuta: 0xffffff };
 // Fundo das telas de fora da luta: o lugar onde a história está (no fim, o último).

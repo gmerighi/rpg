@@ -54,7 +54,7 @@ export const CONVERSAS = {
     ['rogue', 'As pegadas são de goblin.'],
     ['warrior', 'Então o caminho é por ali.'],
   ],
-  // Fase 2, a estrada da floresta: aprovadas em 23/12/2026, ainda sem cena que as use.
+  // Fase 2, a estrada da floresta: aprovadas em 23/12/2026.
   'f2-luta1': [
     ['rogue', 'Pegadas de goblin. E marcas de carroça.'],
     ['dwarf', 'Levaram a colheita da vila inteira.'],
@@ -77,6 +77,58 @@ export const CONVERSAS = {
     ['dwarf', 'A nossa forja vai acordar hoje.'],
     ['rogue', 'E quem é o homem de capuz?'],
     ['warrior', 'Vamos descobrir. A estrada segue para as ruínas.'],
+  ],
+  // Fases 3 e 4, as Ruínas e o templo enterrado: aprovadas em 24/12/2026. `voz` é o anel, sem rosto.
+  'f3-luta1': [
+    ['rogue', 'Quem enterra os mortos com a espada na mão?'],
+    ['dwarf', 'Quem acha que vai precisar deles de novo.'],
+    ['warrior', 'Pois acordaram.'],
+  ],
+  'f3-luta2': [
+    ['mage', 'Enquanto a chama ardia, eles dormiam.'],
+    ['warrior', 'Então a culpa não é deles.'],
+    ['mage', 'Não. Só não sabem mais parar.'],
+  ],
+  'f3-luta3': [
+    ['rogue', 'Esta cova está vazia.'],
+    ['warrior', 'Conhecia?'],
+    ['rogue', 'Vamos andando. Olha ali: estão em fila, vigiando aquela porta.'],
+    ['dwarf', 'Morto não faz fila sozinho. Alguém mandou.'],
+  ],
+  'f3-chefe': [
+    ['rogue', 'Esse é bem maior que os outros.'],
+    ['warrior', 'E está na frente da porta. Eu vou primeiro.'],
+  ],
+  'f3-fim': [
+    ['rogue', 'A porta desce. Tem um templo aqui embaixo.'],
+    ['mage', 'E tem calor lá no fundo. É a segunda brasa.'],
+  ],
+  'f4-luta1': [
+    ['dwarf', 'Quem enterra um templo inteiro?'],
+    ['rogue', 'Quem não quer que achem o que tem dentro.'],
+  ],
+  'f4-luta2': [
+    ['mage', 'Tem um nome riscado em todas as paredes: Amaro.'],
+    ['warrior', 'E o que escreveram por cima?'],
+    ['mage', 'Ceifador.'],
+    ['rogue', 'Capuz, luvas, e ninguém nunca viu o rosto. O homem da taverna.'],
+  ],
+  'f4-luta3': [
+    ['rogue', 'Aquele ali, com o meu nariz. É o meu irmão.'],
+    ['dwarf', 'Por que não disse antes?'],
+    ['rogue', 'Vim saber se ele estava andando. Está.'],
+  ],
+  'f4-chefe': [
+    ['voz', 'Fique, Ladino, e ele acorda de verdade.'],
+    ['rogue', 'Ele já foi. Eu é que demorei.'],
+    ['skeleton-mage', 'O Ceifador me deu este fogo! Com ele, ninguém mais morre!'],
+    ['dwarf', 'Você já morreu.'],
+  ],
+  'f4-fim': [
+    ['mage', 'A segunda brasa. E os mortos pararam.'],
+    ['rogue', 'Aquela cova eu mesmo fecho.'],
+    ['rogue', 'Pronto. As pegadas do Ceifador vão para a mina.'],
+    ['dwarf', 'Conheço essa mina. Melhor do que eu queria.'],
   ],
 };
 
