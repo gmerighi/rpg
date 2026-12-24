@@ -45,6 +45,9 @@ export function casaItem(scene, x, y, { lado = 96, img, qtd, raridade, em = fals
   return ct;
 }
 
+// Ponto dourado de "há coisa melhor".
+export const ponto = (scene, x, y) => scene.add.circle(x, y, 9, COR.ouroN).setStrokeStyle(3, COR.noite);
+
 function losangos(scene, r, py) {
   const g = scene.add.graphics();
   for (let i = 0; i < r.marcas; i++) {

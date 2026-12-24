@@ -4,7 +4,8 @@ import { ITENS, POCAO, LUGARES_EM_USO, DUAS_ARMAS, fixo, valorDe, nomeDe } from 
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar } from '../interface.js';
 import { lugarDaEtapa, atributos, nivelDe } from '../dados.js';
-import { casaItem, boneco, abas, fumaca, contador, caber } from '../pecas.js';
+import { casaItem, boneco, abas, fumaca, contador, caber, ponto } from '../pecas.js';
+import { ehMelhor, temMelhor, equiparMelhor } from '../melhor.js';
 import { tocar } from '../som.js';
 
 const TIPOS = [null, 'Armas', 'Roupas', 'Poções'], POR_PAGINA = 18;
@@ -18,6 +19,7 @@ export class Mochila extends Phaser.Scene {
     texto(this, L / 2, 42, 'Mochila', 44, { titulo: true, color: COR.ouro });
     contador(this, 940, 42, 'moeda', jogo.moedas);
     botao(this, 1170, 42, 160, 60, 'Voltar', () => trocarCena(this, de, volta ?? { n }), { principal: true });
+    this.bMelhor = botao(this, 180, 42, 270, 60, 'Equipar melhor', () => this.equiparMelhor(), { tam: 26 });
     painel(this, 285, 395, 510, 610); painel(this, 900, 395, 700, 610);
     // `foco`: o próprio item salvo (da bolsa ou vestido) ou o id de uma poção
     this.estado = { cls: jogo.grupo.includes(cls) ? cls : jogo.grupo[0], tipo: null, foco: null, pagina: 0 };
@@ -38,6 +40,7 @@ export class Mochila extends Phaser.Scene {
     this.esq.removeAll(true); this.casas.removeAll(true);
     jogo.grupo.forEach((c, i) => {
       const h = casaItem(this, 105 + i * 120, 150, { lado: 88, img: `retrato-${c}`, cb: () => { Object.assign(s, { cls: c, foco: null, pagina: 0 }); this.desenhar(); } });
+      if (temMelhor(c)) h.add(ponto(this, 36, -36));
       this.esq.add(h.focar(c === s.cls));
     });
     const equipado = Object.fromEntries(Object.entries(veste).map(([l, i]) => [l, item(i)]));
@@ -62,6 +65,7 @@ export class Mochila extends Phaser.Scene {
     for (let k = 0; k < POR_PAGINA; k++) {
       const e = lista[s.pagina * POR_PAGINA + k];
       const c = casaItem(this, 620 + (k % 6) * 112, 244 + Math.floor(k / 6) * 108, { lado: 98, img: e?.img, qtd: e?.qtd, raridade: e?.raridade, cb: e && (() => { s.foco = e.chave; this.desenhar(); }) });
+      if (e && typeof e.chave !== 'string' && ehMelhor(e.chave)) c.add(ponto(this, 40, -40));
       this.casas.add(c.focar(!!e && e.chave === s.foco));
     }
     if (paginas > 1) {
@@ -74,7 +78,15 @@ export class Mochila extends Phaser.Scene {
     }
     const onde = Object.keys(veste).find((l) => veste[l] === s.foco); // em que mão ou parte do corpo está
     if (onde) this.boneco.casas[onde].focar(true);
+    this.bMelhor.ligar(temMelhor(s.cls));
     this.verFicha(onde);
+  }
+  equiparMelhor() {
+    if (!equiparMelhor(this.estado.cls)) return;
+    Object.assign(this.estado, { foco: null, pagina: 0 });
+    tocar(this, 'martelo', 0.4);
+    this.desenhar();
+    this.boneco.brilhar();
   }
   verFicha(onde) {
     const s = this.estado, foco = s.foco, ficha = this.ficha, y = 628;

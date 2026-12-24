@@ -156,6 +156,14 @@ class Tela:
             self.clicar(160, 690, 60)
         raise AssertionError('a conversa não terminou')
 
+    def mutar(self):
+        """Pelo botão do som: abre o painel, desliga tudo e fecha."""
+        self.clicar(1230, 50)
+        self.pg.wait_for_function("() => jogo.scene.isActive('Volumes')", timeout=5000)
+        self.clicar(640, 240)
+        self.clicar(860, 220, 200)
+        self.pg.wait_for_function("() => !jogo.scene.isActive('Volumes') && !jogo.scene.getScenes(false).some((s) => jogo.scene.isPaused(s.scene.key))", timeout=5000)
+
     def foto(self, nome):
         self.pg.screenshot(path=str(self.pasta / f'{nome}.png'))
 
@@ -402,8 +410,7 @@ def turnos(p, pasta):
     t.comando('bPartes[0]', 500)  # cabeça
     t.foto('08-turnos-golpe')
     assert t.volumes()[1] > 0, 'luta sem a música dela'
-    t.clicar(1230, 50)
-    t.pg.wait_for_timeout(100)
+    t.mutar()
     assert t.pg.evaluate('jogo.sound.mute'), 'o botão de som não desligou'
     t.pg.evaluate("cena('Turnos').inimigos.forEach((e) => { e.vida = Math.min(e.vida, 25); }); acelerar(8); autoTurnos()")
     t.pg.wait_for_function("() => jogo.scene.isActive('Resultado') || jogo.scene.getScene('Turnos').fim", timeout=9000)
@@ -1982,7 +1989,260 @@ def floresta_celular(p, pasta):
     t.fechar()
 
 
+# ---- cópia do progresso, seta do objetivo, item melhor, tela de início e volumes ----
+def c_progresso(p, pasta):
+    """Guardar baixa o jogo salvo; trazer devolve igual, confirma antes de trocar, e arquivo que não serve não muda nada."""
+    jogado = salvo(versao=4, etapa=2, xp=130, moedas=77, dificuldade='dificil', veste={'warrior': {'arma': it('espada-aco', 'raro', m=2)}},
+                   bolsa=[it('espadao', 'epico')], pocoes={'pocao-vida': 3}, baus=[0, 2], mapa=[400, 1040])
+    t = Tela(p, pasta, jogado)
+    t.pg.evaluate("navigator.canShare = () => false; 0")
+    t.foto('c-progresso-titulo')
+    original = prog(t, "return m.lerSalvo();")
+    with t.pg.expect_download() as d:
+        t.clicar(180, 590)
+    assert d.value.suggested_filename == 'a-ultima-forja.json'
+    copia = pasta / 'c-copia.json'
+    d.value.save_as(copia)
+    assert json.loads(copia.read_text()) == original
+
+    def trazer(arquivo):
+        with t.pg.expect_file_chooser() as c:
+            t.clicar(180, 674)
+        c.value.set_files(arquivo)
+        t.pg.wait_for_timeout(700)
+    registros = lambda: t.pg.evaluate("ks => ks.map((k) => localStorage.getItem(k))", [SALVO, SALVO_V3, SALVO_ANTIGO])
+    # aparelho sem jogo (o armazenamento apagado): entra direto
+    t.pg.evaluate("localStorage.clear()")
+    t.pg.reload()
+    t.preparar()
+    assert registros() == [None] * 3
+    trazer(copia)
+    t.cena('Titulo')
+    assert t.dados() == original, t.dados()
+    assert prog(t, "return m.jogo;") == original
+    t.pg.wait_for_timeout(400)
+    t.clicar(640, 440)  # Continuar
+    t.cena('Mapa')
+    t.ir('Titulo')
+    t.pg.wait_for_timeout(450)
+    # arquivo que não serve: nada muda e nem se pergunta
+    ruim = pasta / 'c-ruim.json'
+    antes = registros()
+    for conteudo in ('{estragado', 'null', '{"versao":9,"xp":5}', '[1,2]', json.dumps({**original, 'moedas': 1, 'sobra': 'x' * 210_000})):
+        ruim.write_text(conteudo)
+        trazer(ruim)
+        assert registros() == antes, conteudo[:40]
+        assert not t.pg.evaluate("cena('Titulo').children.list.some((o) => o.text === 'Trocar o jogo deste aparelho?')"), conteudo[:40]
+    # com jogo no aparelho, pergunta; o que o arquivo inventa não entra
+    outro = pasta / 'c-outro.json'
+    outro.write_text(json.dumps({**original, 'moedas': 10 ** 12, 'etapa': 99, 'xp': -3, 'bolsa': [it('espada-divina'), it('orbe', 'mitico'), it('orbe')]}))
+    trazer(outro)
+    t.foto('c-progresso-confirmar')
+    assert registros() == antes
+    t.clicar(770, 510, 900)  # Voltar
+    t.cena('Titulo')
+    assert registros() == antes
+    t.pg.wait_for_timeout(400)
+    trazer(outro)
+    t.clicar(510, 510, 900)  # Trocar
+    t.cena('Titulo')
+    j = t.dados()
+    assert (j['moedas'], j['etapa'], j['xp'], j['bolsa']) == (999999, 0, 0, [it('orbe')]), j
+    # onde o aparelho compartilha arquivo, abre o compartilhar em vez de baixar
+    t.pg.wait_for_timeout(400)
+    t.pg.evaluate("navigator.canShare = () => true; navigator.share = async ({ files }) => { window.enviado = [files[0].name, await files[0].text()]; }; 0")
+    t.clicar(180, 590, 500)
+    nome, texto = t.pg.evaluate("window.enviado")
+    assert nome == 'a-ultima-forja.json' and json.loads(texto)['moedas'] == 999999, nome
+    t.fechar()
+
+
+def c_seta(p, pasta):
+    """A seta fica na borda com o lugar fora da tela; tocar leva pelas estradas, outro toque larga e monstro no caminho começa a luta."""
+    abrir = lambda etapa: Tela(p, pasta, salvo(versao=4, etapa=etapa, xp=600, mapa=[270, 1150]))
+
+    def no_mapa(t):
+        t.ir('Mapa')
+        t.pg.wait_for_timeout(600)
+        t.pg.evaluate("(() => { const m = cena('Mapa'); m.time.removeAllEvents(); m.soltos.forEach((s) => s.u.spr.setPosition(-999, -999)); m.baus = []; })()")
+    seta = "(() => { const m = cena('Mapa'), c = m.cameras.main; return [m.seta.x - c.scrollX, m.seta.y - c.scrollY, m.seta.rotation]; })()"
+    onde = "[cena('Mapa').passeio.x, cena('Mapa').passeio.y]"
+    t = abrir(5)
+    no_mapa(t)
+    x, y, giro = t.pg.evaluate(seta)
+    assert 40 <= x <= 1240 and abs(y - 130) < 12 and abs(giro) > 2.5, (x, y, giro)  # no alto, apontando para cima
+    t.foto('c-seta-borda')
+    t.clicar(x, y)
+    t.pg.wait_for_timeout(900)
+    a = t.pg.evaluate(onde)
+    assert t.pg.evaluate("!!cena('Mapa').rota") and a != [270, 1150], a
+    t.clicar(900, 600, 300)  # outro toque: larga a rota e vai para onde tocou
+    assert t.pg.evaluate("cena('Mapa').rota") is None
+    t.pg.wait_for_timeout(300)
+    t.clicar(*t.pg.evaluate(seta)[:2], 500)
+    t.clicar(1075, 50)  # o botão do som também larga
+    t.clicar(860, 220, 500)
+    a = t.pg.evaluate(onde)
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate("cena('Mapa').rota") is None and t.pg.evaluate(onde) == a, 'continuou andando'
+    # até o fim: passa pelos pontos da estrada e entra no lugar do objetivo
+    t.pg.evaluate("window.trilha = []; setInterval(() => { if (ativa('Mapa')) trilha.push([cena('Mapa').passeio.x, cena('Mapa').passeio.y]); }, 30); acelerar(1); 0")
+    t.clicar(*t.pg.evaluate(seta)[:2], 100)
+    t.cena('Vila', 20000)
+    assert t.pg.evaluate("cena('Vila').n") == 5
+    for q in ((440, 900), (430, 760)):
+        assert t.pg.evaluate("([x, y]) => trilha.some((p) => Math.hypot(p[0] - x, p[1] - y) < 25)", q), q
+    t.fechar()
+    # o lugar 1 fica na estrada até o 2: de passagem, não se entra nele
+    t = abrir(2)
+    no_mapa(t)
+    x, y, giro = t.pg.evaluate(seta)
+    assert abs(giro) < 0.01, giro  # na tela: sobre o lugar, apontando para baixo
+    t.clicar(x, y, 100)
+    t.cena('Vila', 20000)
+    assert t.pg.evaluate("cena('Vila').n") == 2
+    # monstro no meio do caminho
+    no_mapa(t)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.passeio.x = 270; m.passeio.y = 1150; m.passeio.lider.spr.setPosition(270, 1150); m.cameras.main.centerOn(270, 1150); m.soltos[0].u.spr.setPosition(400, 1040); m.trava = m.lugares.slice(0, 1); })()")
+    t.pg.wait_for_timeout(500)
+    t.clicar(*t.pg.evaluate(seta)[:2], 100)
+    t.cena('Turnos', 12000)
+    t.fechar()
+
+
+def c_melhor(p, pasta):
+    """Ponto no botão do mapa, na aba e no item; "Equipar melhor" troca pela maior peça sem mudar o jeito de usar as mãos."""
+    veste = {'warrior': {'arma': it('espada-gasta'), 'apoio': it('warrior-escudo-5')}, 'mage': {'arma': it('cajado-galho')},
+             'rogue': {'arma': it('arco-simples'), 'apoio': it('adaga-gasta')}, 'dwarf': {'arma': it('martelo-pedra'), 'apoio': it('martelo-pedra')}}
+    bolsa = [it('espadao', 'lendario'), it('espada-aco'), it('warrior-escudo-10'), it('warrior-corpo-5'), it('warrior-corpo-10', 'epico'), it('cajado-cristal'), it('orbe'),
+             it('varinha-cristal'), it('adaga-aco'), it('arco-reforcado'), it('martelo-ferro'), it('martelo-ferro', 'raro'), it('martelo-guerra', 'lendario'), it('dwarf-escudo-10')]
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, veste=veste, bolsa=bolsa))
+    pontos = lambda cena: t.pg.evaluate("""(n) => { const conta = (o) => (o.type === 'Arc' && o.fillColor === 0xf2c46b ? 1 : 0) + (o.list ?? []).reduce((a, f) => a + conta(f), 0);
+        return cena(n).children.list.reduce((a, o) => a + conta(o), 0); }""", cena)
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(600)
+    assert pontos('Mapa') == 1
+    t.foto('c-melhor-mapa')
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(450)
+    marcados = lambda: t.pg.evaluate("cena('Mochila').casas.list.filter((c) => c.list?.some((o) => o.type === 'Arc')).length")
+    abas_ = lambda: t.pg.evaluate("cena('Mochila').esq.list.slice(0, 4).map((c) => c.list.some((o) => o.type === 'Arc'))")
+    assert abas_() == [True] * 4, abas_()
+    assert marcados() == 4, marcados()  # espada de aço, escudo ornado e os dois peitorais; o espadão é de outro jeito de lutar
+    t.foto('c-melhor-mochila')
+    for n, x in enumerate((105, 225, 345, 465)):
+        t.clicar(x, 150, 200)
+        assert t.pg.evaluate("cena('Mochila').bMelhor.ligado"), n
+        t.clicar(180, 42, 300)
+        assert not t.pg.evaluate("cena('Mochila').bMelhor.ligado") and marcados() == 0, n
+    j = t.dados()
+    assert j['veste']['warrior'] == {'arma': it('espada-aco'), 'apoio': it('warrior-escudo-10'), 'corpo': it('warrior-corpo-10', 'epico')}, j['veste']['warrior']
+    assert j['veste']['mage'] == {'arma': it('cajado-cristal')}, j['veste']['mage']
+    assert j['veste']['rogue'] == {'arma': it('arco-reforcado'), 'apoio': it('adaga-aco')}, j['veste']['rogue']
+    assert j['veste']['dwarf'] == {'arma': it('martelo-ferro', 'raro'), 'apoio': it('martelo-ferro')}, j['veste']['dwarf']
+    tudo = lambda bolsa, veste: sorted(json.dumps(i, sort_keys=True) for i in bolsa + [i for v in veste.values() for i in v.values()])
+    assert tudo(j['bolsa'], j['veste']) == tudo(bolsa, veste), 'perdeu ou duplicou'
+    assert abas_() == [False] * 4
+    t.foto('c-melhor-depois')
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(500)
+    assert pontos('Mapa') == 0
+    t.fechar()
+
+
+IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'
+
+
+def c_instalar(p, pasta):
+    """O guia da tela de início só aparece no Safari do iPhone fora do app instalado."""
+    tem = "cena('Titulo').children.list.some((o) => o.x === 50 && o.y === 50 && o.texture)"
+    celular = dict(viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    for ua in (IPHONE.replace('Version/18.5', 'CriOS/140.0'), IPHONE.replace('iPhone; CPU iPhone OS', 'iPad; CPU OS'), None):
+        t = Tela(p, pasta, **celular, **({'user_agent': ua} if ua else {}))
+        assert not t.pg.evaluate(tem), ua
+        t.fechar()
+    t = Tela(p, pasta, user_agent=IPHONE, **celular)
+    assert t.pg.evaluate(tem)
+    t.foto('c-instalar-titulo')
+
+    def tocar(x, y):
+        q = t.pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x, r.y, r.width]; })()")
+        t.pg.touchscreen.tap(q[0] + x * q[2] / 1280, q[1] + y * q[2] / 1280)
+        t.pg.wait_for_timeout(400)
+    aberto = lambda: t.pg.evaluate("cena('Titulo').children.list.some((o) => o.depth === 9000)")
+    tocar(50, 50)
+    assert aberto()
+    t.foto('c-instalar-painel')
+    tocar(640, 480)  # em cima do "Novo jogo": só fecha
+    assert not aberto() and t.pg.evaluate("ativa('Titulo') && !cena('Titulo').saindo")
+    # app instalado
+    t.pg.add_init_script("Object.defineProperty(navigator, 'standalone', { get: () => true })")
+    t.pg.reload()
+    t.preparar()
+    assert not t.pg.evaluate(tem), 'apareceu no app instalado'
+    t.fechar()
+
+
+def c_volumes(p, pasta):
+    """Painel do som: quem estava no mudo continua, música e efeitos em cinco níveis, fica guardado e a cena para enquanto ele está aberto."""
+    t = Tela(p, pasta, salvo(etapa=1, xp=30))
+    t.pg.evaluate("localStorage.setItem('a-ultima-forja-som', '0')")
+    t.pg.reload()
+    t.preparar()
+    assert t.pg.evaluate("jogo.sound.mute"), 'o mudo antigo não valeu'
+
+    def abrir():
+        t.clicar(1230, 50, 300)
+        assert t.pg.evaluate("ativa('Volumes')"), 'não abriu'
+
+    def fechar(x=860, y=220):
+        t.clicar(x, y, 300)
+        assert not t.pg.evaluate("ativa('Volumes')"), 'não fechou'
+    estado = lambda: t.pg.evaluate("import('/js/som.js').then((m) => [m.mudo, m.volumes.musica, m.volumes.efeitos])")
+    abrir()
+    assert t.pg.evaluate("jogo.scene.isPaused('Titulo')")
+    t.foto('c-som-mudo')
+    t.clicar(640, 240)  # liga
+    assert estado() == [False, 5, 5] and not t.pg.evaluate("jogo.sound.mute"), estado()
+    t.clicar(470 + 2 * 68, 350)  # música no 2
+    t.clicar(470 + 4 * 68, 460)  # efeitos no 4
+    assert estado() == [False, 2, 4], estado()
+    t.foto('c-som')
+    t.pg.wait_for_timeout(1600)
+    assert abs(t.volumes()[0] - 0.2) < 0.01, t.volumes()
+    fechar()
+    assert t.pg.evaluate("ativa('Titulo')")
+    t.pg.reload()
+    t.preparar()
+    assert estado() == [False, 2, 4], estado()
+    abrir()
+    t.clicar(538, 350)  # 1
+    t.clicar(538, 350)  # e de novo: zera
+    assert estado()[1] == 0, estado()
+    t.pg.wait_for_timeout(1600)
+    assert t.volumes()[0] == 0, t.volumes()
+    fechar(150, 600)  # tocar fora fecha
+    # na luta em turnos, com a câmera aproximada: o painel não se move com ela, e a vez não corre por baixo
+    t.pg.evaluate("localStorage.setItem('a-ultima-forja-volumes', '{\"musica\": 99, \"efeitos\": \"x\"}')")
+    t.pg.reload()
+    t.preparar()
+    assert estado() == [False, 5, 5], estado()
+    t.ir('Turnos')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
+    t.pg.evaluate("cena('Turnos').mirar(ataquesDe(cena('Turnos').ativo.cls)[0])")
+    t.pg.wait_for_timeout(500)
+    abrir()
+    t.foto('c-som-luta')
+    agora = t.pg.evaluate("cena('Turnos').cameras.main.zoom")
+    fechar()
+    assert t.pg.evaluate("ativa('Turnos') && cena('Turnos').cameras.main.zoom") == agora
+    t.mutar()
+    assert estado()[0] and t.pg.evaluate("jogo.sound.mute")
+    t.fechar()
+
+
 PARTES = {
+    'c-progresso': c_progresso, 'c-seta': c_seta, 'c-melhor': c_melhor, 'c-instalar': c_instalar, 'c-volumes': c_volumes,
     'cidade': cidade, 'cidade-2': partial(cidade, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     'cidade-entradas': cidade_entradas, 'cidade-celular': cidade_celular, 'lojas': lojas, 'pocao-fora': pocao_fora,
