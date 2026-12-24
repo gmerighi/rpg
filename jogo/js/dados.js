@@ -221,7 +221,7 @@ export function rolarGolpe(atk, g) {
 // `zoomLuta`: na luta o fundo cresce a partir de baixo, para a carroça e as estacas ficarem acima de quem luta.
 const CHAO = [[250, 215], [430, 215], [640, 195], [960, 215], [1090, 165], [1140, 190], [1030, 270], [980, 330], [1000, 430], [1010, 560],
   [900, 590], [730, 600], [640, 640], [380, 650], [250, 600], [230, 420]];
-const recortar = (x0, y0, espelhar) => ([x, y]) => [espelhar ? 1280 - (x - x0) * 1.6 : (x - x0) * 1.6, (y - y0) * 1.6];
+const recortar = (x0, y0, espelhar, k = 1.6) => ([x, y]) => [espelhar ? 1280 - (x - x0) * k : (x - x0) * k, (y - y0) * k];
 const vila = {
   fundo: 'batalha-1', inicio: [430, 470], saida: [1010, 245], chao: CHAO,
   pessoas: { mage: [640, 270], rogue: [900, 430], dwarf: [600, 590] },
@@ -233,6 +233,27 @@ const CLAREIRA_2 = [[60, 430], [200, 390], [360, 345], [430, 320], [700, 310], [
   [1250, 420], [1210, 660], [900, 690], [400, 690], [200, 620], [60, 540]];
 const CLAREIRA_3 = [[40, 420], [200, 380], [420, 340], [440, 275], [700, 265], [760, 220], [890, 205], [920, 250], [1000, 320], [1060, 345],
   [1240, 370], [1250, 650], [900, 690], [350, 690], [150, 620], [40, 520]];
+// As Ruínas e o templo: o chão da arte inteira, com os muretes e as colunas do meio de fora (e, no templo, as covas).
+// Cada buraco entra por uma fenda que sai do primeiro ponto e volta a ele; os recortes usam o mesmo desenho, ampliado.
+const furar = (fora, buracos) => [...fora, fora[0], ...buracos.flatMap((b) => [...b, b[0], fora[0]])];
+const PRACA = [[250, 430], [320, 420], [380, 400], [420, 380], [380, 360], [460, 355], [520, 335], [580, 310], [640, 260], [700, 240], [720, 290], [760, 310], [880, 305],
+  [960, 320], [1010, 345], [1000, 380], [1030, 400], [1120, 400], [1150, 430], [1120, 465], [1060, 480], [980, 510], [960, 545], [1030, 575], [1050, 600], [960, 620],
+  [900, 600], [800, 590], [620, 590], [560, 575], [470, 590], [420, 600], [330, 570], [290, 545], [250, 490], [210, 460]];
+const RODA = [
+  [[450, 400], [500, 418], [522, 500], [460, 512], [434, 450]],
+  [[570, 505], [772, 510], [776, 568], [570, 566]],
+  [[850, 358], [896, 358], [922, 450], [902, 508], [834, 508], [834, 440], [862, 422], [848, 400]],
+];
+const COVAS = [
+  [[268, 366], [352, 366], [352, 414], [268, 414]], [[192, 452], [290, 448], [362, 510], [362, 548], [268, 548]],
+  [[798, 270], [902, 278], [902, 330], [834, 330]], [[1058, 384], [1134, 384], [1192, 412], [1186, 452], [1100, 452]],
+  [[996, 508], [1092, 508], [1092, 566], [996, 566]], [[766, 604], [868, 604], [868, 668], [766, 668]],
+];
+const CHAO_RUINAS = furar(PRACA, RODA), CHAO_TEMPLO = furar(PRACA, [...RODA, ...COVAS]);
+// os recortes `-2` e `-3` (espelhado): 960x540 da arte, como em ferramentas/preparar_jogo.py
+const ruina = (fundo, chao, tom, tomLuta) => ({ fundo, inicio: [560, 360], saida: [930, 330], chao, tom, tomLuta, zoomLuta: 1.25 });
+const ruina2 = (fundo, chao, x0, tom, tomLuta) => ({ fundo, inicio: [560, 340], saida: [950, 270], chao: chao.map(recortar(x0, 150, false, 4 / 3)), tom, tomLuta, zoomLuta: 1.25 });
+const ruina3 = (fundo, chao, tom, tomLuta) => ({ fundo, inicio: [530, 265], saida: [950, 255], chao: chao.map(recortar(320, 150, true, 4 / 3)), tom, tomLuta, zoomLuta: 1.25 });
 export const LUGARES = [
   { ...vila, tom: 0x7d8cc4, tomLuta: 0xa9b2dc },
   { fundo: 'lugar-2', inicio: [200, 540], saida: [870, 270], chao: CHAO.map(recortar(480, 80, false)), tom: 0x929ad2, tomLuta: 0xb4b9e2 },
@@ -242,14 +263,15 @@ export const LUGARES = [
   { fundo: 'floresta-2', inicio: [220, 560], saida: [1040, 370], chao: CLAREIRA_2, tom: 0xffe4c2, tomLuta: 0xffead0, zoomLuta: 1.25 },
   { fundo: 'floresta-3', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xf4ceac, tomLuta: 0xf8dabe, zoomLuta: 1.25 },
   { fundo: 'floresta', inicio: [330, 610], saida: [920, 420], chao: CLAREIRA, tom: 0xdcb8aa, tomLuta: 0xe8c8ba, zoomLuta: 1.25 },
-  { fundo: 'ruinas', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
-  { fundo: 'ruinas-2', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
-  { fundo: 'ruinas-3', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
-  { fundo: 'ruinas', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
-  { fundo: 'templo', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
-  { fundo: 'templo-2', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
-  { fundo: 'templo-3', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
-  { fundo: 'templo', inicio: [220, 560], saida: [960, 430], chao: CLAREIRA_3, tom: 0xffffff, tomLuta: 0xffffff, zoomLuta: 1.25 },
+  // Ruínas (fase 3): a tarde cai até a porta do templo. Templo (fase 4): luz fria, cada vez mais fundo.
+  ruina('ruinas', CHAO_RUINAS, 0xfff6e6, 0xfff8ec),
+  ruina2('ruinas-2', CHAO_RUINAS, 0, 0xffe6c4, 0xffecd2),
+  ruina3('ruinas-3', CHAO_RUINAS, 0xf2c8a8, 0xf6d6bc),
+  ruina('ruinas', CHAO_RUINAS, 0xd0aab0, 0xdcbcc0),
+  ruina('templo', CHAO_TEMPLO, 0xe0eaff, 0xeaf0ff),
+  ruina2('templo-2', CHAO_TEMPLO, 160, 0xccd8fc, 0xdae4ff),
+  ruina3('templo-3', CHAO_TEMPLO, 0xbcc6ee, 0xccd6f8),
+  ruina('templo', CHAO_TEMPLO, 0xacb4e4, 0xc0c8f0),
 ];
 export const AMANHECER = { ...vila, tom: 0xffe2c0, tomLuta: 0xffffff };
 // Fundo das telas de fora da luta: o lugar onde a história está (no fim, o último).

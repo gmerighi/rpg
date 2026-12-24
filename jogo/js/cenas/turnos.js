@@ -1,5 +1,5 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
-import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, apoiosDe } from '../dados.js';
+import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, apoiosDe } from '../dados.js';
 import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
@@ -30,8 +30,8 @@ export class Turnos extends Phaser.Scene {
     this.fim = false; this.fila = []; this.aoEscolher = null; this.ativo = null; this.frascos = null;
     this.alvo = null; this.escolherParte = null; this.ficha = null; this.fundiu = false;
     this.luta = solta ?? ETAPAS[jogo.etapa].luta;
-    // grupo solto luta no cenário da região: goblins na floresta, slimes no último lugar da vila a que o grupo chegou
-    this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : INIMIGOS[solta.inimigos[0]].goblin ? ETAPA_FLORESTA : Math.min(jogo.etapa, 2);
+    // grupo solto luta no cenário da região: esqueletos nas Ruínas, goblins na floresta, slimes no último lugar da vila a que o grupo chegou
+    this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : INIMIGOS[solta.inimigos[0]].osso ? ETAPA_RUINAS : INIMIGOS[solta.inimigos[0]].goblin ? ETAPA_FLORESTA : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
     fotografarLuta(solta && { n, grupo: [...solta.inimigos] });
     clima(this, 'luta');

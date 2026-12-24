@@ -1958,13 +1958,16 @@ def mago_fim(p, pasta):
     assert t.pg.evaluate("cena('Vila').n") == 7
     t.conversa()
     t.pg.wait_for_timeout(300)
-    assert t.dados()['fim2Contado'] and t.volumes()[3] > 0
+    assert t.dados()['fim2Contado']
+    # o lugar é da floresta: toca a música dela, e não a da forja
+    t.pg.evaluate("import('/js/som.js').then((m) => { window.som = m; })")
+    t.pg.wait_for_function("() => window.som?.regiaoTocando()?.startsWith('regiao-floresta-')", timeout=8000)
     for nome in ('Grupo', 'Mochila'):  # as telas de fora continuam com fundo na etapa 8
         t.ir(nome)
     t.ir('Mapa')
     t.pg.wait_for_timeout(500)
     t.foto('m8-mapa-fim')
-    assert not t.pg.evaluate("cena('Mapa').seta.visible")
+    assert t.pg.evaluate("[cena('Mapa').seta.visible, cena('Mapa').livre(565, 440)]") == [True, True]  # as Ruínas abriram, e a seta aponta para lá
     t.pg.reload()
     t.preparar()
     t.clicar(640, 440)
@@ -2947,10 +2950,169 @@ def regiao_musica(p, pasta):
     t.pg.wait_for_timeout(2500)
     assert not t.pg.evaluate(viva) and t.volumes()[1] > 0.4, (t.pg.evaluate(viva), t.volumes())
     t.fechar()
+    # as Ruínas: músicas próprias, cada uma com a sua duração, no mapa e nos lugares 8 a 15
+    t = Tela(p, pasta, salvo(versao=3, etapa=8, xp=900, mapa=[390, 440], fim2Contado=True))
+    t.ir('Mapa')
+    t.pg.evaluate("import('/js/som.js').then((m) => { window.som = m; const c = cena('Mapa'); c.soltos = []; c.baus = []; })")
+    t.clicar(640, 30)
+    cheia()
+    duracao = "(() => { const s = jogo.sound.getAll().find((q) => !q.pendingRemove && q.key === som.regiaoTocando()); return [s.key, s.markers.laco.duration]; })()"
+    ouvidas = {}
+    for _ in range(5):
+        chave, d = t.pg.evaluate(duracao)
+        ouvidas[chave] = d
+        assert d == {'1': 68.57, '2': 54.86, '3': 54.86}[chave[-1]], (chave, d)
+        t.pg.evaluate("(() => { const s = jogo.sound.getAll().find((q) => !q.pendingRemove && q.key === som.regiaoTocando()); s.emit('looped'); s.emit('looped'); })()")
+        t.pg.wait_for_function('(k) => som.regiaoTocando() && som.regiaoTocando() !== k', arg=chave, timeout=15000)
+        cheia()
+    assert len(ouvidas) >= 2 and all(k.startswith('regiao-ruinas-') for k in ouvidas), ouvidas
+    # vai e volta na divisa com a floresta antes de a música baixar: não ficam duas da floresta tocando juntas
+    for nome in ('floresta', 'ruinas', 'floresta'):
+        t.pg.evaluate("(n) => som.clima(cena('Mapa'), n)", nome)
+        t.pg.wait_for_timeout(250)
+    t.pg.evaluate("(() => { const q = cena('Mapa').passeio; q.destino = null; q.x = 430; q.y = 700; })()")
+    cheia()
+    assert t.pg.evaluate('som.regiaoTocando()').startswith('regiao-floresta-')
+    for n in (8, 12, 15):
+        t.pg.evaluate("(n) => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Vila', { n }), 80); }", n)
+        t.cena('Vila')
+        t.pg.wait_for_function("() => som.regiaoTocando()?.startsWith('regiao-ruinas-')", timeout=8000)
+        cheia()
+    t.fechar()
+
+
+# ---- as Ruínas e o templo (etapas 8 a 15) ----
+def nas_ruinas(etapa=8, **k):
+    return salvo(**{'versao': 4, 'etapa': etapa, 'xp': 900, 'mapa': None, 'brasas': 1, 'fim2Contado': True, 'fim3Contado': etapa >= 12, **k})
+
+
+def continuar_no_titulo(t, cena):
+    t.clicar(640, 440)
+    t.cena(cena)
+    t.pg.wait_for_timeout(400)
+
+
+def ruinas_salvo(p, pasta):
+    """Quem venceu a fase 2 segue dali: sem o fim contado, ouve no lugar 7; com ele, abre no mapa com a seta nas Ruínas."""
+    for versao in (3, 4):
+        t = Tela(p, pasta, salvo(versao=versao, etapa=8, xp=730, brasas=1, moedas=90, fim2Contado=True, mapa=[390, 555]))
+        j = t.pg.evaluate(LER)
+        assert (j['etapa'], j['xp'], j['brasas'], j['moedas'], j['fim2Contado'], j['fim3Contado'], j['fim4Contado']) == (8, 730, 1, 90, True, False, False), j
+        continuar_no_titulo(t, 'Mapa')
+        assert t.pg.evaluate("cena('Mapa').seta.visible")
+        t.fechar()
+        t = Tela(p, pasta, salvo(versao=versao, etapa=8, xp=730, brasas=1, fim2Contado=False))
+        continuar_no_titulo(t, 'Vila')
+        assert t.pg.evaluate("cena('Vila').n") == 7
+        t.conversa()
+        j = t.dados()
+        assert (j['etapa'], j['xp'], j['brasas'], j['fim2Contado']) == (8, 730, 1, True), j
+        t.clicar(245, 50)
+        t.cena('Mapa')
+        t.fechar()
+
+
+def ruinas_mapa(p, pasta):
+    """Fechadas até a etapa 8; depois, lugar, baús e esqueletos, e da floresta se chega ao lugar 8 pela seta."""
+    estado = """(() => { const m = cena('Mapa'); return { livre: [[390, 440], [565, 440], [265, 175], [150, 415]].map(([x, y]) => m.livre(x, y)), baus: m.baus.map((b) => b.n),
+      ossos: m.soltos.filter((s) => s.grupo[0].includes('skeleton') || s.grupo[0].includes('temple')).length, lugares: m.lugares.every((l) => m.livre(l.x, l.y) || l.i > m.jogoEtapa) }; })()"""
+    for etapa in (7, 8):
+        t = Tela(p, pasta, nas_ruinas(etapa, mapa=[390, 555]))
+        t.ir('Mapa')
+        t.pg.wait_for_timeout(600)
+        d = t.pg.evaluate(estado)
+        aberta = etapa >= 8
+        assert d['livre'] == [aberta] * 4 and d['ossos'] == (4 if aberta else 0), (etapa, d)
+        assert d['baus'] == list(range(12 if aberta else 8)), d['baus']
+        t.foto(f'r0-mapa-{etapa}')
+        if not aberta:
+            # nem mandando andar para lá se entra: o grupo para na divisa
+            t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; m.baus = []; acelerar(4); m.passeio.destino = { x: 565, y: 440 }; })()")
+            t.pg.wait_for_timeout(1500)
+            assert t.pg.evaluate("cena('Mapa').passeio.y") > 500
+        else:
+            # todo lugar e todo baú novo ficam em chão que se pisa, e longe um do outro
+            assert t.pg.evaluate("(() => { const m = cena('Mapa'), l = m.lugares.slice(8); return l.every((a) => m.livre(a.x, a.y) && l.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 110)); })()")
+            for n, tipo in ((8, 'bau-madeira'), (9, 'bau-madeira'), (10, 'bau-ferro'), (11, 'bau-forja')):
+                assert t.pg.evaluate("(n) => cena('Mapa').baus[n].tipo", n) == tipo
+                t.pg.evaluate("(n) => { const m = cena('Mapa'); m.abrir(m.baus[n]); m.fecharBau(); }", n)
+            assert t.dados()['baus'] == [8, 9, 10, 11], t.dados()['baus']
+            t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; acelerar(4); })()")
+            x, y = t.pg.evaluate("(() => { const m = cena('Mapa'), v = m.cameras.main.worldView; return [m.seta.x - v.x, m.seta.y - v.y]; })()")
+            t.clicar(x, y)
+            t.cena('Vila', 9000)
+            assert t.pg.evaluate("cena('Vila').n") == 8
+        t.fechar()
+
+
+def ruinas_lugares(p, pasta, etapas):
+    """Os lugares novos, quatro por fase (o Chrome não passa de meio minuto): cada um com o seu fundo, caminho a pé até os inimigos e a conversa certa. A voz do anel não tem rosto."""
+    t = Tela(p, pasta, nas_ruinas(etapas[0]))
+    fundos, voz = [], False
+    for etapa in etapas:
+        t.pg.evaluate("async (e) => { const j = (await import('/js/progresso.js')).jogo; j.etapa = e; j.fim3Contado = e >= 12; }", etapa)
+        t.ir('Vila')
+        t.pg.wait_for_timeout(500)
+        n, x, y, f = t.pg.evaluate("(() => { const v = cena('Vila'); return [v.n, ...v.lugar.saida, v.lugar.fundo]; })()")
+        assert n == etapa, (n, etapa)
+        fundos.append(f)
+        t.foto(f'r1-lugar-{etapa}')
+        # o começo, a saída e o caminho reto entre os dois estão no chão
+        assert t.pg.evaluate("""(() => { const l = cena('Vila').lugar, q = new Phaser.Geom.Polygon(l.chao.flat()), [a, b] = [l.inicio, l.saida];
+          return [...Array(51)].every((_, i) => q.contains(a[0] + (b[0] - a[0]) * i / 50, a[1] + (b[1] - a[1]) * i / 50)); })()"""), etapa
+        t.pg.evaluate("acelerar(3)")
+        t.clicar(x, y - 55)
+        t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+        t.pg.evaluate("acelerar(1)")
+        assert t.pg.evaluate("""async (e) => { const { CONVERSAS } = await import('/js/falas.js'), { ETAPAS } = await import('/js/dados.js');
+          return cena('Dialogo').linhas === CONVERSAS[ETAPAS[e].conversa] && cena('Vila').passeio.seguindo.length === 3; }""", etapa), etapa
+        for _ in range(40):
+            quem = t.pg.evaluate("(() => { const d = cena('Dialogo'); return d.i < d.linhas.length ? d.linhas[d.i][0] : null; })()")
+            if quem == 'voz' and not voz:
+                voz = True
+                t.clicar(160, 690, 200)
+                assert t.pg.evaluate("(() => { const d = cena('Dialogo'); return [d.nome.text, d.retrato.visible, d.semRosto.visible]; })()") == ['Voz', False, True]
+                t.foto('r2-voz')
+                t.clicar(160, 690, 200)
+                quem = t.pg.evaluate("cena('Dialogo').linhas[cena('Dialogo').i][0]")
+                if quem != 'voz':
+                    assert t.pg.evaluate("(() => { const d = cena('Dialogo'); return [d.retrato.visible, d.semRosto.visible]; })()") == [True, False]
+            if not t.pg.evaluate("jogo.scene.isActive('Dialogo')"):
+                break
+            t.clicar(160, 690, 60)
+        t.cena('Tatico' if etapa in (11, 15) else 'Turnos')
+    nome = 'ruinas' if etapas[0] == 8 else 'templo'
+    assert fundos == [nome, f'{nome}-2', f'{nome}-3', nome], fundos
+    assert voz == (etapas[0] == 12), 'só o templo tem a voz do anel'
+    t.fechar()
+
+
+def ruinas_fins(p, pasta):
+    """O fim das fases 3 e 4: contado uma vez, no lugar do chefe."""
+    for etapa, lugar, marca in ((12, 11, 'fim3Contado'), (16, 15, 'fim4Contado')):
+        t = Tela(p, pasta, nas_ruinas(etapa, brasas=2 if etapa == 16 else 1, **{marca: False}))
+        continuar_no_titulo(t, 'Vila')
+        assert t.pg.evaluate("cena('Vila').n") == lugar
+        t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=5000)
+        assert t.pg.evaluate("async (e) => cena('Dialogo').linhas === (await import('/js/falas.js')).CONVERSAS[e]", 'f3-fim' if etapa == 12 else 'f4-fim')
+        t.conversa()
+        assert t.dados()[marca]
+        t.pg.reload()
+        t.preparar()
+        continuar_no_titulo(t, 'Mapa')
+        assert t.pg.evaluate("cena('Mapa').seta.visible") == (etapa == 12)
+        t.ir('Vila')  # voltando ao lugar, a conversa não se repete
+        t.pg.wait_for_timeout(500)
+        assert not t.pg.evaluate("jogo.scene.isActive('Dialogo')")
+        for nome in ('Grupo', 'Mochila', 'Cidade'):
+            t.ir(nome)
+        assert t.dados()['brasas'] == (2 if etapa == 16 else 1)
+        t.fechar()
 
 
 PARTES = {
     'regiao-musica': regiao_musica,
+    'ruinas-salvo': ruinas_salvo, 'ruinas-mapa': ruinas_mapa, 'ruinas-lugares': partial(ruinas_lugares, etapas=range(8, 12)), 'templo-lugares': partial(ruinas_lugares, etapas=range(12, 16)), 'ruinas-fins': ruinas_fins,
     'uni-tudo': uni_tudo, 'uni-chefe': uni_chefe, 'uni-som': uni_som, 'uni-desfazer': uni_desfazer, 'uni-mao': uni_mao, 'uni-alto': uni_alto,
     'a-desfazer': a_desfazer, 'a-fim': a_fim, 'a-alcance': a_alcance, 'a-retomar': a_retomar, 'a-tentar': a_tentar,
     'c-progresso': c_progresso, 'c-seta': c_seta, 'c-melhor': c_melhor, 'c-instalar': c_instalar, 'c-volumes': c_volumes,

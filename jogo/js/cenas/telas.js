@@ -134,6 +134,7 @@ export class Dialogo extends Phaser.Scene {
     this.linhas = Array.isArray(chave) ? chave : CONVERSAS[chave]; this.fim = fim; this.i = -1; this.digitando = null;
     this.input.enabled = true;
     painel(this, L / 2, A - 110, L - 80, 180);
+    this.semRosto = this.add.rectangle(170, A - 40, 210, 150, COR.noite, 0.6).setOrigin(0.5, 1).setStrokeStyle(2, COR.ouroN, 0.5); // o quadro vazio de quem não tem rosto
     this.retrato = this.add.image(170, A - 32, 'retrato-warrior').setOrigin(0.5, 1);
     this.nome = texto(this, 320, A - 170, '', 28, { titulo: true, color: COR.ouro }).setOrigin(0, 0.5);
     this.corpo = texto(this, 320, A - 142, '', 32, { wordWrap: { width: 850 }, align: 'left' }).setOrigin(0, 0);
@@ -149,8 +150,11 @@ export class Dialogo extends Phaser.Scene {
     if (!linha) { const f = this.fim; this.scene.stop(); f(); return; }
     const [quem, frase] = linha;
     this.frase = frase;
-    this.retrato.setTexture(`retrato-${quem}`).setScale(250 / this.retrato.height);
-    this.nome.setText((HEROIS[quem] ?? MORADORES[quem] ?? INIMIGOS[quem])?.nome ?? '');
+    const voz = quem === 'voz'; // o anel: tem nome e não tem retrato
+    this.semRosto.setVisible(voz);
+    this.retrato.setVisible(!voz);
+    if (!voz) this.retrato.setTexture(`retrato-${quem}`).setScale(250 / this.retrato.height);
+    this.nome.setText(voz ? 'Voz' : (HEROIS[quem] ?? MORADORES[quem] ?? INIMIGOS[quem])?.nome ?? '');
     this.seta.setVisible(false);
     let n = 0;
     this.digitando = this.time.addEvent({ delay: 22, repeat: this.frase.length - 1, callback: () => {
