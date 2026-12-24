@@ -2949,7 +2949,272 @@ def regiao_musica(p, pasta):
     t.fechar()
 
 
+# ---- as Ruínas e o templo (etapas 8 a 15): os esqueletos ----
+# enquanto a arte das Ruínas não existe, a floresta faz as vezes do fundo
+FUNDO_PROVISORIO = "import('/js/dados.js').then((m) => { for (const l of m.LUGARES.slice(8)) if (!jogo.textures.exists(l.fundo)) l.fundo = 'floresta'; })"
+
+
+def nas_ruinas(p, pasta, etapa, cena, **k):
+    """O jogo aberto na etapa, já dentro da luta."""
+    t = Tela(p, pasta, salvo(**{'versao': 4, 'etapa': etapa, 'xp': 1400 if etapa < 12 else 2600, 'mapa': None, **k}))
+    t.pg.evaluate(FUNDO_PROVISORIO)
+    t.ir(cena)
+    if cena == 'Turnos':
+        t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
+    t.pg.wait_for_timeout(500)
+    return t
+
+
+def ruinas_luta(p, pasta, etapa):
+    """Cada luta e chefe das Ruínas até o resultado: a etapa avança, com XP e abates contados uma vez só."""
+    chefe = etapa in (11, 15)
+    t = nas_ruinas(p, pasta, etapa, 'Tatico' if chefe else 'Turnos')
+    t.foto(f'r{etapa:02}-luta')
+    xp = t.pg.evaluate("jogo && import('/js/dados.js').then((m) => (m.ETAPAS[%d].luta ?? m.ETAPAS[%d].chefe).xp)" % (etapa, etapa))
+    antes = t.pg.evaluate(f"cena('{'Tatico' if chefe else 'Turnos'}').{'todos.filter((u) => !u.heroi)' if chefe else 'inimigos'}.map((u) => u.tex)")
+    if chefe:
+        t.pg.evaluate("cena('Tatico').vivos(true).forEach((h) => { h.vida = h.max = 9000; h.atk = 300; }); acelerar(10); autoTatico()")
+    else:
+        t.pg.evaluate("cena('Turnos').herois.forEach((u) => { u.vida = u.max = 9000; u.atk = 120; }); acelerar(10); autoTurnos()")
+    t.cena('Resultado', 25000)
+    t.pg.evaluate("acelerar(1)")
+    j = t.dados()
+    assert j['etapa'] == etapa + 1 and j['xp'] == (1400 if etapa < 12 else 2600) + xp, (etapa, j['etapa'], j['xp'], xp)
+    if not chefe:  # quem levantou e caiu de novo conta uma vez
+        assert j['abates'] == {m: antes.count(m) for m in set(antes)} and j['moedas'] == t.pg.evaluate("(l) => import('/js/dados.js').then((d) => l.reduce((n, m) => n + d.INIMIGOS[m].moedas, 0))", antes), j
+    if etapa == 15:
+        assert j['brasas'] == 2, j
+    t.fechar()
+
+
+# luta em turnos parada; `golpe(i, id, cls, opções)` solta um golpe de monstro e `bate(cls, i, parte)` um golpe de herói
+E_PARADA = """(async () => { const s = window.S = cena('Turnos'), d = await import('/js/dados.js'); window.D = d; s.proximo = () => {}; s.esconder(); s.palco.focar();
+  window.h = Object.fromEntries(s.herois.map((u) => [u.cls, u]));
+  for (const u of s.todos) u.vida = u.max = 900;
+  window.golpe = async (i, id, cls, { antes = null, defende = false, erguido = false } = {}) => { const e = S.inimigos[i], a = h[cls]; for (const x of S.herois) Object.assign(x, { vida: 900, defendendo: false, atordoado: false });
+    a.defendendo = defende; e.vida = 900; e.tonto = false; e.golpe = id && { id, alvo: id === 'escudo' ? undefined : a, erguido }; // o escudo não mira ninguém
+    const t0 = S.time.now; let chegou = 0, valor = false;
+    Object.defineProperty(S, 'guarda', { configurable: true, get: () => valor, set: (v) => { if (valor && !v) chegou = S.time.now - t0; valor = v; } });
+    if (antes !== null) { const olhar = () => { if (S.time.now - t0 >= antes) { S.input.emit('pointerdown'); S.events.off('update', olhar); } }; S.events.on('update', olhar); }
+    await S.executar(e, e.golpe);
+    return { danos: S.herois.map((x) => 900 - x.vida), dano: 900 - a.vida, revide: 900 - e.vida, chegou: Math.round(chegou), x: Math.round(e.spr.x), casa: e.casa.x, atordoado: !!a.atordoado }; };
+  window.bate = async (cls, i, parte, atk = null) => { const e = S.inimigos[i], u = h[cls], v = e.vida, sorte = Math.random, meu = u.atk;
+    if (atk !== null) u.atk = atk;
+    await S.bater(u, [e], d.ataquesDe(cls).at(-1), parte); u.atk = meu; return v - e.vida; }; })()"""
+
+
+def esqueletos_levantar(p, pasta):
+    """Cai, fica no chão fora de alcance e levanta uma vez; não levanta com golpe na cabeça, de impacto, nem sendo o último."""
+    t = nas_ruinas(p, pasta, 9, 'Turnos')
+    t.pg.evaluate(E_PARADA)
+    estado = "(i) => { const e = S.inimigos[i]; return [e.vivo, e.caido, e.golpe?.id ?? null, e.vida, pose(e), e.levanta]; }"
+    derruba = "async ([cls, i, parte]) => { S.inimigos[i].vida = 1; await bate(cls, i, parte, 900); await S.encerrar(); }"
+    t.pg.evaluate(derruba, ['warrior', 0, 'nucleo'])
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate(estado, 0) == [False, True, 'levantar', 0, 'skeleton-warrior-caido', False]
+    t.foto('e1-caido')
+    r = t.pg.evaluate("(() => [S.vivos(false).length, S.proximasVezes === undefined, [...S.porVelocidade()].includes(S.inimigos[0]), S.inimigos[0].spr.alpha, S.inimigos[0].aviso.visible && S.inimigos[0].aviso.text])()")
+    assert r == [2, False, True, 1, 'Levantar'], r
+    # escolhendo o alvo, o caído não entra
+    r = t.pg.evaluate("(() => { S.ativo = h.rogue; S.menu(); S.mirar(ataquesDe('rogue')[1]); const n = S.vivos(false).includes(S.inimigos[0]); S.esconder(); S.palco.focar(); return n; })()")
+    assert r is False
+    t.pg.evaluate("S.ativo = S.inimigos[0]; S.vezDoInimigo(S.inimigos[0])")
+    t.pg.wait_for_function("() => S.inimigos[0].golpe && S.inimigos[0].golpe.id !== 'levantar'", timeout=6000)
+    r = t.pg.evaluate(estado, 0)
+    assert r[:2] == [True, False] and r[3] == 360 and r[4] == 'skeleton-warrior', r  # 40% dos 900
+    t.foto('e2-levantou')
+    t.pg.evaluate(derruba, ['warrior', 0, 'nucleo'])
+    assert t.pg.evaluate(estado, 0)[:2] == [False, False], 'levantou duas vezes'
+    t.pg.wait_for_function("() => S.inimigos[0].spr.alpha === 0", timeout=4000)
+    t.fechar()
+    for cls, parte in (('warrior', 'cabeca'), ('dwarf', 'base')):
+        t = nas_ruinas(p, pasta, 9, 'Turnos')
+        t.pg.evaluate(E_PARADA)
+        t.pg.evaluate(derruba, [cls, 1, parte])
+        assert t.pg.evaluate(estado, 1)[:2] == [False, False], (cls, parte)
+        # o último de pé: a luta acaba na hora, mesmo com um caído
+        if cls == 'dwarf':
+            t.pg.evaluate(derruba, ['warrior', 0, 'nucleo'])
+            assert t.pg.evaluate(estado, 0)[1] is True
+            t.pg.evaluate("S.inimigos[2].vida = 1; bate('warrior', 2, 'nucleo', 900).then(() => S.encerrar()); 0")
+            t.pg.wait_for_function("() => S.fim && !S.inimigos.some((e) => e.caido)", timeout=6000)
+            t.cena('Resultado')
+        t.fechar()
+
+
+def esqueletos_golpes(p, pasta):
+    """Espadada, montante e varrida em dois: o anel fecha junto, e um aparo cancela tudo, para os dois."""
+    t = nas_ruinas(p, pasta, 10, 'Turnos')  # Guerreiro, Guarda, Guerreiro
+    t.pg.evaluate(E_PARADA)
+    golpe = lambda i, id, cls, **o: t.pg.evaluate('(a) => golpe(...a)', [i, id, cls, o])
+    CHEGA = t.pg.evaluate("import('/js/cenas/turnos.js').then((m) => m.CHEGA)")
+    for i, id, cls in ((0, 'espadada', 'mage'), (1, 'montante', 'dwarf'), (1, 'varrida', 'rogue')):
+        golpe(i, id, cls, erguido=True)  # o primeiro cria os quadros das poses e sai mais lento
+        r = golpe(i, id, cls, erguido=True, antes=CHEGA[id] - 110)
+        assert r['danos'] == [0] * 4 and r['revide'] > 0 and r['x'] == r['casa'], (id, r)
+        assert abs(r['chegou'] - CHEGA[id]) < 90, (id, 'o anel não fecha na hora', r['chegou'])
+        print(id, 'chegou em', r['chegou'], 'ms')
+        cheio = golpe(i, id, cls, erguido=True)
+        assert cheio['dano'] > 0 and sum(1 for x in cheio['danos'] if x) == (2 if id == 'varrida' else 1) and not cheio['atordoado'], (id, cheio)
+    t.fechar()
+
+
+def esqueletos_escudo(p, pasta):
+    """O montante cancelado no peito, e o escudo, que as pernas derrubam."""
+    t = nas_ruinas(p, pasta, 10, 'Turnos')
+    t.pg.evaluate(E_PARADA)
+    golpe = lambda i, id, cls, **o: t.pg.evaluate('(a) => golpe(...a)', [i, id, cls, o])
+    # montante: uma vez erguendo; o peito cancela, as pernas não; o seguinte sai de qualquer jeito
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[1], a = h.mage; a.vida = 900; const armar = async () => { e.fechadas.clear(); e.golpe = { id: 'montante', alvo: a }; await S.executar(e, e.golpe); };
+      e.firme = false; await armar(); const ergueu = [e.golpe.erguido, pose(e), a.vida];
+      await S.sentir(e, 'base'); const pernas = !!e.golpe; await S.sentir(e, 'nucleo'); const peito = [e.golpe, pose(e), e.firme];
+      await armar(); await S.sentir(e, 'nucleo'); return [ergueu, pernas, peito, !!e.golpe?.erguido]; })()""")
+    assert r == [[True, 'temple-guard-armar', 900], True, [None, 'temple-guard', True], True], r
+    # escudo: erguido na vez dele; corta cabeça e peito; as pernas derrubam e entram inteiras; não ergue duas vezes seguidas
+    golpe(0, 'escudo', 'mage')
+    assert t.pg.evaluate("S.inimigos[0].escudo")
+    t.pg.wait_for_timeout(200)
+    t.foto('e3-escudo')
+    r = t.pg.evaluate("""(async () => { const { decidir } = await import('/js/monstros.js'), e = S.inimigos[0], g = new Set(), sorte = Math.random;
+      for (let i = 0; i < 200; i++) g.add(decidir(e, { herois: S.livres(), monstros: S.vivos(false) }).id);
+      const um = async (parte, escudo) => { e.escudo = escudo; e.vida = 900; Math.random = () => (new Error().stack.includes('at rolar') ? 0.5 : sorte()); const d = await bate('warrior', 0, parte, 100); Math.random = sorte; return [d, e.escudo]; };
+      const out = [[...g]]; for (const parte of ['nucleo', 'cabeca', 'base']) out.push(await um(parte, true), await um(parte, false)); return out; })()""")
+    assert r[0] == ['espadada'], r
+    for (com, ficou), (sem, _), parte in ((r[1], r[2], 'nucleo'), (r[3], r[4], 'cabeca'), (r[5], r[6], 'base')):
+        if parte == 'base':
+            assert com == sem and not ficou, r
+        else:
+            assert abs(com - sem / 2) <= 1 and ficou, (parte, r)
+    t.pg.evaluate("S.inimigos[0].escudo = true; S.inimigos[0].golpe = { id: 'espadada', alvo: h.mage }; S.vezDoInimigo(S.inimigos[0])")
+    assert not t.pg.evaluate("S.inimigos[0].escudo"), 'o escudo passou da vez dele'
+    t.pg.wait_for_timeout(1500)
+    t.fechar()
+
+
+def esqueletos_fotos(p, pasta):
+    """Cada golpe no auge, os avisos, a escolha da parte e a ficha."""
+    for etapa, nome in ((8, 'a'), (10, 'b'), (12, 'c')):
+        t = nas_ruinas(p, pasta, etapa, 'Turnos', abates={'skeleton-warrior': 30, 'temple-guard': 10})
+        t.pg.evaluate(E_PARADA)
+        ids = t.pg.evaluate("S.inimigos.map((e) => e.tex === 'temple-guard' ? 'montante' : 'espadada')")
+        t.pg.evaluate("(ids) => { S.inimigos.forEach((e, i) => { e.golpe = { id: i === 1 && e.tex === 'temple-guard' ? 'varrida' : i === 0 && e.tex === 'skeleton-warrior' ? 'escudo' : ids[i], alvo: [h.mage, h.warrior, h.dwarf][i] }; if (e.golpe.id === 'escudo') delete e.golpe.alvo; }); S.ativo = h.rogue; }", ids)
+        t.pg.wait_for_timeout(500)
+        t.foto(f'e4{nome}-avisos')
+        assert t.pg.evaluate("S.inimigos.map((e) => e.aviso.visible && e.aviso.x + e.aviso.width).filter((x) => x > 1280)") == []
+        for i, tex in enumerate(t.pg.evaluate("S.inimigos.map((e) => e.tex)")[:2]):
+            for id, ms in ((('montante', 640), ('varrida', 610)) if tex == 'temple-guard' else (('espadada', 600),)):
+                t.pg.evaluate("([i, id]) => { window.pronto = 0; const e = S.inimigos[i]; e.golpe = { id, alvo: h.warrior, erguido: true }; S.executar(e, e.golpe).then(() => { pronto = 1; }); }", [i, id])
+                t.pg.wait_for_timeout(ms)
+                t.foto(f'e5{nome}-{id}')
+                t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+        t.pg.evaluate("S.ativo = h.rogue; S.mirar(ataquesDe('rogue')[1]); S.aoEscolher(S.inimigos[1]); 0")
+        t.pg.wait_for_timeout(700)
+        t.foto(f'e6{nome}-partes')
+        assert t.pg.evaluate("S.bPartes.map((b) => b.list[2].text)") == ['Cabeça', 'Peito', 'Pernas']
+        t.fechar()
+
+
+def guardiao(p, pasta):
+    """Esqueleto de Duas Mãos: giro, investida com o chefe mudando de casa, a guarda que ele chama, o montante que se apara."""
+    t = nas_ruinas(p, pasta, 11, 'Tatico')
+    t.foto('k0-duas-maos')
+    t.pg.evaluate(B_CHEFE)
+    assert t.pg.evaluate("[S.chefe.tex, S.chefe.tam, S.chefe.max]") == ['two-handed-skeleton', 2, t.pg.evaluate("import('/js/dados.js').then((m) => m.vidaDoChefe(7, 'two-handed-skeleton'))")]
+    t.pg.evaluate("por(S.chefe, 6, 2); por(h.warrior, 4, 2); por(h.mage, 1, 3); por(h.rogue, 0, 0); por(h.dwarf, 6, 5)")
+    cai = "async () => { const antes = S.vivos(true).map((u) => u.vida), dentro = S.vivos(true).map((u) => S.marca.area.has(u.c + ',' + u.r)); await S.cuspir(); return [dentro, S.vivos(true).map((u, i) => u.vida < antes[i])]; }"
+    r = t.pg.evaluate("(() => { S.marcadas = 0; S.marcar(); return [S.marca.tipo, S.marca.area.size, S.vivos(true).map((u) => S.naMarca(u.c, u.r))]; })()")
+    assert r[0] == 'giro' and r[1] == 20 and sorted(r[2]) == [False, False, True, True], r
+    t.pg.wait_for_timeout(250)
+    t.foto('k1-marca-giro')
+    t.pg.evaluate("window.pronto = 0; (%s)().then((x) => { window.res = x; pronto = 1; }); 0" % cai)
+    t.pg.wait_for_timeout(330)
+    t.foto('k2-giro')
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    dentro, feriu = t.pg.evaluate('window.res')
+    assert dentro == feriu, (dentro, feriu)
+    # investida: a faixa até a borda; ele termina no fim dela, sem ficar em cima de ninguém
+    t.pg.evaluate("por(h.warrior, 3, 2); por(h.mage, 0, 2); S.chefe.provocado = { por: h.warrior, turnos: 1 }; S.marcadas = 1; S.marcar()")
+    assert t.pg.evaluate("[S.marca.tipo, S.marca.area.size, S.marca.passo]") == ['investida', 12, [-1, 0]]
+    t.pg.wait_for_timeout(250)
+    t.foto('k3-marca-investida')
+    t.pg.evaluate("window.pronto = 0; (%s)().then((x) => { window.res = x; pronto = 1; }); 0" % cai)
+    t.pg.wait_for_timeout(600)
+    t.foto('k4-investida')
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    dentro, feriu = t.pg.evaluate('window.res')
+    assert dentro == feriu and sum(dentro) == 2, (dentro, feriu)
+    assert t.pg.evaluate("[S.chefe.c, S.chefe.r, S.vivos(true).some((u) => S.em(u.c, u.r) !== u)]") == [1, 2, False], t.pg.evaluate("[S.chefe.c, S.chefe.r]")
+    # caiu quem estava no fim da faixa: ele vai até a borda
+    t.pg.evaluate("por(S.chefe, 6, 2); h.mage.vida = 1; S.chefe.provocado = { por: h.warrior, turnos: 1 }; S.marcadas = 1; S.marcar()")
+    t.pg.evaluate("S.cuspir()")
+    assert t.pg.evaluate("[S.chefe.c, h.mage.vivo]") == [0, False]
+    t.pg.evaluate("S.chefe.provocado = null; por(S.chefe, 7, 2); S.marcadas = 2; S.marcar()")
+    t.pg.wait_for_function("() => S.batedores() === 2", timeout=8000)
+    t.pg.wait_for_timeout(800)
+    t.foto('k5-guarda')
+    assert t.pg.evaluate("S.vivos(false).filter((e) => e !== S.chefe).every((e) => e.tex === 'skeleton-warrior' && !e.levanta)")
+    t.pg.evaluate("por(h.warrior, 6, 3); window.morto = S.vivos(false).find((e) => e !== S.chefe); S.em(morto.c, morto.r); 0")
+    t.pg.evaluate("por(morto, 4, 4); por(h.rogue, 3, 4)")
+    tempos = {}
+    conferir_aparo(t, tempos, 'chefe', 'warrior', True, 'montante')
+    conferir_aparo(t, tempos, 'morto', 'rogue', True, 'espadada')
+    # esqueleto chamado não levanta
+    r = t.pg.evaluate("import('/js/combate.js').then(async (m) => { await m.ferir(S, morto, 9999); return [morto.vivo, !!morto.caido]; })")
+    assert r == [False, False], r
+    t.pg.wait_for_function("() => morto.spr.alpha === 0", timeout=4000)
+    t.fechar()
+    return f'acerto em ms: {tempos}'
+
+
+def mago_osso(p, pasta):
+    """Esqueleto Mago: ergue os mortos, a barreira que some com eles, a cruz que deixa fogo azul e a chuva."""
+    t = nas_ruinas(p, pasta, 15, 'Tatico')
+    t.foto('s0-mago')
+    t.pg.evaluate(B_CHEFE)
+    r = t.pg.evaluate("[S.chefe.tex, S.chefe.alc, S.chefe.tam, S.chefe.barreira, S.selo.visible]")
+    assert r == ['skeleton-mage', 4, 1, 0, False], r
+    t.pg.evaluate("S.marcadas = 0; S.marcar()")
+    t.pg.wait_for_function("() => S.batedores() === 2", timeout=8000)
+    t.pg.wait_for_timeout(900)
+    t.foto('s1-barreira')
+    dano = "import('/js/combate.js').then(async (m) => { S.chefe.vida = 900; await m.ferir(S, S.chefe, 100); return [900 - S.chefe.vida, S.chefe.barreira, S.selo.visible]; })"
+    assert t.pg.evaluate(dano) == [60, 0.4, True]
+    r = t.pg.evaluate("(() => { S.marcar(); return [S.marca.tipo, S.marca.area.size, [...S.marca.area].every((k) => { const [c, r] = k.split(',').map(Number); return c === S.marca.c || r === S.marca.r; })]; })()")
+    assert r == ['chamar', 0, True] or r == ['cruz', 18, True], r
+    t.pg.wait_for_timeout(300)
+    t.foto('s2-marca-cruz')
+    t.pg.evaluate("window.antes = S.vivos(true).map((u) => u.vida); window.dentro = S.vivos(true).map((u) => S.marca.area.has(u.c + ',' + u.r)); window.pronto = 0; S.cuspir().then(() => { pronto = 1; }); 0")
+    t.pg.wait_for_timeout(420)
+    t.foto('s3-cruz')
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    assert t.pg.evaluate("S.vivos(true).every((u, i) => (u.vida < antes[i]) === dentro[i])")
+    assert t.pg.evaluate("[S.fogo.turnos, S.fogo.area.size]") == [2, 18]
+    t.pg.wait_for_timeout(300)
+    t.foto('s4-fogo-azul')
+    assert t.pg.evaluate("S.labaredas.every((o) => o.texture.key.startsWith('fx-chama-azul') && o.anims.isPlaying)")
+    r = t.pg.evaluate("(async () => { const antes = S.vivos(true).map((u) => [u.vida, S.fogo.area.has(u.c + ',' + u.r)]); await S.queimar(); return S.vivos(true).every((u, i) => (u.vida < antes[i][0]) === antes[i][1]); })()")
+    assert r is True
+    t.pg.evaluate("S.fogo = null; S.marcadas = 2; S.marcar()")
+    assert t.pg.evaluate("S.marca.tipo") == 'chuva'
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate("window.pronto = 0; S.cuspir().then(() => { pronto = 1; }); 0")
+    t.pg.wait_for_timeout(600)
+    t.foto('s5-chuva')
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    t.pg.evaluate("import('/js/combate.js').then(async (m) => { for (const e of S.vivos(false).filter((u) => u !== S.chefe)) await m.ferir(S, e, 9999); })")
+    t.pg.wait_for_timeout(1200)
+    assert t.pg.evaluate(dano) == [100, 0, False]
+    t.foto('s6-sem-barreira')
+    tempos = {}
+    t.pg.evaluate("por(S.chefe, 7, 3); por(h.warrior, 6, 3)")
+    conferir_aparo(t, tempos, 'chefe', 'warrior', True, 'fogo azul')
+    t.fechar()
+    return f'acerto em ms: {tempos}'
+
+
 PARTES = {
+    **{f'ruinas-luta-{e}': partial(ruinas_luta, etapa=e) for e in range(8, 16)},
+    'esqueletos-levantar': esqueletos_levantar, 'esqueletos-golpes': esqueletos_golpes, 'esqueletos-escudo': esqueletos_escudo, 'esqueletos-fotos': esqueletos_fotos, 'guardiao': guardiao, 'mago-osso': mago_osso,
     'regiao-musica': regiao_musica,
     'uni-tudo': uni_tudo, 'uni-chefe': uni_chefe, 'uni-som': uni_som, 'uni-desfazer': uni_desfazer, 'uni-mao': uni_mao, 'uni-alto': uni_alto,
     'a-desfazer': a_desfazer, 'a-fim': a_fim, 'a-alcance': a_alcance, 'a-retomar': a_retomar, 'a-tentar': a_tentar,

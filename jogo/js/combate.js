@@ -12,9 +12,10 @@ const SAIDA = { mage: { x: 76, y: 139 }, rogue: { x: 63, y: 135 } };
 export const EFEITO_DE = {
   warrior: { nome: 'corte', escala: 0.9 }, mage: { nome: 'explosao-fogo', escala: 1 },
   rogue: { nome: 'faisca-flecha', escala: 0.7 }, dwarf: { nome: 'impacto-chao', escala: 0.9, chao: true },
+  alma: { nome: 'explosao-azul', escala: 1 }, // o estouro do fogo azul do Esqueleto Mago
 };
 // Escalas para um herói de 122 px; o projétil acompanha a altura de quem atira. A flecha tem 58% da altura do Ladino, como na arte.
-export const PROJETEIS = { flecha: { escala: 0.27, vel: 1.3 }, 'bola-de-fogo': { escala: 0.34, vel: 0.8 } };
+export const PROJETEIS = { flecha: { escala: 0.27, vel: 1.3 }, 'bola-de-fogo': { escala: 0.34, vel: 0.8 }, 'bola-azul': { escala: 0.34, vel: 0.8 } };
 const PROJETIL_DE = { mage: 'bola-de-fogo', rogue: 'flecha' };
 export const aDistancia = (cls) => !!PROJETIL_DE[cls];
 
@@ -65,7 +66,7 @@ export function posar(u, pose = u.base) {
 }
 // Respiração: o corpo estica e achata por código.
 export function respirar(scene, u) {
-  const k = INIMIGOS[u.tex].goblin ? 0 : 0.8; // o goblin respira pelos quadros de parado.js; o slime também estica e achata
+  const k = INIMIGOS[u.tex].corpo ? 0 : 0.8; // o goblin e o esqueleto respiram pelos quadros de parado.js; o slime também estica e achata
   u.respiro = scene.tweens.add({ targets: u.spr, scaleX: u.esc * (1 + 0.05 * k), scaleY: u.esc * (1 - 0.06 * k), duration: 620 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 }
 export function pararRespiro(u) { u.respiro?.remove(); u.respiro = null; u.spr.setScale(u.esc); }
@@ -95,11 +96,11 @@ export function numero(scene, x, y, valor, heroi, critico, cor) {
 // Tira vida, mostra o número, a reação e a queda.
 export async function ferir(scene, u, dano, critico = false) {
   if (!u.vivo) return;
-  dano = danoEm(u, dano);
+  dano = danoEm(u, dano * (1 - (u.barreira ?? 0))); // `barreira`: a do Esqueleto Mago, enquanto houver esqueleto dele em pé
   u.vida = Math.max(0, u.vida - dano);
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, dano, u.heroi, critico);
-  const goblin = !u.heroi && !!INIMIGOS[u.tex].goblin;
-  tocar(scene, u.heroi || goblin ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
+  const corpo = !u.heroi && !!INIMIGOS[u.tex].corpo;
+  tocar(scene, u.heroi || corpo ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
   u.spr.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff);
   scene.time.delayedCall(100, () => { u.spr.clearTint(); u.spr.setTintMode(Phaser.TintModes.MULTIPLY); if (u.heroi && (!u.vivo || u.agiu)) u.spr.setTint(u.vivo ? 0x8a8a9a : 0x666666); });
   if (!u.heroi) posar(u, 'dano');
@@ -107,9 +108,9 @@ export async function ferir(scene, u, dano, critico = false) {
     u.vivo = false;
     if (u.heroi) { u.spr.stop(); u.spr.setAlpha(0.45); } else {
       pararRespiro(u);
-      if (goblin) { // cai e some, em vez de achatar como slime
+      if (corpo) { // cai e some, em vez de achatar como slime
         posar(u, 'caido');
-        scene.tweens.add({ targets: u.spr, alpha: 0, delay: 650, duration: 350 });
+        if (!u.levanta) sumir(scene, u); // quem ainda pode levantar fica no chão: quem decide é turnos.js
       } else scene.tweens.add({ targets: u.spr, alpha: 0, scaleY: u.esc * 0.12, scaleX: u.esc * 1.4, duration: 480, ease: 'Quad.easeIn' });
     }
   } else {
@@ -118,6 +119,8 @@ export async function ferir(scene, u, dano, critico = false) {
   }
   await espera(scene, 380);
 }
+
+export const sumir = (scene, u) => scene.tweens.add({ targets: u.spr, alpha: 0, delay: 650, duration: 350 });
 
 export function efeito(scene, cls, x, y, k = 1) {
   const cfg = EFEITO_DE[cls];

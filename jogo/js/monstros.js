@@ -13,9 +13,11 @@ export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
   const fragil = () => quase(herois, (h) => fraco(h) + (focados.includes(h) ? 0.4 : 0));
   if (e.golpes.includes('facada')) return { id: moedas > 0 && !e.saco && sorte(0.4) ? 'roubo' : 'facada', alvo: fragil() };
   if (e.golpes.includes('salto')) return { id: sorte(0.45) ? 'salto' : 'duplo', alvo: fragil() };
+  if (e.golpes.includes('escudo')) return !e.escudo && sorte(0.35) ? { id: 'escudo' } : { id: 'espadada', alvo: fragil() }; // com o escudo ainda erguido, ele bate
+  if (e.golpes.includes('montante')) return { id: sorte(0.45) ? 'montante' : 'varrida', alvo: fragil() };
   if (!fundiu) { // fusão e engolir, só entre slimes
     const ferido = (m) => m.vida <= m.max * GOLPES.fusao.ferido && !m.dentro;
-    const par = ferido(e) && outros.find((m) => m.tex !== e.tex && !INIMIGOS[m.tex].goblin && ferido(m) && m.golpe?.id !== 'fusao');
+    const par = ferido(e) && outros.find((m) => m.tex !== e.tex && !INIMIGOS[m.tex].corpo && ferido(m) && m.golpe?.id !== 'fusao');
     if (par) return { id: 'fusao', par };
   }
   const tem = (id) => e.golpes.includes(id);

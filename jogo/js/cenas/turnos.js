@@ -1,14 +1,15 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
-import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, apoiosDe } from '../dados.js';
+// O esqueleto que cai e ainda pode levantar (`caido`) sai do alcance de todos, mas continua na ordem das vezes.
+import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, apoiosDe } from '../dados.js';
 import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
-import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, aDistancia, auraDeItem } from '../combate.js';
+import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, aDistancia, auraDeItem, posar, pararRespiro, sumir } from '../combate.js';
 import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao } from '../habilidades.js';
 import { clima, tocar, botaoSom, musicaFinal } from '../som.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { decidir } from '../monstros.js';
-import { cuspir, chicotear, erguerMartelo, desfazerMartelo, martelar, engolir, digerir, devolver, fundir, desviar, respingar, facada, duplo, agachar, saltar, moedas } from '../golpes.js';
+import { cuspir, chicotear, erguerMartelo, desfazerMartelo, martelar, engolir, digerir, devolver, fundir, desviar, respingar, facada, duplo, agachar, saltar, moedas, montante, varrida, erguerEscudo, erguerDoChao } from '../golpes.js';
 import { icone, iconesDoQuadro } from '../icones.js';
 import { prepararPalco, comando, emLeque, ordemDaLuta, anelDoGolpe } from '../comando.js';
 import { controleDeRitmo } from '../ritmo.js';
@@ -17,7 +18,9 @@ import { mostrarPrevisto } from '../previsto.js';
 
 const LUGAR_HEROI = { warrior: [430, 270], mage: [240, 350], rogue: [400, 482], dwarf: [230, 575] };
 const LUGAR_INIMIGO = [[860, 300], [980, 420], [850, 540]];
-export const CHEGA = { acido: 805, chicote: 550, martelo: 695, engolir: 865, facada: 615, roubo: 615, duplo: 615, salto: 780 }; // ms do começo do golpe até acertar, conforme golpes.js
+export const CHEGA = { acido: 805, chicote: 550, martelo: 695, engolir: 865, facada: 615, roubo: 615, duplo: 615, salto: 780, espadada: 615, montante: 670, varrida: 630 }; // ms do começo do golpe até acertar, conforme golpes.js
+const naVez = (u) => u.vivo || u.caido;
+const ERGUIDOS = ['martelo', 'montante']; // uma vez ergue, na outra bate; o golpe no peito cancela
 const ALTURA_DA_PARTE = { cabeca: 0.82, nucleo: 0.45, base: 0.1 }; // onde cada parte fica no corpo do monstro
 
 export class Turnos extends Phaser.Scene {
@@ -30,8 +33,8 @@ export class Turnos extends Phaser.Scene {
     this.fim = false; this.fila = []; this.aoEscolher = null; this.ativo = null; this.frascos = null;
     this.alvo = null; this.escolherParte = null; this.ficha = null; this.fundiu = false;
     this.luta = solta ?? ETAPAS[jogo.etapa].luta;
-    // grupo solto luta no cenário da região: goblins na floresta, slimes no último lugar da vila a que o grupo chegou
-    this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : INIMIGOS[solta.inimigos[0]].goblin ? ETAPA_FLORESTA : Math.min(jogo.etapa, 2);
+    // grupo solto luta no cenário da região: esqueletos nas Ruínas, goblins na floresta, slimes no último lugar da vila a que o grupo chegou
+    this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : INIMIGOS[solta.inimigos[0]].osso ? ETAPA_RUINAS : INIMIGOS[solta.inimigos[0]].goblin ? ETAPA_FLORESTA : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
     fotografarLuta(solta && { n, grupo: [...solta.inimigos] });
     clima(this, 'luta');
@@ -89,7 +92,7 @@ export class Turnos extends Phaser.Scene {
     Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, atkPerto: at.atkPerto, vel: at.vel, protecao: at.protecao, casa: { x: u.spr.x, y: u.spr.y } });
     u.rotulo = texto(this, u.casa.x, u.casa.y + (u.heroi ? 38 : 34), '', 19).setDepth(5001);
     if (!u.heroi) { // o golpe anunciado, ao lado do monstro: nome, ícone e o retrato de quem vai receber
-      Object.assign(u, { golpes: at.golpes, fechadas: new Set(), golpe: null, tonto: false, atraso: false, dentro: null, firme: false, saco: 0 }); // `saco`: moedas roubadas
+      Object.assign(u, { golpes: at.golpes, fechadas: new Set(), golpe: null, tonto: false, atraso: false, dentro: null, firme: false, saco: 0, escudo: false, caido: false, quebrado: false, levanta: !!at.osso }); // `saco`: moedas roubadas; `levanta`: ainda pode se levantar uma vez
       u.aviso = texto(this, u.casa.x + 66, u.casa.y - 16, '', 21, { color: COR.ouro }).setOrigin(0, 0.5).setDepth(5002);
       u.rosto = this.add.image(u.casa.x + 158, u.casa.y - 52, 'retrato-warrior').setDepth(5002);
     }
@@ -138,7 +141,7 @@ export class Turnos extends Phaser.Scene {
   proximo() {
     if (this.fim) return;
     if (this.ativo?.heroi) passarPocoes(this.ativo);
-    this.fila = this.fila.filter((u) => u.vivo);
+    this.fila = this.fila.filter(naVez);
     if (!this.fila.length) {
       this.fila = this.porVelocidade();
       this.passarMuralha((por) => !por.vivo); // quem ergueu caiu: conta por rodada
@@ -188,7 +191,7 @@ export class Turnos extends Phaser.Scene {
     const todas = alvo.fechadas.size === this.bPartes.length;
     this.vivos(false).forEach((e) => e.spr.setAlpha(e === alvo ? 1 : 0.45));
     const v = this.vista = this.palco.focar({ x: alvo.casa.x - 470, y: alvo.casa.y - 300, zoom: 1.45 });
-    Object.entries(PARTES).forEach(([p, parte], i) => this.bPartes[i].desenho(iconeDaParte(alvo.tex, p)).rotular((INIMIGOS[alvo.tex].goblin && parte.goblin) || parte.nome).ligar(todas || !alvo.fechadas.has(p)));
+    Object.entries(PARTES).forEach(([p, parte], i) => this.bPartes[i].desenho(iconeDaParte(alvo.tex, p)).rotular((INIMIGOS[alvo.tex].corpo && parte.goblin) || parte.nome).ligar(todas || !alvo.fechadas.has(p)));
     this.pontas = emLeque(this.bPartes, (alvo.casa.x - v.x) * v.zoom - 440, (alvo.casa.y - alvo.alt * 0.5 - v.y) * v.zoom);
     if (!this.bVoltar.visible) this.bVoltar.surgir(40, 664);
     this.ficha?.destroy();
@@ -239,8 +242,8 @@ export class Turnos extends Phaser.Scene {
     // a parte escolhida só vale no alvo escolhido
     const acertar = async (a) => {
       const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe), fixo = a === alvos[0], perto = golpe.volta ? outros() : [];
-      await Promise.all([ferir(this, a, dano * rende(a.tex, tipo, fixo ? parte : null) * (fixo ? peso : 1), critico),
-        ...perto.map((e) => ferir(this, e, dano * golpe.volta * rende(e.tex, tipo)))]);
+      await Promise.all([this.golpearMonstro(a, dano * rende(a.tex, tipo, fixo ? parte : null) * (fixo ? peso : 1), tipo, fixo ? parte : null, critico),
+        ...perto.map((e) => this.golpearMonstro(e, dano * golpe.volta * rende(e.tex, tipo), tipo))]);
     };
     const peso = parte ? PARTES[parte].mult * (alvos[0].fechadas.has(parte) ? FECHADA : 1) : 1;
     if (corpo) await this.caminhar(u, alvos[0].casa.x - 115, alvos[0].casa.y + 1);
@@ -251,6 +254,16 @@ export class Turnos extends Phaser.Scene {
       else await golpear(this, u, quem, acertar, corpo ? avanco : null);
     }
     if (corpo) { u.spr.setFlipX(true); await this.caminhar(u, u.casa.x, u.casa.y); u.spr.setFlipX(false); }
+  }
+  // O golpe de um herói num monstro: o escudo corta cabeça e peito e cai com o golpe nas pernas.
+  // `quebrado`: caiu com golpe na cabeça ou de impacto, e não se levanta mais.
+  async golpearMonstro(e, dano, tipo, parte = null, critico = false) {
+    if (e.escudo && parte) {
+      if (parte === 'base') e.escudo = false; else dano *= 1 - GOLPES.escudo.corte;
+    }
+    const estava = e.vivo, feito = ferir(this, e, dano, critico);
+    if (estava && !e.vivo) e.quebrado = parte === 'cabeca' || tipo === 'impacto';
+    await feito;
   }
   async caminhar(u, x, y) {
     u.spr.setDepth(y).play(`${u.cls}-walk`);
@@ -267,13 +280,25 @@ export class Turnos extends Phaser.Scene {
   async vezDoInimigo(u) {
     this.seta.setVisible(false);
     u.fechadas.clear();
-    if (u.dentro) await digerir(this, u, u.dentro, (h) => ferir(this, h, rolar(u.atk, GOLPES.engolir.digere)));
+    u.escudo = false; // o escudo vale até a vez seguinte dele
+    if (u.caido) await this.levantar(u);
+    else if (u.dentro) await digerir(this, u, u.dentro, (h) => ferir(this, h, rolar(u.atk, GOLPES.engolir.digere)));
     else {
       const g = u.golpe, fica = g ? await this.executar(u, g) : u; // sem golpe: foi interrompido e só se recompõe
       if (fica.vivo && !fica.dentro && !fica.golpe?.erguido) this.anunciar(fica);
     }
     if (u.provocado && (u.provocado.turnos -= 1) <= 0) u.provocado = null;
     await this.encerrar();
+  }
+  // Fica em pedaços no chão, avisando que vai se levantar.
+  tombar(e) {
+    Object.assign(e, { caido: true, golpe: { id: 'levantar' }, tonto: false, atraso: false, escudo: false });
+    e.fechadas.clear();
+  }
+  async levantar(u) {
+    Object.assign(u, { caido: false, vivo: true, vida: Math.round(u.max * GOLPES.levantar.vida), golpe: null });
+    await erguerDoChao(this, u);
+    this.anunciar(u);
   }
   // Devolve quem fica em campo: na fusão pode ser o outro.
   async executar(u, g) {
@@ -282,13 +307,15 @@ export class Turnos extends Phaser.Scene {
       if (g.par.vivo && !g.par.dentro) return this.unir(u, g.par);
       return u;
     }
-    if (g.id === 'martelo' && !g.erguido) { g.erguido = true; await erguerMartelo(this, u); return u; }
+    if (ERGUIDOS.includes(g.id) && !g.erguido) { g.erguido = true; await erguerMartelo(this, u); return u; }
+    if (g.id === 'escudo') { u.escudo = true; await erguerEscudo(this, u); return u; }
     if (g.id === 'salto' && !g.erguido) { g.erguido = true; await agachar(this, u); return u; }
     if (!this.livres().includes(g.alvo)) g.alvo = this.livres().sort((a, b) => a.vida - b.vida)[0];
     const alvo = g.alvo, errou = u.tonto && Math.random() < PARTES.cabeca.erro;
     u.tonto = false; g.erguido = false;
-    if (g.id === 'martelo' || g.id === 'salto') u.firme = false;
+    if (ERGUIDOS.includes(g.id) || g.id === 'salto') u.firme = false;
     if (g.id === 'engolir' && this.livres().length < 2) g.id = 'martelo'; // o último de pé não some da luta
+    const outro = g.id === 'varrida' ? Phaser.Utils.Array.GetRandom(this.livres().filter((h) => h !== alvo)) : null;
     const { aparar: janela } = forcaDosMonstros();
     let aparou = false;
     this.toque = null; this.guarda = !errou;
@@ -315,7 +342,8 @@ export class Turnos extends Phaser.Scene {
     if (g.id === 'engolir' && !errou) {
       await engolir(this, u, alvo, acertar, aparado);
       if (!aparou) { u.dentro = alvo; alvo.preso = u; alvo.defendendo = false; }
-    } else await { acido: cuspir, chicote: chicotear, martelo: martelar, engolir: chicotear, facada, roubo: facada, duplo, salto: saltar }[g.id](this, u, alvo, acertar);
+    } else await { acido: cuspir, chicote: chicotear, martelo: martelar, engolir: chicotear, facada, roubo: facada, duplo, salto: saltar, espadada: facada, montante,
+      varrida: (s, m, a, f) => varrida(s, m, a, outro, f) }[g.id](this, u, alvo, acertar);
     if (aparou && u.vivo) await this.bater(alvo, [u], { ...ataquesDe(alvo.cls).at(-1), mult: APARAR.contra });
     return u;
   }
@@ -373,8 +401,8 @@ export class Turnos extends Phaser.Scene {
     }
     if (parte === 'nucleo') {
       this.devolverMoedas(e);
-      // cancela um martelo; o seguinte do mesmo slime sai de qualquer jeito, senão ele nunca bateria
-      if (e.golpe?.id === 'martelo' && e.golpe.erguido && !e.firme) { desfazerMartelo(this, e); e.golpe = null; e.firme = true; }
+      // cancela um martelo ou um montante; o seguinte do mesmo monstro sai de qualquer jeito, senão ele nunca bateria
+      if (ERGUIDOS.includes(e.golpe?.id) && e.golpe.erguido && !e.firme) { desfazerMartelo(this, e); e.golpe = null; e.firme = true; }
       if (e.dentro) { e.golpe = null; await this.soltar(e); }
       for (const m of this.vivos(false)) if (m.golpe?.id === 'fusao' && (m === e || m.golpe.par === e)) m.golpe = null;
     }
@@ -382,6 +410,14 @@ export class Turnos extends Phaser.Scene {
 
   async encerrar() {
     for (const e of this.inimigos) if (!e.vivo) { desfazerMartelo(this, e); this.devolverMoedas(e); await this.soltar(e); }
+    // o esqueleto que acabou de cair fica no chão, se ainda houver alguém de pé; sem ninguém de pé, a luta acaba na hora
+    const dePe = this.vivos(false).length;
+    for (const e of this.inimigos) {
+      if (!e.vivo && e.levanta) {
+        e.levanta = false;
+        if (dePe && !e.quebrado) this.tombar(e); else sumir(this, e);
+      } else if (e.caido && !dePe) { e.caido = false; sumir(this, e); }
+    }
     // só sobraram engolidos: o slime devolve, senão ninguém mais teria vez
     if (!this.livres().length) for (const e of this.vivos(false)) await this.soltar(e);
     await espera(this, 180);
@@ -399,7 +435,7 @@ export class Turnos extends Phaser.Scene {
   avisos() {
     const g = this.sinais;
     for (const e of this.inimigos) {
-      const v = e.vivo && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null, x = e.casa.x + e.alt * 0.62 - 60, y = e.casa.y - 52; // acompanha quem cresceu na fusão
+      const v = naVez(e) && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null, x = e.casa.x + e.alt * 0.62 - 60, y = e.casa.y - 52; // acompanha quem cresceu na fusão
       e.aviso.setVisible(!!a).setX(x + 66); e.rosto.setVisible(!!a?.alvo);
       mostrarPrevisto(this, e, a, x);
       if (a) {
@@ -411,6 +447,7 @@ export class Turnos extends Phaser.Scene {
         if (a.alvo) { g.por('alvo', x + 125, y, 26); e.rosto.setX(x + 158).setTexture(`retrato-${a.alvo.cls}`).setDisplaySize(46, 46); }
       }
       if (v && e.provocado?.por.vivo) g.por('provocar', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 66, 40);
+      if (v && e.escudo) g.por('escudo', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 112, 42);
       if (v && e.tonto) g.por('atordoado', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 20, 44);
     }
     for (const h of this.herois) {
@@ -419,8 +456,8 @@ export class Turnos extends Phaser.Scene {
     }
   }
 
-  porVelocidade() { return this.todos.filter((u) => u.vivo).sort((a, b) => rapido(b) - rapido(a) || !!a.atraso - !!b.atraso || b.vel - a.vel); }
-  proximasVezes() { return [this.ativo, ...this.fila, ...this.porVelocidade()].filter((u) => u.vivo); }
+  porVelocidade() { return this.todos.filter(naVez).sort((a, b) => rapido(b) - rapido(a) || !!a.atraso - !!b.atraso || b.vel - a.vel); }
+  proximasVezes() { return [this.ativo, ...this.fila, ...this.porVelocidade()].filter(naVez); }
   ligarPartes() {
     this.guias.clear();
     if (!this.escolherParte) return;

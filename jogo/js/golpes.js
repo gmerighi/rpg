@@ -12,11 +12,18 @@ export const POSES_MONSTROS = {
   'goblin-scout': ['dano', 'armar', 'bater', 'caido'],
   'hopper-goblin': ['dano', 'agachar', 'salto', 'bater', 'caido'],
   'goblin-mage': ['dano', 'erguer', 'atirar', 'caido'],
+  'skeleton-warrior': ['dano', 'armar', 'bater', 'caido'],
+  'temple-guard': ['dano', 'armar', 'bater', 'caido'],
+  'two-handed-skeleton': ['dano', 'armar', 'bater', 'caido'],
+  'skeleton-mage': ['dano', 'erguer', 'atirar', 'caido'],
 };
+// As cores do fogo de quem atira: o laranja de sempre, ou o azul do Esqueleto Mago (ferramentas/recortar_goblins.py).
+const LARANJA = { bola: 'bola-de-fogo', estouro: 'mage', chama: 'chama', brasa: 'brasa' };
+export const fogoDe = (tex) => (tex === 'skeleton-mage' ? { bola: 'bola-azul', estouro: 'alma', chama: 'chama-azul', brasa: 'brasa-azul' } : LARANJA);
 // quadros por segundo de cada efeito, todos com 4 quadros
-export const FX_MONSTROS = { cuspe: 14, acido: 9, 'gosma-azul': 9, punho: 14, brasa: 12, 'chicote-verde': 14, 'chicote-azul': 14, fusao: 8, chama: 10 };
+export const FX_MONSTROS = { cuspe: 14, acido: 9, 'gosma-azul': 9, punho: 14, brasa: 12, 'chicote-verde': 14, 'chicote-azul': 14, fusao: 8, chama: 10, 'brasa-azul': 12, 'chama-azul': 10 };
 // Onde fica o ponto de apoio de cada efeito na imagem: a ponta de quem voa, o chão de quem estoura.
-const ORIGEM = { cuspe: [0.18, 0.62], acido: [0.5, 0.9], 'gosma-azul': [0.5, 0.94], punho: [0.18, 0.6], brasa: [0.5, 0.86], fusao: [0.5, 0.5] };
+const ORIGEM = { cuspe: [0.18, 0.62], acido: [0.5, 0.9], 'gosma-azul': [0.5, 0.94], punho: [0.18, 0.6], brasa: [0.5, 0.86], 'brasa-azul': [0.5, 0.86], fusao: [0.5, 0.5] };
 const contar = (scene, ms, passo, ease = 'Linear') => new Promise((ok) => { scene.tweens.addCounter({ from: 0, to: 1, duration: ms, ease, onUpdate: (t) => passo(t.getValue()), onComplete: () => { passo(1); ok(); } }); });
 const peito = (u) => ({ x: u.spr.x, y: u.spr.y - u.alt * 0.5 });
 const novo = (scene, nome, x, y, k, volta) => scene.add.sprite(x, y, `fx-${nome}-1`).setOrigin(...ORIGEM[nome]).setScale(k).setDepth(8450).play({ key: `fx-${nome}`, repeat: volta ? -1 : 0 });
@@ -91,7 +98,7 @@ export async function chicotear(scene, u, alvo, aoAcertar, arrasto = 80) {
 
 // O braço vira martelo (no Vermelho, punho de magma) e fica no alto até a vez seguinte: `u.base` guarda a pose e `u.arma` avisa a luta.
 export async function erguerMartelo(scene, u) {
-  tocar(scene, 'gosma', 0.6);
+  tocar(scene, INIMIGOS[u.tex].corpo ? 'espada' : 'gosma', 0.6);
   u.arma = true; u.base = 'armar';
   await encher(scene, u, 'armar', 420);
   murchar(scene, u);
@@ -99,7 +106,7 @@ export async function erguerMartelo(scene, u) {
 export function desfazerMartelo(scene, u) {
   if (!u.arma) return;
   u.arma = u.base = null;
-  if (!INIMIGOS[u.tex].goblin) respingar(scene, u.tex === 'red-slime' ? 'brasa' : 'gosma-azul', u.spr.x, u.spr.y - u.alt * 0.7, 0.6);
+  if (!INIMIGOS[u.tex].corpo) respingar(scene, u.tex === 'red-slime' ? 'brasa' : 'gosma-azul', u.spr.x, u.spr.y - u.alt * 0.7, 0.6);
   if (u.vivo) posar(u);
 }
 export async function martelar(scene, u, alvo, aoAcertar) {
@@ -210,13 +217,15 @@ export async function soprar(scene, u, x, atirar) {
 }
 // Chuva de brasas: ergue os braços e cada casa marcada recebe a sua.
 export async function chover(scene, u, pontos) {
-  await encher(scene, u, 'bracos', 300);
+  const { brasa } = fogoDe(u.tex);
+  u.base = null;
+  await encher(scene, u, INIMIGOS[u.tex].corpo ? 'erguer' : 'bracos', 300);
   await Promise.all(pontos.map(async ({ x, y }, i) => {
     await espera(scene, i * 45);
-    const b = scene.add.sprite(x + 60, y - 420, 'fx-brasa-1').setOrigin(...ORIGEM.brasa).setScale(0.55).setDepth(8450).setAngle(8);
+    const b = scene.add.sprite(x + 60, y - 420, `fx-${brasa}-1`).setOrigin(...ORIGEM[brasa]).setScale(0.55).setDepth(8450).setAngle(8);
     await tween(scene, { targets: b, x, y: y + 14, duration: 420, ease: 'Quad.easeIn' });
-    b.setAngle(0).setTexture('fx-brasa-3').setScale(0.7);
-    scene.time.delayedCall(170, () => { b.setTexture('fx-brasa-4'); scene.tweens.add({ targets: b, alpha: 0, delay: 250, duration: 350, onComplete: () => b.destroy() }); });
+    b.setAngle(0).setTexture(`fx-${brasa}-3`).setScale(0.7);
+    scene.time.delayedCall(170, () => { b.setTexture(`fx-${brasa}-4`); scene.tweens.add({ targets: b, alpha: 0, delay: 250, duration: 350, onComplete: () => b.destroy() }); });
   }));
   murchar(scene, u);
 }
@@ -319,12 +328,89 @@ export async function atirarFogo(scene, u, pontos, k = 1.4) {
   posar(u, 'atirar');
   tocar(scene, 'fogo', 0.7);
   const x = u.spr.x + (u.spr.flipX ? 1 : -1) * u.alt * 0.25, y = u.spr.y - u.alt * 0.65;
+  const { bola, estouro } = fogoDe(u.tex);
   await Promise.all(pontos.map(async (p, i) => {
     if (i) await espera(scene, i * 40);
-    await projetil(scene, 'bola-de-fogo', x, y, p.x, p.y, k);
-    efeito(scene, 'mage', p.x, p.y, pontos.length > 1 ? 0.8 : k);
+    await projetil(scene, bola, x, y, p.x, p.y, k);
+    efeito(scene, estouro, p.x, p.y, pontos.length > 1 ? 0.8 : k);
   }));
   u.base = null;
   if (u.vivo) posar(u);
   u.spr.setFlipX(false);
+}
+
+// ---- golpes dos esqueletos ----
+// Espadada é a mesma estocada da facada (turnos.js usa `facada`). Montante: chega, ergue a espada com as duas mãos e desce.
+async function talhar(scene, u, lado, antes, alvos, aoAcertar) {
+  posar(u, 'armar');
+  await espera(scene, antes);
+  posar(u, 'bater');
+  await tween(scene, { targets: u.spr, x: u.spr.x - lado * 30, duration: 90, ease: 'Quad.easeIn' });
+  tocar(scene, 'espada', 0.9);
+  scene.cameras.main.shake(180, 0.006);
+  for (const a of alvos) { const p = peito(a); efeito(scene, 'warrior', p.x, p.y, 1); }
+  await Promise.all(alvos.map(aoAcertar));
+  await espera(scene, 140);
+}
+export async function montante(scene, u, alvo, aoAcertar, longe) {
+  u.arma = u.base = null;
+  await investir(scene, u, alvo, (lado) => talhar(scene, u, lado, 240, [alvo], aoAcertar), longe);
+}
+// Varrida: um golpe só, que pega o mirado e o `outro` de uma vez.
+export async function varrida(scene, u, alvo, outro, aoAcertar) {
+  await investir(scene, u, alvo, (lado) => talhar(scene, u, lado, 200, outro ? [alvo, outro] : [alvo], aoAcertar));
+}
+export async function erguerEscudo(scene, u) {
+  tocar(scene, 'marreta', 0.35);
+  pararRespiro(u);
+  await tween(scene, { targets: u.spr, scaleX: u.esc * 1.1, scaleY: u.esc * 0.94, duration: 180, yoyo: true, hold: 160 });
+  if (u.vivo) respirar(scene, u);
+}
+// Os ossos se juntam: sai da pose caída e cresce do chão.
+export async function erguerDoChao(scene, u) {
+  tocar(scene, 'poca', 0.6);
+  await tween(scene, { targets: u.spr, scaleY: u.esc * 1.25, duration: 180, yoyo: true, repeat: 1 });
+  u.base = null;
+  posar(u);
+  u.spr.setScale(u.esc, u.esc * 0.3).setAlpha(1);
+  await tween(scene, { targets: u.spr, scaleY: u.esc, duration: 320, ease: 'Back.easeOut' });
+  respirar(scene, u);
+}
+// Chefe de duas mãos: o giro em volta dele, a investida até o fim da faixa e o grito que chama a guarda.
+export async function girar(scene, u) {
+  u.base = null;
+  posar(u, 'armar');
+  await espera(scene, 200);
+  posar(u, 'bater');
+  tocar(scene, 'espada', 1);
+  const g = scene.add.graphics({ x: u.spr.x, y: u.spr.y - u.alt * 0.2 }).setDepth(8450).setScale(1, 0.55);
+  for (const [r, w, a] of [[150, 16, 0.85], [120, 8, 0.5]]) g.lineStyle(w, 0xe8f0ff, a).beginPath().arc(0, 0, r, 0, Math.PI * 1.7).strokePath();
+  scene.tweens.add({ targets: g, angle: 360, alpha: 0, scaleX: 1.35, scaleY: 0.75, duration: 420, onComplete: () => g.destroy() });
+  for (const lado of [true, false, true]) { u.spr.setFlipX(lado); await espera(scene, 90); }
+  u.spr.setFlipX(false);
+  posar(u);
+}
+export async function correr(scene, u, x, y) {
+  u.base = null;
+  pararRespiro(u);
+  virar(u, x);
+  posar(u, 'bater');
+  tocar(scene, 'espada', 0.8);
+  u.spr.setDepth(Math.max(y, u.spr.y) + 1);
+  await tween(scene, { targets: u.spr, x, y, duration: 340, ease: 'Quad.easeIn' });
+  scene.cameras.main.shake(200, 0.008);
+  efeito(scene, 'dwarf', x, y, 0.9);
+  await espera(scene, 140);
+  u.spr.setFlipX(false).setDepth(y);
+  posar(u);
+  if (u.vivo) respirar(scene, u);
+}
+export async function convocar(scene, u) {
+  u.base = 'armar';
+  pararRespiro(u);
+  posar(u);
+  tocar(scene, 'marreta', 0.6);
+  scene.cameras.main.shake(260, 0.004);
+  await tween(scene, { targets: u.spr, scaleY: u.esc * 1.08, duration: 180, yoyo: true });
+  if (u.vivo) respirar(scene, u);
 }

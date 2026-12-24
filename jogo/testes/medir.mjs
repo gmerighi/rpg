@@ -13,7 +13,8 @@ const spr = (x, y) => new Proxy({ x, y }, { get: (o, k) => (k in o ? o[k] : q) }
 export const criarHeroi = (s, cls, x, y, alt = 1) => ({ cls, heroi: true, vivo: true, spr: spr(x, y), alt });
 export const criarInimigo = (s, tex, x, y, alt = 1) => ({ tex, heroi: false, vivo: true, spr: spr(x, y), alt });
 export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
-export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d)); u.vivo = u.vida > 0; };
+export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d * (1 - (u.barreira ?? 0)))); u.vivo = u.vida > 0; };
+export const pararRespiro = q, sumir = q;
 export const numero = q, auraDeItem = q, PROJETEIS = q;
 export const posar = q;
 export const adagar = async (s, u, a, f) => { await f(a); };
@@ -26,6 +27,9 @@ export const cuspir = bate, chicotear = bate, martelar = bate, engolir = bate, d
 export const facada = bate, saltar = bate, duplo = async (s, u, alvo, f) => { await f(alvo); await f(alvo); };
 export const agachar = nada, moedas = nada, erguerCajado = nada, atirarFogo = nada;
 export const erguerMartelo = nada, desfazerMartelo = nada, devolver = nada, fundir = nada, desviar = nada, punho = nada, respingar = nada, chover = nada, soprar = nada;
+export const montante = bate, varrida = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); };
+export const erguerEscudo = nada, erguerDoChao = nada, girar = nada, correr = nada, convocar = nada;
+export const fogoDe = () => ({});
 `;
 // objeto que aceita qualquer chamada ou propriedade e não faz nada
 globalThis.qualquer = new Proxy(function () {}, { get: (o, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : qualquer), apply: () => qualquer, set: () => true });
@@ -81,9 +85,9 @@ async function turnos(atento, apoio, solta = null) {
     const v = s.vivos(false).sort((a, b) => a.vida - b.vida), u = s.ativo;
     const lista = ataquesDe(u.cls), tem = u.mp >= HEROIS[u.cls].hab.custo;
     if (atento) {
-      const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((e.golpe?.id === 'martelo' && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
+      const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((['martelo', 'montante'].includes(e.golpe?.id) && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
       const armado = v.find((e) => aberta(e, 'base') && e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme), urgente = nucleo ?? armado;
-      const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
+      const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'montante', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
       if (!urgente && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
       if (!urgente && apoio && u.apoios.length) { // Muralha com três golpes à vista; Provocar quando um amigo fraco está na mira e o Guerreiro aguenta
         const [muralha, provocar] = u.apoios, mirados = v.filter((e) => e.golpe?.alvo && e.golpe.alvo !== u);
@@ -91,7 +95,7 @@ async function turnos(atento, apoio, solta = null) {
         if (a) { s.apoiar(a); return; }
       }
       if (!urgente && u.cls === 'mage' && tem && v.length > 1) { s.mirar(HEROIS.mage.hab); return; }
-      const alvo = urgente ?? v[0], ordem = urgente ? [nucleo ? 'nucleo' : 'base'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
+      const alvo = urgente ?? v[0], ordem = urgente ? [nucleo ? 'nucleo' : 'base'] : alvo.escudo ? ['base', 'nucleo', 'cabeca'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
       s.mirar(tem && u.cls !== 'mage' ? HEROIS[u.cls].hab : lista.at(-1));
       s.aoEscolher(alvo);
       s.escolherParte(ordem.find((p) => aberta(alvo, p)) ?? 'nucleo');
@@ -141,7 +145,11 @@ const SO = process.argv[3]; // opcional: só os casos cujo nome começa assim
 // floresta: conjunto 5 comum (e a arma nível 5), o que dá para ter depois do Slime Vermelho
 const C5 = traje('comum', [5]), RARO = traje('raro', [5, 10]); // RARO: o que se junta farmando
 const floresta = [4, 5, 6].flatMap((etapa, i) => [4, 5].map((nv) => [`Floresta ${i + 1} no nível ${nv}`, turnos, etapa, XP_NIVEL[nv - 1], false, C5]));
-for (const [nome, f, ...estado] of [['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
+// Ruínas (fase 3) no nível 6 e 7 com o conjunto 5 raro; templo (fase 4) no 8 e 9 com o 5 e o 10 raros
+const NV = (nv) => XP_NIVEL[nv - 1], C5R = traje('raro', [5]);
+const ruinas = [['Ruinas', [8, 9, 10], [6, 7], C5R], ['Templo', [12, 13, 14], [8, 9], RARO]].flatMap(([onde, etapas, niveis, roupa]) => etapas.flatMap((etapa, i) => niveis.map((nv) => [`${onde} ${i + 1} no nível ${nv}`, turnos, etapa, NV(nv), false, roupa])));
+const guardioes = [[6, 11, C5R, 'Duas Maos'], [7, 11, C5R, 'Duas Maos'], [8, 15, RARO, 'Esq Mago'], [9, 15, RARO, 'Esq Mago']].map(([nv, etapa, roupa, quem]) => [`${quem} no nível ${nv}`, tatico, etapa, NV(nv), false, roupa]);
+for (const [nome, f, ...estado] of [...ruinas, ...guardioes, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],

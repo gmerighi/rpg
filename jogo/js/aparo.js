@@ -32,7 +32,7 @@ export function armarAparo(s, e, alvo) {
   return {
     anel,
     punho() { anel(PUNHO); },
-    investida(goblin) { anel(goblin ? CHEGA.facada : CHEGA.chicote); },
+    investida(id) { anel(CHEGA[id]); },
     // a bola de fogo leva o tempo da distância: de perto, o Mago segura o cajado antes de soltar
     async fogo() {
       const p = { x: alvo.spr.x, y: alvo.spr.y - alvo.alt / 2 }, lado = p.x > e.spr.x + 4 ? 1 : -1;
