@@ -55,7 +55,7 @@ export class Mapa extends Phaser.Scene {
     this.soltos = [];
     m.slimes.forEach((s, i) => { if (livre(...s.em) && agora - (vencidos.get(i) ?? 0) > VOLTA) this.soltar(s, i); });
     this.camada = null; // o que cobre a tela enquanto um baú é aberto
-    this.baus = m.baus.map(({ em: [x, y], tipo }, n) => this.porBau(n, tipo, x, y));
+    this.baus = m.baus.flatMap(({ em: [x, y], tipo }, n) => (livre(x, y) ? [this.porBau(n, tipo, x, y)] : [])); // `n`, a posição na lista, é o que fica salvo: baú novo entra no fim
     // quem já está encostado ao abrir o mapa não dispara: é preciso sair de perto primeiro
     this.trava = [...this.lugares.filter((p) => p.aberto), ...this.soltos].filter((p) => this.passeio.dist(p) < 120);
 

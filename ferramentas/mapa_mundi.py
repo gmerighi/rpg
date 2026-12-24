@@ -159,16 +159,20 @@ def nevoa(im):
         if r['aberta']: f *= 1 - mascara(r['terra'], 6)
     f = np.clip(f * 1.3, 0, 1) * (.62 + ruido(120) * .16)
     a = np.asarray(im, float)
-    cobrir = lambda f: Image.fromarray(np.clip(a * (1 - f[..., None]) + np.array([34, 32, 52.]) * f[..., None], 0, 255).astype('uint8'))
-    antes = cobrir(f)
+    cobrir = lambda f, a: Image.fromarray(np.clip(a * (1 - f[..., None]) + np.array([34, 32, 52.]) * f[..., None], 0, 255).astype('uint8'))
+    antes = cobrir(f, a)
     for r in M['regioes']:  # depois do ruído da névoa, para ele sair igual ao de antes
         if 'etapa' not in r: continue
         m = mascara(r['terra'], 6)
         veu = antes.convert('RGBA')
-        veu.putalpha(Image.fromarray((np.clip(m * 1.4, 0, 1) * (f > .02) * 255).astype('uint8')).filter(ImageFilter.GaussianBlur(6)))
+        veu.putalpha(Image.fromarray((np.clip(m * 8, 0, 1) * 255).astype('uint8')))  # cobre tudo o que clareia abaixo
         veu.crop(r['veu']).save(D / f'mapa/veu-{r["id"]}.webp', quality=86, method=4)
-        f = f * (1 - m)
-    return cobrir(f)
+        # aberta, fica clara até a borda por onde se anda, e o chão ganha o verde do vale; estrada, água e pedra não mudam
+        f = f * (1 - np.clip(m * 2.4, 0, 1))
+        verde = a[..., 1] / np.maximum(a[..., 0], 1)  # o do vale já passa de 1,3: ali e nas árvores não mexe
+        chao = np.clip((verde - 1) / .06, 0, 1) * np.clip((1.3 - verde) / .15, 0, 1) * (a[..., 1] > a[..., 2]) * np.clip(m * 1.6, 0, 1)
+        a = a * (1 + chao[..., None] * (np.array(COR['vila']) / np.array(COR['ruinas']) - 1))
+    return cobrir(f, a)
 
 
 def medalhao(origem, nome, caixa, apagada=False):

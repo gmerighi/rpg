@@ -280,7 +280,7 @@ def versoes(p, pasta):
         v = t.pg.evaluate("import('./js/versao.js').then((m) => m.VERSAO)")
         assert v != '0.0.1', v
         guardada(v)
-        assert not t.pg.evaluate("caches.keys().then((k) => k.includes('forja-0.0.1'))"), 'sobrou a cópia anterior'
+        t.pg.wait_for_function("async () => !(await caches.keys()).includes('forja-0.0.1')", timeout=5000)  # a cópia anterior sai logo depois de a nova ficar completa
         t.srv.shutdown()
         t.srv.server_close()
         t.pg.reload()
@@ -305,6 +305,9 @@ def atualizar(p, pasta):
             t.pg.evaluate("window.aberta = true; document.dispatchEvent(new Event('visibilitychange')); 0")
             t.pg.wait_for_timeout(1200)
             return t.pg.evaluate("window.aberta !== true")  # recarregou?
+        t.clicar(1150, 674, 900)  # botão da tela inicial, com a mesma versão: só marca o visto
+        t.foto('53-versao-conferida')
+        assert t.pg.evaluate("cena('Titulo').children.list.some((o) => o.type === 'Graphics' && o.visible && o.commandBuffer.length)")
         assert not voltar(), 'recarregou com a mesma versão'
         versao.write_text("export const VERSAO = '9.9.1';\n")
         t.ir('Turnos')
@@ -318,6 +321,12 @@ def atualizar(p, pasta):
         versao.write_text("export const VERSAO = '9.9.2';\n")
         assert voltar(), 'não atualizou no título'
         t.preparar()
+        versao.write_text("export const VERSAO = '9.9.3';\n")
+        t.pg.evaluate('window.aberta = true; 0')
+        t.clicar(1150, 674, 1200)
+        assert t.pg.evaluate('window.aberta !== true'), 'o botão não abriu a versão nova'
+        t.preparar()
+        assert t.pg.evaluate("import('./js/versao.js').then((m) => m.VERSAO)") == '9.9.3'
         t.fechar()
 
 
@@ -374,6 +383,8 @@ def turnos(p, pasta):
     t.ir('Turnos')
     t.pg.wait_for_function("() => jogo.scene.getScene('Turnos').bs?.[0].visible", timeout=5000)
     t.foto('06-turnos-menu')
+    icones = t.pg.evaluate("jogo.scene.getScene('Turnos').bs.map((b) => b.list.at(-1).texture.key)")
+    assert icones[:2] + icones[3:4] == ['luta-adaga', 'luta-perfuracao', 'luta-perfuracao'], icones
     t.comando('bs[0]')  # adaga: vai até o slime
     t.monstro(0)
     t.foto('06-turnos-partes')
@@ -780,16 +791,26 @@ def aparar(p, pasta):
     t.pg.evaluate("""(() => { const s = window.S = cena('Turnos'); s.proximo = () => {}; s.esconder(); s.palco.focar(); window.h = Object.fromEntries(s.herois.map((u) => [u.cls, u]));
       for (const u of s.todos) u.vida = u.max = 900;
       window.golpe = async (i, id, cls, antes) => { const e = S.inimigos[i], a = h[cls]; Object.assign(a, { vida: 900, acido: null, atordoado: false, defendendo: false }); e.vida = 900; e.golpe = { id, alvo: a, erguido: id === 'martelo' };
-        const t0 = S.time.now; let chegou = 0, valor = false;
+        const t0 = S.time.now; let chegou = 0, valor = false, tocou = 0;
         Object.defineProperty(S, 'guarda', { configurable: true, get: () => valor, set: (v) => { if (valor && !v) chegou = S.time.now - t0; valor = v; } });
-        if (antes !== null) { const olhar = () => { if (S.time.now - t0 >= CHEGA[id] - antes) { S.input.emit('pointerdown'); S.events.off('update', olhar); } }; S.events.on('update', olhar); }
-        await S.executar(e, e.golpe); return { dano: 900 - a.vida, revide: 900 - e.vida, acido: !!a.acido, tonto: !!a.atordoado, preso: !!a.preso, chegou }; };
+        if (antes !== null) { const olhar = () => { if (S.time.now - t0 >= CHEGA[id] - antes) { tocou = S.time.now - t0; S.input.emit('pointerdown'); S.events.off('update', olhar); } }; S.events.on('update', olhar); }
+        await S.executar(e, e.golpe); return { dano: 900 - a.vida, revide: 900 - e.vida, acido: !!a.acido, tonto: !!a.atordoado, preso: !!a.preso, chegou, folga: chegou - tocou }; };
       window.CHEGA = { acido: 780, chicote: 520, martelo: 670, engolir: 830 }; })()""")
     golpe = lambda *a: t.pg.evaluate('(a) => golpe(...a)', list(a))
     for i, id, cls in ((0, 'acido', 'mage'), (0, 'chicote', 'rogue'), (1, 'martelo', 'dwarf'), (1, 'engolir', 'warrior')):
         r = golpe(i, id, cls, 110)
         assert r['dano'] == 0 and r['revide'] > 0 and not (r['acido'] or r['tonto'] or r['preso']), (id, r)
         print(id, 'chegou em', round(r['chegou']), 'ms')
+    # o tempo para tocar encurta com a dificuldade; vale a folga medida, porque o quadro atrasa com a máquina ocupada
+    for modo, janela in (('facil', 240), ('padrao', 180), ('dificil', 130)):
+        t.pg.evaluate("(d) => import('/js/progresso.js').then((m) => { m.jogo.dificuldade = d; })", modo)
+        for antes, vale in ((janela + 30, False), (janela - 110, True)):
+            for _ in range(4):
+                r = golpe(0, 'acido', 'mage', antes)
+                assert (r['dano'] == 0) == (r['folga'] <= janela), (modo, r)
+                if (r['dano'] == 0) == vale: break
+            else: raise AssertionError((modo, antes, r))
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.dificuldade = 'facil'; })")
     cedo = golpe(0, 'acido', 'mage', 600)
     assert cedo['dano'] > 0 and cedo['acido'] and not cedo['revide'], cedo
     nada = golpe(1, 'martelo', 'mage', None)
@@ -869,7 +890,7 @@ def mochila(p, pasta):
 
 
 def baus(p, pasta):
-    """Mapa: os 4 baús na terra aberta, abrir um guarda o item uma vez só. Resultado: item, poção e baú juntos."""
+    """Mapa: os 4 baús da vila na terra aberta, abrir um guarda o item uma vez só. Resultado: item, poção e baú juntos."""
     t = Tela(p, pasta, salvo(etapa=1, xp=30))
     t.ir('Mapa')
     lista = t.pg.evaluate("cena('Mapa').baus.map((b) => [b.tipo, b.aberto, cena('Mapa').livre(b.x, b.y)])")
@@ -1618,7 +1639,7 @@ def floresta_salvo(p, pasta):
 
 def floresta_mapa(p, pasta):
     """A floresta fica escura e fechada antes da etapa 4; depois abre, com quatro lugares e os goblins soltos."""
-    estado = "(() => { const m = cena('Mapa'); return { livre: [[430, 700], [540, 720], [390, 555], [160, 760]].map(([x, y]) => m.livre(x, y)), goblins: m.soltos.filter((s) => s.grupo[0].includes('goblin')).length, passa: [...Array(40)].every((_, i) => m.livre(440 - (i > 24 ? (i - 24) * 0.7 : 0), 900 - i * 7)) }; })()"
+    estado = "(() => { const m = cena('Mapa'); return { livre: [[430, 700], [540, 720], [390, 555], [160, 760]].map(([x, y]) => m.livre(x, y)), baus: m.baus.map((b) => b.n), goblins: m.soltos.filter((s) => s.grupo[0].includes('goblin')).length, passa: [...Array(40)].every((_, i) => m.livre(440 - (i > 24 ? (i - 24) * 0.7 : 0), 900 - i * 7)) }; })()"
     for etapa, nome in ((2, 'f1-mapa-fechado'), (4, 'f2-mapa-aberto')):
         t = Tela(p, pasta, salvo(versao=3, etapa=etapa, xp=130, mapa=[430, 880]))
         t.ir('Mapa')
@@ -1627,6 +1648,7 @@ def floresta_mapa(p, pasta):
         d = t.pg.evaluate(estado)
         aberta = etapa >= 4
         assert d['livre'] == [aberta] * 4 and d['goblins'] == (4 if aberta else 0), (etapa, d)
+        assert d['baus'] == list(range(8 if aberta else 4)), d['baus']
         if aberta:
             assert d['passa'], 'fresta entre a vila e a floresta'
             # a pé: da vila até o primeiro lugar da floresta, pela estrada
@@ -1640,7 +1662,7 @@ def floresta_mapa(p, pasta):
     t = Tela(p, pasta, salvo(versao=3, etapa=4, xp=210, mapa=[430, 760]))
     t.ir('Mapa')
     t.pg.wait_for_timeout(500)
-    t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos.find((q) => q.grupo[0].includes('goblin')); m.passeio.destino = { get x() { return s.x; }, get y() { return s.y; } }; })()")
+    t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos.find((q) => q.grupo[0].includes('goblin')); m.baus = []; m.passeio.destino = { get x() { return s.x; }, get y() { return s.y; } }; })()")
     t.cena('Turnos', 9000)
     assert t.pg.evaluate("[cena('Turnos').lugar, cena('Turnos').inimigos.every((e) => e.tex.includes('goblin'))]") == [4, True]
     t.fechar()
@@ -1802,10 +1824,12 @@ def mago(p, pasta):
     t.pg.evaluate("S.aviso = ''")
     t.pg.wait_for_timeout(200)
     t.foto('m3-fogo-que-fica')
+    assert t.pg.evaluate("S.labaredas.length === S.fogo.area.size * 3 && S.labaredas.every((o) => o.anims.isPlaying)")
     r = t.pg.evaluate("""(async () => { const [c, r] = [...S.fogo.area][0].split(',').map(Number), m = S.vivos(true)[0], fora = S.vivos(true).filter((h) => !S.fogo.area.has(h.c + ',' + h.r));
       const marca = S.naMarca(c, r), vidas = []; for (let i = 0; i < 2; i++) { const antes = S.vivos(true).map((h) => [h.vida, S.fogo.area.has(h.c + ',' + h.r)]); await S.queimar(); vidas.push(S.vivos(true).every((h, k) => (h.vida < antes[k][0]) === antes[k][1])); }
       return [marca, ...vidas, S.fogo, S.naMarca(c, r)]; })()""")
     assert r == [True, True, True, None, False], r
+    t.pg.wait_for_function('() => S.labaredas.length === 0', timeout=3000)
     # com dois batedores vivos, ele não chama mais: passa para o golpe seguinte
     assert t.pg.evaluate("(() => { S.marcadas = 2; S.marcar(); const r = [S.marca.tipo, S.batedores()]; S.marca = null; return r; })()") == ['bola', 2]
     # encostado, ele se afasta; provocado, o golpe vai no Guerreiro

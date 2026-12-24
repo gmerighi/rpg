@@ -112,7 +112,7 @@ export class Turnos extends Phaser.Scene {
     const u = this.ativo, ataques = ataquesDe(u.cls);
     const [um, dois, defender, hab, pocoes] = this.bs, { tipo } = HEROIS[u.cls];
     const vista = this.destacar(u), usados = [um, ...(ataques[1] ? [dois] : []), hab, defender, pocoes];
-    ataques.forEach((a, i) => this.bs[i].desenho(tipo).rotular(a.nome));
+    ataques.forEach((a, i) => this.bs[i].desenho(a.icone ?? tipo).rotular(a.nome));
     const { nome, custo } = HEROIS[u.cls].hab;
     hab.desenho(tipo).rotular(`${nome} ${custo} MP`).ligar(u.mp >= custo);
     pocoes.ligar(temPocao());
@@ -244,13 +244,14 @@ export class Turnos extends Phaser.Scene {
     u.tonto = false; g.erguido = false;
     if (g.id === 'martelo' || g.id === 'salto') u.firme = false;
     if (g.id === 'engolir' && this.livres().length < 2) g.id = 'martelo'; // o último de pé não some da luta
+    const { aparar: janela } = forcaDosMonstros();
     let aparou = false;
     this.toque = null; this.guarda = !errou;
-    const abrir = errou ? null : anelDoGolpe(this, alvo, CHEGA[g.id], APARAR.janela);
+    const abrir = errou ? null : anelDoGolpe(this, alvo, CHEGA[g.id], janela);
     const aparado = async () => {
       if (!this.guarda) return aparou;
       this.guarda = false; abrir();
-      aparou = this.toque !== null && this.time.now - this.toque <= APARAR.janela;
+      aparou = this.toque !== null && this.time.now - this.toque <= janela;
       if (aparou) this.mostrarAparo(alvo);
       return aparou;
     };

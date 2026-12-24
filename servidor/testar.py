@@ -114,3 +114,30 @@ assert manda_ap({**AP, 'modelo': 'SM-A546E'}) == 204 and manda_ap(AP) == 204 and
 assert manda_ap({**AP, 'sistema': 'iPhone'}, visita='0' * 32) == 204 and len(vistos()) == 1  # partida de outra visita não grava aparelho
 assert c.get('/api/painel').json()['aparelhos'][-1]['sistema'] in ('', 'Android')
 print('aparelhos ok')
+
+# mapa de calor: soma certa, corpo inválido, tetos e a chave nova no painel
+import calor  # noqa: E402
+
+antes = c.get('/api/painel').json()
+assert antes['calor'] == {'tempo': [], 'vistas': [], 'cliques': []} and {'agora', 'hoje', 'total', 'dias', 'modos', 'aparelhos'} <= set(antes)
+ENVIO = dict(tela='celular', vistas=['abertura', 'abertura'], tempo=[dict(p='abertura', f=1, s=12), dict(p='jogo', f=0, s=3)],
+             cliques=[dict(p='abertura', x=2, y=2, a='design'), dict(p='final', x=9, y=9)])
+calor_manda = lambda e, **k: c.post('/api/calor', json=e, **k).status_code
+assert calor_manda(ENVIO) == 204 and calor_manda(ENVIO) == 204
+um = dict(p='abertura', f=0, s=1)
+for ruim in (dict(tela='tv'), dict(vistas=['outra']), dict(vistas=['jogo'] * 11), dict(tempo=[{**um, 'f': 10}]), dict(tempo=[{**um, 's': 0}]),
+             dict(tempo=[{**um, 's': 20}] * 2), dict(tempo=[um] * 41), dict(cliques=[dict(p='jogo', x=10, y=0)]),
+             dict(cliques=[dict(p='jogo', x=0, y=0, a='<b>')]), dict(cliques=[dict(p='jogo', x=0, y=0)] * 31)):
+    assert calor_manda({**ENVIO, **ruim}) == 422, ruim
+assert c.post('/api/calor', content=b'{', headers={'content-type': 'application/json'}).status_code == 422
+assert c.post('/api/calor', content=b'{"tela":"celular"}', headers={'content-type': 'text/plain'}).status_code == 422
+assert c.post('/api/calor', content=b' ' * 5000, headers={'content-type': 'application/json'}).status_code == 413
+soma = c.get('/api/painel').json()['calor']
+assert sorted((t['parte'], t['faixa'], t['segundos']) for t in soma['tempo']) == [('abertura', 1, 24), ('jogo', 0, 6)]
+assert soma['vistas'] == [{'tela': 'celular', 'parte': 'abertura', 'visitas': 2}]
+assert sorted((x['parte'], x['alvo'], x['cliques']) for x in soma['cliques']) == [('abertura', 'design', 2), ('final', '', 2)]
+sql("INSERT INTO calor_vistas VALUES (date('now', '-40 days'), 'tablet', 'jogo', 9)")
+assert c.get('/api/painel').json()['calor'] == soma  # mais de 30 dias fica fora
+calor.TETO_ENVIOS = 2
+assert calor_manda(ENVIO) == 503 and c.get('/api/painel').json()['calor'] == soma
+print('calor ok')

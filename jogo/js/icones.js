@@ -3,7 +3,7 @@
 import { INIMIGOS, PARTES } from './dados.js';
 import { VERSAO } from './versao.js';
 
-const DA_ARTE = ['corte', 'impacto', 'perfuracao', 'fogo', 'acido', 'chicote', 'chicote-azul', 'martelo', 'engolir', 'fusao', 'facada', 'duplo', 'salto'];
+const DA_ARTE = ['corte', 'impacto', 'perfuracao', 'fogo', 'acido', 'chicote', 'chicote-azul', 'martelo', 'engolir', 'fusao', 'facada', 'duplo', 'salto', 'adaga'];
 const DESENHADOS = ['roubo', 'atordoado', 'alvo', 'defender', 'voltar'];
 const COM_PARTES = Object.keys(INIMIGOS).filter((m) => INIMIGOS[m].fracos); // só quem luta em turnos mostra as partes
 export function carregarIcones(scene) {

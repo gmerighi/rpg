@@ -10,6 +10,7 @@ import { chapa } from '../chapas.js';
 import { abas } from '../pecas.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { parar } from '../partidas.js';
+import { versaoNoAr } from '../aparelho.js';
 
 // O fim de cada fase se conta no lugar (cenas/vila.js); no resto, o jogo volta para o mapa assim que o grupo está completo.
 export const aposLuta = () => (jogo.grupo.length < 4 || fimPendente() ? 'Vila' : 'Mapa');
@@ -24,7 +25,7 @@ export class Titulo extends Phaser.Scene {
     clima(this, 'misterio');
     botaoSom(this);
     texto(this, L / 2, 230, 'A Última Forja', 104, { titulo: true, color: COR.ouro });
-    texto(this, L - 60, A - 34, VERSAO, 24);
+    this.versao();
     const salvo = lerSalvo(), niveis = Object.keys(DIFICULDADES);
     abas(this, L / 2 - 231, salvo?.intro ? 640 : 600, niveis.map((d) => DIFICULDADES[d].nome), (i) => mudarDificuldade(niveis[i]), { ativa: niveis.indexOf((salvo ?? jogo).dificuldade) });
     const inicio = () => { telaCheia(); comecarNovo(); trocarCena(this, 'Intro'); };
@@ -38,6 +39,24 @@ export class Titulo extends Phaser.Scene {
         botao(this, L / 2 + 130, 510, 220, 76, 'Voltar', () => this.scene.restart(), { principal: true, tam: 32 });
       }, { tam: 34 }));
     } else botao(this, L / 2, 480, 320, 84, 'Novo jogo', inicio, { principal: true, tam: 36 });
+  }
+  // Número da versão e o botão que confere se há outra no servidor: se houver, abre a nova; se não, o número ganha um visto.
+  versao() {
+    const numero = texto(this, L - 270, A - 46, VERSAO, 24).setOrigin(1, 0.5), visto = this.add.graphics().setVisible(false);
+    visto.lineStyle(5, 0x8ee07a).beginPath().moveTo(L - 262, A - 46).lineTo(L - 255, A - 38).lineTo(L - 242, A - 56).strokePath();
+    const conferir = async () => {
+      if (this.vendo) return;
+      this.vendo = true;
+      visto.setVisible(false);
+      try {
+        const nova = await versaoNoAr();
+        if (nova !== VERSAO) { location.reload(); return; }
+        if (numero.active) { numero.setText(VERSAO); visto.setVisible(true); }
+      } catch { if (numero.active) numero.setText('Sem conexão'); }
+      this.vendo = false;
+    };
+    this.vendo = false;
+    botao(this, L - 130, A - 46, 210, 60, 'Verificar versão', conferir, { tam: 25 });
   }
 }
 
