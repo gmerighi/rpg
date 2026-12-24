@@ -76,7 +76,7 @@ S = R / 'sprites'
 
 def ruinas():
     """As Ruínas (fase 3) e o templo enterrado (fase 4): a arte inteira e dois recortes, o segundo espelhado. Os lugares estão em LUGARES."""
-    for nome, arq, x in (('ruinas', '2-niveis-06-10-ruinas', 0), ('templo', '2b-templo', 160)):  # o do templo foge das covas
+    for nome, arq, x in (('ruinas', '2-ruinas-livre', 0), ('templo', '2b-templo-livre', 160)):  # o do templo foge das covas
         f = R / f'artes/batalhas/batalha-{arq}.jpeg'
         yield cenario, f, f'cenarios/{nome}'
         yield recorte, f, f'cenarios/{nome}-2', x, 150, False, 960
