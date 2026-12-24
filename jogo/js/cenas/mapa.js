@@ -3,16 +3,19 @@
 import { INIMIGOS, ETAPA_FLORESTA, ETAPA_FIM, lutaSolta } from '../dados.js';
 import { jogo, salvar, abrirBau, fimPendente } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
-import { casaItem, bau, fumaca, contador } from '../pecas.js';
+import { casaItem, bau, fumaca, contador, ponto } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, botao, trocarCena, entrar } from '../interface.js';
 import { criarInimigo, pular } from '../combate.js';
 import { Caminhada } from '../andar.js';
 import { clima, botaoSom } from '../som.js';
 import { explorar } from '../partidas.js';
+import { caminho } from '../rota.js';
+import { temMelhor } from '../melhor.js';
 
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
+const BORDA = { x: 44, cima: 130, baixo: 44 }; // até onde a seta chega; em cima ficam os botões
 const vencidos = new Map(); // índice do grupo -> quando foi vencido (só nesta sessão)
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
 export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
@@ -50,6 +53,8 @@ export class Mapa extends Phaser.Scene {
     this.passeio = new Caminhada(this, ...guardado, { alt: 66, fila: 34, vel: 0.21, livre });
     jogo.grupo.slice(1).forEach((c) => this.passeio.juntar(c));
     this.rumo = null;
+    this.estradas = m.estradas;
+    this.rota = null; // o caminho que a seta manda seguir
 
     const agora = Date.now();
     this.soltos = [];
@@ -60,12 +65,15 @@ export class Mapa extends Phaser.Scene {
     this.trava = [...this.lugares.filter((p) => p.aberto), ...this.soltos].filter((p) => this.passeio.dist(p) < 120);
 
     this.seta = this.add.triangle(0, 0, 0, 0, 30, 0, 15, 22, COR.ouroN).setStrokeStyle(3, COR.noite).setDepth(6000);
+    this.toqueSeta = this.add.zone(0, 0, 96, 96).setDepth(6001).setInteractive({ useHandCursor: true })
+      .on('pointerdown', (p, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.irAoObjetivo(p); });
     this.cameras.main.setBounds(0, 0, m.largura, m.altura).startFollow(this.passeio.lider.spr, true, 0.12, 0.12);
     this.cameras.main.centerOn(...guardado);
     const fixos = [botao(this, 90, 50, 140, 60, 'Grupo', () => this.sair('Grupo', { de: 'Mapa' }), { tam: 26 }),
       botao(this, 250, 50, 160, 60, 'Mochila', () => this.sair('Mochila', { de: 'Mapa' }), { tam: 26 }),
       botao(this, L - 90, 50, 140, 60, 'Início', () => this.sair('Titulo'), { tam: 26 }), botaoSom(this, L - 205, 50),
       contador(this, 370, 50, 'moeda', jogo.moedas).setDepth(7000)];
+    if (jogo.grupo.some(temMelhor)) fixos.push(ponto(this, 322, 26).setDepth(7001));
     fixos.forEach(fixar);
 
     this.segurando = false;
@@ -105,6 +113,7 @@ export class Mapa extends Phaser.Scene {
   // O item é guardado antes da animação: fechar o jogo no meio não o perde.
   abrir(b) {
     const item = abrirBau(b.n, b.tipo);
+    this.rota = null;
     b.aberto = true;
     b.im.setTexture(`${b.tipo}-aberto`).setTint(0xaaaaaa);
     b.fumaca.destroy(); b.toque.destroy();
@@ -140,17 +149,49 @@ export class Mapa extends Phaser.Scene {
     trocarCena(this, cena, dados);
   }
 
+  // Sobre o lugar do objetivo; com ele fora da tela, na borda, apontando para lá.
+  apontar(prox, tempo) {
+    this.seta.setVisible(!!prox);
+    this.toqueSeta.input.enabled = !!prox;
+    if (!prox) return;
+    const { scrollX: x, scrollY: y } = this.cameras.main, em = (v, de, ate) => Math.min(ate, Math.max(de, v));
+    const fora = prox.x < x || prox.x > x + L || prox.y < y || prox.y > y + A;
+    const px = em(prox.x, x + BORDA.x, x + L - BORDA.x), py = em(prox.y - (prox.i ? 72 : 92), y + BORDA.cima, y + A - BORDA.baixo);
+    const vai = Math.sin(tempo / 200) * 6, ang = fora ? Math.atan2(prox.y - py, prox.x - px) : Math.PI / 2;
+    this.seta.setPosition(px + Math.cos(ang) * vai, py + Math.sin(ang) * vai).setRotation(ang - Math.PI / 2).setScale(fora ? 1.5 : 1);
+    this.toqueSeta.setPosition(px, py);
+  }
+  irAoObjetivo(p) {
+    const alvo = this.lugares[jogo.etapa], eu = this.passeio;
+    this.rumo = alvo;
+    this.rota = { alvo, toque: p.downTime, pontos: caminho(this.estradas, [eu.x, eu.y], [alvo.x, alvo.y], this.livre) };
+  }
+  // Leva o grupo pela rota; outro toque ou o teclado a largam, sem mexer no destino que o toque tenha dado.
+  conduzir() {
+    const r = this.rota, eu = this.passeio;
+    if (!r) return;
+    if (this.input.activePointer.downTime !== r.toque || eu.direcao()) {
+      if (eu.destino === r.destino) eu.destino = null;
+      this.rota = null;
+      this.trava.push(...this.lugares.filter((q) => q.aberto && eu.dist(q) < 44)); // largada em cima de um lugar, não se entra nele
+      return;
+    }
+    while (r.pontos.length > 1 && eu.dist(r.pontos[0]) < 12) r.pontos.shift();
+    eu.destino = r.destino = r.pontos[0];
+  }
+
   update(tempo, dt) {
     const eu = this.passeio, prox = jogo.etapa < ETAPA_FIM ? this.lugares[jogo.etapa] : null;
-    this.seta.setVisible(!!prox);
-    if (prox) this.seta.setPosition(prox.x, prox.y - (prox.i ? 72 : 92) + Math.sin(tempo / 200) * 6);
+    this.apontar(prox, tempo);
     eu.acompanhar(dt);
     if (this.saindo) return;
     if (this.camada) { eu.acao(); return; } // baú aberto na tela: o grupo não anda e slime não ataca
+    this.conduzir();
     const p = this.input.activePointer;
     if (this.segurando && p.isDown) { const w = this.cameras.main.getWorldPoint(p.x, p.y); eu.destino = { x: w.x, y: w.y }; }
     if (eu.direcao()) this.rumo = null;
     eu.passo(dt);
+    if (this.rota && !eu.destino) this.rota = null; // chegou, ou parou na borda do chão
 
     this.trava = this.trava.filter((q) => eu.dist(q) < 120);
     const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q));
@@ -158,7 +199,7 @@ export class Mapa extends Phaser.Scene {
     const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
     if (b) { this.abrir(b); return; }
     const acao = eu.acao();
-    const l = this.lugares.find((q) => q.aberto && eu.dist(q) < 44);
+    const l = this.lugares.find((q) => q.aberto && eu.dist(q) < 44 && (!this.rota || q === this.rota.alvo)); // de passagem pela estrada não se entra
     // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele
     if (l && (acao || this.rumo === l || !this.trava.includes(l))) {
       // a vila de dia, depois da primeira luta; no fim da fase 1, só depois da conversa final, que é na outra

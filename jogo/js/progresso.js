@@ -98,6 +98,11 @@ export function lerSalvo() {
   } catch { return null; }
 }
 export let jogo = lerSalvo() ?? novo();
+// Cópia do progresso (copia.js): o arquivo é dado de fora e passa pela mesma conferência do jogo salvo.
+export function lerArquivo(texto) {
+  try { return conferir(JSON.parse(texto)); } catch { return null; }
+}
+export function trazer(d) { jogo = d; salvar(); mudouRoupa(); }
 export function salvar() {
   // navegação privada ou armazenamento cheio: o jogo segue, só não guarda
   try { localStorage.setItem(CHAVE, JSON.stringify(jogo)); } catch { /* sem armazenamento */ }

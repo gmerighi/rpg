@@ -3,14 +3,16 @@ import { VERSAO } from '../versao.js';
 import { ITENS, nomeDe } from '../itens.js';
 import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, XP_NIVEL, alcanceDe, atributos, nivelDe } from '../dados.js';
 import { INTRO, CONVERSAS, MORADORES } from '../falas.js';
-import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, salvar, condicao, fimPendente } from '../progresso.js';
+import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, salvar, condicao, fimPendente, trazer } from '../progresso.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
 import { chapa } from '../chapas.js';
 import { abas } from '../pecas.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { parar } from '../partidas.js';
-import { versaoNoAr } from '../aparelho.js';
+import { versaoNoAr, podeInstalar } from '../aparelho.js';
+import { guardarCopia, escolherCopia } from '../copia.js';
+import { botaoInstalar } from '../instalar.js';
 
 // O fim de cada fase se conta no lugar (cenas/vila.js); no resto, o jogo volta para o mapa assim que o grupo está completo.
 export const aposLuta = () => (jogo.grupo.length < 4 || fimPendente() ? 'Vila' : 'Mapa');
@@ -38,7 +40,23 @@ export class Titulo extends Phaser.Scene {
         botao(this, L / 2 - 130, 510, 220, 76, 'Apagar', inicio, { perigo: true, tam: 32 });
         botao(this, L / 2 + 130, 510, 220, 76, 'Voltar', () => this.scene.restart(), { principal: true, tam: 32 });
       }, { tam: 34 }));
-    } else botao(this, L / 2, 480, 320, 84, 'Novo jogo', inicio, { principal: true, tam: 36 });
+    } else menu.push(botao(this, L / 2, 480, 320, 84, 'Novo jogo', inicio, { principal: true, tam: 36 }));
+    this.copia(menu, salvo?.intro);
+    if (podeInstalar()) botaoInstalar(this);
+  }
+  // Levar o progresso para um arquivo e trazer de volta. `menu`: os botões que somem enquanto se confirma a troca.
+  copia(menu, temJogo) {
+    const trocar = (d) => {
+      if (!this.scene.isActive()) return; // o arquivo chega depois: a tela pode ter mudado
+      const aplicar = () => { trazer(d); this.scene.restart(); };
+      if (!temJogo) { aplicar(); return; }
+      menu.forEach((b) => b.setVisible(false));
+      texto(this, L / 2, 420, 'Trocar o jogo deste aparelho?', 34);
+      botao(this, L / 2 - 130, 510, 220, 76, 'Trocar', aplicar, { perigo: true, tam: 32 });
+      botao(this, L / 2 + 130, 510, 220, 76, 'Voltar', () => this.scene.restart(), { principal: true, tam: 32 });
+    };
+    if (temJogo) menu.push(botao(this, 180, 590, 280, 60, 'Guardar progresso', guardarCopia, { tam: 26 }));
+    menu.push(botao(this, 180, 674, 280, 60, 'Trazer progresso', () => escolherCopia(trocar), { tam: 26 }));
   }
   // Número da versão e o botão que confere se há outra no servidor: se houver, abre a nova; se não, o número ganha um visto.
   versao() {

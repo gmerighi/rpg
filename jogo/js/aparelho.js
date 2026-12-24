@@ -20,6 +20,10 @@ export function caberNaTela(jogo) {
   ajustar();
 }
 
+// Safari do iPhone fora do app instalado: é onde o guia da tela de início aparece. Os outros navegadores de lá não mandam "Version/".
+export const podeInstalar = () => /iPhone/.test(navigator.userAgent) && /Version\/[\d.]+.*Safari\//.test(navigator.userAgent)
+  && !navigator.standalone && !matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+
 // A versão que está no servidor. Dá erro sem internet.
 export async function versaoNoAr() {
   const r = await fetch('js/versao.js?agora', { cache: 'no-store' }), v = r.ok && (await r.text()).match(/VERSAO = '([\d.]+)'/)?.[1]; // o sw.js não guarda este endereço

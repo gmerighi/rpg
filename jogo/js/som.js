@@ -1,4 +1,4 @@
-// Música: as de vitória e derrota (três de cada, sorteadas), a do mapa e a da forja (no mesmo compasso, as da landing), a das lutas e a do chefe; efeitos e o botão de ligar e desligar.
+// Música: as de vitória e derrota (três de cada, sorteadas), a do mapa e a da forja (no mesmo compasso, as da landing), a das lutas e a do chefe; efeitos, os volumes e o botão do som.
 import { COR, L } from './cores.js';
 import { chapa } from './chapas.js';
 
@@ -6,12 +6,29 @@ const CAMADAS = { misterio: 48, forja: 48, luta: 24 * 240 / 130, chefe: 48 * 240
 const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir'];
 const FINAIS = ['vitoria', 'derrota'], VERSOES = 3; // músicas da tela de resultado
 const VOLUME = 0.5, FADE = 1400; // ms para uma camada entrar ou sair por completo
-const CHAVE = 'a-ultima-forja-som';
+const CHAVE = 'a-ultima-forja-som', CHAVE_VOLUMES = 'a-ultima-forja-volumes';
+export const NIVEIS = 5;
 
 let faixas = null, atual = null;
 // guardado aqui porque o Phaser só atualiza sound.mute depois do primeiro toque na página
 export let mudo = false;
 try { mudo = localStorage.getItem(CHAVE) === '0'; } catch { /* sem armazenamento: começa ligado */ }
+// de 0 a NIVEIS; sem registro, o máximo, que é como o jogo sempre tocou
+export const volumes = { musica: NIVEIS, efeitos: NIVEIS };
+try {
+  const v = JSON.parse(localStorage.getItem(CHAVE_VOLUMES));
+  for (const k of Object.keys(volumes)) if (Number.isInteger(v?.[k]) && v[k] >= 0 && v[k] <= NIVEIS) volumes[k] = v[k];
+} catch { /* sem armazenamento ou registro estragado */ }
+const daMusica = () => VOLUME * volumes.musica / NIVEIS;
+export function porVolume(qual, n) {
+  volumes[qual] = n;
+  try { localStorage.setItem(CHAVE_VOLUMES, JSON.stringify(volumes)); } catch { /* sem armazenamento */ }
+}
+export function alternarSom(scene) {
+  mudo = !mudo;
+  scene.sound.setMute(mudo);
+  try { localStorage.setItem(CHAVE, mudo ? '0' : '1'); } catch { /* sem armazenamento */ }
+}
 
 export function carregarSons(scene) {
   for (const n of [...Object.keys(CAMADAS), ...EFEITOS]) scene.load.audio(`som-${n}`, `som/${n}.mp3`);
@@ -36,7 +53,7 @@ export function clima(scene, nome) {
     return [n, f];
   }));
   events.on('step', (t, dt) => Object.entries(faixas).forEach(([n, f]) => {
-    const alvo = n === atual ? VOLUME : 0, d = alvo - f.volume, passo = Math.min(dt, 100) / FADE * VOLUME;
+    const alvo = n === atual ? daMusica() : 0, d = alvo - f.volume, passo = Math.min(dt, 100) / FADE * VOLUME;
     if (d) f.setVolume(Math.abs(d) <= passo ? alvo : f.volume + Math.sign(d) * passo);
   }));
 }
@@ -55,7 +72,7 @@ export function musicaFinal(scene, nome) {
     if (final !== este) return; // já saiu da tela
     cache.audio.add(chave, aberta);
     este.som = sound.add(chave);
-    este.som.addMarker({ name: 'laco', start: 0.25, duration: aberta.duration - 0.5, config: { loop: true, volume: VOLUME } });
+    este.som.addMarker({ name: 'laco', start: 0.25, duration: aberta.duration - 0.5, config: { loop: true, volume: daMusica() } });
     este.som.play('laco');
   }).catch(() => {});
 }
@@ -80,25 +97,27 @@ export function tocar(scene, nome, volume = 0.6) {
   const agora = performance.now();
   if (agora - (ultimo[nome] ?? -1e9) < 60) return; // golpe em grupo acerta todos juntos: um som só
   ultimo[nome] = agora;
-  scene.sound.play(`som-${nome}`, { volume, detune: ['nivel', 'item', 'derrota'].includes(nome) ? 0 : Math.random() * 240 - 120 });
+  scene.sound.play(`som-${nome}`, { volume: volume * volumes.efeitos / NIVEIS, detune: ['nivel', 'item', 'derrota'].includes(nome) ? 0 : Math.random() * 240 - 120 });
 }
 
+export function desenharFalante(g, calado) {
+  g.clear().fillStyle(COR.ouroN, 1).fillRect(-14, -5, 7, 10).fillTriangle(-9, 0, 1, -11, 1, 11).lineStyle(3, COR.ouroN, 1);
+  if (calado) g.lineBetween(6, -5, 15, 5).lineBetween(15, -5, 6, 5);
+  else for (const r of [7, 13]) g.beginPath().arc(2, 0, r, -0.8, 0.8).strokePath();
+}
+
+// Abre o painel do som (volumes.js) e para a cena por baixo até ele fechar.
 export function botaoSom(scene, x = L - 50, y = 50) {
   const ct = scene.add.container(x, y).setDepth(7000);
   const f = scene.add.image(0, 0, chapa(scene, 60, 60, 'comum')), g = scene.add.graphics();
   ct.add([f, g]);
-  const desenhar = () => {
-    g.clear().fillStyle(COR.ouroN, 1).fillRect(-14, -5, 7, 10).fillTriangle(-9, 0, 1, -11, 1, 11).lineStyle(3, COR.ouroN, 1);
-    if (mudo) g.lineBetween(6, -5, 15, 5).lineBetween(15, -5, 6, 5);
-    else for (const r of [7, 13]) g.beginPath().arc(2, 0, r, -0.8, 0.8).strokePath();
-  };
-  desenhar();
+  desenharFalante(g, mudo);
   f.setInteractive({ useHandCursor: true }).on('pointerdown', (p, lx, ly, ev) => {
     ev.stopPropagation();
-    mudo = !mudo;
-    scene.sound.setMute(mudo);
-    try { localStorage.setItem(CHAVE, mudo ? '0' : '1'); } catch { /* sem armazenamento */ }
-    desenhar();
+    scene.events.once('resume', () => desenharFalante(g, mudo));
+    scene.scene.launch('Volumes', { de: scene.scene.key });
+    scene.scene.bringToTop('Volumes');
+    scene.scene.pause();
   });
   return ct;
 }
