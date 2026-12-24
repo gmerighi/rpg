@@ -1830,6 +1830,19 @@ def mago(p, pasta):
       return [marca, ...vidas, S.fogo, S.naMarca(c, r)]; })()""")
     assert r == [True, True, True, None, False], r
     t.pg.wait_for_function('() => S.labaredas.length === 0', timeout=3000)
+    # atravessar o fogo fere uma vez; com volta possível, o caminho desvia; parar nele não fere na hora; e dá para cair no meio
+    r = t.pg.evaluate("""(async () => {
+      const h = S.vivos(true)[0], sai = [], col = (rs) => new Set(rs.map((r) => '4,' + r)), outros = S.todos.filter((u) => u !== h);
+      const antes = outros.map((u) => [u, u.c, u.r]); outros.forEach((u, i) => { u.c = 11; u.r = i; });
+      const ir = async (area, c, r, vida = 900) => { h.c = 3; h.r = 3; h.vida = vida; h.vivo = true; h.agiu = false; S.fogo = { area, turnos: 2 }; S.sel = h; S.alcance = S.alcancar(h, 6);
+        const passos = []; for (let n = S.alcance.get(c + ',' + r); n?.pai; n = n.pai) passos.push(n.c + ',' + n.r);
+        const cruza = passos.slice(1).filter((k) => area.has(k)).length; await S.andar(h, S.alcance, c, r); const v = h.vida; await new Promise((ok) => setTimeout(ok, 300)); return [cruza, vida - v, h.vida === v, h.c + ',' + h.r]; };
+      sai.push(await ir(col([0, 1, 2, 3, 4, 5, 6]), 5, 3), await ir(col([3]), 5, 3), await ir(col([0, 1, 2, 3, 4, 5, 6]), 4, 3), await ir(col([0, 1, 2, 3, 4, 5, 6]), 5, 3, 1));
+      const caiu = !h.vivo; h.vivo = true; h.vida = 900; h.spr.setAlpha(1); antes.forEach(([u, c, r]) => { u.c = c; u.r = r; }); S.fogo = null; S.soltar(); return [sai, caiu]; })()""")
+    (reto, volta, para, cai), caiu = r
+    assert reto[0] == 1 and 5 <= reto[1] <= 30 and reto[2:] == [True, '5,3'], r
+    assert volta[:2] == [0, 0] and volta[3] == '5,3' and para[1] == 0 and para[3] == '4,3', r
+    assert caiu and cai[3] == '4,3', r
     # com dois batedores vivos, ele não chama mais: passa para o golpe seguinte
     assert t.pg.evaluate("(() => { S.marcadas = 2; S.marcar(); const r = [S.marca.tipo, S.batedores()]; S.marca = null; return r; })()") == ['bola', 2]
     # encostado, ele se afasta; provocado, o golpe vai no Guerreiro

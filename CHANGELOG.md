@@ -2,6 +2,10 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.5.3 (24/12/2026)
+
+- Atravessar o fogo no chão agora fere
+
 ## 0.5.2 (24/12/2026)
 
 - Nível máximo: 10

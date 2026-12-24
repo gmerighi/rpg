@@ -108,7 +108,7 @@ export const CHEFES = {
     marcas: ['bola', 'parede', 'chamar'],
     golpes: {
       bola: { nome: 'Bola de fogo', mult: 1.7, raio: 1 },
-      parede: { nome: 'Parede de chamas', mult: 1.4, turnos: 2, resto: 0.7 }, // o fogo fica `turnos` e fere quem terminar nele
+      parede: { nome: 'Parede de chamas', mult: 1.4, turnos: 2, resto: 0.7 }, // o fogo fica `turnos` e fere, com `resto`, quem passar por ele ou terminar nele
       chamar: { nome: 'Chamar batedores', tex: 'goblin-scout', vivos: 2, em: [[11, 0], [11, 6], [6, 0], [6, 6]] }, // entram pelas bordas, até `vivos`
     },
   },
