@@ -842,3 +842,71 @@ Cada figura fica exatamente na mesma posição, no mesmo tamanho e na mesma pose
 
 Faça isso nas 13 figuras, sem esquecer nenhuma. Nada de textos nem linhas.
 ```
+
+## Abertura: a oficina do ferreiro, no nosso mundo (0.6.2)
+
+- Anexar: `artes/cidades/cidade-1-niveis-01-05-vila.jpeg`
+- Salvar como: `artes/oficina.jpeg`
+
+```text
+Crie uma imagem de cenário para a abertura de um RPG 2D, proporção 16:9, na maior resolução possível.
+
+Use a imagem anexada só como referência de estilo: mesmo traço, mesmo contorno escuro e mesmo sombreado. O lugar é outro.
+
+LUGAR
+- Oficina de um ferreiro artesão, no nosso mundo, nos dias de hoje, à noite. Vista de dentro, na altura dos olhos.
+- No centro, uma forja de tijolos com carvão em brasa e fogo laranja, a única luz forte da cena.
+- Na frente da forja, uma bigorna sobre um tronco, com uma espada inacabada em cima e um martelo encostado.
+- Sinais do nosso mundo: lâmpada pendurada e apagada no teto, furadeira de bancada, tomada na parede, garrafa térmica, avental de couro num gancho, janela com postes e prédios de uma cidade ao longe.
+- Paredes com ferramentas, facas e lâminas penduradas.
+
+COMPOSIÇÃO
+- Forja e bigorna no centro. A faixa de baixo, um quinto da altura, é só chão escuro, para o texto do jogo.
+
+CORES
+- Laranja quente perto do fogo; azul-escuro e cinza no resto.
+
+NÃO INCLUIR
+- Pessoas, personagens ou monstros.
+- Textos, letras, marcas, números, molduras ou botões.
+```
+
+## Ações: esqueletos de Duas Mãos e Mago (fases 3 e 4)
+
+- Anexar: `artes/inimigos-nivel-01-10.jpeg` e `artes/acoes-inimigos-nivel-01-10.jpeg`
+- Salvar como: `artes/acoes-inimigos-esqueletos.jpeg`
+
+```text
+Crie uma folha de sprites para um RPG 2D, proporção 16:9, na maior resolução possível.
+
+A primeira imagem anexada mostra os personagens. Use só o TWO-HANDED SKELETON e o SKELETON MAGE. Mantenha exatamente o mesmo desenho, roupas, armas, cores e proporções.
+A segunda imagem anexada mostra o formato que eu quero: mesma disposição, mesmo traço e mesmo fundo.
+
+GRADE
+- 2 linhas de altura igual e 5 colunas de largura igual: 10 células.
+- Uma linha por personagem, sempre o mesmo personagem na linha inteira.
+- Um único desenho por célula, inteiro, centralizado, sem encostar no vizinho nem na borda.
+- Espaço vazio largo entre as células. Armas, efeitos e rastros não podem invadir a célula ao lado.
+- Mesmo tamanho de personagem e mesma linha do chão nas 5 colunas.
+
+LINHAS
+- Linha 1: Esqueleto de Duas Mãos, com a espada grande. Prepara o ataque erguendo a espada com as duas mãos acima da cabeça; ataca descendo a espada para a esquerda.
+- Linha 2: Esqueleto Mago, com o cajado. Prepara o ataque erguendo o cajado, com a chama azul da ponta mais forte; ataca apontando o cajado para a esquerda, com um raio azul curto saindo dele.
+
+COLUNAS
+- Coluna 1: parado, em guarda.
+- Coluna 2: recebendo dano, corpo jogado para trás.
+- Coluna 3: preparando o ataque.
+- Coluna 4: no auge do ataque, golpeando para a ESQUERDA.
+- Coluna 5: derrotado, ossos caídos no chão, com a arma ao lado.
+
+ESTILO
+- Desenho de fantasia com contorno escuro e sombreado suave, igual às imagens anexadas.
+- Todos virados para a esquerda, em vista de três quartos.
+
+FUNDO
+- Magenta puro #FF00FF, liso, em toda a imagem.
+- Sem sombra no chão, sem grade, sem linhas, sem textos, sem nomes e sem números.
+- Nada de rosa ou magenta nos personagens nem nos efeitos.
+- Corpos opacos: nada de transparência que deixe o fundo aparecer.
+```

@@ -203,7 +203,7 @@ def comeco(p, pasta):
     t.pg.wait_for_timeout(700)
     t.foto('02-intro')
     assert t.volumes()[0] > 0, 'introdução sem música'
-    for _ in range(4):
+    for _ in range(6):
         t.clicar(500, 300, 200)
     t.cena('Vila')
     t.pg.wait_for_timeout(500)
@@ -226,7 +226,7 @@ def celular(p, pasta):
     t.cena('Intro')
     assert t.pg.evaluate('!!document.fullscreenElement'), 'não entrou em tela cheia'
     t.pg.wait_for_timeout(600)
-    for _ in range(4):
+    for _ in range(6):
         tocar(500, 300)
     t.cena('Vila')
     t.pg.wait_for_timeout(500)

@@ -1,9 +1,11 @@
-// Falas da fase 1, aprovadas pelo Guilherme em 22/12/2026. Fala nova ou alterada precisa do ok dele antes de entrar.
+// Falas da fase 1, aprovadas pelo Guilherme em 22/12/2026 e, as do ferreiro de outro mundo, em 24/12/2026. Fala nova ou alterada precisa do ok dele antes de entrar.
 
 export const INTRO = [
   { fundo: 'cidade-6', texto: 'No fundo do vulcão, uma única chama acende as forjas das seis cidades.' },
   { fundo: 'cidade-4', texto: 'Enquanto ela arde, os mortos descansam, os golens obedecem e o inverno fica longe.' },
   { fundo: 'cidade-3', apaga: true, texto: 'Numa noite, sem vento e sem aviso, todas as forjas se apagaram.' },
+  { fundo: 'oficina', apaga: true, texto: 'Na mesma noite, em outro mundo, um ferreiro viu o fogo da oficina morrer.' },
+  { fundo: 'vila', apaga: true, texto: 'Quando abriu os olhos, o céu era outro.' },
   { fundo: 'batalha-1', apaga: true, texto: 'Na vila, o frio chegou primeiro. Depois vieram os slimes.' },
 ];
 
@@ -15,13 +17,16 @@ export const CONVERSAS = {
   ],
   rogue: [
     ['rogue', 'Tem coisa se mexendo na estrada. Sem pernas.'],
-    ['warrior', 'Slimes? Eles nunca chegam perto da vila.'],
+    ['warrior', 'Slimes? Isso existe mesmo?'],
+    ['rogue', 'De que buraco você saiu?'],
     ['rogue', 'Tinham medo do fogo. Agora não têm mais. Vou na sua retaguarda.'],
   ],
   dwarf: [
     ['dwarf', 'Trinta anos, e essa forja nunca dormiu. Agora está fria feito pedra.'],
     ['warrior', 'Vem com a gente?'],
     ['dwarf', 'Levo o martelo. Alguém vai me pagar esse fogo.'],
+    ['dwarf', 'Você olha para o meu martelo como quem entende.'],
+    ['warrior', 'Lá de onde eu vim, eu era ferreiro.'],
   ],
   luta1: [
     ['rogue', 'São dois. Os verdes são lentos.'],

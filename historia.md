@@ -1,12 +1,13 @@
 # A Última Forja
 
-Aprovada pelo Guilherme em 21/12/2026.
+Aprovada pelo Guilherme em 21/12/2026. O ferreiro de outro mundo entrou em 24/12/2026.
 
 - Uma única chama, no fundo do vulcão, acende as forjas das seis cidades. Ela mantém os mortos em paz, os golens obedientes e o inverno longe.
 - Numa noite, todas as forjas se apagam. O Ceifador partiu a chama em seis brasas e as entregou aos seus servos.
+- O Guerreiro vem do nosso mundo, onde era ferreiro. Na mesma noite, o fogo da oficina dele também apaga, e ele abre os olhos na vila. Só ele enxerga nível, raridade e valor das peças.
 - Guerreiro, Mago, Ladino e Anão saem da vila para recuperar as brasas. Cada brasa reacende uma cidade e melhora armas e armaduras.
-- Virada (fase 8): o Ceifador foi o primeiro guardião da chama. Ele a roubou para não morrer.
-- Final (fase 10): a chama precisa de um novo guardião, e o jogador escolhe qual herói fica.
+- Virada (fase 8): o Ceifador foi o primeiro guardião da chama. Ele a roubou para não morrer. E também veio do nosso mundo: é o que o Guerreiro pode virar.
+- Final (fase 10): a chama precisa de um novo guardião, e o jogador escolhe qual herói fica. Ela também é o caminho de volta: o Guerreiro volta para casa ou fica?
 
 ## Fases
 

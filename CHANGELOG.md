@@ -2,6 +2,10 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.6.2 (24/12/2026)
+
+- O Guerreiro agora vem de outro mundo: abertura e conversas novas
+
 ## 0.6.1 (24/12/2026)
 
 - A floresta ganhou música própria: três, sorteadas

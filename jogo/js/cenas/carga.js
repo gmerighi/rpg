@@ -28,7 +28,7 @@ export class Carga extends Phaser.Scene {
     // a versão no endereço faz a arte nova aparecer na hora: o servidor manda guardar imagem por 7 dias
     const img = (pasta, ...chaves) => chaves.forEach((k) => this.load.image(k, `img/${pasta}/${k}.webp?v=${VERSAO}`));
     const serie = (nome, n) => Array.from({ length: n }, (_, i) => `${nome}-${i + 1}`);
-    img('cenarios', 'batalha-1', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6', 'vila', 'vila-forja-apagada', 'floresta', 'floresta-2', 'floresta-3');
+    img('cenarios', 'batalha-1', 'oficina', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6', 'vila', 'vila-forja-apagada', 'floresta', 'floresta-2', 'floresta-3');
     img('npcs', ...Object.keys(MORADORES).flatMap((q) => [q, `retrato-${q}`]), 'retrato-goblin-mage');
     img('mapa', 'mapa', 'veu-floresta', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...POSES_MONSTROS[m].map((p) => `${m}-${p}`)]));

@@ -86,6 +86,7 @@ def tarefas():
             if not f.stem.startswith(('gelo', 'veneno')):  # nenhum inimigo da fase 1 usa
                 yield salvar, f, f'efeitos/fx-{f.stem}', 0.5
     yield cenario, R / 'artes/batalhas/batalha-1-niveis-01-05-vila.jpeg', 'cenarios/batalha-1'
+    yield cenario, R / 'artes/oficina.jpeg', 'cenarios/oficina'
     # os mesmos recortes estão em LUGARES, em jogo/js/dados.js
     for n, x, y, espelhar in ((2, 480, 80, False), (3, 60, 60, True), (4, 230, 180, True)):
         yield recorte, R / 'artes/batalhas/batalha-1-niveis-01-05-vila.jpeg', f'cenarios/lugar-{n}', x, y, espelhar
