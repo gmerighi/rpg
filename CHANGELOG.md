@@ -2,6 +2,21 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.6.0 (24/12/2026)
+
+- Armas de duas mãos e segunda mão: escudos, segunda arma, varinhas, orbe, livro de magia e adagas
+- Flecha dupla acerta dois monstros; a Martelada acerta um em cheio e espalha 15% nos outros
+- Muralha e Provocar também na luta por turnos
+- Heróis e monstros se mexem quando estão parados
+- Luta em 2x, e Fugir e Auto nas lutas do mapa
+- O golpe anunciado mostra o dano previsto
+- Contra os chefes: aparar, desfazer o passo e ver o alcance do monstro
+- Retomar a luta interrompida e tentar de novo depois da derrota
+- Aviso de item melhor e botão Equipar melhor
+- A seta mostra o próximo objetivo, e tocar nela leva o grupo até lá
+- Guardar e trazer o progresso
+- Volume da música e dos efeitos separados
+
 ## 0.5.3 (24/12/2026)
 
 - Atravessar o fogo no chão agora fere

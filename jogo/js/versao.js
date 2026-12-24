@@ -1,2 +1,2 @@
 // Trocada por ferramentas/versao.py, junto com a do site.
-export const VERSAO = '0.5.3';
+export const VERSAO = '0.6.0';
