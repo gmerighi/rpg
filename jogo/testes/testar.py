@@ -30,6 +30,7 @@ import('/js/dados.js').then((m) => { window.ataquesDe = m.ataquesDe; });
 window.cena = (n) => jogo.scene.getScene(n);
 window.ativa = (n) => jogo.scene.isActive(n);
 setInterval(() => { if (!window.jogo?.scene) return;
+  if (ritmo === null) return; // quem testa o 2x do próprio jogo solta o relógio
   for (const s of jogo.scene.scenes) { if (s.time) s.time.timeScale = ritmo; if (s.tweens) s.tweens.timeScale = ritmo; } }, 16);
 window.autoTurnos = () => setInterval(() => { const s = cena('Turnos');
   if (!ativa('Turnos') || s.fim || !s.bs?.[0].visible) return;
@@ -1982,6 +1983,259 @@ def floresta_celular(p, pasta):
     t.fechar()
 
 
+# ---- melhorias 1, 7, 8, 10 e 14: 2x, fugir, dano previsto, luta automática e aparo no chefe ----
+B_RITMO, B_AUTO, B_FUGIR = (1170, 50), (1084, 50), (976, 50)
+
+# luta em turnos parada, com `golpe(i, id, cls, antes)`: toca `antes` ms (do relógio do jogo) depois do começo
+B_PARADA = """(() => { const s = window.S = cena('Turnos'); s.proximo = () => {}; s.esconder(); s.palco.focar(); window.h = Object.fromEntries(s.herois.map((u) => [u.cls, u]));
+  for (const u of s.todos) u.vida = u.max = 900;
+  window.golpe = async (i, id, cls, toque = null) => { const e = S.inimigos[i], a = h[cls]; Object.assign(a, { vida: 900, acido: null, atordoado: false, defendendo: false }); e.vida = 900; e.golpe = { id, alvo: a };
+    const t0 = S.time.now, escalas = () => [S.time.timeScale, S.tweens.timeScale, S.anims.globalTimeScale]; let chegou = 0, valor = false, noGolpe = null;
+    Object.defineProperty(S, 'guarda', { configurable: true, get: () => valor, set: (v) => { if (valor && !v) { chegou = S.time.now - t0; noGolpe = escalas(); } valor = v; } });
+    if (toque !== null) { const olhar = () => { if (S.time.now - t0 >= toque) { S.input.emit('pointerdown'); S.events.off('update', olhar); } }; S.events.on('update', olhar); }
+    await S.executar(e, e.golpe);
+    return { dano: 900 - a.vida, revide: 900 - e.vida, chegou, noGolpe, resto: S.time.now - t0 - chegou, depois: escalas() }; }; })()"""
+
+
+def b_ritmo(p, pasta):
+    """O botão 1x/2x nas duas lutas: acelera a cena, fica guardado, e o golpe do monstro corre em 1x, com a mesma janela de aparo."""
+    t = Tela(p, pasta, salvo(versao=2, etapa=1, xp=70))
+    abrir = lambda: (t.pg.evaluate("(() => { const s = cena('Turnos'); delete s.proximo; delete s.guarda; })()"), t.ir('Turnos'), t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000))
+    escalas = lambda c='Turnos': t.pg.evaluate("(c) => { const s = cena(c); return [s.time.timeScale, s.tweens.timeScale, s.anims.globalTimeScale, s.ritmo.botao.list[1].text]; }", c)
+    t.pg.evaluate('acelerar(null)')
+    abrir()
+    assert escalas() == [1, 1, 1, '1x'], escalas()
+    t.foto('b-ritmo-1x')
+    golpe = lambda toque=None: t.pg.evaluate("(v) => golpe(0, 'chicote', 'mage', v)", toque)
+    medidas = {}
+    for k in (1, 2):
+        if k == 2:
+            abrir()
+            t.clicar(*B_RITMO, 300)
+            assert escalas() == [2, 2, 2, '2x'], escalas()
+            t.foto('b-ritmo-2x')
+        t.pg.evaluate(B_PARADA)
+        nada = golpe()
+        assert nada['noGolpe'] == [1, 1, 1] and nada['depois'] == [k] * 3 and nada['dano'] > 0, (k, nada)
+        # a mesma folga antes do golpe vale ou não vale nos dois; a folga é a medida, porque o quadro atrasa com a máquina ocupada
+        for toque, vale in ((nada['chegou'] - 120, True), (nada['chegou'] - 450, False)):
+            r = golpe(toque)
+            assert (r['dano'] == 0) == vale and (r['revide'] > 0) == vale, (k, toque, r)
+        relogio = t.pg.evaluate("new Promise((ok) => { const t0 = performance.now(); S.time.delayedCall(1200, () => ok(performance.now() - t0)); })")
+        medidas[k] = (nada['chegou'], nada['resto'], relogio)
+    (c1, r1, e1), (c2, r2, e2) = medidas[1], medidas[2]
+    assert abs(c1 - c2) < 70, ('o golpe no ar tem de durar o mesmo', medidas)
+    assert r2 < r1 * 0.7 and e2 < e1 * 0.65, ('o resto tem de ir em dobro', medidas)
+    t.ir('Mapa')
+    assert t.pg.evaluate("jogo.anims.globalTimeScale") == 1, 'as animações continuaram em dobro fora da luta'
+    assert t.pg.evaluate("localStorage.getItem('a-ultima-forja-ritmo')") == '2'
+    t.pg.reload()
+    t.preparar()
+    t.pg.evaluate('acelerar(null)')
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 3; })")
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(450)
+    assert escalas('Tatico') == [2, 2, 2, '2x'], escalas('Tatico')
+    t.foto('b-ritmo-chefe')
+    t.clicar(*B_RITMO, 200)
+    assert escalas('Tatico') == [1, 1, 1, '1x'] and t.pg.evaluate("localStorage.getItem('a-ultima-forja-ritmo')") == '1'
+    t.fechar()
+    return 'golpe/resto/1200 ms do relógio, em ms: ' + ', '.join(f'{k}x {[round(v) for v in m]}' for k, m in medidas.items())
+
+
+def b_fugir(p, pasta):
+    """Fugir de luta solta: sem XP nem item, vida, MP e poções ficam, o grupo de slimes continua e não pega de novo na hora."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=30, pocoes={'pocao-vida': 2}))
+    t.ir('Turnos')  # luta da história: sem os botões
+    assert t.pg.evaluate("!cena('Turnos').extras")
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    encostar = "(() => { const m = cena('Mapa'), s = m.soltos[0]; m.passeio.destino = { get x() { return s.x; }, get y() { return s.y; } }; })()"
+    t.pg.evaluate(encostar)
+    t.cena('Turnos', 6000)
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
+    antes = t.dados()  # o mapa grava ao sair
+    t.foto('b-fugir-luta')
+    n = t.pg.evaluate("(() => { const s = window.S = cena('Turnos'), [g, m, l, d] = s.herois; g.vida = 33; m.vida = 21; m.mp = 5; d.vida = 0; d.vivo = false; return s.herois.map((h) => h.cls); })()")
+    assert n == GRUPO, n
+    # foge com o golpe de um monstro no ar: o que estava em curso não acontece
+    t.pg.evaluate("(() => { const e = S.inimigos.at(-1), a = S.herois[0]; e.golpe = { id: 'chicote', alvo: a }; S.vezDoInimigo(e); })()")
+    t.pg.wait_for_timeout(120)
+    t.clicar(*B_FUGIR, 100)
+    t.cena('Mapa')
+    d = t.dados()
+    assert d['vida']['warrior'] == 33 and d['vida']['mage'] == 21 and d['mp']['mage'] == 5 and d['vida']['dwarf'] > 0, d['vida']
+    for campo in ('xp', 'etapa', 'moedas', 'bolsa', 'pocoes', 'abates'):
+        assert campo not in antes or d[campo] == antes[campo], (campo, antes.get(campo), d[campo])
+    # o grupo de slimes continua lá, e encostado não começa outra luta
+    t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos[0]; m.rondar = () => {}; m.trava = []; s.u.spr.setPosition(m.passeio.x, m.passeio.y); window.grudar = setInterval(() => s.u.spr.setPosition(m.passeio.x, m.passeio.y), 30); })()")
+    t.pg.wait_for_timeout(1500)
+    assert t.pg.evaluate("jogo.scene.isActive('Mapa') && !cena('Mapa').saindo"), 'a luta recomeçou na hora'
+    t.foto('b-fugir-mapa')
+    t.cena('Turnos', 9000)  # passada a folga, ele volta a pegar
+    assert t.pg.evaluate("cena('Turnos').herois[0].vida") == 33
+    t.pg.evaluate('clearInterval(window.grudar)')
+    t.fechar()
+
+
+def b_previsto(p, pasta):
+    """O número ao lado do golpe anunciado é o dano do sorteio do meio, com tudo o que o corta, e fica vermelho quando derruba."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=2, xp=130))
+    t.ir('Turnos')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
+    t.pg.wait_for_timeout(500)
+    t.foto('b-previsto-menu')
+    t.pg.evaluate(B_PARADA)
+    ver = """([id, cls, estado]) => new Promise((ok) => { const e = S.inimigos[0], a = h[cls]; Object.assign(a, { vida: 900, acido: null, atordoado: false, defendendo: false, armadura: null, preso: null, pocao: {} }, estado);
+      e.golpe = { id, alvo: a }; S.ativo = h.rogue; S.time.delayedCall(80, () => ok(e.previsto?.visible ? [Number(e.previsto.text), e.previsto.style.color] : null)); })"""
+    real = """async ([id, cls]) => { const e = S.inimigos[0], a = h[cls], v = a.vida, sorte = Math.random, estado = { acido: a.acido, defendendo: a.defendendo };
+      e.golpe = { id, alvo: a, erguido: id === 'martelo' }; e.tonto = false;
+      Math.random = () => (new Error().stack.includes('at rolar ') ? 0.5 : sorte()); // só o sorteio do dano: o Phaser dá nome às texturas com este mesmo gerador
+      const feito = S.executar(e, e.golpe); await feito; Math.random = sorte; return v - a.vida; }"""
+    vistos = {}
+    casos = [('nada', 'acido', {}), ('defesa', 'acido', {'defendendo': True}), ('muralha', 'acido', {'armadura': {'corte': 0.4, 'turnos': 2}}),
+             ('ácido', 'acido', {'acido': {'turnos': 2, 'dano': 3}}), ('poção', 'acido', {'pocao': {'pocao-protecao': {'corte': 0.3, 'turnos': 3}}}),
+             ('dois acertos', 'duplo', {}), ('martelo', 'martelo', {}), ('chicote na defesa', 'chicote', {'defendendo': True}), ('chicote', 'chicote', {})]
+    for nome, id, estado in casos:
+        n, cor = t.pg.evaluate(ver, [id, 'warrior', estado])
+        caiu = t.pg.evaluate(real, [id, 'warrior'])
+        assert n == caiu and cor != '#ff5a4a', (nome, n, caiu, cor)
+        vistos[nome] = n
+    assert vistos['defesa'] < vistos['nada'] and vistos['muralha'] < vistos['nada'] < vistos['ácido'] and vistos['poção'] < vistos['nada'], vistos
+    assert vistos['chicote na defesa'] == vistos['chicote'], vistos
+    n, cor = t.pg.evaluate(ver, ['martelo', 'mage', {'vida': 3}])
+    assert cor == '#ff5a4a', (n, cor)
+    assert t.pg.evaluate(ver, ['acido', 'mage', {'vida': 0, 'preso': True}]) is None
+    # os três com número, um em vermelho, sem sair do que a câmera mostra com o menu aberto
+    t.pg.evaluate("""(() => { for (const u of S.herois) Object.assign(u, { vida: 900, vivo: true, preso: null, defendendo: false, acido: null }); h.mage.vida = 2;
+      S.inimigos.forEach((e, i) => { e.golpe = { id: ['chicote', 'martelo', 'acido'][i], alvo: [h.warrior, h.mage, h.dwarf][i] }; }); S.ativo = h.rogue; S.menu(); })()""")
+    t.pg.wait_for_timeout(900)
+    t.foto('b-previsto-tres')
+    fora = t.pg.evaluate("(() => { const v = S.cameras.main.worldView; return S.inimigos.map((e) => e.previsto.getBounds()).filter((b) => b.right > v.right || b.top < v.top).length; })()")
+    assert fora == 0, fora
+    t.fechar()
+    return str(vistos)
+
+
+def b_auto(p, pasta):
+    """Auto, só na luta solta: ataca o mais fraco, guarda o MP, defende quando precisa, desliga com alguém fraco e não fica guardado."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=60, pocoes={'pocao-vida': 2}))
+    t.ir('Mapa')
+    solta = "(async () => { const d = await import('/js/dados.js'); cena('Mapa').scene.start('Turnos', { solta: d.lutaSolta(['green-slime', 'blue-slime', 'green-slime']) }); })()"
+    t.pg.evaluate(solta)
+    t.cena('Turnos')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
+    d = t.pg.evaluate("""(async () => { const s = cena('Turnos'), { jogarSozinho } = await import('/js/solta.js'), h = Object.fromEntries(s.herois.map((u) => [u.cls, u]));
+      const [agir, defender] = [s.agir, s.defender], feito = [];
+      s.agir = (u, alvos, golpe, parte) => feito.push([golpe.nome, alvos.length, s.inimigos.indexOf(alvos[0]), parte]); s.defender = () => feito.push('defender');
+      s.inimigos.forEach((e, i) => { e.vida = [30, 20, 40][i]; e.golpe = null; });
+      const vez = (cls, k = {}) => { const u = h[cls]; Object.assign(u, { vida: u.max, mp: u.mpMax }, k); s.ativo = u; jogarSozinho(s); };
+      vez('mage'); vez('mage', { mp: Math.ceil(h.mage.mpMax * 0.6) - 1 }); vez('rogue', { mp: 0 }); vez('warrior');
+      s.inimigos[1].fechadas.add('nucleo'); vez('dwarf', { mp: 0 }); s.inimigos[1].fechadas.clear();
+      s.inimigos[0].golpe = { id: 'chicote', alvo: h.warrior }; vez('warrior', { vida: Math.floor(h.warrior.max * 0.34), mp: 0 }); vez('warrior', { vida: Math.ceil(h.warrior.max * 0.36), mp: 0 });
+      Object.assign(s, { agir, defender }); for (const u of s.herois) Object.assign(u, { vida: u.max, mp: u.mpMax }); s.ativo = h.rogue; s.menu(); return feito; })()""")
+    assert d == [['Chama', 3, 1, None], ['Atacar', 1, 1, 'nucleo'], ['Arco', 1, 1, 'nucleo'], ['Golpe forte', 1, 1, 'nucleo'], ['Atacar', 1, 1, 'cabeca'], 'defender', ['Atacar', 1, 1, 'nucleo']], d
+    t.pg.wait_for_timeout(700)
+    t.foto('b-auto-desligado')
+    # alguém abaixo de 30%: desliga sozinha, e o botão apaga
+    r = t.pg.evaluate("""new Promise((ok) => { const s = cena('Turnos'), u = s.herois[1]; s.auto = true; u.vida = Math.floor(u.max * 0.29);
+      s.time.delayedCall(80, () => { ok([s.auto, s.extras.bAuto.ligado]); u.vida = u.max; }); })""")
+    assert r == [False, False], r
+    t.pg.wait_for_timeout(200)
+    # ligada com o menu aberto, joga a luta até o fim sem mais nenhum toque
+    t.pg.evaluate("(() => { const s = window.S = cena('Turnos'); for (const e of s.inimigos) { e.vida = 70; e.atk = 2; } window.toques = 0; const m = s.menu.bind(s); s.menu = () => { m(); if (s.bs[0].visible) window.toques += 1; }; })()")
+    t.clicar(*B_AUTO, 250)
+    t.foto('b-auto-ligado')
+    r = t.pg.evaluate("[S.auto, S.bs.some((b) => b.visible), S.extras.bAuto.visible, S.fim]")
+    assert r[:2] == [True, False], r
+    t.pg.evaluate("acelerar(10)")
+    t.cena('Resultado', 20000)
+    r = [t.pg.evaluate("window.toques"), t.dados()['pocoes']['pocao-vida'], t.pg.evaluate("S.toque")]
+    assert r == [0, 2, None], r
+    t.pg.evaluate("acelerar(1)")
+    t.pg.evaluate("(async () => { const d = await import('/js/dados.js'); cena('Resultado').scene.start('Turnos', { solta: d.lutaSolta(['green-slime']) }); })()")
+    t.cena('Turnos')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
+    assert t.pg.evaluate("cena('Turnos').auto") is False, 'a luta automática ficou guardada'
+    # escolhendo a parte, a ficha ocupa o alto: Auto e Fugir saem, o 1x fica ao lado dela
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.mirar(ataquesDe(s.ativo.cls)[0]); })()")
+    t.pg.wait_for_timeout(700)
+    t.foto('b-auto-ficha')
+    r = t.pg.evaluate("(() => { const s = cena('Turnos'); return [s.extras.bAuto.visible, s.extras.bFugir.visible, s.ritmo.botao.visible, s.ficha.list[0].getBounds().right, s.ritmo.botao.x - 28]; })()")
+    assert r[:3] == [False, False, True] and r[3] - 6 <= r[4], r  # 6 px: a folga da sombra da chapa
+    t.fechar()
+
+
+# chefe parado; `golpe(quem, cls, toque)`: `quem` bate em `cls`, tocando `toque` ms depois do começo
+B_CHEFE = """(() => { const s = window.S = cena('Tatico'); s.ocupado = true; window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u]));
+  window.por = (u, c, r) => { u.c = c; u.r = r; const p = s.pe(u, c, r); u.spr.setPosition(p.x, p.y).setDepth(p.y); };
+  for (const u of s.todos) u.vida = u.max = 900;
+  window.golpe = async (quem, cls, toque = null) => { const e = window[quem] ?? s.chefe, a = h[cls]; a.vida = 900; e.vida = 900;
+    const t0 = s.time.now; let chegou = 0, anel = 0, valor = false, noGolpe = null;
+    Object.defineProperty(s, 'guarda', { configurable: true, get: () => valor, set: (v) => { if (valor && !v) { chegou = s.time.now - t0; anel = s.anelAte - t0; noGolpe = s.time.timeScale; } valor = v; } });
+    if (toque !== null) { const olhar = () => { if (s.time.now - t0 >= toque) { s.input.emit('pointerdown'); s.events.off('update', olhar); } }; s.events.on('update', olhar); }
+    await s.bater(e, a);
+    return { dano: 900 - a.vida, revide: 900 - e.vida, chegou: Math.round(chegou), anel: Math.round(anel), noGolpe }; }; })()"""
+
+
+def conferir_aparo(t, tempos, quem, cls, alcanca, nome):
+    golpe = lambda toque=None: t.pg.evaluate('(a) => golpe(...a)', [quem, cls, toque])
+    golpe()  # o primeiro cria os quadros das poses e sai mais lento
+    nada = golpe()
+    assert nada['dano'] > 0 and not nada['revide'] and nada['noGolpe'] == 1, (nome, nada)
+    assert abs(nada['chegou'] - nada['anel']) < 90, (nome, 'o anel não fecha na hora', nada)
+    certo = golpe(nada['chegou'] - 110)
+    assert certo['dano'] == 0 and (certo['revide'] > 0) == alcanca, (nome, certo)
+    cedo = golpe(nada['chegou'] - 500)
+    assert cedo['dano'] > 0 and not cedo['revide'], (nome, cedo)
+    tempos[nome] = nada['chegou']
+
+
+def b_chefe_aparar(p, pasta):
+    """No chefe, o golpe de um alvo só se apara, com revide ao alcance; as áreas marcadas não."""
+    t = Tela(p, pasta, salvo(etapa=3, xp=130))
+    t.pg.evaluate("localStorage.setItem('a-ultima-forja-ritmo', '2'); acelerar(null)")
+    tempos = {}
+
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(450)
+    t.pg.evaluate(B_CHEFE)
+    t.pg.evaluate("por(S.chefe, 5, 2); por(h.warrior, 4, 3); por(h.mage, 2, 2); window.slime = S.inimigo('green-slime', 4, 2, 1, 3); slime.vida = slime.max = 900")
+    conferir_aparo(t, tempos, 'chefe', 'warrior', True, 'punho')
+    conferir_aparo(t, tempos, 'slime', 'warrior', True, 'chicote')
+    t.pg.evaluate("window.pronto = 0; golpe('chefe', 'warrior').then(() => { pronto = 1; }); 0")
+    t.pg.wait_for_timeout(1100)
+    t.foto('b-chefe-anel')
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    # área marcada: tocar não adianta
+    r = t.pg.evaluate("""(async () => { S.marcar(); const dentro = S.vivos(true).filter((u) => S.naMarca(u.c, u.r)); for (const u of dentro) u.vida = 900; const olhar = () => S.input.emit('pointerdown'); S.events.on('update', olhar);
+      await S.cuspir(); S.events.off('update', olhar); return dentro.map((u) => 900 - u.vida); })()""")
+    assert r and all(x > 0 for x in r), r
+    assert t.pg.evaluate("S.time.timeScale") == 2
+    t.fechar()
+    return f'acerto em ms: {tempos}'
+
+
+def b_mago_aparar(p, pasta):
+    """O mesmo no Goblin Mago: a bola de fogo de perto espera o anel, a de longe não tem revide fora do alcance, e o batedor."""
+    t = Tela(p, pasta, salvo(versao=3, etapa=7, xp=600))
+    t.pg.evaluate("localStorage.setItem('a-ultima-forja-ritmo', '2'); acelerar(null)")
+    tempos = {}
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(450)
+    t.pg.evaluate(B_CHEFE)
+    t.pg.evaluate("por(S.chefe, 7, 3); por(h.warrior, 6, 3); por(h.dwarf, 2, 3); window.batedor = S.inimigo('goblin-scout', 6, 4, 1, 3); batedor.vida = batedor.max = 900")
+    conferir_aparo(t, tempos, 'chefe', 'warrior', True, 'fogo de perto')
+    conferir_aparo(t, tempos, 'chefe', 'dwarf', False, 'fogo de longe')
+    conferir_aparo(t, tempos, 'batedor', 'warrior', True, 'facada')
+    t.pg.wait_for_timeout(300)
+    t.foto('b-chefe-mago')
+    assert t.pg.evaluate("S.time.timeScale") == 2
+    t.pg.evaluate("localStorage.removeItem('a-ultima-forja-ritmo')")
+    t.fechar()
+    return f'acerto em ms: {tempos}'
+
+
 PARTES = {
     'cidade': cidade, 'cidade-2': partial(cidade, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
@@ -1991,6 +2245,7 @@ PARTES = {
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,
+    'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'turnos-apoio': turnos_apoio, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 

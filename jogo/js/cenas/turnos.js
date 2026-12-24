@@ -11,19 +11,22 @@ import { decidir } from '../monstros.js';
 import { cuspir, chicotear, erguerMartelo, desfazerMartelo, martelar, engolir, digerir, devolver, fundir, desviar, respingar, facada, duplo, agachar, saltar, moedas } from '../golpes.js';
 import { icone, iconesDoQuadro } from '../icones.js';
 import { prepararPalco, comando, emLeque, ordemDaLuta, anelDoGolpe } from '../comando.js';
+import { controleDeRitmo } from '../ritmo.js';
+import { controlesDaSolta, jogarSozinho } from '../solta.js';
+import { mostrarPrevisto } from '../previsto.js';
 
 const LUGAR_HEROI = { warrior: [430, 270], mage: [240, 350], rogue: [400, 482], dwarf: [230, 575] };
 const LUGAR_INIMIGO = [[860, 300], [980, 420], [850, 540]];
-const CHEGA = { acido: 805, chicote: 550, martelo: 695, engolir: 865, facada: 615, roubo: 615, duplo: 615, salto: 780 }; // ms do começo do golpe até acertar, conforme golpes.js
+export const CHEGA = { acido: 805, chicote: 550, martelo: 695, engolir: 865, facada: 615, roubo: 615, duplo: 615, salto: 780 }; // ms do começo do golpe até acertar, conforme golpes.js
 const ALTURA_DA_PARTE = { cabeca: 0.82, nucleo: 0.45, base: 0.1 }; // onde cada parte fica no corpo do monstro
 
 export class Turnos extends Phaser.Scene {
   constructor() { super('Turnos'); }
 
-  // `solta`: luta do mapa, fora da história; `aoVencer` avisa o mapa
-  create({ solta = null, aoVencer = null } = {}) {
+  // `solta`: luta do mapa, fora da história; `aoVencer` e `aoFugir` avisam o mapa
+  create({ solta = null, aoVencer = null, aoFugir = null } = {}) {
     entrar(this);
-    this.volta = { solta, aoVencer };
+    this.volta = { solta, aoVencer, aoFugir };
     this.fim = false; this.fila = []; this.aoEscolher = null; this.ativo = null; this.frascos = null;
     this.alvo = null; this.escolherParte = null; this.ficha = null; this.fundiu = false;
     this.luta = solta ?? ETAPAS[jogo.etapa].luta;
@@ -34,6 +37,8 @@ export class Turnos extends Phaser.Scene {
     this.palco = prepararPalco(this);
     const { naTela } = this.palco;
     naTela(botaoSom(this));
+    this.ritmo = controleDeRitmo(this);
+    naTela(this.ritmo.botao);
     const { fundo: arte, tomLuta, zoomLuta: z = 1 } = LUGARES[this.lugar];
     fundo(this, arte, tomLuta).setOrigin(0.5, 1).setPosition(L / 2, A).setDisplaySize(L * z, A * z);
     this.aneis = this.add.graphics().setDepth(1);
@@ -74,6 +79,8 @@ export class Turnos extends Phaser.Scene {
     this.input.on('pointerdown', aparar);
     this.input.keyboard?.on('keydown-SPACE', aparar);
     this.esconder();
+    this.extras = solta ? controlesDaSolta(this, naTela) : null;
+    this.auto = false;
     this.time.delayedCall(500, () => this.proximo());
   }
 
@@ -109,6 +116,7 @@ export class Turnos extends Phaser.Scene {
     await this.encerrar();
   }
   menu() {
+    if (this.auto) { jogarSozinho(this); return; }
     this.esconder();
     const u = this.ativo, ataques = ataquesDe(u.cls);
     const [um, dois, defender, hab, pocoes, ...apoios] = this.bs, { tipo } = HEROIS[u.cls];
@@ -283,10 +291,12 @@ export class Turnos extends Phaser.Scene {
     const { aparar: janela } = forcaDosMonstros();
     let aparou = false;
     this.toque = null; this.guarda = !errou;
+    this.ritmo.normal(!errou); // em 2x, o golpe no ar corre em 1x: o aparo tem o mesmo tempo
     const abrir = errou ? null : anelDoGolpe(this, alvo, CHEGA[g.id], janela);
     const aparado = async () => {
       if (!this.guarda) return aparou;
       this.guarda = false; abrir();
+      this.ritmo.normal(false);
       aparou = this.toque !== null && this.time.now - this.toque <= janela;
       if (aparou) this.mostrarAparo(alvo);
       return aparou;
@@ -390,6 +400,7 @@ export class Turnos extends Phaser.Scene {
     for (const e of this.inimigos) {
       const v = e.vivo && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null, x = e.casa.x + e.alt * 0.62 - 60, y = e.casa.y - 52; // acompanha quem cresceu na fusão
       e.aviso.setVisible(!!a).setX(x + 66); e.rosto.setVisible(!!a?.alvo);
+      mostrarPrevisto(this, e, a, x);
       if (a) {
         // o nome que passaria da borda da tela (monstro do meio) quebra em duas linhas, a segunda para baixo
         const { nome } = GOLPES[a.id];
@@ -431,6 +442,7 @@ export class Turnos extends Phaser.Scene {
       if (u.heroi) barraMp(this.barras, u.casa.x - 55, u.casa.y + 22, 110, 5, u.mp / u.mpMax);
       u.rotulo.setText(`${u.nome} ${u.vida}/${u.max}`);
     }
+    this.extras?.atualizar();
     this.avisos();
     this.mostrarOrdem(this.fim || !this.ativo ? [] : this.proximasVezes());
     this.ligarPartes();

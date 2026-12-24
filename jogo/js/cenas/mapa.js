@@ -14,6 +14,8 @@ import { explorar } from '../partidas.js';
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
 const vencidos = new Map(); // índice do grupo -> quando foi vencido (só nesta sessão)
+const FOLGA = 5000; // ms em que o grupo de que se fugiu não pega de novo
+const fugidos = new Map(); // índice do grupo -> quando se fugiu dele
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
 export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
@@ -153,8 +155,8 @@ export class Mapa extends Phaser.Scene {
     eu.passo(dt);
 
     this.trava = this.trava.filter((q) => eu.dist(q) < 120);
-    const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q));
-    if (s) { this.sair('Turnos', { solta: lutaSolta(s.grupo), aoVencer: () => vencidos.set(s.i, Date.now()) }); return; }
+    const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q) && !(Date.now() - fugidos.get(q.i) < FOLGA));
+    if (s) { this.sair('Turnos', { solta: lutaSolta(s.grupo), aoVencer: () => vencidos.set(s.i, Date.now()), aoFugir: () => fugidos.set(s.i, Date.now()) }); return; }
     const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
     if (b) { this.abrir(b); return; }
     const acao = eu.acao();
