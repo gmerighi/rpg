@@ -121,7 +121,9 @@
   const ponto = (id, k) => () => { const e = $(id); return e.offsetTop + (e.offsetHeight - innerHeight) * k; };
 
   // abertura: a chama nasce, o título aparece, a foice corta a tela
-  Object.assign(chama, emPe ? { x: .24, y: .5 } : { x: .515, y: .93 });
+  // tela deitada e baixa (celular): a chama sai de cima dos botões
+  const chamaX = innerHeight > 520 ? .515 : Math.min(.88, Math.max(.515, ($('.capa .botao:last-child').getBoundingClientRect().right + innerHeight * .28) / innerWidth));
+  Object.assign(chama, emPe ? { x: .24, y: .5 } : { x: chamaX, y: .93 });
   gsap.to(chama, { tam: emPe ? .3 : .36, duration: 1.4, ease: 'power2.out' });
   const letras = SplitText.create('.capa h1', { type: 'chars', aria: 'auto' });
   gsap.from(letras.chars, { yPercent: 60, opacity: 0, rotateX: -70, duration: .9, stagger: .04, ease: 'back.out(1.6)', delay: .15 });
@@ -138,7 +140,7 @@
     .to('.baixo', { yPercent: 78, xPercent: -7, rotate: -4, duration: .36, ease: 'power2.in' }, .34)
     .from('.fala-corte', { scale: .82, opacity: 0, duration: .28, ease: 'power2.out' }, .38)
     .to('.fala-corte', { opacity: 0, scale: 1.08, duration: .12 }, .88);
-  aoPassar('#abertura', ponto('#abertura', .3), () => { const { x, y } = emPe ? { x: .24, y: .42 } : { x: .515, y: .8 }; estourar(x, y, 90, 1.5); estourar(x, y, 26, 1.2, ROXO); });
+  aoPassar('#abertura', ponto('#abertura', .3), () => { const { x, y } = emPe ? { x: .24, y: .42 } : { x: chamaX, y: .8 }; estourar(x, y, 90, 1.5); estourar(x, y, 26, 1.2, ROXO); });
 
   // forjas: a câmera entra em cada cidade e a luz morre
   const cidades = $$('.cidade'), tf = cena('#forjas');

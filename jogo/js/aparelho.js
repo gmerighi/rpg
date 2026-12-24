@@ -20,6 +20,13 @@ export function caberNaTela(jogo) {
   ajustar();
 }
 
+// A versão que está no servidor. Dá erro sem internet.
+export async function versaoNoAr() {
+  const r = await fetch('js/versao.js?agora', { cache: 'no-store' }), v = r.ok && (await r.text()).match(/VERSAO = '([\d.]+)'/)?.[1]; // o sw.js não guarda este endereço
+  if (!v) throw new Error('versão não encontrada');
+  return v;
+}
+
 // Quem volta ao jogo que ficou aberto pega a versão nova na hora. Só na tela inicial e no mapa, onde nada se perde;
 // no meio de uma luta, conversa ou loja, fica para a próxima volta. Sem internet, ou com a mesma versão, nada acontece.
 export function atualizarAoVoltar(jogo) {
@@ -32,9 +39,8 @@ export function atualizarAoVoltar(jogo) {
     if (document.hidden || vendo || !parado()) return;
     vendo = true;
     try {
-      const r = await fetch('js/versao.js?agora', { cache: 'no-store' }); // o sw.js não guarda este endereço
-      const nova = r.ok && (await r.text()).match(/VERSAO = '([\d.]+)'/)?.[1];
-      if (nova && nova !== VERSAO && parado()) {
+      const nova = await versaoNoAr();
+      if (nova !== VERSAO && parado()) {
         const { passeio } = jogo.scene.getScenes(true)[0];
         if (passeio) { salvo.mapa = [Math.round(passeio.x), Math.round(passeio.y)]; salvar(); }
         location.reload();

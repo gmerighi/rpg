@@ -17,7 +17,7 @@ export class Tatico extends Phaser.Scene {
 
   create() {
     entrar(this);
-    Object.assign(this, { fim: false, ocupado: false, sel: null, moveu: false, alcance: new Map(), alvos: [], marca: null, mira: null, frascos: null, rodada: 0, reforcou: false, marcadas: 0, fogo: null, aviso: '' });
+    Object.assign(this, { fim: false, ocupado: false, sel: null, moveu: false, alcance: new Map(), alvos: [], marca: null, mira: null, frascos: null, rodada: 0, reforcou: false, marcadas: 0, fogo: null, aceso: null, labaredas: [], aviso: '' });
     const cfg = this.cfg = ETAPAS[jogo.etapa]?.chefe ?? CHEFES['red-slime'], etapa = this.etapa = jogo.etapa;
     const { fundo: arte, tomLuta, zoomLuta: z = 1 } = lugarDaEtapa(etapa);
     fundo(this, arte, tomLuta).setOrigin(0.5, 1).setPosition(L / 2, A).setDisplaySize(L * z, A * z);
@@ -321,15 +321,22 @@ export class Tatico extends Phaser.Scene {
     return this.fim;
   }
 
-  // O fogo que fica no chão: brasa escura com labaredas, diferente da área que ainda vai cair.
-  chamas(g, c, r, tempo) {
-    const x = OX + c * C, y = OY + r * C;
-    g.fillStyle(0x2a0802, 0.6).fillRect(x + 3, y + 3, C - 6, C - 6);
-    [[13, 24], [32, 36], [50, 26]].forEach(([dx, alto], i) => {
-      const a = alto * (0.8 + 0.25 * Math.sin(tempo / 90 + i * 2 + c + r)), pe = y + C - 8;
-      g.fillStyle(0xe2471a, 0.95).fillTriangle(x + dx - 11, pe, x + dx + 11, pe, x + dx, pe - a);
-      g.fillStyle(0xffc23a, 0.95).fillTriangle(x + dx - 6, pe, x + dx + 6, pe, x + dx, pe - a * 0.55);
+  // O fogo que fica no chão: terra queimada e três chamas por casa, diferente da área que ainda vai cair.
+  acender() {
+    if (this.aceso === this.fogo) return;
+    this.labaredas?.forEach((o) => o.destroy());
+    this.aceso = this.fogo;
+    this.labaredas = [...(this.fogo?.area ?? [])].flatMap((k) => {
+      const [c, r] = k.split(',').map(Number), x = OX + c * C, y = OY + r * C;
+      return [[0.27, 0.56, 0.3], [0.75, 0.62, 0.34], [0.5, 0.95, 0.4]].map(([dx, dy, k2], i) => {
+        const s = this.add.sprite(x + dx * C, y + dy * C, 'fx-chama-1').setOrigin(0.5, 0.95).setScale(k2 * C / 64).setFlipX((c + r + i) % 2 === 1).setDepth(y + dy * C);
+        return s.play({ key: 'fx-chama', repeat: -1, startFrame: (c + r * 3 + i * 2) % 4 });
+      });
     });
+  }
+  queimado(g, c, r, tempo) {
+    const x = OX + (c + 0.5) * C, y = OY + (r + 0.6) * C, luz = 0.2 + 0.06 * Math.sin(tempo / 110 + c + r * 2);
+    g.fillStyle(0x1c0a05, 0.5).fillEllipse(x, y, C * 0.98, C * 0.78).fillStyle(0xff6a1a, luz).fillEllipse(x, y, C * 0.86, C * 0.64);
   }
 
   update(tempo) {
@@ -337,7 +344,8 @@ export class Tatico extends Phaser.Scene {
     this.botoes();
     const pulso = 0.4 + 0.14 * Math.sin(tempo / 140);
     this.nomeMarca.setText((this.marca && this.cfg.golpes[this.marca.tipo].nome) || this.aviso);
-    if (this.fogo) for (const k of this.fogo.area) this.chamas(m, ...k.split(',').map(Number), tempo);
+    this.acender();
+    if (this.fogo) for (const k of this.fogo.area) this.queimado(m, ...k.split(',').map(Number), tempo);
     if (this.marca) for (let c = 0; c < COLS; c++) for (let r = 0; r < LINHAS; r++) if (this.naMarca(c, r)) {
       casa(c, r, 0xff4a12, pulso + 0.15);
       m.lineStyle(3, 0xffd76a, 0.95).strokeRect(OX + c * C + 3, OY + r * C + 3, C - 6, C - 6);

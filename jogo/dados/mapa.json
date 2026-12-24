@@ -30,6 +30,10 @@
     {"em": [170, 860], "tipo": "bau-madeira"},
     {"em": [560, 1310], "tipo": "bau-madeira"},
     {"em": [500, 830], "tipo": "bau-ferro"},
-    {"em": [770, 1255], "tipo": "bau-forja"}
+    {"em": [770, 1255], "tipo": "bau-forja"},
+    {"em": [330, 770], "tipo": "bau-madeira"},
+    {"em": [470, 655], "tipo": "bau-madeira"},
+    {"em": [235, 600], "tipo": "bau-ferro"},
+    {"em": [630, 785], "tipo": "bau-forja"}
   ]
 }

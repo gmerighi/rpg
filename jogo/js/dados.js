@@ -50,8 +50,8 @@ export const GOLPES = {
   duplo: { nome: 'Corte duplo', mult: 0.65, golpes: 2 }, // um aparo anula os dois
   salto: { nome: 'Salto', mult: 2 }, // uma vez agacha, na outra cai; acertar as pernas dele agachado cancela
 };
-// Aparar: tocar até `janela` ms antes do golpe chegar anula o dano e o efeito, e quem aparou revida com `contra` vezes o ataque.
-export const APARAR = { janela: 240, contra: 1 };
+// Aparar anula o dano e o efeito, e quem aparou revida com `contra` vezes o ataque. O tempo para tocar está em DIFICULDADES.
+export const APARAR = { contra: 1 };
 // Onde mirar. `mult`: dano; o efeito de cada parte está em turnos.js. A parte atingida fica fechada até a próxima vez do monstro.
 export const PARTES = {
   cabeca: { nome: 'Cabeça', mult: 0.9, erro: 0.45 }, // chance de o próximo golpe dele errar
@@ -129,14 +129,14 @@ export const ETAPAS = [
 export const ETAPA_FLORESTA = 4; // a primeira da floresta: antes dela, a fase 1 acabou
 export const ETAPA_FIM = ETAPAS.length;
 
-// Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro. XP, moedas e itens não mudam.
-export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1 }, padrao: { nome: 'Padrão', vida: 1.3, atk: 1.3 }, dificil: { nome: 'Difícil', vida: 1.5, atk: 1.5 } };
+// Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro; `aparar`: até quantos ms antes do golpe o toque vale. XP, moedas e itens não mudam.
+export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1, aparar: 240 }, padrao: { nome: 'Padrão', vida: 1.3, atk: 1.3, aparar: 180 }, dificil: { nome: 'Difícil', vida: 1.5, atk: 1.5, aparar: 130 } };
 
 // Luta contra os slimes soltos no mapa: XP de cada um; o que cai está em DROP (itens.js).
 export const lutaSolta = (inimigos) => ({ inimigos, xp: inimigos.reduce((a, t) => a + INIMIGOS[t].xp, 0), solta: true });
 
-// XP acumulada para chegar a cada nível (posição 0 = nível 1). A história leva ao 3; do 4 ao 6 vêm de farmar no mapa.
-export const XP_NIVEL = [0, 60, 130, 330, 600, 950];
+// XP acumulada para chegar a cada nível (posição 0 = nível 1). A história leva ao 3; a floresta, ao 5; o resto, até o 10, vem de farmar no mapa.
+export const XP_NIVEL = [0, 60, 130, 330, 600, 950, 1400, 1950, 2600, 3400];
 export const nivelDe = (xp) => XP_NIVEL.filter((x) => xp >= x).length;
 // `veste`: o que o herói usa, { lugar: item }. `protecao` é a fração do dano que a armadura corta.
 export function atributos(cls, nivel, veste) {
