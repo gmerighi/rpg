@@ -11,6 +11,8 @@ import { habilidades, temPocao, atkDe, rapido, passarPocoes, iconesPocao } from 
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { chicotear, erguerMartelo, martelar, punho, chover, soprar, facada, erguerCajado, atirarFogo } from '../golpes.js';
 import { derrota } from './turnos.js';
+import { controleDeRitmo } from '../ritmo.js';
+import { prepararAparo, armarAparo } from '../aparo.js';
 
 export class Tatico extends Phaser.Scene {
   constructor() { super('Tatico'); }
@@ -24,6 +26,8 @@ export class Tatico extends Phaser.Scene {
     comecarLuta(cfg.modo);
     clima(this, 'chefe');
     botaoSom(this);
+    this.ritmo = controleDeRitmo(this);
+    prepararAparo(this);
     this.obst = new Set(cfg.obst.map(([c, r]) => chave(c, r)));
     const g = this.add.graphics().lineStyle(1.5, COR.noite, 0.42);
     for (let r = 0; r < LINHAS; r++) for (let c = 0; c < COLS; c++) {
@@ -225,18 +229,26 @@ export class Tatico extends Phaser.Scene {
     this.vivos(true).forEach((h) => { h.agiu = false; h.spr.clearTint(); });
     this.ocupado = false; this.bFim.ligar(true);
   }
+  // Golpe de um alvo só: dá para aparar (aparo.js).
   async bater(e, alvo) {
-    const { basico } = this.cfg, acertar = (h) => ferir(this, h, rolar(e.atk, e === this.chefe ? basico?.mult : 1));
-    if (e !== this.chefe) { await (INIMIGOS[e.tex].goblin ? facada(this, e, alvo, acertar, 56) : chicotear(this, e, alvo, acertar, 18)); return; }
-    if (basico) { // o Mago atira sem sair do lugar, e volta a erguer o cajado se já tinha marcado
+    const { basico } = this.cfg, aparo = armarAparo(this, e, alvo);
+    const acertar = async (h) => { if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, e === this.chefe ? basico?.mult : 1)); };
+    if (e !== this.chefe) {
+      const goblin = INIMIGOS[e.tex].goblin;
+      aparo.investida(goblin);
+      await (goblin ? facada(this, e, alvo, acertar, 56) : chicotear(this, e, alvo, acertar, 18));
+    } else if (basico) { // o Mago atira sem sair do lugar, e volta a erguer o cajado se já tinha marcado
       const segura = e.base;
+      await aparo.fogo();
       await atirarFogo(this, e, [{ x: alvo.spr.x, y: alvo.spr.y - alvo.alt / 2 }], 0.9);
       e.base = segura; posar(e);
       await acertar(alvo);
-      return;
+    } else {
+      await erguerMartelo(this, e);
+      aparo.punho();
+      await martelar(this, e, alvo, acertar);
     }
-    await erguerMartelo(this, e);
-    await martelar(this, e, alvo, acertar);
+    await aparo.revidar();
   }
   // Anuncia o próximo golpe: marca a área, que só acerta no turno seguinte, para dar tempo de sair. Chamar batedores age na hora.
   marcar() {

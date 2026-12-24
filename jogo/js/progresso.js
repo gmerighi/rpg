@@ -146,6 +146,12 @@ export function perder() {
   salvar();
 }
 
+// Fuga de luta solta: sem XP nem item; vida e MP ficam como estão (quem caiu levanta, como na vitória).
+export function fugir(herois) {
+  for (const u of herois) { jogo.vida[u.cls] = u.vivo ? u.vida : Math.max(1, Math.round(u.max * VIDA_CAIDO)); jogo.mp[u.cls] = u.mp; }
+  salvar();
+}
+
 // ---- mochila ----
 function guardar(item) { jogo.bolsa.unshift(item); jogo.bolsa.length = Math.min(jogo.bolsa.length, MAX_BOLSA); }
 // Como fica a roupa ao equipar um item (da bolsa ou da banca): { veste, saem, bolsa }, ou null se não der.

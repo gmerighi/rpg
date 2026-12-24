@@ -14,7 +14,7 @@ export const criarHeroi = (s, cls, x, y, alt = 1) => ({ cls, heroi: true, vivo: 
 export const criarInimigo = (s, tex, x, y, alt = 1) => ({ tex, heroi: false, vivo: true, spr: spr(x, y), alt });
 export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
 export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d)); u.vivo = u.vida > 0; };
-export const numero = q, auraDeItem = q;
+export const numero = q, auraDeItem = q, PROJETEIS = q;
 export const posar = q;
 export const adagar = async (s, u, a, f) => { await f(a); };
 export const golpear = async (s, u, alvos, f) => { for (const a of alvos) await f(a); };

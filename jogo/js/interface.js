@@ -30,7 +30,7 @@ export function painel(scene, x, y, w, h, alfa = 1) {
 const TOQUE = 84; // altura mínima da área de toque: no iPhone deitado a tela encolhe para menos da metade
 // `principal`: a ação esperada, em brasa; `perigo`: a que apaga algo. Só um principal por escolha.
 export function botao(scene, x, y, w, h, rotulo, cb, opc = {}) {
-  const tipo = opc.perigo ? 'perigo' : opc.principal ? 'principal' : 'comum';
+  let tipo = opc.perigo ? 'perigo' : opc.principal ? 'principal' : 'comum';
   const ct = scene.add.container(x, y).setDepth(opc.prof ?? 7000);
   const f = scene.add.image(0, 0, chapa(scene, w, h, tipo)), t = texto(scene, 0, -1, rotulo, opc.tam ?? 28);
   ct.add([f, t]);
@@ -48,6 +48,7 @@ export function botao(scene, x, y, w, h, rotulo, cb, opc = {}) {
   f.on('pointerup', (p, lx, ly, ev) => { ev.stopPropagation(); estado(''); if (apertado && ct.ligado) { tocar(scene, 'toque', 0.35); cb(); } apertado = false; });
   ct.ligar = (v) => { if (ct.ligado !== v) { ct.ligado = v; estado(''); for (const o of ct.list.slice(1)) o.setAlpha(v ? 1 : 0.45); } return ct; };
   ct.rotular = (s) => { t.setText(s); return ct; };
+  ct.marcar = (v) => { tipo = v ? 'principal' : 'comum'; estado(''); return ct; }; // botão que fica ligado
   return ct;
 }
 
