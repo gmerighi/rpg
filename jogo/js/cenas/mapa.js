@@ -1,6 +1,6 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
-import { INIMIGOS, ETAPA_FLORESTA, ETAPA_FIM, lutaSolta } from '../dados.js';
+import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_FIM, lutaSolta } from '../dados.js';
 import { jogo, salvar, abrirBau, fimPendente, apagarLuta } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { casaItem, bau, fumaca, contador, ponto } from '../pecas.js';
@@ -44,11 +44,15 @@ export class Mapa extends Phaser.Scene {
       if (!chegou(r)) this.add.image(r.veu[0], r.veu[1], `veu-${r.id}`).setOrigin(0).setDepth(-5);
       if (!r.nome) continue;
       const [x, y] = r.cidade;
-      if (!r.aberta) this.add.image(x, y, `cidade-mapa-${r.id}`).setScale(0.9).setDepth(0);
-      texto(this, x, y + 88, r.nome, 26, { titulo: true, color: r.aberta ? COR.ouro : '#a79c94' }).setDepth(1);
+      const aberta = r.aberta && chegou(r);
+      // a região com "etapa" (as Ruínas) mantém o desenho da cidade depois de aberta; antes, ele fica apagado
+      if (!r.aberta || r.etapa) this.add.image(x, y, `cidade-mapa-${r.id}`).setScale(0.9).setDepth(0).setTint(aberta || !r.etapa ? 0xffffff : 0x77748a);
+      // nas Ruínas o nome vai por cima do desenho: embaixo há um lugar da floresta
+      texto(this, x, y + (r.etapa ? -88 : 88), r.nome, 26, { titulo: true, color: aberta ? COR.ouro : '#a79c94' }).setDepth(1);
     }
     for (const p of this.lugares) {
-      if (p.i >= ETAPA_FLORESTA && jogo.etapa < ETAPA_FLORESTA) continue;
+      // os lugares de uma região ainda fechada não aparecem
+      if ([ETAPA_FLORESTA, ETAPA_RUINAS].some((e) => p.i >= e && jogo.etapa < e)) continue;
       const im = this.add.image(p.x, p.y, `lugar-mapa-${p.i}`).setScale(p.i ? 0.62 : 0.9).setDepth(0);
       if (!p.aberto) im.setTint(0x5a5a6a);
       else im.setInteractive({ useHandCursor: true }).on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
@@ -90,7 +94,7 @@ export class Mapa extends Phaser.Scene {
 
   soltar({ em: [x, y], grupo }, i) {
     const maior = grupo.reduce((a, b) => (INIMIGOS[b].vida > INIMIGOS[a].vida ? b : a));
-    const u = criarInimigo(this, maior, x, y, (INIMIGOS[maior].goblin ? 54 : 40) + grupo.length * 7);
+    const u = criarInimigo(this, maior, x, y, (INIMIGOS[maior].goblin || INIMIGOS[maior].osso ? 54 : 40) + grupo.length * 7);
     const s = { u, i, grupo, casa: { x, y }, get x() { return u.spr.x; }, get y() { return u.spr.y; } };
     this.soltos.push(s);
     this.rondar(s);

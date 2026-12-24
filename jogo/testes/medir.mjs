@@ -49,7 +49,7 @@ registerHooks({ resolve(alvo, ctx, prox) {
 const { Turnos } = await import('../js/cenas/turnos.js');
 const { Tatico } = await import('../js/cenas/tatico.js');
 const { jogo } = await import('../js/progresso.js');
-const { CLASSES, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, lutaSolta, ataquesDe } = await import('../js/dados.js');
+const { CLASSES, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, LUTAS, lutaSolta, ataquesDe } = await import('../js/dados.js');
 const { ITENS, LUGARES_EM_USO } = await import('../js/itens.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });
 
@@ -141,6 +141,7 @@ async function tatico(atento, apoio = atento) {
 
 jogo.dificuldade = process.argv[4] ?? 'facil'; // facil, padrao ou dificil
 if (process.env.FORCA) [DIFICULDADES[jogo.dificuldade].vida, DIFICULDADES[jogo.dificuldade].atk] = process.env.FORCA.split(',').map(Number); // para experimentar números
+if (process.env.LUTA) { const [i, vida, atk] = process.env.LUTA.split(',').map(Number); Object.assign(LUTAS[i], { vida, atk }); } // idem, numa luta só: índice em LUTAS, vida, atk
 const SO = process.argv[3]; // opcional: só os casos cujo nome começa assim
 // floresta: conjunto 5 comum (e a arma nível 5), o que dá para ter depois do Slime Vermelho
 const C5 = traje('comum', [5]), RARO = traje('raro', [5, 10]); // RARO: o que se junta farmando

@@ -2,9 +2,10 @@
 
 Se artes/mapa-mundi.jpeg existir, ela é a base; senão o mapa é desenhado aqui, provisório, a partir de jogo/dados/mapa.json.
 Nos dois casos a névoa cobre as regiões com "aberta": false. Abriu uma região nova? Mude o JSON e rode de novo.
-Região com "etapa" (a floresta) sai de dentro de outra: não entra no desenho, só limpa a névoa. A de onde saiu guarda em
-"desenho" o contorno antigo, para o resto do mapa não mudar. A névoa tirada vira veu-<id>.webp, no retângulo "veu"
-[x0, y0, x1, y1], que o jogo põe por cima até a história chegar lá.
+Região com "etapa" abre com a história (a floresta, depois as Ruínas): o mapa sai já sem a névoa dela, e a névoa tirada vira
+veu-<id>.webp, no retângulo "veu" [x0, y0, x1, y1], que o jogo põe por cima até a história chegar lá. A que não tem "nome"
+(a floresta) sai de dentro de outra e não entra no desenho; a de onde saiu guarda em "desenho" o contorno antigo.
+Estradas e lugares novos entram no fim das listas do JSON e são desenhados sem mexer no sorteio do resto do mapa.
 """
 import json
 from pathlib import Path
@@ -18,8 +19,9 @@ D = R / 'jogo/img'
 M = json.loads((R / 'jogo/dados/mapa.json').read_text())
 W, H = M['largura'], M['altura']
 rng = np.random.default_rng(21)
-BASE = [{**r, 'terra': r.get('desenho', r['terra'])} for r in M['regioes'] if 'etapa' not in r]  # o que se desenha
+BASE = [{**r, 'terra': r.get('desenho', r['terra'])} for r in M['regioes'] if 'nome' in r]  # o que se desenha
 LUGARES = M['lugares'][:4]  # os da floresta vieram depois e não abrem clareira
+ESTRADAS, NOVAS = M['estradas'][:8], M['estradas'][8:]  # as novas (das Ruínas) vão por cima, sem mudar o sorteio do resto
 TINTA = (38, 28, 24)
 COR = {'vila': (126, 168, 74), 'ruinas': (120, 132, 82), 'mina': (178, 140, 92), 'montanha': (222, 230, 238), 'arcana': (124, 104, 158), 'vulcao': (92, 62, 58)}
 
@@ -54,16 +56,10 @@ def desenhar():
     borda = Image.fromarray(((terra > .5) * 255).astype('uint8')).filter(ImageFilter.FIND_EDGES).filter(ImageFilter.MaxFilter(5))
     im.paste(TINTA, mask=borda)
     d = ImageDraw.Draw(im)
-    for e in M['estradas']:
-        t = np.linspace(0, len(e) - 1, 160)
-        p = np.stack([gaussian_filter(np.interp(t, range(len(e)), [q[i] for q in e]), 9, mode='nearest') for i in (0, 1)], 1)
-        p = [tuple(q) for q in p + np.sin(np.linspace(0, 14, 160))[:, None] * 5]
-        for larg, cor in ((26, (92, 70, 48)), (19, (206, 174, 120))):
-            d.line(p, fill=cor, width=larg, joint='curve')
-            for x, y in p: d.ellipse((x - larg / 2, y - larg / 2, x + larg / 2, y + larg / 2), fill=cor)
+    for e in ESTRADAS: estrada(d, e, 9)
     caminho = (np.asarray(im)[..., 0] > 180) & (np.asarray(im)[..., 2] < 140)  # não planta grama na estrada
     trilha = np.zeros((H, W), bool)
-    for e in M['estradas']:
+    for e in ESTRADAS:
         for (x0, y0), (x1, y1) in zip(e, e[1:]):
             for k in np.linspace(0, 1, 40):
                 x, y = int(x0 + (x1 - x0) * k), int(y0 + (y1 - y0) * k); trilha[max(0, y - 34):y + 112, max(0, x - 52):x + 52] = True
@@ -75,12 +71,29 @@ def desenhar():
             x1, y1 = int(x + rng.integers(-18, 19)), int(y + rng.integers(-12, 13))
             if terra[y1, x1] > .85 and not trilha[y1, x1]: pes.append((y1, x1, dono[y1, x1]))
     grama(im, (terra > .9) & (dono == 'vila') & ~caminho)
+    nova = np.zeros((H, W), bool)  # onde não se planta, por causa das estradas e dos lugares novos
+    for e in NOVAS:
+        estrada(d, e, 4)
+        for (x0, y0), (x1, y1) in zip(e, e[1:]):
+            for k in np.linspace(0, 1, 40):
+                x, y = int(x0 + (x1 - x0) * k), int(y0 + (y1 - y0) * k); nova[max(0, y - 14):y + 84, max(0, x - 34):x + 34] = True
+    for x, y in M['lugares'][8:]: nova[max(0, y - 30):y + 90, max(0, x - 50):x + 50] = True
+    lixo = Image.new('RGB', (W, H))  # o enfeite que ali não cabe é desenhado fora, para o sorteio seguir igual
     dens = {'vila': .2, 'ruinas': .42, 'mina': .4, 'montanha': .5, 'arcana': .4, 'vulcao': .4}
     for y, x, k in sorted(pes):
-        if rng.random() < dens[k]: enfeite(im, d, x, y, k)
+        if rng.random() < dens[k]: enfeite(*((lixo, ImageDraw.Draw(lixo)) if nova[y, x] else (im, d)), x, y, k)
     cx, cy = next(r['cidade'] for r in BASE if r['id'] == 'vulcao')
     vulcao(d, cx, cy - 60)
     return im
+
+
+def estrada(d, e, liso):
+    t = np.linspace(0, len(e) - 1, 160)
+    p = np.stack([gaussian_filter(np.interp(t, range(len(e)), [q[i] for q in e]), liso, mode='nearest') for i in (0, 1)], 1)
+    p = [tuple(q) for q in p + np.sin(np.linspace(0, 14, 160))[:, None] * 5]
+    for larg, cor in ((26, (92, 70, 48)), (19, (206, 174, 120))):
+        d.line(p, fill=cor, width=larg, joint='curve')
+        for x, y in p: d.ellipse((x - larg / 2, y - larg / 2, x + larg / 2, y + larg / 2), fill=cor)
 
 
 def arvores():
@@ -153,20 +166,28 @@ def vulcao(d, x, y):
 
 def nevoa(im):
     f = np.zeros((H, W))
+    fechada = lambda r: not r['aberta'] or 'etapa' in r
     for r in BASE:
-        if not r['aberta']: f = np.maximum(f, mascara(r['terra'], 14))
+        if fechada(r): f = np.maximum(f, mascara(r['terra'], 14))
     for r in BASE:
-        if r['aberta']: f *= 1 - mascara(r['terra'], 6)
+        if not fechada(r): f *= 1 - mascara(r['terra'], 6)
     f = np.clip(f * 1.3, 0, 1) * (.62 + ruido(120) * .16)
     a = np.asarray(im, float)
     cobrir = lambda f, a: Image.fromarray(np.clip(a * (1 - f[..., None]) + np.array([34, 32, 52.]) * f[..., None], 0, 255).astype('uint8'))
     antes = cobrir(f, a)
-    for r in M['regioes']:  # depois do ruído da névoa, para ele sair igual ao de antes
-        if 'etapa' not in r: continue
-        m = mascara(r['terra'], 6)
-        veu = antes.convert('RGBA')
-        veu.putalpha(Image.fromarray((np.clip(m * 8, 0, 1) * 255).astype('uint8')))  # cobre tudo o que clareia abaixo
+    def guardar(veu, alfa, r):
+        veu = veu.convert('RGBA')
+        veu.putalpha(Image.fromarray((np.clip(alfa, 0, 1) * 255).astype('uint8')))
         veu.crop(r['veu']).save(D / f'mapa/veu-{r["id"]}.webp', quality=86, method=4)
+    # na ordem em que abrem, e depois do ruído da névoa, para ele sair igual ao de antes
+    for r in sorted((r for r in M['regioes'] if 'etapa' in r), key=lambda r: r['etapa']):
+        m = mascara(r['terra'], 6)
+        if 'nome' in r:  # região que já era desenhada: o véu é o mapa como estava, só onde abrir muda alguma coisa
+            aberto = f * (1 - np.clip(m * 2.4, 0, 1))
+            guardar(cobrir(f, a), (f - aberto) * 25, r)
+            f = aberto
+            continue
+        guardar(antes, m * 8, r)  # cobre tudo o que clareia abaixo
         # aberta, fica clara até a borda por onde se anda, e o chão ganha o verde do vale; estrada, água e pedra não mudam
         f = f * (1 - np.clip(m * 2.4, 0, 1))
         verde = a[..., 1] / np.maximum(a[..., 0], 1)  # o do vale já passa de 1,3: ali e nas árvores não mexe
@@ -199,6 +220,9 @@ if __name__ == '__main__':
                     ('arcana', '5-niveis-21-25-arcana', (.35, .04, .32)), ('vulcao', '6-niveis-26-30-vulcao', (.13, .01, .32))):
         medalhao(R / f'artes/cidades/cidade-{f}.jpeg', f'cidade-mapa-{r}', c, apagada=not next(x for x in M['regioes'] if x['id'] == r)['aberta'])
     for i, (arq, c) in enumerate((('floresta', (.22, .05, .24)), ('floresta-2', (.74, .03, .24)), ('floresta-3', (.13, .05, .28)), ('floresta', (.38, .0, .24))), 4):
+        medalhao(D / f'cenarios/{arq}.webp', f'lugar-mapa-{i}', c)
+    for i, (arq, c) in enumerate((('ruinas', (.2, .0, .3)), ('ruinas-2', (.42, .24, .3)), ('ruinas-3', (.0, .05, .3)), ('ruinas', (.6, .08, .28)),
+                                  ('templo', (.24, .03, .24)), ('templo-2', (.6, .03, .3)), ('templo-3', (.04, .02, .3)), ('templo', (.2, .0, .3))), 8):
         medalhao(D / f'cenarios/{arq}.webp', f'lugar-mapa-{i}', c)
     for c in ('mage', 'rogue', 'dwarf'):  # armas que podem cair dos slimes
         Image.open(R / f'sprites/armas/{c}-nivel-05.png').convert('RGBA').save(D / f'itens/arma-{c}-5.webp', quality=86)

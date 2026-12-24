@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau,
   sortearBanca } from './itens.js';
 
@@ -9,6 +9,13 @@ const CHAVE = 'a-ultima-forja-4', ANTIGAS = ['a-ultima-forja-3', 'a-ultima-forja
 const MAX_BOLSA = 300;
 const FOLGA = 8; // na leitura, o que a conversão ou o conserto manda para a bolsa cheia não se perde
 const comum = (id) => ({ id, r: 'comum' });
+// O fim de cada fase: a etapa em que se chega, a conversa (falas.js), a marca salva de que já foi contada e o lugar onde se conta.
+export const FINS = [
+  { etapa: ETAPA_FLORESTA, chave: 'fim', marca: 'fimContado', lugar: 'fim' },
+  { etapa: ETAPA_RUINAS, chave: 'f2-fim', marca: 'fim2Contado', lugar: ETAPA_RUINAS - 1 },
+  { etapa: ETAPA_TEMPLO, chave: 'f3-fim', marca: 'fim3Contado', lugar: ETAPA_TEMPLO - 1 },
+  { etapa: ETAPA_FIM, chave: 'f4-fim', marca: 'fim4Contado', lugar: ETAPA_FIM - 1 },
+];
 const novo = () => ({
   versao: 4, dificuldade: 'padrao', intro: false, grupo: ['warrior'], xp: 0,
   vida: {}, mp: {}, // como cada herói saiu da última luta, { classe: número }; sem registro = cheio
@@ -21,7 +28,7 @@ const novo = () => ({
   pocoes: Object.fromEntries(Object.keys(POCAO).map((k) => [k, 0])),
   abates: {}, // quantos de cada monstro já foram derrotados, { tipo: n }
   baus: [], // baús do mapa já abertos (posição na lista de mapa.json)
-  itemContado: false, fimContado: false, fim2Contado: false,
+  itemContado: false, fimContado: false, fim2Contado: false, fim3Contado: false, fim4Contado: false,
   mapa: null, // onde o grupo parou no mapa-múndi, [x, y]
 });
 
@@ -82,8 +89,7 @@ function conferir(d) {
   for (const k of Object.keys(INIMIGOS)) if (Number.isInteger(d.abates?.[k]) && d.abates[k] > 0) p.abates[k] = Math.min(9999, d.abates[k]);
   if (Array.isArray(d.baus)) p.baus = [...new Set(d.baus.filter((n) => Number.isInteger(n) && n >= 0 && n < 100))];
   p.itemContado = d.itemContado === true;
-  p.fimContado = d.fimContado === true;
-  p.fim2Contado = d.fim2Contado === true;
+  for (const { marca } of FINS) p[marca] = d[marca] === true;
   if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapa;
   const luta = conferirLuta(d.luta, p);
   if (luta) p.luta = luta;
@@ -123,9 +129,10 @@ export function mudarDificuldade(d) {
 export const forcaDosMonstros = () => DIFICULDADES[jogo.dificuldade];
 export function continuar() { jogo = lerSalvo() ?? novo(); mudouRoupa(); }
 
-// A conversa de fim de fase que ainda falta ('fim' ou 'fim2'), e o lugar onde a história está ('fim' = a vila ao amanhecer).
-export const fimPendente = () => (jogo.etapa === ETAPA_FLORESTA && !jogo.fimContado ? 'fim' : jogo.etapa === ETAPA_FIM && !jogo.fim2Contado ? 'fim2' : null);
-export const lugarAtual = () => (fimPendente() === 'fim' ? 'fim' : Math.min(jogo.etapa, ETAPA_FIM - 1));
+// A conversa de fim de fase que ainda falta (a chave em FINS), e o lugar onde a história está ('fim' = a vila ao amanhecer).
+const faseAcabou = () => FINS.find((f) => jogo.etapa === f.etapa && !jogo[f.marca]);
+export const fimPendente = () => faseAcabou()?.chave ?? null;
+export const lugarAtual = () => faseAcabou()?.lugar ?? Math.min(jogo.etapa, ETAPA_FIM - 1);
 
 // Moedas levadas na luta saem na hora e ficam salvas; `recuperar` devolve. Sair no meio não cria nem dobra moeda.
 export function furtar(max) {

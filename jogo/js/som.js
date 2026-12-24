@@ -5,7 +5,7 @@ import { chapa } from './chapas.js';
 const CAMADAS = { misterio: 48, forja: 48, luta: 24 * 240 / 130, chefe: 48 * 240 / 150 }; // duração do laço, em s (compassos inteiros)
 const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir'];
 const FINAIS = ['vitoria', 'derrota'], VERSOES = 3; // músicas da tela de resultado
-const REGIOES = { floresta: 72 }, VOLTAS = 2; // região com música própria: duração do laço, em s, e quantas voltas até sortear outra
+const REGIOES = { floresta: [72, 72, 72], ruinas: [68.57, 54.86, 54.86] }, VOLTAS = 2; // região com música própria: duração do laço de cada uma, em s, e quantas voltas até sortear outra
 const VOLUME = 0.5, FADE = 1400; // ms para uma camada entrar ou sair por completo
 const CHAVE = 'a-ultima-forja-som', CHAVE_VOLUMES = 'a-ultima-forja-volumes';
 export const NIVEIS = 5;
@@ -73,7 +73,7 @@ function sortear(nome) {
 let regiao = null;
 function musicaRegiao(scene, nome) {
   if (regiao?.nome === nome) return;
-  const { sound, cache, events } = scene.game, chave = `regiao-${nome}-${sortear(nome)}`, dado = cache.binary.get(chave);
+  const { sound, cache, events } = scene.game, versao = sortear(nome), chave = `regiao-${nome}-${versao}`, dado = cache.binary.get(chave);
   if (!dado) return;
   const esta = regiao = { nome, chave, som: null };
   const largar = () => { if (regiao === esta) regiao = null; };
@@ -83,17 +83,18 @@ function musicaRegiao(scene, nome) {
     const som = esta.som = sound.add(chave);
     let voltas = 0;
     som.on('looped', () => voltas++);
-    som.addMarker({ name: 'laco', start: 0.25, duration: REGIOES[nome], config: { loop: true, volume: 0 } });
+    som.addMarker({ name: 'laco', start: 0.25, duration: REGIOES[nome][versao - 1], config: { loop: true, volume: 0 } });
     som.play('laco');
     const passar = (t, dt) => {
-      const alvo = atual === nome && voltas < VOLTAS ? daMusica() : 0, d = alvo - som.volume, passo = Math.min(dt, 100) / FADE * VOLUME;
+      // `regiao !== esta`: já se passou a outra região; voltando antes do silêncio, a antiga não sobe junto da nova
+      const minha = regiao === esta, quer = minha && atual === nome && voltas < VOLTAS, alvo = quer ? daMusica() : 0, d = alvo - som.volume, passo = Math.min(dt, 100) / FADE * VOLUME;
       if (d) som.setVolume(Math.abs(d) <= passo ? alvo : som.volume + Math.sign(d) * passo);
-      if (som.volume || (atual === nome && voltas < VOLTAS)) return;
+      if (som.volume || quer) return;
       events.off('step', passar);
       som.destroy();
       cache.audio.remove(chave);
       largar();
-      if (atual === nome) musicaRegiao(scene, nome);
+      if (minha && atual === nome) musicaRegiao(scene, nome);
     };
     events.on('step', passar);
   }).catch(largar);

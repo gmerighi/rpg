@@ -61,11 +61,11 @@ def vila(origem):
     frio.save(D / 'cenarios/vila-forja-apagada.webp', quality=86, method=4)
 
 
-def recorte(origem, nome, x, y, espelhar):
-    """Um pedaço de 800x450 do campo (medidas na tela de 1280x720), ampliado: outro ponto da mesma estrada."""
+def recorte(origem, nome, x, y, espelhar, larg=800):
+    """Um pedaço de `larg` x 9/16 do campo (medidas na tela de 1280x720), ampliado: outro ponto do mesmo lugar."""
     im = Image.open(origem).convert('RGB')
     k = im.width / 1280
-    im = im.crop((round(x * k), round(y * k), round((x + 800) * k), round((y + 450) * k))).resize((1280, 720), Image.LANCZOS)
+    im = im.crop((round(x * k), round(y * k), round((x + larg) * k), round((y + larg * 9 / 16) * k))).resize((1280, 720), Image.LANCZOS)
     if espelhar:
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
     im.save(D / f'{nome}.webp', quality=82, method=4)
@@ -74,7 +74,17 @@ def recorte(origem, nome, x, y, espelhar):
 S = R / 'sprites'
 
 
+def ruinas():
+    """As Ruínas (fase 3) e o templo enterrado (fase 4): a arte inteira e dois recortes, o segundo espelhado. Os lugares estão em LUGARES."""
+    for nome, arq, x in (('ruinas', '2-niveis-06-10-ruinas', 0), ('templo', '2b-templo', 160)):  # o do templo foge das covas
+        f = R / f'artes/batalhas/batalha-{arq}.jpeg'
+        yield cenario, f, f'cenarios/{nome}'
+        yield recorte, f, f'cenarios/{nome}-2', x, 150, False, 960
+        yield recorte, f, f'cenarios/{nome}-3', 320, 150, True, 960
+
+
 def tarefas():
+    yield from ruinas()
     for c in HEROIS:
         # as poses dos heróis saem de recortar_roupas.py, em peças
         yield salvar, S / f'armas/{c}-nivel-01.png', f'itens/arma-{c}-1'

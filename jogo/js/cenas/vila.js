@@ -1,6 +1,6 @@
 // Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
-import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, INIMIGOS } from '../dados.js';
-import { jogo, salvar, fimPendente, lugarAtual } from '../progresso.js';
+import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, INIMIGOS } from '../dados.js';
+import { jogo, salvar, fimPendente, lugarAtual, FINS } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { fundo, botao, conversar, trocarCena, entrar } from '../interface.js';
 import { criarHeroi, criarInimigo } from '../combate.js';
@@ -9,6 +9,7 @@ import { clima, botaoSom } from '../som.js';
 import { explorar } from '../partidas.js';
 
 const PERTO = 95;
+const emPe = (t) => INIMIGOS[t].goblin || INIMIGOS[t].osso; // goblins e esqueletos: mais altos e mais afastados que os slimes
 
 export class Vila extends Phaser.Scene {
   constructor() { super('Vila'); }
@@ -19,7 +20,7 @@ export class Vila extends Phaser.Scene {
     explorar();
     this.alvo = null; this.falando = false; this.n = n;
     const amanhecer = n === 'fim';
-    clima(this, n >= ETAPA_FLORESTA ? 'floresta' : amanhecer || jogo.brasas ? 'forja' : 'misterio');
+    clima(this, n >= ETAPA_RUINAS ? 'ruinas' : n >= ETAPA_FLORESTA ? 'floresta' : amanhecer || jogo.brasas ? 'forja' : 'misterio');
     botaoSom(this, L - 205, 50);
     const lugar = this.lugar = amanhecer ? AMANHECER : LUGARES[n];
     // acabada a fase 1, os lugares dela ficam com a luz do amanhecer
@@ -45,8 +46,8 @@ export class Vila extends Phaser.Scene {
     this.pontos.forEach((p) => this.tocavel(p));
 
     if (ETAPAS[jogo.etapa]?.item && !jogo.itemContado) this.contar('item', 'itemContado');
-    if (amanhecer && fimPendente() === 'fim') this.contar('fim', 'fimContado');
-    if (n === ETAPAS.length - 1 && fimPendente() === 'fim2') this.contar('f2-fim', 'fim2Contado');
+    const fim = FINS.find((f) => f.chave === fimPendente());
+    if (fim && n === fim.lugar) this.contar(fim.chave, fim.marca);
   }
 
   async contar(chave, marca) { await this.falar(chave); jogo[marca] = true; salvar(); }
@@ -67,8 +68,10 @@ export class Vila extends Phaser.Scene {
     if (!completo || !etapa || this.n !== etapa.lugar) return;
     const [x, y] = this.lugar.saida;
     const lista = etapa.chefe ? [etapa.chefe.tex] : etapa.luta.inimigos;
-    lista.forEach((t, i) => criarInimigo(this, t, x + (i - (lista.length - 1) / 2) * (INIMIGOS[t].goblin ? 95 : 75), y + (i % 2) * 34, INIMIGOS[t].alt * (INIMIGOS[t].goblin ? 0.95 : 0.8)));
-    const p = { x, y, alt: 110, falta: () => true, agir: () => this.lutar() };
+    lista.forEach((t, i) => criarInimigo(this, t, x + (i - (lista.length - 1) / 2) * (emPe(t) ? 95 : 75), y + (i % 2) * 34, INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8)));
+    // a seta passa por cima de quem for alto
+    const alt = Math.max(110, ...lista.map((t) => INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8)));
+    const p = { x, y, alt, falta: () => true, agir: () => this.lutar() };
     this.pontos.push(p);
     this.tocavel(p);
   }
