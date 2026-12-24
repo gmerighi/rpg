@@ -43,7 +43,7 @@ export const APARAR = { janela: 240, contra: 1 };
 // Onde mirar. `mult`: dano; o efeito de cada parte está em turnos.js. A parte atingida fica fechada até a próxima vez do monstro.
 export const PARTES = {
   cabeca: { nome: 'Cabeça', mult: 0.9, erro: 0.45 }, // chance de o próximo golpe dele errar
-  nucleo: { nome: 'Núcleo', mult: 1 }, // interrompe martelo erguido e fusão, e solta quem foi engolido
+  nucleo: { nome: 'Núcleo', mult: 1 }, // interrompe martelo erguido (não dois seguidos do mesmo slime) e fusão, e solta quem foi engolido
   base: { nome: 'Base', mult: 0.9 }, // joga a vez dele para o fim
 };
 export const FECHADA = 0.5; // com as três fechadas ainda dá para bater, com metade do dano e sem efeito

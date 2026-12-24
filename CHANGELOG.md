@@ -2,6 +2,10 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.4.2 (23/12/2026)
+
+- O Slime Azul ficou mais esperto: acertar o núcleo desfaz um martelo, mas o próximo ele não larga
+
 ## 0.4.1 (23/12/2026)
 
 - Menu de combate novo nas lutas por turnos, com a ordem de quem age

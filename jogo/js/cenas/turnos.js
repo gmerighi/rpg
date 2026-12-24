@@ -76,7 +76,7 @@ export class Turnos extends Phaser.Scene {
     Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, vel: at.vel, usos: at.usos, protecao: at.protecao, casa: { x: u.spr.x, y: u.spr.y } });
     u.rotulo = texto(this, u.casa.x, u.casa.y + 34, '', 19).setDepth(5001);
     if (!u.heroi) { // o golpe anunciado, ao lado do monstro: nome, ícone e o retrato de quem vai receber
-      Object.assign(u, { golpes: at.golpes, fechadas: new Set(), golpe: null, tonto: false, atraso: false, dentro: null });
+      Object.assign(u, { golpes: at.golpes, fechadas: new Set(), golpe: null, tonto: false, atraso: false, dentro: null, firme: false });
       u.aviso = texto(this, u.casa.x + 66, u.casa.y - 16, '', 21, { color: COR.ouro }).setOrigin(0, 0.5).setDepth(5002);
       u.rosto = this.add.image(u.casa.x + 158, u.casa.y - 52, 'retrato-warrior').setDepth(5002);
     }
@@ -235,6 +235,7 @@ export class Turnos extends Phaser.Scene {
     if (!this.livres().includes(g.alvo)) g.alvo = this.livres().sort((a, b) => a.vida - b.vida)[0];
     const alvo = g.alvo, errou = u.tonto && Math.random() < PARTES.cabeca.erro;
     u.tonto = false; g.erguido = false;
+    if (g.id === 'martelo') u.firme = false;
     if (g.id === 'engolir' && this.livres().length < 2) g.id = 'martelo'; // o último de pé não some da luta
     let aparou = false;
     this.toque = null; this.guarda = !errou;
@@ -300,7 +301,8 @@ export class Turnos extends Phaser.Scene {
       if (this.fila.includes(e)) this.fila = [...this.fila.filter((u) => u !== e), e]; else e.atraso = true;
     }
     if (parte === 'nucleo') {
-      if (e.golpe?.erguido) { desfazerMartelo(this, e); e.golpe = null; }
+      // cancela um martelo; o seguinte do mesmo slime sai de qualquer jeito, senão ele nunca bateria
+      if (e.golpe?.erguido && !e.firme) { desfazerMartelo(this, e); e.golpe = null; e.firme = true; }
       if (e.dentro) { e.golpe = null; await this.soltar(e); }
       for (const m of this.vivos(false)) if (m.golpe?.id === 'fusao' && (m === e || m.golpe.par === e)) m.golpe = null;
     }
