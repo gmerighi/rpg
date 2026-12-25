@@ -14,7 +14,7 @@ const CHAVE = 'a-ultima-forja-5', ANTIGAS = ['a-ultima-forja-4', 'a-ultima-forja
 const ALARGOU = 1.45; // quanto o mapa cresceu na largura depois da 0.7.0
 const MAX_BOLSA = 300;
 const FOLGA = 8; // na leitura, o que a conversão ou o conserto manda para a bolsa cheia não se perde
-const BANCAS = { vila: 'banca', ruinas: 'bancaRuinas' }; // onde fica salva a banca de cada cidade
+const BANCAS = { vila: 'banca', ruinas: 'bancaRuinas', mina: 'bancaMina', montanha: 'bancaMontanha', arcana: 'bancaArcana' }; // onde fica salva a banca de cada cidade
 const comum = (id) => ({ id, r: 'comum' });
 // O fim de cada fase: a etapa em que se chega, a conversa (falas.js), a marca salva de que já foi contada e o lugar onde se conta.
 export const FINS = [
@@ -36,6 +36,9 @@ const novo = () => ({
   ouvidas: [], // conversas que revelam a história já ouvidas: nomes em REVELAM (falas.js)
   banca: { itens: [], resta: 0 }, // peças à venda no mercado e quantas vitórias faltam para renovar (0 = renova ao abrir)
   bancaRuinas: { itens: [], resta: 0 }, // a do Pedreiro
+  bancaMina: { itens: [], resta: 0 }, // a do Capataz
+  bancaMontanha: { itens: [], resta: 0 }, // a do Sineiro
+  bancaArcana: { itens: [], resta: 0 }, // a do Padeiro
   vela: false, // a vela da Coveira está acesa: vale na próxima luta contra esqueletos
   // `quadro`: as da taverna que estão à mostra; `ativa`: a aceita, { id, p }; `pessoas`: as dos moradores, { id: { p, feita } }. `p`: o progresso (missoes.js)
   // a lista de outra cidade fica em `missoes[cidade]`, { quadro, ativa }, desde a primeira vez que se abre (listaDe)

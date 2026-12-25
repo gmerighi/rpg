@@ -5,6 +5,7 @@ A dificuldade se mede à parte: node jogo/testes/medir.mjs
 Cada parte abre o próprio navegador com um progresso já montado; até 2 rodam ao mesmo tempo.
 """
 import json
+import re
 import resource
 import shutil
 import sys
@@ -5901,7 +5902,169 @@ def cova(p, pasta, cheio=False):
     t.fechar()
 
 
+# As missões das quatro cidades: quem pede, o título, os passos e o prêmio.
+NOVAS = {'cerveja': ('capataz', ['taverneira'], 150, 90), 'subida': ('sineiro', [], 170, 90), 'fermento': ('padeiro', [], 140, 80),
+         'chamada': ('porteiro', ['aprendiz', 'ferreira', 'fundidor', 'armeira', 'cuteleiro'], 120, 80)}
+LOJAS_NOVAS = {'banca': ('capataz', 'sineiro', 'padeiro'), 'descanso': ('cervejeira', 'hospedeira', 'anfitria', 'cozinheira'),
+               'pocoes': ('cristaleira', 'ervanaria', 'alquimista'), 'ferreiro': ('fundidor', 'armeira', 'cuteleiro')}
+
+
+def pedir(t, quem):
+    return prog(t, f"const x = m.missaoCom('{quem}'); if (x) return [x.id, x.tipo, m.tratar(x)]; return null;")
+
+
+def missoes_cidades_conta(p, pasta):
+    """Cada missão só aparece com duas brasas, conta só o que vale, anda na ordem e paga uma vez."""
+    antigas = ('horta', 'aco', 'carga', 'ronda', 'pintinho', 'cova', 'ferramentas', 'sono', 'vermelho', 'derruba', 'tonico')  # já entregues: ninguém pede outra coisa no meio
+    t = Tela(p, pasta, salvo_08(brasas=1, etapa=12, missoes={'pessoas': {k: {'p': {}, 'feita': True} for k in antigas}}, bandos={'ruinas': [0, 1, 2]}))
+    vencer = lambda inimigos, solta=True, n=7, de_pe=True, **f: t.pg.evaluate(VENCER, [inimigos, solta, n, f, de_pe])['pessoas']
+    donos = [q for q, *_ in NOVAS.values()]
+    assert [pedir(t, q) for q in donos] == [None] * 4
+    prog(t, "m.jogo.brasas = 2; return 0;")
+    assert [pedir(t, q) for q in donos] == [[k, 'pede', None] for k in NOVAS] and [pedir(t, q) for q in donos] == [None] * 4
+    g, h, a, e = 'goblin-scout', 'hopper-goblin', 'green-slime', 'skeleton-warrior'
+    vencer([g], de_pe=False, n=7)  # o bando conta, a rodada não
+    vencer([g, a], n=8, nucleo=2)
+    vencer([e], n=11)
+    v = vencer([g, h], solta=False, n=None, nucleo=4)
+    assert {k: v[k]['p'] for k in NOVAS} == {'cerveja': {}, 'subida': {'bandos': [7]}, 'fermento': {'nucleo': 2}, 'chamada': {}}, v
+    v = vencer([g, h], n=7, nucleo=9)  # as lutas contam antes do passo da Taverneira
+    assert v['cerveja']['p'] == {'lutas': 1} and v['subida']['p'] == {'bandos': [7]} and v['fermento']['p'] == {'nucleo': 6}, v
+    vencer([h], n=9)
+    v = vencer([g], n=10)
+    v = vencer([g], n=8)
+    assert v['cerveja']['p'] == {'lutas': 2} and v['subida']['p'] == {'bandos': [7, 9, 10]}, v
+    assert pedir(t, 'capataz') is None  # falta a Taverneira
+    assert pedir(t, 'taverneira') == ['cerveja', 'passo', None] and pedir(t, 'taverneira') is None
+    ordem = NOVAS['chamada'][1]
+    for i, quem in enumerate(ordem):
+        assert [pedir(t, q) for q in ordem[i + 1:]] == [None] * (4 - i) and pedir(t, 'porteiro') is None, quem
+        assert pedir(t, quem) == ['chamada', 'passo', None]
+    prog(t, "delete m.jogo.missoes.pessoas.aco; return 0;")
+    assert pedir(t, 'aprendiz') == ['aco', 'pede', None]  # quem foi passo ainda pede a dele
+    antes = t.dados()
+    assert [pedir(t, q) for q in donos] == [[k, 'entrega', {'xp': x, 'moedas': m}] for k, (_, _, x, m) in NOVAS.items()]
+    j = t.dados()
+    assert j['moedas'] - antes['moedas'] == 340 and j['xp'] == {**antes['xp'], **{c: antes['xp'][c] + 580 for c in GRUPO}}, j['xp']
+    assert [pedir(t, q) for q in donos] == [None] * 4 and t.dados()['moedas'] == j['moedas']
+    t.fechar()
+
+
+def missoes_cidades_textos(p, pasta):
+    """Falas, textos e nomes iguais aos de cidades.md (quando o documento está na pasta); `depois` só com a forja da cidade acesa."""
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16))
+    d = t.pg.evaluate("""Promise.all(['falas', 'missoes', 'cidades'].map((n) => import(`/js/${n}.js`))).then(([f, m, c]) => ({
+      falas: ['mina', 'montanha', 'arcana', 'vulcao'].flatMap((k) => Object.keys(c.CIDADES[k].moradores).map((q) => [q, f.MORADORES[q].antes, f.MORADORES[q].depois,
+        [0, 1, 2, 3, 4, 5, 6].map((b) => f.falaDe(q, b) === f.MORADORES[q].depois), c.CIDADES[k].forja.brasa])),
+      velhas: [0, 1, 2].map((b) => [f.falaDe('anciao', b), f.falaDe('coveira', b)]),
+      missoes: Object.fromEntries(['cerveja', 'subida', 'fermento', 'chamada'].map((k) => [k, m.MISSOES[k]])) }))""")
+    assert len(d['falas']) == 14
+    for q, antes, depois, quando, brasa in d['falas']:
+        assert quando == [b >= brasa for b in range(7)], (q, quando)
+    assert d['velhas'][0][0].startswith('A colheita') and d['velhas'][1][0].startswith('A forja acordou') and d['velhas'][2][0].startswith('Duas brasas') and d['velhas'][2][1].startswith('Alguém fechou')
+    linhas = [f for m in d['missoes'].values() for lista in (m['pede'], m['entrega'], *[x for _, x in m.get('passos', [])]) for _, f in lista]
+    assert [f for f in linhas if len(f) > 90] == []
+    doc = next((c for c in (JOGO.parent / 'cidades.md', JOGO.parent.parent / 'rpg' / 'cidades.md') if c.exists() and 'quatro cidades abertas' in c.read_text()), None)
+    if doc:
+        texto_doc = doc.read_text().split('## As quatro cidades abertas para visita')[1]
+        for q, antes, depois, *_ in d['falas']:
+            assert f'| {antes} | {depois} |' in texto_doc, q
+        for k, m in d['missoes'].items():
+            assert f'**`{k}`, "{m["nome"]}"**' in texto_doc and f'**+{m["xp"]} XP, +{m["moedas"]} moedas.**' in texto_doc, k
+        # as falas de missão, na ordem e só elas: tudo o que vem entre aspas nas linhas de Pede, Entrega e de cada passo
+        citadas = [f for l in texto_doc.split('### Conta')[0].splitlines() if re.match(r'- (Pede|Entrega|Taverneira|Aprendiz|Ferreira|Fundidor|Armeira|Cuteleiro):', l) for f in re.findall(r'"([^"]+)"', l)]
+        assert sorted(citadas) == sorted(linhas), set(citadas) ^ set(linhas)
+    t.fechar()
+    return 'conferido com o documento' if doc else 'sem o documento'
+
+
+def missoes_cidades_conversa(p, pasta):
+    """Na Mina e na Vila: o pedido com a fala do Anão, o passo da Taverneira e a entrega com o prêmio no saldo."""
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16, ouvidas=list(REVELADO), missoes=SEM_MISSOES))
+    ir = lambda c: (t.pg.evaluate("c => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Cidade', { cidade: c }), 80); }", c), t.cena('Cidade'))
+    fala = lambda q: (t.pg.evaluate("q => { acelerar(4); const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", q), [f for _, f in ouvir_tudo(t)])[1]
+    ir('mina')
+    assert len(fala('capataz')) == 3
+    t.cena('Loja')
+    ir('vila')
+    assert fala('taverneira')[0].startswith('Um barril?')
+    t.cena('Loja')
+    prog(t, "m.jogo.missoes.pessoas.cerveja.p.lutas = 2; m.salvar(); return 0;")
+    ir('mina')
+    antes = t.dados()
+    assert fala('capataz')[0].startswith('Chegou inteiro')
+    t.cena('Loja')
+    assert t.dados()['moedas'] - antes['moedas'] == 90 and t.dados()['missoes']['pessoas']['cerveja']['feita']
+    t.fechar()
+
+
+def missoes_cidades_celular(p, pasta):
+    """No celular deitado: a fala mais longa no balão e a coluna das missões em curso com todas as novas."""
+    novas = {k: {'p': {}, 'feita': False} for k in NOVAS}
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16, missoes={'quadro': ['golpe', 'chao', 'baldes'], 'ativa': {'id': 'golpe', 'p': {}}, 'pessoas': novas}), **CELULAR)
+    t.pg.evaluate("jogo.scene.start('Cidade', { cidade: 'mina' }); 0")
+    t.cena('Cidade')
+    t.pg.wait_for_timeout(500)
+    t.foto('mc-em-curso')
+    longa = t.pg.evaluate("import('/js/missoes.js').then((m) => { const f = ['cerveja', 'subida', 'fermento', 'chamada'].flatMap((k) => [...m.MISSOES[k].pede, ...m.MISSOES[k].entrega]).sort((a, b) => b[1].length - a[1].length)[0]; cena('Cidade').scene.launch('Dialogo', { chave: [f], fim: () => {} }); jogo.scene.bringToTop('Dialogo'); return f[1]; })")
+    t.cena('Dialogo')
+    t.pg.wait_for_timeout(2500)
+    t.foto('mc-fala-longa')
+    t.fechar()
+    return longa
+
+
+def lojas_cidades(p, pasta):
+    """As três bancas só vendem o conjunto 10, são independentes e voltam do salvo; descanso, poção e ferreiro."""
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16, moedas=5000, vida={'warrior': 10}))
+    r = t.pg.evaluate("""Promise.all([import('/js/itens.js'), import('/js/progresso.js'), import('/js/cidades.js')]).then(([i, m, c]) => {
+      const nomes = ['mina', 'montanha', 'arcana'], so10 = nomes.every((n) => Array.from({ length: 200 }, () => i.sortearBanca(n)).flat().every((x) => i.ITENS[x.id].n === 10 && !i.ITENS[x.id].deLoja));
+      const b = nomes.map((n) => m.abrirBanca(n)), tam = b.map((x) => x.length), comprou = m.comprarPeca(b[0][0], 'mina'), alheia = m.comprarPeca(b[1][0], 'arcana');
+      m.jogo.bancaArcana.resta = 2; m.salvar();
+      return [so10, tam, comprou, alheia, [...nomes.map((n) => m.abrirBanca(n).length), m.jogo.banca.itens.length, m.jogo.bancaRuinas.itens.length],
+        ['fundidor', 'armeira', 'cuteleiro'].map((q) => c.lojaAberta(q, 2)), JSON.stringify([m.jogo.bancaMina, m.jogo.bancaMontanha, m.jogo.bancaArcana]) === JSON.stringify((({ bancaMina: x, bancaMontanha: y, bancaArcana: z }) => [x, y, z])(m.lerSalvo()))]; })""")
+    assert r == [True, [6, 6, 6], True, False, [5, 6, 6, 0, 0], [False] * 3, True], r
+    # a vitória conta para todas, e a que zera renova ao abrir
+    assert prog(t, "m.vencer({ xp: 0, solta: true, inimigos: ['green-slime'] }, { herois: [] }); m.vencer({ xp: 0, solta: true, inimigos: ['green-slime'] }, { herois: [] }); return [m.jogo.bancaMina.resta, m.jogo.bancaArcana.resta, m.abrirBanca('arcana').length, m.jogo.bancaArcana.resta];") == [3, 0, 6, 5]
+    abrir = lambda q: (t.pg.evaluate("q => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Loja', { quem: q }), 80); }", q), t.cena('Loja'), t.pg.wait_for_timeout(300))
+    abrir('cervejeira')
+    assert not t.pg.evaluate("cena('Loja').conteudo.list.some((o) => o.list?.some((x) => x.text === 'Lista de Missões'))")
+    antes = t.dados()['moedas']
+    t.clicar(835, 625, 250)
+    assert t.dados()['vida'] == {} and t.dados()['moedas'] < antes
+    abrir('cristaleira')
+    antes = t.dados()
+    t.clicar(1110, 160, 250)
+    assert sum(t.dados()['pocoes'].values()) == sum(antes['pocoes'].values()) + 1 and t.dados()['moedas'] < antes['moedas']
+    for q in LOJAS_NOVAS['ferreiro']:
+        t.pg.evaluate("for (const s of jogo.scene.getScenes(true)) s.scene.stop(); 0")
+        t.pg.wait_for_timeout(80)
+        t.pg.evaluate("q => { jogo.scene.start('Cidade', { cidade: { fundidor: 'mina', armeira: 'montanha', cuteleiro: 'arcana' }[q] }); }", q)
+        t.cena('Cidade')
+        t.pg.evaluate("q => { acelerar(4); const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", q)
+        assert len(ouvir_tudo(t)) == 1
+        t.pg.wait_for_function("() => !cena('Cidade').falando && !jogo.scene.isActive('Loja')", timeout=5000)
+    t.fechar()
+
+
+def lojas_cidades_salvo(p, pasta):
+    """Jogo de antes abre com as bancas novas vazias; banca adulterada é limpa."""
+    t = Tela(p, pasta, salvo_08())
+    j = prog(t, "return JSON.parse(JSON.stringify(m.jogo));")
+    assert [j[k] for k in ('bancaMina', 'bancaMontanha', 'bancaArcana')] == [{'itens': [], 'resta': 0}] * 3
+    t.fechar()
+    t = Tela(p, pasta, salvo_08(bancaMina={'itens': [{'id': 'x', 'r': 'raro'}, {'id': 'mage-escudo-10', 'r': 'lendario'}, {'id': 'mage-escudo-10', 'r': 'raro'}], 'resta': 99},
+                                bancaMontanha='oi', bancaArcana={'itens': 7, 'resta': -1},
+                                missoes={'pessoas': {'subida': {'p': {'bandos': [1, 1, 'a', 500, 2, 3, 4]}}, 'chamada': {'p': {'passo': 40}, 'feita': 'sim'}, 'cerveja': 3}}))
+    j = prog(t, "return JSON.parse(JSON.stringify(m.jogo));")
+    assert j['bancaMina'] == {'itens': [{'id': 'mage-escudo-10', 'r': 'raro'}], 'resta': 0} and j['bancaMontanha'] == j['bancaArcana'] == {'itens': [], 'resta': 0}, j
+    assert j['missoes']['pessoas'] == {'subida': {'p': {'bandos': [1, 2, 3]}, 'feita': False}, 'chamada': {'p': {'passo': 5}, 'feita': False}}, j['missoes']
+    t.fechar()
+
+
 PARTES = {
+    'missoes-cidades-conta': missoes_cidades_conta, 'missoes-cidades-textos': missoes_cidades_textos, 'missoes-cidades-conversa': missoes_cidades_conversa, 'missoes-cidades-celular': missoes_cidades_celular,
+    'lojas-cidades': lojas_cidades, 'lojas-cidades-salvo': lojas_cidades_salvo,
     'cova': cova, 'cova-cheio': partial(cova, cheio=True),
     **{f'torre-{f.__name__[6:]}': f for f in (torre_mapa, torre_flechas, torre_protecao, torre_arqueiro, torre_fogo, torre_anao, torre_vitoria, torre_salvo, torre_nossa, torre_retomar, torre_celular)},
     'elite-sorteio': elite_sorteio, 'elite-luta': elite_luta, 'elite-poses': partial(elite_poses, grupo=['slime-geada', 'slime-glacial', 'goblin-tormenta']),
