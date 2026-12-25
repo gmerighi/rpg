@@ -1,7 +1,7 @@
 // Luta dos chefes, em casas, conforme CHEFES (dados.js): o Slime Vermelho ocupa 2x2, marca o chão e chama reforço na metade da vida;
 // o Goblin Mago ocupa uma casa, atira de longe, se afasta, deixa fogo no chão e chama batedores.
 // O Esqueleto de Duas Mãos ocupa 2x2, gira a espada e investe; o Esqueleto Mago atira fogo azul e tem barreira enquanto os mortos dele estiverem de pé.
-import { HEROIS, INIMIGOS, CAMPO, CHEFES, ETAPAS, lugarDaEtapa, DANO_MESTRE, mestres, alcanceDe, apoiosDe, atributos, rolar, rolarGolpe, ataquesDe, vidaDoChefe, ETAPA_RUINAS } from '../dados.js';
+import { HEROIS, INIMIGOS, CAMPO, CHEFES, ETAPAS, lugarDaEtapa, textoMestre, mestres, alcanceDe, apoiosDe, atributos, rolar, rolarGolpe, ataquesDe, vidaDoChefe, ETAPA_RUINAS } from '../dados.js';
 import { jogo, vencer, condicao, rende, forcaDosMonstros, fotografarLuta, nivelDoHeroi, nivelDoGrupo, emCampo, efeitosDe } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
@@ -75,7 +75,7 @@ export class Tatico extends Phaser.Scene {
     this.nomeChefe = texto(this, 640, 34, this.chefe.nome, 34, { titulo: true, color: COR.ouro }).setDepth(5001);
     this.nomeMarca = texto(this, 640, 102, '', 25, { color: COR.ouro }).setDepth(5001);
     const m = mestres(jogo.abates);
-    if (m) texto(this, 40, 34, `Dano Mestre +${m * DANO_MESTRE * 100}%`, 25, { color: COR.ouro }).setOrigin(0, 0.5).setDepth(5001);
+    if (m) texto(this, 40, 34, `Dano Mestre ${textoMestre(m)}`, 25, { color: COR.ouro }).setOrigin(0, 0.5).setDepth(5001);
     this.bRunico = botao(this, 370, 680, 240, 60, '', () => this.mirarRunico(), { tam: 24 }); // só com três pedras na arma
     this.bFim = botao(this, 1140, 680, 220, 60, 'Fim do turno', () => this.pedirFim(), { tam: 26 });
     this.bDesfazer = botao(this, 120, 600, 180, 60, 'Desfazer', () => this.desfazer(), { tam: 26 });

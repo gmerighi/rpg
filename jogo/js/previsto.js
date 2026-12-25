@@ -13,8 +13,8 @@ export function danoPrevisto(e, golpe, livres, antes = null) {
   return danoEm(alvo, Math.max(1, Math.round(e.atk * cfg.mult))) * (cfg.golpes ?? 1); // as mesmas contas de `rolar` no sorteio do meio
 }
 
-// `x`: o mesmo ponto de partida dos ícones do golpe, em `avisos`.
-export function mostrarPrevisto(scene, e, golpe, x) {
+// `x` e `y`: os mesmos dos ícones do golpe, em `avisos`.
+export function mostrarPrevisto(scene, e, golpe, x, y) {
   const livres = golpe?.alvo ? scene.livres() : [];
   if (!golpe?.alvo || !livres.includes(golpe.alvo)) { e.previsto?.setVisible(false); return; }
   e.previsto ??= texto(scene, 0, 0, '', 26).setDepth(5002);
@@ -23,8 +23,8 @@ export function mostrarPrevisto(scene, e, golpe, x) {
   if (e.previsto.style.color !== cor) e.previsto.setColor(cor);
   // depois do retrato; se passaria da borda com a câmera perto, vai para cima dele
   const meio = x + 188 + e.previsto.width / 2;
-  if (meio + e.previsto.width / 2 > 1190) e.previsto.setPosition(x + 158, e.casa.y - 94);
-  else e.previsto.setPosition(meio, e.casa.y - 52);
+  if (meio + e.previsto.width / 2 > 1190) e.previsto.setPosition(x + 158, y - 42);
+  else e.previsto.setPosition(meio, y);
 }
 
 // O segundo golpe da vez, menor: ícone, retrato e dano, à direita do primeiro. Sem espaço até a borda, vai para baixo do nome.

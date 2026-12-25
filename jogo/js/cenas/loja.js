@@ -230,9 +230,9 @@ export class Loja extends Phaser.Scene {
     const golpe = golpeRunico(pedras);
     [...efeitos, ...(golpe ? [golpe.nome] : [])].forEach((t, i) => this.por(texto(this, 835, 532 + i * 24, t, 22, golpe && i === efeitos.length ? { color: COR.ouro, titulo: true } : {})));
     if (!s.runa) return;
-    tem.forEach((k, i) => this.por(casaItem(this, 495 + i * 90, 652, { lado: 74, img: `runa-${k}`, qtd: jogo.runas[k], cb: () => { s.runa = k; this.desenhar(); } })).focar(k === s.runa));
-    this.linha(938, 630, RUNAS[s.runa].nome, 25, { titulo: true, color: COR.ouro });
-    this.linha(938, 665, efeitoDaRuna(s.runa), 19, { wordWrap: { width: 160 } });
+    tem.forEach((k, i) => this.por(casaItem(this, 495 + i * 80, 652, { lado: 74, img: `runa-${k}`, qtd: jogo.runas[k], cb: () => { s.runa = k; this.desenhar(); } })).focar(k === s.runa));
+    this.linha(866, 624, RUNAS[s.runa].nome, 25, { titulo: true, color: COR.ouro });
+    this.linha(866, 664, efeitoDaRuna(s.runa), 19, { wordWrap: { width: 230 } });
     const b = this.por(botao(this, 1170, 652, 130, 70, 'Encaixar', () => this.feito(encaixar(s.cls, s.runa), 'martelo'), { principal: true, tam: 27 }));
     b.ligar(pedras.length < abertos);
   }

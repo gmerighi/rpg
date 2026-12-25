@@ -567,18 +567,21 @@ export class Turnos extends Phaser.Scene {
   avisos() {
     const g = this.sinais;
     for (const e of this.inimigos) {
-      const v = naVez(e) && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null, x = e.casa.x + e.alt * 0.62 - 60, y = e.casa.y - 52; // acompanha quem cresceu na fusão
+      const v = naVez(e) && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null, x = e.casa.x + e.alt * 0.62 - 60; // acompanha quem cresceu na fusão
+      let y = e.casa.y - 52;
       e.aviso.setVisible(!!a).setX(x + 66); e.rosto.setVisible(!!a?.alvo);
-      mostrarPrevisto(this, e, a, x);
-      mostrarSeguinte(this, g, e, a && e.depois[0], a, x);
       if (a) {
         // o nome que passaria da borda da tela (monstro do meio) quebra em duas linhas, a segunda para baixo
         const { nome } = GOLPES[a.id];
         e.aviso.setText(nome).setY(e.casa.y - 16);
         if (e.aviso.x + e.aviso.width > 1180) e.aviso.setText(nome.replace(/ (?=\S+$)/, '\n')).setY(e.casa.y - 16 + e.aviso.height / 4);
+        // em duas linhas e com outro golpe embaixo, o conjunto sobe para não cair no nome do monstro
+        if (e.aviso.text.includes('\n') && e.depois.length) { y -= 34; e.aviso.y -= 34; }
         g.por(a.id === 'chicote' && (e.base ?? e.tex) === 'blue-slime' ? 'chicote-azul' : a.id, x + 84, y, 50);
-        if (a.alvo) { g.por('alvo', x + 125, y, 26); e.rosto.setX(x + 158).setTexture(`retrato-${a.alvo.cls}`).setDisplaySize(46, 46); }
+        if (a.alvo) { g.por('alvo', x + 125, y, 26); e.rosto.setX(x + 158).setTexture(`retrato-${a.alvo.cls}`).setDisplaySize(46, 46).setY(y); }
       }
+      mostrarPrevisto(this, e, a, x, y);
+      mostrarSeguinte(this, g, e, a && e.depois[0], a, x);
       if (v && e.provocado?.por.vivo) g.por('provocar', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 66, 40);
       if (v && e.escudo) g.por('escudo', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 112, 42);
       if (v && e.tonto) g.por('atordoado', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 20, 44);

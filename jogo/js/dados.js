@@ -114,6 +114,7 @@ export const ABATES = 10, POR_FRAQUEZA = 0.1, CORTE_FORTE = 0.7, DANO_MESTRE = 0
 export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }, { monstros: ['goblin-scout', 'hopper-goblin'] }, { monstros: ['skeleton-warrior', 'temple-guard'] }];
 export const reveladas = (abates, tex) => (INIMIGOS[tex].fracos ?? []).slice(0, Math.floor((abates[INIMIGOS[tex].base ?? tex] ?? 0) / ABATES)); // o elite conta como o base
 export const mestres = (abates) => REGIOES.filter((r) => r.monstros.every((m) => reveladas(abates, m).length === INIMIGOS[m].fracos.length)).length;
+export const textoMestre = (regioes) => `+${Math.round(regioes * DANO_MESTRE * 100)}%`; // arredonda: 3 x 0,05 dá 0,15000000000000002
 // Quanto o golpe rende: o ponto forte corta; a fraqueza já revelada soma, se o golpe acertar nela; o Dano Mestre vale contra chefe.
 export function rendimento(abates, tex, tipo, parte) {
   const m = INIMIGOS[tex], fracos = reveladas(abates, tex);

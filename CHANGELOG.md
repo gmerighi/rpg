@@ -2,6 +2,11 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.10.1 (25/12/2026)
+
+- Corrigido o percentual do Dano Mestre
+- Corrigidos textos sobrepostos na tela de runas e na luta
+
 ## 0.10.0 (25/12/2026)
 
 - Heroína nova: a Sacerdotisa, que cura o grupo e ergue quem caiu

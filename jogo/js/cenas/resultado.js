@@ -1,5 +1,5 @@
 // Vitória: XP, nível e o que caiu na luta.
-import { LUGARES, XP_NIVEL, DANO_MESTRE, nivelDe, iconeDaParte, exclusivoDe } from '../dados.js';
+import { LUGARES, XP_NIVEL, textoMestre, nivelDe, iconeDaParte, exclusivoDe } from '../dados.js';
 import { ITENS, POCAO } from '../itens.js';
 import { RUNAS } from '../runas.js';
 import { casaItem, bau, fumaca, contador } from '../pecas.js';
@@ -69,7 +69,7 @@ export class Resultado extends Phaser.Scene {
       if (que.fraco) this.descoberta(x, que);
       else if (que === 'mestre') {
         icone(this, 'corte', x, 470, 92);
-        texto(this, x, 546, `Dano Mestre\n+${mestre * DANO_MESTRE * 100}%`, 22, { color: COR.ouro, align: 'center' });
+        texto(this, x, 546, `Dano Mestre\n${textoMestre(mestre)}`, 22, { color: COR.ouro, align: 'center' });
       } else if (que === 'item') this.peca(x, ITENS[item.id].img, ITENS[item.id].nome, item.r, exclusivoDe(item.id));
       else if (que === 'pocao') this.peca(x, pocao, POCAO[pocao].nome);
       else if (que === 'runa') this.peca(x, `runa-${runa}`, RUNAS[runa].nome);
