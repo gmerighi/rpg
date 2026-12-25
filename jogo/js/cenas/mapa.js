@@ -43,16 +43,18 @@ export class Mapa extends Phaser.Scene {
     this.livre = livre;
     this.comMusica = m.regioes.filter((r) => r.aberta && chegou(r) && temMusica(r.id)).map((r) => ({ id: r.id, terra: new Phaser.Geom.Polygon(r.terra.flat()) }));
     this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa && !fechado(i) }));
+    // o véu de quem abre antes fica por cima: mapa_mundi.py tira cada um já com as anteriores abertas
+    const ordem = m.regioes.filter((r) => r.etapa).sort((a, b) => a.etapa - b.etapa);
     for (const r of m.regioes) {
       // a estrada que a história ainda não abriu fica sob a névoa; a imagem sai de ferramentas/mapa_mundi.py
-      if (!chegou(r)) this.add.image(r.veu[0], r.veu[1], `veu-${r.id}`).setOrigin(0).setDepth(-5);
+      if (!chegou(r)) this.add.image(r.veu[0], r.veu[1], `veu-${r.id}`).setOrigin(0).setDepth(-5 - ordem.indexOf(r) / 10);
       if (!r.nome) continue;
       const [x, y] = r.cidade;
       const aberta = r.aberta && chegou(r);
-      // a região com "etapa" (as Ruínas) mantém o desenho da cidade depois de aberta; antes, ele fica apagado
+      // a região com "etapa" mantém o desenho da cidade depois de aberta; antes, ele fica apagado
       if (!r.aberta || r.etapa) this.add.image(x, y, `cidade-mapa-${r.id}`).setScale(0.9).setDepth(0).setTint(aberta || !r.etapa ? 0xffffff : 0x77748a);
       // nas Ruínas o nome vai por cima do desenho: embaixo há um lugar da floresta
-      texto(this, x, y + (r.etapa ? -88 : 88), r.nome, 26, { titulo: true, color: aberta ? COR.ouro : '#a79c94' }).setDepth(1);
+      texto(this, x, y + (r.id === 'ruinas' ? -88 : 88), r.nome, 26, { titulo: true, color: aberta ? COR.ouro : '#a79c94' }).setDepth(1);
     }
     for (const p of this.lugares) {
       // os lugares de uma região ainda fechada não aparecem
