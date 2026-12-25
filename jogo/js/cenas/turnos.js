@@ -19,10 +19,11 @@ import { controlesDaSolta, jogarSozinho } from '../solta.js';
 import { DANO_RUNICO, RUNICO, golpeRunico, carregarRunico, runicoPronto, usarRunico } from '../runas.js';
 import { runaDoGolpe } from '../elites.js';
 import { aplicarRunas, soltarRunico, faisca, curar } from '../runico.js';
-import { mostrarPrevisto, mostrarSeguinte } from '../previsto.js';
+import { ATE_ONDE_CABE, mostrarPrevisto, mostrarSeguintes } from '../previsto.js';
 
 const LUGAR_HEROI = { warrior: [430, 270], mage: [240, 350], rogue: [400, 482], dwarf: [230, 575] }; // quem chega depois fica no lugar de quem não veio
 const LUGAR_INIMIGO = [[860, 300], [980, 420], [850, 540]];
+const DESCE_COM_TRES = 18; // com três golpes por monstro, o de baixo desce para os anúncios dele não emendarem nos do meio
 // com quatro (só na emboscada), duas colunas, à direita do leque de comandos; os golpes anunciados vão acima da cabeça de cada um (`acima`)
 const LUGAR_QUATRO = [[875, 300], [1105, 325], [875, 575], [1105, 585]];
 const PERTO_DE_QUATRO = { x: 137, y: 20, zoom: 1.12 }; // com quatro, a câmera chega menos: os anúncios do alto e os da direita têm de caber
@@ -79,7 +80,7 @@ export class Turnos extends Phaser.Scene {
     this.agressivos = !!solta;
     const reforco = this.agressivos && this.luta.inimigos.length <= CARGAS.reforco.ate && mediaEmCampo() >= CARGAS.reforco.nivel;
     this.inimigos = this.luta.inimigos.map((t, i) => {
-      const u = this.completar(criarInimigo(this, t, ...lugares[i]), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * (this.luta.atk ?? 1) * forca.atk });
+      const u = this.completar(criarInimigo(this, t, lugares[i][0], lugares[i][1] + (reforco && i === 2 ? DESCE_COM_TRES : 0)), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * (this.luta.atk ?? 1) * forca.atk });
       u.acima = lugares === LUGAR_QUATRO;
       if (reforco) u.cargas = u.cargasMax = Math.max(u.cargasMax, CARGAS.reforco.cargas);
       this.add.zone(u.casa.x, u.casa.y - u.alt / 2, 180, u.alt + 30).setInteractive({ useHandCursor: true })
@@ -589,22 +590,27 @@ export class Turnos extends Phaser.Scene {
     const g = this.sinais;
     for (const e of this.inimigos) {
       const v = naVez(e) && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null;
-      const x = e.acima ? e.casa.x - 140 : e.casa.x + e.alt * 0.62 - 60; // ao lado (ou acima) da cabeça; acompanha quem cresceu na fusão
+      let x = e.acima ? e.casa.x - 140 : e.casa.x + e.alt * 0.62 - 60; // ao lado (ou acima) da cabeça; acompanha quem cresceu na fusão
+      // por pouco os outros golpes não caberiam ao lado, e embaixo cairiam no vizinho: chega tudo para a esquerda
+      const limite = ATE_ONDE_CABE - (e.previsto?.width ?? 0);
+      if (!e.acima && e.depois.length && x > limite && x - limite < 30) x = limite;
       let y = e.acima ? e.casa.y - e.alt - 26 : e.casa.y - 52;
       e.aviso.setVisible(!!a).setX(x + (e.acima ? 59 : 66)); e.rosto.setVisible(!!a?.alvo);
       if (a) {
         // o nome que passaria da borda da tela (monstro do meio) quebra em duas linhas, a segunda para baixo
         const { nome } = GOLPES[a.id];
         e.aviso.setText(nome).setY(e.acima ? y - 42 : e.casa.y - 16).setScale(1);
-        if (e.acima && e.aviso.width > 128) e.aviso.setScale(128 / e.aviso.width); // o vizinho da direita começa logo ali
-        if (e.aviso.x + e.aviso.width > 1180) e.aviso.setText(nome.replace(/ (?=\S+$)/, '\n')).setY(e.casa.y - 16 + e.aviso.height / 4);
+        // com quatro, o vizinho da direita começa logo ali; com três golpes, o terceiro ocupa a linha do nome
+        const cabe = e.acima ? 128 : e.depois.length > 1 ? 118 : Infinity;
+        if (e.aviso.width > cabe) e.aviso.setScale(cabe / e.aviso.width);
+        if (e.aviso.x + e.aviso.displayWidth > 1180) e.aviso.setText(nome.replace(/ (?=\S+$)/, '\n')).setY(e.casa.y - 16 + e.aviso.height / 4);
         // em duas linhas e com outro golpe embaixo, o conjunto sobe para não cair no nome do monstro
         if (e.aviso.text.includes('\n') && e.depois.length) { y -= 34; e.aviso.y -= 34; }
         g.por(a.id === 'chicote' && (e.base ?? e.tex) === 'blue-slime' ? 'chicote-azul' : a.id, x + 84, y, 50);
         if (a.alvo) { g.por('alvo', x + 125, y, 26); e.rosto.setX(x + 158).setTexture(`retrato-${a.alvo.cls}`).setDisplaySize(46, 46).setY(y); }
       }
       mostrarPrevisto(this, e, a, x, y);
-      mostrarSeguinte(this, g, e, a && e.depois[0], a, x);
+      mostrarSeguintes(this, g, e, a, x);
       if (v && e.provocado?.por.vivo) g.por('provocar', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 66, 40);
       if (v && e.escudo) g.por('escudo', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 112, 42);
       if (v && e.tonto) g.por('atordoado', e.casa.x - e.alt * 0.62 - 16, e.casa.y - 20, 44);

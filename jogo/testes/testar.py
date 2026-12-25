@@ -2648,23 +2648,57 @@ def b_previsto(p, pasta):
     return str(vistos)
 
 
-def b_seguinte(p, pasta):
+# Dos golpes menores de cada monstro (`e.menores`), os que faltam, os que saem da câmera e os que caem num nome ou em outro anúncio.
+MENORES_RUINS = """(quantos) => { const s = cena('Turnos'), v = s.cameras.main.worldView, caixa = (c) => { const r = c.getBounds(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; };
+  const cx = (q, r) => Math.min(q.right, r.right) > Math.max(q.x, r.x) + 2 && Math.min(q.bottom, r.bottom) > Math.max(q.y, r.y) + 5; // 5: a folga vazia em volta da letra
+  const linha = (m) => { const a = caixa(m.rosto), n = caixa(m.dano); return { x: a.x - 35, y: a.y, right: n.right, bottom: a.bottom }; };
+  const out = [];
+  s.inimigos.forEach((e, i) => e.menores.slice(0, quantos).forEach((m, k) => {
+    if (!m.rosto.visible) return out.push([i, k, 'falta']);
+    const q = linha(m); if (q.right > v.right) out.push([i, k, 'borda', q.right, v.right]);
+    s.inimigos.forEach((o, j) => { for (const [n, c] of [['nome', o.rotulo], ['golpe', o.aviso], ...(o !== e ? [['retrato', o.rosto], ['dano', o.previsto]] : [])]) if (c?.visible && cx(q, caixa(c))) out.push([i, k, n, j, q, caixa(c)]);
+      if (o !== e && cx(q, { x: o.casa.x - o.alt * 0.4, right: o.casa.x + o.alt * 0.4, y: o.casa.y - o.alt * 0.9, bottom: o.casa.y })) out.push([i, k, 'corpo', j, q]);
+      o.menores.forEach((w, z) => { if (w !== m && w.rosto.visible && cx(q, linha(w))) out.push([i, k, 'menor', j, z, q, linha(w)]); }); });
+  }));
+  return out; }"""
+
+
+def b_seguinte(p, pasta, grupos=(['skeleton-warrior'] * 3,)):
     """O segundo golpe da vez não cai em cima do nome do monstro nem sai da tela, com o menu aberto e fechado."""
     t = com_runas(p, pasta, etapa=16)
     ruins = []
-    for grupo in (['skeleton-warrior'] * 2, ['skeleton-warrior'] * 3, ['temple-guard'] * 2):
+    for grupo in grupos:
         solta(t, grupo)
         t.pg.wait_for_timeout(900)
         for menu in (True, False):
             for com_alvo in (False, True):
-                r = t.pg.evaluate("""([menu, alvo]) => new Promise((ok) => { const s = cena('Turnos'); if (!menu) s.esconder();
-              s.inimigos.forEach((e) => { const osso = e.tex === 'skeleton-warrior', golpe = Object.keys(e.golpes ?? {}).length ? e.golpes : []; e.golpe = osso && !alvo ? { id: 'escudo' } : { id: osso ? 'espadada' : golpe[0], alvo: s.herois[0] }; e.depois = [{ id: osso ? 'espadada' : golpe[0], alvo: s.herois[0] }]; });
-              s.time.delayedCall(900, () => { const v = s.cameras.main.worldView; ok(s.inimigos.map((e, i) => { const a = e.rosto2.getBounds(), n = e.previsto2.getBounds(), q = { x: a.x - 35, y: a.y, right: n.right, bottom: a.bottom };
-                const bate = s.inimigos.some((o) => { return [o.rotulo, o.aviso, ...(o !== e ? [o.rosto2, o.previsto2, o.rosto, o.previsto] : [])].filter((c) => c?.visible).some((c) => { const r = c.getBounds(); return Math.min(q.right, r.right) > Math.max(q.x, r.x) && Math.min(q.bottom, r.bottom) > Math.max(q.y, r.y) + 5; }); }); // 5: a folga vazia em volta da letra
-                return e.rosto2.visible && !bate && q.right <= v.right ? null : [i, q, e.rotulo.text, e.rosto2.visible, v.right]; }).filter(Boolean)); }); })""", [menu, com_alvo])
+                t.pg.evaluate("""([menu, alvo]) => { const s = cena('Turnos'); if (!menu) s.esconder();
+              s.inimigos.forEach((e) => { const osso = e.tex === 'skeleton-warrior'; e.golpe = osso && !alvo ? { id: 'escudo' } : { id: osso ? 'espadada' : 'montante', alvo: s.herois[0] }; e.depois = [{ id: osso ? 'espadada' : 'montante', alvo: s.herois[0] }]; }); }""", [menu, com_alvo])
+                t.pg.wait_for_timeout(900)
                 t.foto(f'b-seguinte-{grupo[0]}-{len(grupo)}-{int(menu)}{int(com_alvo)}')
-                ruins += [(grupo, menu, com_alvo, x) for x in r]
+                ruins += [(grupo, menu, com_alvo, x) for x in t.pg.evaluate(MENORES_RUINS, 1)]
     assert not ruins, ruins
+    t.fechar()
+
+
+def agressivo_terceiro(p, pasta, nome='', grupos=((['skeleton-warrior'] * 3, ['espadada'] * 3), (['blue-slime'] * 3, ['martelo', 'chicote', 'chicote'])), **ctx):
+    """Com três ações, os três golpes ficam anunciados, sem cair em nome nem em outro anúncio; o vermelho soma os que vêm antes."""
+    t = com_runas(p, pasta, etapa=16, xp=todos(1950)) if not ctx else Tela(p, pasta, salvo(versao=5, etapa=16, xp=todos(1950), torre='aberta'), **ctx)
+    ruins = []
+    for grupo, golpes in grupos:
+        solta(t, grupo)
+        assert t.pg.evaluate("cena('Turnos').inimigos.map((u) => u.cargasMax)") == [3] * 3
+        for menu in (True, False):
+            t.pg.evaluate("""([menu, ids]) => { const s = cena('Turnos'); if (!menu) s.esconder(); for (const h of s.herois) h.vida = h.max = 900;
+              s.inimigos.forEach((e) => { [e.golpe, ...e.depois] = ids.map((id) => ({ id, alvo: s.herois[0] })); }); }""", [menu, golpes])
+            t.pg.wait_for_timeout(900)
+            t.foto(f'terceiro{nome}-{grupo[0]}-{int(menu)}')
+            ruins += [(grupo[0], menu, x) for x in t.pg.evaluate(MENORES_RUINS, 2)]
+    assert not ruins, ruins
+    # a vida que aguenta dois golpes e não três: só o terceiro fica vermelho
+    cores = t.pg.evaluate("""() => new Promise((ok) => { const s = cena('Turnos'), h = s.herois[0], e = s.inimigos[0]; [e.golpe, ...e.depois] = [1, 2, 3].map(() => ({ id: e.golpes.includes('martelo') ? 'chicote' : 'espadada', alvo: h }));
+      s.time.delayedCall(80, () => { h.vida = Number(e.previsto.text) * 2 + 1; s.time.delayedCall(80, () => ok([e.previsto, ...e.menores.map((m) => m.dano)].map((c) => c.style.color === '#ff5a4a'))); }); })""")
+    assert cores == [False, False, True], cores
     t.fechar()
 
 
@@ -5683,7 +5717,7 @@ def elite_poses(p, pasta, grupo):
     "Cada pose do elite na escala do corpo parado, a mesma do monstro base: armando, batendo, levando dano e caído."
     t = com_runas(p, pasta)
     solta(t, grupo)
-    t.pg.evaluate("(() => { const s = cena('Turnos'); s.esconder(); s.avisos = () => {}; s.sinais.limpar(); s.inimigos.forEach((e) => { e.aviso.setVisible(false); e.rosto.setVisible(false); e.previsto?.setVisible(false); e.rosto2?.setVisible(false); e.previsto2?.setVisible(false); }); })(); 0")
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.esconder(); s.avisos = () => {}; s.sinais.limpar(); s.inimigos.forEach((e) => { e.aviso.setVisible(false); e.rosto.setVisible(false); e.previsto?.setVisible(false); e.menores?.forEach((m) => { m.rosto.setVisible(false); m.dano.setVisible(false); }); }); })(); 0")
     medir = """([pose]) => import('/js/combate.js').then((c) => cena('Turnos').inimigos.map((e) => {
       const p = pose === 'armar' && e.tex === 'saltador-trovao' ? 'agachar' : pose === 'caido' && e.tex.startsWith('slime') ? 'dano' : pose;
       c.posar(e, p); return [window.pose(e) === `${e.tex}-${p}`, Math.abs(e.spr.scaleY / e.esc - 1) < 0.08]; }))"""
@@ -6423,7 +6457,7 @@ def agressivo_cargas(p, pasta):
 
 # O que os golpes anunciados de um monstro cobrem: dos outros, o corpo, o nome e os anúncios; e o que passa da borda do que a câmera mostra.
 COBERTOS = """(() => { const s = cena('Turnos'), v = s.cameras.main.worldView, cx = (a, b) => Math.min(a.right, b.right) - Math.max(a.x, b.x) > 6 && Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y) > 6;
-  const anuncios = (e) => [e.aviso, e.rosto, e.previsto, e.rosto2, e.previsto2].filter((c) => c?.visible).map((c) => c.getBounds());
+  const anuncios = (e) => [e.aviso, e.rosto, e.previsto, ...(e.menores ?? []).flatMap((m) => [m.rosto, m.dano])].filter((c) => c?.visible).map((c) => c.getBounds());
   const corpo = (e) => ({ x: e.casa.x - e.alt * 0.4, right: e.casa.x + e.alt * 0.4, y: e.casa.y - e.alt * 0.9, bottom: e.casa.y });
   const out = [];
   for (const e of s.vivos(false)) for (const a of anuncios(e)) {
@@ -6479,6 +6513,8 @@ PARTES = {
     **{f'emboscada-{f.__name__[10:]}': f for f in (emboscada_ordem, emboscada_aviso, emboscada_sorteio, emboscada_mapa, emboscada_regioes, emboscada_retomar, emboscada_fuga, emboscada_vitoria)},
     'agressivo-golpes': agressivo_golpes, 'agressivo-cargas': agressivo_cargas,
     'emboscada-fotos': emboscada_fotos, 'emboscada-fotos-2': partial(emboscada_fotos, grupo=['goblin-scout', 'hopper-goblin', 'blue-slime', 'green-slime'], nome='mistos'),
+    'agressivo-terceiro': agressivo_terceiro, 'agressivo-terceiro-2': partial(agressivo_terceiro, nome='-b', grupos=((['temple-guard'] * 3, ['montante', 'varrida', 'varrida']), (['goblin-scout'] * 3, ['facada'] * 3))),
+    'agressivo-terceiro-celular': partial(agressivo_terceiro, nome='-celular', **CELULAR),
     'emboscada-celular': partial(emboscada_fotos, nome='celular', **CELULAR),
     'emboscada-celular-2': partial(emboscada_fotos, grupo=['blue-slime'] * 4, nome='azuis', **CELULAR),  # o nome de golpe mais comprido
     'missoes-cidades-conta': missoes_cidades_conta, 'missoes-cidades-textos': missoes_cidades_textos, 'missoes-cidades-conversa': missoes_cidades_conversa, 'missoes-cidades-celular': missoes_cidades_celular,
@@ -6526,7 +6562,7 @@ PARTES = {
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'aparar-janelas': partial(aparar, janelas=True), 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes, 'pocoes-chefe': pocoes_chefe,
-    'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-seguinte': b_seguinte, 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
+    'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-seguinte': b_seguinte, 'b-seguinte-dois': partial(b_seguinte, grupos=(['skeleton-warrior'] * 2,)), 'b-seguinte-guardas': partial(b_seguinte, grupos=(['temple-guard'] * 2,)), 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'voltar': voltar, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'turnos-apoio': turnos_apoio, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 

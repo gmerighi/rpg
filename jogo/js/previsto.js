@@ -5,12 +5,15 @@ import { prepara } from './monstros.js';
 import { texto } from './interface.js';
 
 // `livres`: quantos heróis o monstro pode atingir (com um só, o engolir vira martelo, como em turnos.js).
-// `antes`: o golpe que sai primeiro na mesma vez; no mesmo herói, o chicote já derrubou a defesa e o ácido já abriu a guarda.
-export function danoPrevisto(e, golpe, livres, antes = null) {
+// `antes`: os golpes que saem primeiro na mesma vez; no mesmo herói, o chicote já derrubou a defesa e o ácido já abriu a guarda.
+export function danoPrevisto(e, golpe, livres, antes = []) {
   const cfg = GOLPES[golpe.id === 'engolir' && livres < 2 ? 'martelo' : golpe.id];
-  const alvo = { ...golpe.alvo }, mesmo = antes?.alvo === golpe.alvo;
-  if (golpe.id === 'chicote' || (mesmo && antes.id === 'chicote')) alvo.defendendo = false; // o chicote derruba a defesa antes
-  if (mesmo && antes.id === 'acido' && !alvo.defendendo) alvo.acido = true;
+  const alvo = { ...golpe.alvo };
+  if (golpe.id === 'chicote') alvo.defendendo = false; // o chicote derruba a defesa antes
+  for (const { id } of antes.filter((a) => a.alvo === golpe.alvo)) {
+    if (id === 'chicote') alvo.defendendo = false;
+    if (id === 'acido' && !alvo.defendendo) alvo.acido = true;
+  }
   return danoEm(alvo, Math.max(1, Math.round(e.atk * cfg.mult))) * (cfg.golpes ?? 1); // as mesmas contas de `rolar` no sorteio do meio
 }
 
@@ -28,21 +31,28 @@ export function mostrarPrevisto(scene, e, golpe, x, y) {
   else e.previsto.setPosition(meio, y);
 }
 
-// O segundo golpe da vez, menor: ícone, retrato e dano, à direita do primeiro. Sem espaço até a borda, vai para baixo do nome.
-// Com os golpes anunciados acima da cabeça (`e.acima`), vai à direita do nome, por cima do primeiro.
-export function mostrarSeguinte(scene, sinais, e, golpe, antes, x) {
-  e.rosto2 ??= scene.add.image(0, 0, 'retrato-warrior').setDepth(5002);
-  e.previsto2 ??= texto(scene, 0, 0, '', 21).setOrigin(0, 0.5).setDepth(5002);
-  const livres = golpe?.alvo ? scene.livres() : [], mira = !!golpe?.alvo && livres.includes(golpe.alvo);
-  e.rosto2.setVisible(mira); e.previsto2.setVisible(mira);
-  if (!golpe) return;
-  const largo = e.previsto?.visible ? e.previsto.width : 0, ao = x + 192 + largo, cabe = ao + 100 < 1194;
-  const x0 = e.acima ? e.aviso.x + e.aviso.displayWidth + 4 : cabe ? ao : x + 66, y = e.acima ? e.aviso.y : cabe ? e.casa.y - 50 : e.aviso.y + e.aviso.height / 2 + 15;
-  sinais.por(golpe.id === 'chicote' && (e.base ?? e.tex) === 'blue-slime' ? 'chicote-azul' : golpe.id, x0 + 18, y, 34);
-  if (!mira) return;
-  // o que só se prepara nesta vez não soma com o de antes: o golpe dele cai na seguinte
-  const dano = danoPrevisto(e, golpe, livres.length, antes), soma = dano + (!prepara(golpe) && antes.alvo === golpe.alvo ? danoPrevisto(e, antes, livres.length) : 0), cor = soma >= golpe.alvo.vida ? '#ff5a4a' : COR.osso;
-  e.rosto2.setPosition(x0 + 53, y).setTexture(`retrato-${golpe.alvo.cls}`).setDisplaySize(32, 32);
-  e.previsto2.setPosition(x0 + 73, y).setText(String(dano));
-  if (e.previsto2.style.color !== cor) e.previsto2.setColor(cor);
+// O maior `x` com que os outros golpes ainda cabem ao lado do primeiro, sem contar a largura do dano dele.
+export const ATE_ONDE_CABE = 901;
+// Os outros golpes da vez, menores: ícone, retrato e dano, à direita do primeiro. Sem espaço até a borda, vão para baixo do nome.
+// Com os golpes anunciados acima da cabeça (`e.acima`), o segundo vai à direita do nome, por cima do primeiro. O terceiro fica embaixo do segundo.
+export function mostrarSeguintes(scene, sinais, e, primeiro, x) {
+  const golpes = primeiro ? [primeiro, ...e.depois] : [], livres = primeiro ? scene.livres() : [];
+  e.menores ??= [0, 1].map(() => ({ rosto: scene.add.image(0, 0, 'retrato-warrior').setDepth(5002), dano: texto(scene, 0, 0, '', 21).setOrigin(0, 0.5).setDepth(5002) }));
+  const largo = e.previsto?.visible ? e.previsto.width : 0, ao = x + 192 + largo, cabe = x <= ATE_ONDE_CABE - largo;
+  e.menores.forEach(({ rosto, dano: conta }, k) => {
+    const golpe = golpes[k + 1], mira = !!golpe?.alvo && livres.includes(golpe.alvo);
+    rosto.setVisible(mira); conta.setVisible(mira);
+    if (!golpe) return;
+    const x0 = e.acima ? e.aviso.x + e.aviso.displayWidth + 4 : cabe ? ao : x + 66 + k * 20; // embaixo, o terceiro sai de cima do nome do monstro
+    const y = (e.acima ? e.aviso.y : cabe ? e.casa.y - (golpes.length > 2 ? 42 : 50) : e.aviso.y + e.aviso.displayHeight / 2 + 15) + k * 32;
+    sinais.por(golpe.id === 'chicote' && (e.base ?? e.tex) === 'blue-slime' ? 'chicote-azul' : golpe.id, x0 + 18, y, 34);
+    if (!mira) return;
+    // o que só se prepara nesta vez não soma com os de antes: o golpe dele cai na seguinte
+    const antes = golpes.slice(0, k + 1), dano = danoPrevisto(e, golpe, livres.length, antes);
+    const soma = dano + (prepara(golpe) ? 0 : antes.reduce((n, g, i) => n + (g.alvo === golpe.alvo ? danoPrevisto(e, g, livres.length, antes.slice(0, i)) : 0), 0));
+    rosto.setPosition(x0 + 53, y).setTexture(`retrato-${golpe.alvo.cls}`).setDisplaySize(32, 32);
+    conta.setPosition(x0 + 73, y).setText(String(dano));
+    const cor = soma >= golpe.alvo.vida ? '#ff5a4a' : COR.osso;
+    if (conta.style.color !== cor) conta.setColor(cor);
+  });
 }
