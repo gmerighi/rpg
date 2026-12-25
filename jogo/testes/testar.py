@@ -94,8 +94,12 @@ class Mudo(SimpleHTTPRequestHandler):
         pass
 
 
+# As missões dos moradores já entregues: quem não testa missão encontra cada um com a fala de sempre.
+SEM_MISSOES = {'pessoas': {k: {'p': {}, 'feita': True} for k in ('horta', 'aco', 'carga', 'ronda', 'pintinho')}}
+
+
 def salvo(**k):
-    base = dict(versao=1, intro=True, grupo=GRUPO, xp=0, etapa=0, itens=[], armas={}, itemContado=True, fimContado=True, dificuldade='facil')  # fácil: os monstros com a vida e o ataque da tabela
+    base = dict(missoes=SEM_MISSOES, versao=1, intro=True, grupo=GRUPO, xp=0, etapa=0, itens=[], armas={}, itemContado=True, fimContado=True, dificuldade='facil')  # fácil: os monstros com a vida e o ataque da tabela
     return json.dumps({**base, **k})
 
 
@@ -1367,11 +1371,11 @@ def lojas(p, pasta):
     loja('taverneira')
     t.foto('l1-taverna')
     assert pagos() == [[True, 20]]
-    t.clicar(835, 625, 300)
+    t.clicar(640, 625, 300)
     j = t.pg.evaluate(ler)
     assert (j['moedas'], j['vida'], j['mp']) == (480, {}, {}), j
     assert pagos() == [[False, 20]], 'todos cheios'
-    t.clicar(835, 625, 200)
+    t.clicar(640, 625, 200)
     assert t.pg.evaluate(ler)['moedas'] == 480
     prog("m.jogo.moedas = 19; m.jogo.vida = { mage: 1 };")
     loja('taverneira')
@@ -2642,7 +2646,7 @@ def a_retomar(p, pasta):
     pocoes = lambda: t.dados()['pocoes']['pocao-mana']
     t.ir('Turnos')
     antes = t.pg.evaluate(NA_LUTA)
-    assert antes[:2] == [40, 6] and t.dados()['luta'] == {'solta': None, 'vida': {'warrior': 40}, 'mp': {'mage': 6}, 'pocoes': t.dados()['pocoes'], 'moedas': t.dados()['moedas']}, t.dados()
+    assert antes[:2] == [40, 6] and t.dados()['luta'] == {'solta': None, 'vida': {'warrior': 40}, 'mp': {'mage': 6}, 'pocoes': t.dados()['pocoes'], 'moedas': t.dados()['moedas'], 'vela': False}, t.dados()
     t.pg.evaluate(GASTAR)
     t.pg.wait_for_function(f"() => JSON.parse(localStorage.getItem('{SALVO}')).pocoes['pocao-mana'] === 1", timeout=3000)
     reabrir('Turnos')
@@ -3613,7 +3617,301 @@ def conversas_celular_coveira(p, pasta):
     t.fechar()
 
 
+RUINAS_MORA = ['boticaria', 'coveira', 'estalajadeiro', 'ferreira', 'pedreiro']
+
+
+def salvo_08(**k):
+    return salvo(**{'versao': 4, 'etapa': 9, 'brasas': 1, 'xp': 1500, 'moedas': 500, 'mapaLargo': True, 'mapa': [566, 520], 'ouvidas': list(REVELADO), 'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True, **k})
+
+
+def ruinas_cidade(p, pasta, quem=('estalajadeiro', 'ferreira'), brasas=1):
+    """A cidade das Ruínas: entra-se pelo desenho no mapa; noite, mortos e forja fria até a segunda brasa; cada morador atende e devolve à mesma cidade."""
+    t = Tela(p, pasta, salvo_08(brasas=brasas, etapa=9 if brasas == 1 else 16))
+    t.ir('Mapa')
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; })()")
+    t.clicar(*t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main.worldView; return [566 - c.x, 440 - c.y]; })()"), 30)
+    t.cena('Cidade', 6000)
+    t.pg.wait_for_timeout(500)
+    t.foto(f'd{brasas}-ruinas')
+    v = t.pg.evaluate("""(() => { const s = cena('Cidade'), tem = (k) => s.children.list.filter((o) => o.texture?.key.startsWith(k)).length;
+      return { qual: s.qual, quem: s.pontos.map((p) => p.quem).sort(), acesa: tem('cidade-ruinas-forja-acesa'), mortos: tem('skeleton-warrior'),
+        longe: s.pontos.filter((p) => { const u = s.caminho(p.x, p.y).at(-1); return !s.livre(p.x, p.y) || !u || Math.hypot(u.x - p.x, u.y - p.y) > 20; }).map((p) => p.quem),
+        mortosNoChao: s.cfg.mortos.every(([x, y]) => s.livre(x * s.cfg.escala, y * s.cfg.escala)) }; })()""")
+    assert v == {'qual': 'ruinas', 'quem': RUINAS_MORA, 'acesa': int(brasas == 2), 'mortos': 3 if brasas == 1 else 0, 'longe': [], 'mortosNoChao': True}, v
+    falas = t.pg.evaluate("import('/js/falas.js').then((m) => m.MORADORES)")
+    for q in quem:
+        fala, titulo = falas[q]['antes' if brasas == 1 else 'segunda'], {'estalajadeiro': 'Estalagem', 'boticaria': 'Tenda', 'pedreiro': 'Mercado', 'ferreira': 'Ferreira', 'coveira': 'Capela'}[q]
+        falar_com(t, q)
+        if q == 'ferreira' and brasas == 1:  # forja fria: só conversa
+            assert ouvir_tudo(t) == [(falas[q]['nome'], fala)]
+            assert t.pg.evaluate("ativa('Cidade')")
+            continue
+        textos = textos_da_loja(t, q)
+        assert fala in textos and titulo in textos, textos
+        t.pg.evaluate("acelerar(1)")
+        t.clicar(1170, 42)
+        t.cena('Cidade')
+        assert t.pg.evaluate("q => { const s = cena('Cidade'), p = s.pontos.find((o) => o.quem === q); return [s.qual, s.passeio.dist(p) < 95]; }", q) == ['ruinas', True], q
+    t.fechar()
+
+
+def ruinas_cidade_fechada(p, pasta):
+    """Antes da etapa 8 o desenho das Ruínas não abre; perder uma luta leva à vila, mesmo vindo das Ruínas."""
+    t = Tela(p, pasta, salvo_08(etapa=7, mapa=[566, 555]))
+    t.ir('Mapa')
+    assert t.pg.evaluate("cena('Mapa').paradas.filter((x) => x.cidade).length") == 0
+    t.fechar()
+    t = Tela(p, pasta, salvo_08())
+    t.pg.evaluate("jogo.scene.start('Cidade', { cidade: 'ruinas' })")
+    t.cena('Cidade')
+    t.clicar(90, 50)
+    t.cena('Grupo')
+    t.pg.wait_for_timeout(300)
+    t.clicar(1170, 60)
+    t.cena('Cidade')
+    assert t.pg.evaluate("cena('Cidade').qual") == 'ruinas'
+    t.pg.wait_for_timeout(300)
+    t.ir('Turnos')
+    t.pg.evaluate(CAIR)
+    t.pg.wait_for_timeout(700)
+    t.clicar(820, 430, 700)
+    t.cena('Cidade')
+    assert t.pg.evaluate("cena('Cidade').qual") == 'vila'
+    t.fechar()
+
+
+def ruinas_vela(p, pasta):
+    """A vela: paga uma vez, e contra slimes não se gasta."""
+    t = Tela(p, pasta, salvo_08())
+    t.pg.evaluate("jogo.scene.start('Loja', { quem: 'coveira' })")
+    t.cena('Loja')
+    t.pg.wait_for_timeout(300)
+    for _ in range(2):  # o segundo toque não cobra de novo
+        t.clicar(835, 610, 250)
+    assert t.dados()['vela'] is True and t.dados()['moedas'] == 470, t.dados()
+    t.pg.evaluate("import('/js/dados.js').then((m) => jogo.scene.start('Turnos', { solta: m.lutaSolta(['green-slime']) }))")
+    t.cena('Turnos')
+    assert t.dados()['vela'] is True and not t.pg.evaluate("cena('Turnos').vela")
+    t.fechar()
+
+
+def ruinas_vela_luta(p, pasta):
+    """Com a vela, esqueleto que cai não se levanta; ela se gasta na luta, e fechar o jogo no meio a devolve."""
+    t = Tela(p, pasta, salvo_08(vela=True))
+    t.ir('Turnos')
+    v = t.pg.evaluate("(() => { const s = cena('Turnos'); return [s.vela, s.inimigos.some((e) => e.levanta), s.children.list.some((o) => o.texture?.key === 'vela')]; })()")
+    assert v == [True, False, True] and t.dados()['vela'] is False, v
+    t.foto('d-vela-luta')
+    # cai um esqueleto com golpe de corte no peito, que sem a vela o deixaria se levantar
+    t.pg.evaluate("(async () => { const s = cena('Turnos'), e = s.inimigos[0]; await s.golpearMonstro(e, 9999, 'corte', 'nucleo'); s.esconder(); await s.encerrar(); })()")
+    assert t.pg.evaluate("[cena('Turnos').inimigos[0].vivo, cena('Turnos').inimigos[0].caido]") == [False, False]
+    assert prog(t, "m.retomarLuta(); return m.jogo.vela;") is True
+    t.fechar()
+
+
+def ruinas_sem_vela(p, pasta):
+    """Sem a vela, todo esqueleto ainda se levanta."""
+    t = Tela(p, pasta, salvo_08())
+    t.ir('Turnos')
+    assert t.pg.evaluate("cena('Turnos').inimigos.every((e) => e.levanta)")
+    t.fechar()
+
+
+def ruinas_lojas(p, pasta):
+    """As armas da Ferreira só se compram; a banca do Pedreiro é só do conjunto 10 e não se mistura com a da vila."""
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16))
+    t.pg.evaluate("jogo.scene.start('Loja', { quem: 'ferreira' })")
+    t.cena('Loja')
+    t.pg.wait_for_timeout(300)
+    t.clicar(1110, 228, 250)
+    j = t.dados()
+    assert j['moedas'] == 350 and j['bolsa'][0] == {'id': 'espada-ruinas', 'r': 'comum'}, j['bolsa'][:2]
+    t.clicar(630, 140, 250)  # Melhorar
+    t.clicar(1110, 165, 250)
+    assert t.dados()['moedas'] == 300 and t.dados()['veste']['warrior']['arma']['m'] == 1
+    r = t.pg.evaluate("""Promise.all([import('/js/itens.js'), import('/js/progresso.js')]).then(([i, m]) => {
+      const vistos = new Set(); for (let k = 0; k < 6000; k++) vistos.add(i.sortearItem().id); for (let k = 0; k < 600; k++) i.sortearBanca().forEach((x) => vistos.add(x.id));
+      const ruinas = m.abrirBanca('ruinas'), vila = m.abrirBanca('vila'), n = ruinas.length;
+      const so10 = Array.from({ length: 200 }, () => i.sortearBanca('ruinas')).flat().every((x) => i.ITENS[x.id].n === 10);
+      return [i.ARMAS_DE_LOJA.length, i.ARMAS_DE_LOJA.some((id) => vistos.has(id)), so10, n, m.comprarPeca(vila[0], 'ruinas'), m.comprarPeca(ruinas[0], 'ruinas'), m.jogo.bancaRuinas.itens.length, m.jogo.banca.itens.length, m.comprarArma('espadao')]; })""")
+    assert r == [4, False, True, 6, False, True, 5, 6, False], r
+    t.fechar()
+
+
+VENCER = """([inimigos, solta, n, feitos, dePe]) => import('/js/progresso.js').then((m) => { m.fotografarLuta(solta ? { n, grupo: inimigos } : null);
+  for (const [k, v] of Object.entries(feitos)) for (let i = 0; i < v; i++) m.marcar(k);
+  m.vencer({ xp: 0, solta, inimigos }, { herois: m.jogo.grupo.map((cls, i) => ({ cls, vivo: dePe || i > 0, vida: 10, max: 60, mp: 5 })) }); return JSON.parse(JSON.stringify(m.jogo.missoes)); })"""
+
+
+def missoes_moradores(p, pasta):
+    """Pedir, contar só o que vale e entregar: horta, aço, carga e ronda."""
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16, missoes={}))
+    vencer = lambda inimigos, solta=True, n=0, de_pe=True, **f: t.pg.evaluate(VENCER, [inimigos, solta, n, f, de_pe])['pessoas']
+    pede = lambda q: prog(t, f"const x = m.missaoCom('{q}'); if (x) return [x.id, x.tipo, m.tratar(x)]; return null;")
+    vencer(['green-slime'])  # antes de aceitar não conta
+    assert pede('mercadora') == ['carga', 'pede', None] and pede('mercadora') is None
+    assert pede('guarda') == ['ronda', 'pede', None] and pede('aprendiz') == ['aco', 'pede', None] and pede('campones') == ['horta', 'pede', None]
+    g, a = 'goblin-scout', 'green-slime'
+    vencer([g], de_pe=False)
+    vencer([g], solta=False)
+    vencer([g, a])
+    v = vencer([a], n=3, nucleo=3)
+    assert v['carga']['p'] == {} and v['ronda']['p'] == {'bandos': [3]} and v['aco']['p'] == {'nucleo': 3} and v['horta']['p'] == {'lutas': 1}, v
+    v = vencer([a], n=3, nucleo=20)  # o mesmo bando não conta de novo, e nada passa do alvo
+    assert v['ronda']['p'] == {'bandos': [3]} and v['aco']['p'] == {'nucleo': 8} and v['horta']['p'] == {'lutas': 2}, v
+    for n in (1, 2, 4, 5):
+        v = vencer([a], n=n)
+    assert v['ronda']['p'] == {'bandos': [3, 1, 2, 4]}, v
+    for _ in range(3):
+        vencer([g, g])
+    xp, moedas = t.dados()['xp'], t.dados()['moedas']
+    assert [pede(q) for q in ('mercadora', 'guarda', 'aprendiz', 'campones')] == [['carga', 'entrega', {'xp': 100, 'moedas': 80}], ['ronda', 'entrega', {'xp': 90, 'moedas': 60}],
+                                                                              ['aco', 'entrega', {'xp': 70, 'moedas': 50}], ['horta', 'entrega', {'xp': 30, 'moedas': 25}]]
+    j = t.dados()
+    assert (j['xp'] - xp, j['moedas'] - moedas) == (290, 215) and pede('mercadora') is None and prog(t, "return m.emCurso();") == [], j['missoes']
+    t.fechar()
+
+
+def missoes_conversa(p, pasta):
+    """Na vila: sinal, conversa que revela antes da missão, o pintinho em três pessoas e o prêmio no saldo."""
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16, ouvidas=[k for k in REVELADO if k != 'menina'], missoes={'pessoas': {k: {'p': {}, 'feita': True} for k in ('horta', 'aco', 'carga', 'ronda')}}))
+    t.pg.evaluate("jogo.scene.start('Cidade', { cidade: 'vila' })")
+    t.cena('Cidade')
+    fala = lambda q: (t.pg.evaluate("q => { acelerar(4); const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", q), [f for _, f in ouvir_tudo(t)])[1]
+    assert t.pg.evaluate(SINAIS) == ['menina']
+    assert fala('menina') == [f for _, f in REVELADO['menina']] and t.pg.evaluate(SINAIS) == ['menina']
+    assert fala('menina')[1].startswith('O Brasa sumiu!') and t.pg.evaluate(SINAIS) == ['campones']
+    t.foto('d-missao-em-curso')
+    assert t.pg.evaluate("cena('Cidade').curso.map((o) => o.text)") == ['Cadê a Brasa? 0/2']
+    assert fala('campones') == ['Pintinho? Passou aqui. Foi na direção do calor.'] and t.pg.evaluate(SINAIS) == ['aprendiz']
+    assert fala('aprendiz')[0].startswith('Está dormindo no balde')
+    t.cena('Loja')
+    t.pg.evaluate("jogo.scene.stop('Loja'); jogo.scene.start('Cidade', { cidade: 'vila' })")
+    t.cena('Cidade')
+    assert t.pg.evaluate(SINAIS) == ['menina']
+    antes = t.dados()
+    assert fala('menina') == ['Ele está preto!', 'Agora ele é Carvão. Até tomar banho.']
+    t.pg.wait_for_function("() => !cena('Cidade').falando", timeout=5000)
+    assert t.dados()['moedas'] - antes['moedas'] == 20 and t.dados()['xp'] - antes['xp'] == 30 and t.pg.evaluate("cena('Cidade').saldo.list[1].text") == '520'
+    assert t.pg.evaluate(SINAIS) == [] and t.pg.evaluate("cena('Cidade').curso.length") == 0
+    t.fechar()
+
+
+def missoes_comeco(p, pasta):
+    """Antes de qualquer brasa, só o Camponês tem missão."""
+    t = Tela(p, pasta, salvo(versao=4, missoes={}))
+    t.ir('Cidade')
+    assert t.pg.evaluate(SINAIS) == ['campones']
+    t.fechar()
+
+
+def missoes_lista(p, pasta):
+    """A Lista de Missões da taverna, pelos botões: três à mostra, uma aceita, desistir zera, receber paga e troca só aquela."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=70, moedas=100))
+    t.pg.evaluate("jogo.scene.start('Loja', { quem: 'taverneira' })")
+    t.cena('Loja')
+    t.pg.wait_for_timeout(300)
+    t.clicar(1030, 625, 250)
+    j = t.dados()['missoes']
+    assert j['quadro'] == ['baldes', 'chao', 'golpe'] and j['ativa'] is None, j  # as de goblin esperam a floresta
+    t.clicar(1080, 218, 250)
+    t.clicar(1080, 416, 250)  # com uma aceita, a segunda não entra
+    assert t.dados()['missoes']['ativa'] == {'id': 'baldes', 'p': {}}
+    t.foto('d-lista')
+    v = t.pg.evaluate(VENCER, [['green-slime', 'blue-slime', 'green-slime'], True, 0, {}, True])
+    assert v['ativa']['p'] == {'verdes': 2, 'azuis': 1}, v
+    t.pg.evaluate("cena('Loja').desenhar()")
+    t.clicar(1080, 218, 250)
+    assert t.dados()['missoes']['ativa'] is None and t.dados()['missoes']['quadro'] == ['baldes', 'chao', 'golpe']
+    t.clicar(1080, 218, 250)
+    for _ in range(3):
+        t.pg.evaluate(VENCER, [['green-slime', 'blue-slime', 'green-slime'], True, 0, {}, True])
+    antes = t.dados()
+    t.pg.evaluate("cena('Loja').desenhar()")
+    t.clicar(1080, 218, 250)
+    j = t.dados()
+    assert j['missoes'] == {**antes['missoes'], 'quadro': ['frasco', 'chao', 'golpe'], 'ativa': None} and (j['xp'] - antes['xp'], j['moedas'] - antes['moedas']) == (25, 20), j['missoes']
+    t.clicar(1170, 42, 250)  # volta à taverna, não à cidade
+    assert t.pg.evaluate("[ativa('Loja'), cena('Loja').lista]") == [True, False]
+    r = t.pg.evaluate("""Promise.all([import('/js/missoes.js'), import('/js/progresso.js')]).then(([x, m]) => { const v = (id, o) => x.LISTA[id].conta({ inimigos: ['a', 'b', 'c'], dePe: true, feitos: {}, ...o });
+      m.jogo.etapa = 5; m.jogo.missoes.quadro = []; const q = [...m.quadro()];
+      return [v('chao', {}).lutas, v('chao', { dePe: false }).lutas, v('chao', { inimigos: ['a'] }).lutas, v('frasco', {}).lutas, v('frasco', { feitos: { pocoes: 1 } }).lutas, v('golpe', { feitos: { aparos: 4 } }).aparos, v('salto', { feitos: { saltos: 2 } }).saltos, q.length, m.aceitar('nada')]; })""")
+    assert r == [1, 0, 0, 1, 0, 4, 2, 3, False], r
+    t.fechar()
+
+
+def missoes_luta(p, pasta):
+    """Na luta de verdade, o golpe no núcleo e o aparo só contam com a vitória."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=70, brasas=1, pocoes={'pocao-vida': 2}, missoes={'quadro': ['golpe', 'chao', 'baldes'], 'ativa': {'id': 'golpe', 'p': {'aparos': 1}}, 'pessoas': {'aco': {'p': {'nucleo': 2}}}}))
+    lutar = "import('/js/dados.js').then((m) => jogo.scene.start('Turnos', { solta: m.lutaSolta(['green-slime']), n: 0 }))"
+    bater = "(async () => { const s = cena('Turnos'), e = s.inimigos[0]; e.vida = e.max = 9999; await s.golpearMonstro(e, 5, 'corte', 'nucleo'); await s.golpearMonstro(e, 5, 'corte', 'cabeca'); s.mostrarAparo(s.herois[0]); })()"
+    vencida = "(() => { const s = cena('Turnos'); s.inimigos.forEach((e) => { e.vivo = false; e.vida = 0; }); s.esconder(); s.encerrar(); })()"
+    ver = lambda: (t.dados()['missoes']['ativa']['p'], t.dados()['missoes']['pessoas']['aco']['p'])
+    t.pg.evaluate(lutar)
+    t.cena('Turnos')
+    t.pg.evaluate(bater)
+    assert ver() == ({'aparos': 1}, {'nucleo': 2}), ver()  # no meio da luta ainda não vale
+    t.pg.evaluate(vencida)
+    t.cena('Resultado')
+    assert ver() == ({'aparos': 2}, {'nucleo': 3}), ver()
+    t.fechar()
+
+
+def missoes_derrota(p, pasta):
+    """Perdendo, não sobra nada, nem para a luta seguinte."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=70, brasas=1, pocoes={'pocao-vida': 2}, missoes={'quadro': ['golpe', 'chao', 'baldes'], 'ativa': {'id': 'golpe', 'p': {'aparos': 1}}, 'pessoas': {'aco': {'p': {'nucleo': 2}}}}))
+    lutar = "import('/js/dados.js').then((m) => jogo.scene.start('Turnos', { solta: m.lutaSolta(['green-slime']), n: 0 }))"
+    bater = "(async () => { const s = cena('Turnos'), e = s.inimigos[0]; e.vida = e.max = 9999; await s.golpearMonstro(e, 5, 'corte', 'nucleo'); await s.golpearMonstro(e, 5, 'corte', 'cabeca'); s.mostrarAparo(s.herois[0]); })()"
+    vencida = "(() => { const s = cena('Turnos'); s.inimigos.forEach((e) => { e.vivo = false; e.vida = 0; }); s.esconder(); s.encerrar(); })()"
+    ver = lambda: (t.dados()['missoes']['ativa']['p'], t.dados()['missoes']['pessoas']['aco']['p'])
+    t.pg.evaluate(lutar)
+    t.cena('Turnos')
+    t.pg.evaluate(bater)
+    t.pg.evaluate(CAIR)
+    t.pg.wait_for_timeout(700)
+    assert ver() == ({'aparos': 1}, {'nucleo': 2}), ver()
+    t.pg.evaluate(lutar)  # e o que se fez na luta perdida não passa para a seguinte
+    t.cena('Turnos')
+    t.pg.evaluate(vencida)
+    t.cena('Resultado')
+    assert ver() == ({'aparos': 1}, {'nucleo': 2}), ver()
+    t.fechar()
+
+
+def missoes_salvo(p, pasta):
+    """Jogo da 0.7.1 abre sem missões, vela nem banca nova; registro estranho é limpo em vez de quebrar."""
+    t = Tela(p, pasta, salvo_08(missoes=None))
+    j = prog(t, "return JSON.parse(JSON.stringify(m.jogo));")
+    assert j['missoes'] == {'quadro': [], 'ativa': None, 'pessoas': {}} and j['vela'] is False and j['bancaRuinas'] == {'itens': [], 'resta': 0} and j['moedas'] == 500 and j['mapa'] == [566, 520], j
+    t.fechar()
+    t = Tela(p, pasta, salvo_08(vela='sim', bancaRuinas={'itens': [{'id': 'x', 'r': 'raro'}, {'id': 'mage-escudo-10', 'r': 'raro'}], 'resta': 3},
+                                missoes={'quadro': ['baldes', 'baldes', 'constructor', 7, 'chao'], 'ativa': {'id': 'baldes', 'p': {'verdes': 99, 'azuis': -1, 'lixo': 4}},
+                                         'pessoas': {'ronda': {'p': {'bandos': [1, 1, 'a', 500, 2]}}, 'aco': 'x', 'nada': {}, 'pintinho': {'p': {'passo': 1}, 'feita': 'sim'}}}))
+    j = prog(t, "return JSON.parse(JSON.stringify(m.jogo));")
+    assert j['vela'] is False and j['bancaRuinas'] == {'itens': [{'id': 'mage-escudo-10', 'r': 'raro'}], 'resta': 3}, j
+    assert j['missoes'] == {'quadro': ['baldes', 'chao'], 'ativa': {'id': 'baldes', 'p': {'verdes': 4}}, 'pessoas': {'ronda': {'p': {'bandos': [1, 2]}, 'feita': False}, 'pintinho': {'p': {'passo': 1}, 'feita': False}}}, j['missoes']
+    t.fechar()
+
+
+def ruinas_cidade_celular(p, pasta):
+    """No celular deitado: a cidade, a capela, a Ferreira e a Lista de Missões."""
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16, missoes={'pessoas': {'aco': {'p': {'nucleo': 3}}}}), **CELULAR)
+    for cena, dados, nome in (('Cidade', {'cidade': 'ruinas'}, 'cidade'), ('Loja', {'quem': 'coveira'}, 'capela'), ('Loja', {'quem': 'ferreira'}, 'ferreira'), ('Loja', {'quem': 'taverneira'}, 'lista')):
+        t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+        t.pg.wait_for_timeout(80)
+        t.pg.evaluate("([c, d]) => { jogo.scene.start(c, d); }", [cena, dados])
+        t.cena(cena)
+        if nome == 'lista':
+            t.pg.evaluate("cena('Loja').verLista(true)")
+        t.pg.wait_for_timeout(500)
+        t.foto(f'd-celular-{nome}')
+    t.fechar()
+
+
 PARTES = {
+    'ruinas-cidade': ruinas_cidade, 'ruinas-cidade-2': partial(ruinas_cidade, quem=('coveira', 'boticaria', 'pedreiro')), 'ruinas-cidade-brasa': partial(ruinas_cidade, quem=('ferreira', 'coveira'), brasas=2),
+    'ruinas-cidade-fechada': ruinas_cidade_fechada, 'ruinas-cidade-celular': ruinas_cidade_celular, 'ruinas-vela': ruinas_vela, 'ruinas-vela-luta': ruinas_vela_luta, 'ruinas-sem-vela': ruinas_sem_vela, 'ruinas-lojas': ruinas_lojas,
+    'missoes-moradores': missoes_moradores, 'missoes-conversa': missoes_conversa, 'missoes-lista': missoes_lista, 'missoes-luta': missoes_luta, 'missoes-derrota': missoes_derrota, 'missoes-comeco': missoes_comeco, 'missoes-salvo': missoes_salvo,
     **{f'conversas-{q}': partial(conversas_vila, quems=(q,)) for q in ('taverneira', 'maga', 'anciao', 'aprendiz', 'menina')},
     'conversas-brasa-2': partial(conversas_vila, quems=('maga',), brasas=2), 'conversas-segunda': conversas_segunda, 'conversas-salvo': conversas_salvo,
     'conversas-coveira': partial(conversas_coveira, etapa=10, brasas=1, nome='coveira1'), 'conversas-coveira-2': partial(conversas_coveira, etapa=16, brasas=2, nome='coveira2'),

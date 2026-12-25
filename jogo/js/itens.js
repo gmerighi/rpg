@@ -10,6 +10,9 @@ export const ITENS = {
   'martelo-pedra': arma('dwarf', 1, 'Martelo de pedra', 0), 'martelo-ferro': arma('dwarf', 5, 'Martelo de ferro', 4),
   espadao: mao('warrior', 'arma', 'Espadão de aço', 8, 'warrior-duas', { duas: true }),
   'martelo-guerra': mao('dwarf', 'arma', 'Martelo de guerra', 6, 'dwarf-duas', { duas: true }),
+  // `deLoja`: só na loja da cidade dela; não cai de monstro, não sai de baú nem entra na banca
+  'espada-ruinas': arma('warrior', 10, 'Espada das ruínas', 8, { deLoja: true }), 'cajado-jade': arma('mage', 10, 'Cajado de jade', 9, { duas: true, deLoja: true }),
+  'arco-negro': arma('rogue', 10, 'Arco de ferro negro', 7, { deLoja: true }), 'martelo-entalhado': arma('dwarf', 10, 'Martelo entalhado', 7, { deLoja: true }),
   'varinha-galho': mao('mage', 'arma', 'Varinha de galho', 0, 'varinha-1'), 'varinha-cristal': mao('mage', 'arma', 'Varinha de cristal', 4, 'varinha-5'),
   orbe: mao('mage', 'apoio', 'Orbe', 3, 'orbe', { deFrente: true }),
   'livro-magia': mao('mage', 'apoio', 'Livro de magia', 10, 'livro', { dado: 'MP', deFrente: true }),
@@ -83,9 +86,9 @@ export const POCAO = {
   'pocao-rapidez': { nome: 'Poção de rapidez', dado: 'Velocidade', peso: 1, primeiro: true, turnos: 2 },
   'pocao-mana': { nome: 'Poção de mana', dado: 'MP', peso: 2, mp: 0.4 },
 };
-// Preços em moedas, nas lojas da vila.
+// Preços em moedas, nas lojas das cidades.
 export const PRECO = {
-  descanso: 20, melhorar: 50,
+  descanso: 20, melhorar: 50, vela: 30, armaDeLoja: 150,
   pocao: { 'pocao-vida': 15, 'pocao-mana': 15, 'pocao-forca': 20, 'pocao-protecao': 20, 'pocao-rapidez': 20 },
   peca: { comum: 40, raro: 120 }, venda: { comum: 10, raro: 30, epico: 100, lendario: 300 },
 };
@@ -105,8 +108,11 @@ function sortear(pesos) {
 }
 export const sortearRaridade = (minimo = 'comum') => sortear(Object.fromEntries(RARIDADES.slice(RARIDADES.findIndex((r) => r.id === minimo)).map((r) => [r.id, r.chance])));
 // O conjunto 10 é o mais forte: cada peça dele cai 4 vezes menos que as do 5 e as armas.
-const CAEM = Object.fromEntries(Object.keys(ITENS).filter((k) => ITENS[k].v > 0).map((k) => [k, ITENS[k].n === 10 ? 1 : 4]));
+const CAEM = Object.fromEntries(Object.keys(ITENS).filter((k) => ITENS[k].v > 0 && !ITENS[k].deLoja).map((k) => [k, ITENS[k].n === 10 ? 1 : 4]));
 export const sortearItem = (minimo) => ({ id: sortear(CAEM), r: sortearRaridade(minimo) });
 export const sortearPocao = () => sortear(Object.fromEntries(Object.entries(POCAO).map(([k, p]) => [k, p.peso])));
 export const sortearBau = () => sortear(Object.fromEntries(Object.entries(BAU).map(([k, b]) => [k, b.peso])));
-export const sortearBanca = () => ['comum', 'raro'].flatMap((r) => Array.from({ length: BANCA[r] }, () => ({ id: sortear(CAEM), r })));
+// A banca das Ruínas só tem peças do conjunto 10; a da vila, de tudo.
+const DAS_RUINAS = Object.fromEntries(Object.entries(CAEM).filter(([k]) => ITENS[k].n === 10));
+export const sortearBanca = (cidade = 'vila') => ['comum', 'raro'].flatMap((r) => Array.from({ length: BANCA[r] }, () => ({ id: sortear(cidade === 'ruinas' ? DAS_RUINAS : CAEM), r })));
+export const ARMAS_DE_LOJA = Object.keys(ITENS).filter((k) => ITENS[k].deLoja);

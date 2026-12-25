@@ -3,6 +3,7 @@ Uso: uv run --with pillow --with numpy python ferramentas/recortar_npcs.py
 
 Sai em jogo/img/npcs/<quem>.webp e retrato-<quem>.webp. Todos saem na mesma escala, então um fica do tamanho certo perto do outro.
 A Coveira vem à parte (artes/npc-coveira.jpeg, uma figura só) e sai com a mesma altura em pixels dos moradores.
+Os das Ruínas vêm numa fileira só (artes/npcs-ruinas.jpeg), e a vela da Coveira, em artes/item-vela.jpeg, sai em jogo/img/itens.
 """
 from pathlib import Path
 
@@ -19,6 +20,10 @@ BUSTOS = {
 }
 ALTURA_COVEIRA = 286  # a da Taverneira tem 280
 BUSTO_COVEIRA = (0.49, 0.025, 0.48)  # centro x em fração da largura; topo e lado em fração da altura
+
+# os das Ruínas: centro x do rosto, topo e lado do busto, em fração da largura e da altura da folha
+RUINAS = {'estalajadeiro': (0.142, 0.06, 0.30), 'boticaria': (0.377, 0.085, 0.30), 'pedreiro': (0.636, 0.06, 0.32), 'ferreira': (0.873, 0.045, 0.30)}
+ALTURA_RUINAS = 292  # a folha inteira na mesma escala: a do mais alto
 
 
 def sem_magenta(im):
@@ -55,3 +60,13 @@ if __name__ == '__main__':
     cx, topo, lado = BUSTO_COVEIRA
     meio, l = cx * arte.width, lado * arte.height
     guardar(arte.crop((round(meio - l / 2), round(topo * arte.height), round(meio + l / 2), round(topo * arte.height + l))), 'retrato-coveira', 280 / l)
+    folha = sem_magenta(Image.open(R / 'artes/npcs-ruinas.jpeg'))
+    w = folha.width // 4
+    corpos = {q: cortado(folha.crop((i * w, 0, (i + 1) * w, folha.height))) for i, q in enumerate(RUINAS)}
+    fator = ALTURA_RUINAS / max(c.height for c in corpos.values())
+    for quem, (cx, topo, lado) in RUINAS.items():
+        guardar(corpos[quem], quem, fator)
+        meio, l = cx * folha.width, lado * folha.height
+        guardar(folha.crop((round(meio - l / 2), round(topo * folha.height), round(meio + l / 2), round(topo * folha.height + l))), f'retrato-{quem}', 280 / l)
+    vela = cortado(sem_magenta(Image.open(R / 'artes/item-vela.jpeg')))
+    vela.resize((round(vela.width * 256 / vela.height), 256), Image.LANCZOS).save(R / 'jogo/img/itens/vela.webp', quality=90, method=4)

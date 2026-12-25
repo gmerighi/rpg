@@ -160,6 +160,11 @@ export function contador(scene, x, y, icone, n) {
   return scene.add.container(x, y, [caber(scene.add.image(0, 0, `icone-${icone}`), 40), texto(scene, 30, 0, String(n), 30, { color: COR.ouro }).setOrigin(0, 0.5)]);
 }
 
+// As missões em curso, uma por linha: nome e quanto já se fez; em dourado, a que é só entregar. Fica presa na tela.
+export function acompanhar(scene, lista, y = 108) {
+  return lista.map(({ nome, feito, total }, i) => texto(scene, 24, y + i * 30, `${nome} ${feito}/${total}`, 23, { color: feito >= total ? COR.ouro : COR.osso, strokeThickness: 5 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(7000));
+}
+
 // Texturas da fumaça, da fagulha e dos raios de luz, desenhadas uma vez.
 function texturasFumaca(scene) {
   const nova = (k, w, h, f) => { if (scene.textures.exists(k)) return; const t = scene.textures.createCanvas(k, w, h); f(t.getContext()); t.refresh(); };

@@ -43,7 +43,7 @@ export class Vila extends Phaser.Scene {
     botao(this, 90, 50, 140, 60, 'Grupo', () => trocarCena(this, 'Grupo', { de: 'Vila', n }), { tam: 26 });
     this.bMapa = botao(this, 245, 50, 140, 60, 'Mapa', () => trocarCena(this, 'Mapa'), { tam: 26 });
     botao(this, L - 90, 50, 140, 60, 'Início', () => trocarCena(this, 'Titulo'), { tam: 26 });
-    this.bVila = botao(this, 400, 50, 140, 60, 'Vila', () => trocarCena(this, 'Cidade'), { tam: 26 });
+    this.bVila = botao(this, 400, 50, 140, 60, 'Vila', () => trocarCena(this, 'Cidade', { cidade: 'vila' }), { tam: 26 });
     this.input.on('pointerdown', (p) => { this.alvo = null; this.passeio.destino = { x: p.x, y: p.y }; });
     this.porInimigos();
     this.pontos.forEach((p) => this.tocavel(p));

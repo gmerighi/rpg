@@ -2,7 +2,7 @@
 
 Golpes, efeitos, projéteis e poses saem com metade do tamanho: na tela eles aparecem bem menores que o original.
 Quando artes/cidades/cidade-1-niveis-01-05-vila.jpeg existir, ela vira jogo/img/cenarios/vila.webp e o recorte da forja apagada
-(ver CIDADE em jogo/js/dados.js).
+(ver CIDADES em jogo/js/cidades.js).
 """
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -39,7 +39,7 @@ def cenario(origem, nome):
     Image.open(origem).convert('RGB').resize((1280, 720), Image.LANCZOS).save(D / f'{nome}.webp', quality=80, method=4)
 
 
-FORJA = (1350, 330, 1545, 480)  # o mesmo canto de CIDADE.forja, em jogo/js/dados.js
+FORJA = (1350, 330, 1545, 480)  # o mesmo canto de CIDADES.vila.forja, em jogo/js/cidades.js
 
 
 def vila(origem):
@@ -59,6 +59,20 @@ def vila(origem):
     ImageDraw.Draw(alfa).ellipse((22, 18, pedaco.width - 22, pedaco.height - 18), fill=255)
     frio.putalpha(alfa.filter(ImageFilter.GaussianBlur(10)))
     frio.save(D / 'cenarios/vila-forja-apagada.webp', quality=86, method=4)
+
+
+FORNO = (1880, 770, 2140, 1260)  # na arte das Ruínas (2688x1512), o forno, a luz no chão e a fumaça; o mesmo canto de CIDADES.ruinas.forja
+
+
+def cidade_ruinas():
+    """A cidade das Ruínas vista de cima, no tamanho do mundo, e o pedaço da forja acesa, que cobre a apagada depois da segunda brasa."""
+    base = R / 'artes/cidades/cidade-2-ruinas-de-cima'
+    Image.open(f'{base}.jpeg').convert('RGB').save(D / 'cenarios/cidade-ruinas.webp', quality=80, method=4)
+    acesa = Image.open(f'{base}-acesa.jpeg').convert('RGB').crop(FORNO)
+    alfa = Image.new('L', acesa.size, 0)
+    ImageDraw.Draw(alfa).rounded_rectangle((18, 18, acesa.width - 18, acesa.height - 18), 40, fill=255)
+    acesa.putalpha(alfa.filter(ImageFilter.GaussianBlur(9)))
+    acesa.save(D / 'cenarios/cidade-ruinas-forja-acesa.webp', quality=86, method=4)
 
 
 def recorte(origem, nome, x, y, espelhar, larg=800):
@@ -85,9 +99,11 @@ def ruinas():
 
 def tarefas():
     yield from ruinas()
+    yield (cidade_ruinas,)
     for c in HEROIS:
         # as poses dos heróis saem de recortar_roupas.py, em peças
         yield salvar, S / f'armas/{c}-nivel-01.png', f'itens/arma-{c}-1'
+        yield salvar, S / f'armas/{c}-nivel-10.png', f'itens/arma-{c}-10'
     yield salvar, S / 'armas/warrior-nivel-05.png', 'itens/arma-warrior-5'
     for n in ('green-slime', 'blue-slime', 'red-slime'):  # os da landing já estão com a borda limpa
         yield salvar, R / f'landing/img/{n}.webp', f'inimigos/{n}'

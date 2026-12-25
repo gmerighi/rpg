@@ -2,7 +2,7 @@
 import { VERSAO } from '../versao.js';
 import { ITENS, nomeDe } from '../itens.js';
 import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, ETAPAS, XP_NIVEL, alcanceDe, atributos, nivelDe } from '../dados.js';
-import { INTRO, CONVERSAS, MORADORES, OUTROS } from '../falas.js';
+import { INTRO, CONVERSAS, MORADORES } from '../falas.js';
 import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, salvar, condicao, fimPendente, trazer, retomarLuta } from '../progresso.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
@@ -154,7 +154,7 @@ export class Dialogo extends Phaser.Scene {
     this.semRosto.setVisible(voz);
     this.retrato.setVisible(!voz);
     if (!voz) this.retrato.setTexture(`retrato-${quem}`).setScale(250 / this.retrato.height);
-    this.nome.setText(voz ? 'Voz' : (HEROIS[quem] ?? MORADORES[quem] ?? OUTROS[quem] ?? INIMIGOS[quem])?.nome ?? '');
+    this.nome.setText(voz ? 'Voz' : (HEROIS[quem] ?? MORADORES[quem] ?? INIMIGOS[quem])?.nome ?? '');
     this.seta.setVisible(false);
     let n = 0;
     this.digitando = this.time.addEvent({ delay: 22, repeat: this.frase.length - 1, callback: () => {

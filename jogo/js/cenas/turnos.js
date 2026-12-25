@@ -1,7 +1,7 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
 // O esqueleto que cai e ainda pode levantar (`caido`) sai do alcance de todos, mas continua na ordem das vezes.
 import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, apoiosDe } from '../dados.js';
-import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta } from '../progresso.js';
+import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta, marcar, gastarVela } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, aDistancia, auraDeItem, posar, pararRespiro, sumir } from '../combate.js';
@@ -13,6 +13,7 @@ import { cuspir, chicotear, erguerMartelo, desfazerMartelo, martelar, engolir, d
 import { icone, iconesDoQuadro } from '../icones.js';
 import { prepararPalco, comando, emLeque, ordemDaLuta, anelDoGolpe } from '../comando.js';
 import { controleDeRitmo } from '../ritmo.js';
+import { caber } from '../pecas.js';
 import { controlesDaSolta, jogarSozinho } from '../solta.js';
 import { mostrarPrevisto } from '../previsto.js';
 
@@ -37,6 +38,7 @@ export class Turnos extends Phaser.Scene {
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : INIMIGOS[solta.inimigos[0]].osso ? ETAPA_RUINAS : INIMIGOS[solta.inimigos[0]].goblin ? ETAPA_FLORESTA : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
     fotografarLuta(solta && { n, grupo: [...solta.inimigos] });
+    this.vela = this.luta.inimigos.some((t) => INIMIGOS[t].osso) && gastarVela(); // com a vela da Coveira, esqueleto que cai não se levanta
     clima(this, 'luta');
     this.palco = prepararPalco(this);
     const { naTela } = this.palco;
@@ -84,6 +86,7 @@ export class Turnos extends Phaser.Scene {
     this.input.keyboard?.on('keydown-SPACE', aparar);
     this.esconder();
     this.extras = solta ? controlesDaSolta(this, naTela) : null;
+    if (this.vela) naTela(caber(this.add.image(L - 40, 122, 'vela'), 56).setDepth(6400)); // acesa nesta luta
     this.auto = false;
     this.time.delayedCall(500, () => this.proximo());
   }
@@ -92,7 +95,7 @@ export class Turnos extends Phaser.Scene {
     Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, atkPerto: at.atkPerto, vel: at.vel, protecao: at.protecao, casa: { x: u.spr.x, y: u.spr.y } });
     u.rotulo = texto(this, u.casa.x, u.casa.y + (u.heroi ? 38 : 34), '', 19).setDepth(5001);
     if (!u.heroi) { // o golpe anunciado, ao lado do monstro: nome, ícone e o retrato de quem vai receber
-      Object.assign(u, { golpes: at.golpes, fechadas: new Set(), golpe: null, tonto: false, atraso: false, dentro: null, firme: false, saco: 0, escudo: false, caido: false, quebrado: false, levanta: !!at.osso }); // `saco`: moedas roubadas; `levanta`: ainda pode se levantar uma vez
+      Object.assign(u, { golpes: at.golpes, fechadas: new Set(), golpe: null, tonto: false, atraso: false, dentro: null, firme: false, saco: 0, escudo: false, caido: false, quebrado: false, levanta: !!at.osso && !this.vela }); // `saco`: moedas roubadas; `levanta`: ainda pode se levantar uma vez
       u.aviso = texto(this, u.casa.x + 66, u.casa.y - 16, '', 21, { color: COR.ouro }).setOrigin(0, 0.5).setDepth(5002);
       u.rosto = this.add.image(u.casa.x + 158, u.casa.y - 52, 'retrato-warrior').setDepth(5002);
     }
@@ -258,6 +261,7 @@ export class Turnos extends Phaser.Scene {
   // O golpe de um herói num monstro: o escudo corta cabeça e peito e cai com o golpe nas pernas.
   // `quebrado`: caiu com golpe na cabeça ou de impacto, e não se levanta mais.
   async golpearMonstro(e, dano, tipo, parte = null, critico = false) {
+    if (parte === 'nucleo' && !INIMIGOS[e.tex].goblin && !INIMIGOS[e.tex].osso) marcar('nucleo');
     if (e.escudo && parte) {
       if (parte === 'base') e.escudo = false; else dano *= 1 - GOLPES.escudo.corte;
     }
@@ -348,6 +352,7 @@ export class Turnos extends Phaser.Scene {
     return u;
   }
   mostrarAparo(h) {
+    marcar('aparos');
     const { spr } = h, y = spr.y - h.alt / 2;
     tocar(this, 'espada', 1);
     efeito(this, 'warrior', spr.x + 30, y, 0.9);
@@ -396,7 +401,7 @@ export class Turnos extends Phaser.Scene {
     if (parte === 'cabeca') e.tonto = true;
     if (parte === 'base') {
       // cancela um salto armado, com a mesma trava do martelo
-      if (e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme) { desfazerMartelo(this, e); e.golpe = null; e.firme = true; }
+      if (e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme) { marcar('saltos'); desfazerMartelo(this, e); e.golpe = null; e.firme = true; }
       if (this.fila.includes(e)) this.fila = [...this.fila.filter((u) => u !== e), e]; else e.atraso = true;
     }
     if (parte === 'nucleo') {
@@ -517,6 +522,6 @@ export function derrota(scene) {
   musicaFinal(scene, 'derrota');
   scene.add.rectangle(L / 2, A / 2, L, A, COR.noite, 0.7).setDepth(20000);
   texto(scene, L / 2, 270, 'Derrota', 92, { titulo: true, color: '#ff8a70' }).setDepth(20001);
-  botao(scene, L / 2 + (foto ? 180 : 0), 430, 320, 80, 'Continuar', () => trocarCena(scene, 'Cidade'), { principal: !foto, tam: 32, prof: 20001 });
+  botao(scene, L / 2 + (foto ? 180 : 0), 430, 320, 80, 'Continuar', () => trocarCena(scene, 'Cidade', { cidade: 'vila' }), { principal: !foto, tam: 32, prof: 20001 });
   if (foto) botao(scene, L / 2 - 180, 430, 320, 80, 'Tentar de novo', () => { repetirLuta(foto, mapa); trocarCena(scene, scene.scene.key); }, { principal: true, tam: 32, prof: 20001 });
 }

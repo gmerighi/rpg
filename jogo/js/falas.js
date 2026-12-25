@@ -142,10 +142,14 @@ export const MORADORES = {
   guarda: { nome: 'Guarda', antes: 'Os goblins andam em bando. Voltem antes de escurecer.', depois: 'Esta noite ninguém passou pelo portão. Nem slime.', segunda: 'Veio gente da mina pedir abrigo. Disseram que a pedra fechou a saída.' },
   campones: { nome: 'Camponês', antes: 'Levaram o trigo todo. Até o espantalho.', depois: 'O trigo voltou. O espantalho, não.', segunda: 'O espantalho voltou. Não fui eu que busquei.' },
   menina: { nome: 'Menina', antes: 'A Pipoca não bota ovo desde que o fogo apagou.', depois: 'A Pipoca botou um ovo! Está quentinho!', segunda: 'A Pipoca chocou! O pintinho se chama Brasa.' },
+  // Nas Ruínas só a segunda brasa muda a fala.
+  coveira: { nome: 'Coveira', antes: 'Enterrei o mesmo homem três vezes. Na quarta, cobro.', segunda: 'Alguém fechou a cova do rapaz. Ficou melhor que as minhas.' },
+  estalajadeiro: { nome: 'Estalajadeiro', antes: 'Quarto no térreo não tem. O térreo anda.', segunda: 'Dormi a noite inteira. Estranhei.' },
+  boticaria: { nome: 'Boticária', antes: 'Vendo poção. Explicação eu não tenho.', segunda: 'A flor da fonte abriu. Fora de época, mas abriu.' },
+  pedreiro: { nome: 'Pedreiro', antes: 'De dia eu levanto o muro. De noite eles também levantam.', segunda: 'O muro ficou de pé. E só ele.' },
+  ferreira: { nome: 'Ferreira', antes: 'Forja fria, braço parado. Traga fogo.', segunda: 'Aço das ruínas. Derruba e fica derrubado.' },
 };
-export const falaDe = (quem, brasas) => MORADORES[quem][brasas >= 2 ? 'segunda' : brasas ? 'depois' : 'antes'];
-// Quem fala e não mora na vila.
-export const OUTROS = { coveira: { nome: 'Coveira' } };
+export const falaDe = (quem, brasas) => (brasas >= 2 && MORADORES[quem].segunda) || (brasas && MORADORES[quem].depois) || MORADORES[quem].antes;
 
 // Conversas que revelam a história, aprovadas em 24/12/2026: cada uma se ouve uma vez, a partir da primeira brasa (a Coveira repete).
 export const REVELAM = {
@@ -189,3 +193,5 @@ export const REVELAM = {
     ['coveira', 'Nada. Volte de vez em quando.'],
   ],
 };
+// A conversa de cada morador, em REVELAM. A da Coveira muda com a segunda brasa.
+export const revelaDe = (quem, brasas) => (quem === 'coveira' ? (brasas >= 2 ? 'coveira2' : 'coveira1') : quem);

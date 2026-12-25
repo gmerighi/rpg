@@ -1,6 +1,8 @@
-// As lojas da vila: taverna, tenda, mercado e ferreiro. Quem atende aparece à esquerda; as regras de cada negócio estão em progresso.js.
-import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, vender, melhorar, diferenca } from '../progresso.js';
-import { ITENS, POCAO, PRECO, MAX_MELHORIA, valorDe, nomeDe } from '../itens.js';
+// As lojas das cidades. Quem atende aparece à esquerda; o que cada uma faz está em LOJAS (cidades.js) e as regras do negócio, em progresso.js.
+import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, diferenca, acenderVela, quadro, aceitar, desistir, receber } from '../progresso.js';
+import { ITENS, POCAO, PRECO, MAX_MELHORIA, ARMAS_DE_LOJA, valorDe, nomeDe } from '../itens.js';
+import { LISTA, feitoDe, totalDe, cumprida } from '../missoes.js';
+import { CIDADES, LOJAS } from '../cidades.js';
 import { HEROIS, lugarDaEtapa, atributos, nivelDe, exclusivoDe } from '../dados.js';
 import { MORADORES, falaDe } from '../falas.js';
 import { L, COR, RARIDADE } from '../cores.js';
@@ -8,7 +10,6 @@ import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp } f
 import { casaItem, abas, fumaca, contador, caber, POCOES } from '../pecas.js';
 import { clima, tocar } from '../som.js';
 
-const TITULO = { taverneira: 'Taverna', maga: 'Tenda', mercadora: 'Mercado', aprendiz: 'Ferreiro' };
 const POR_PAGINA = 18;
 
 export class Loja extends Phaser.Scene {
@@ -16,19 +17,24 @@ export class Loja extends Phaser.Scene {
   create({ quem }) {
     entrar(this);
     this.quem = quem;
-    const brasa = jogo.brasas > 0;
-    clima(this, brasa ? 'forja' : 'misterio');
+    const { cidade, titulo, tipo } = LOJAS[quem];
+    Object.assign(this, { cidade, tipo, lista: false });
+    clima(this, jogo.brasas >= CIDADES[cidade].forja.brasa ? 'forja' : cidade === 'vila' ? 'misterio' : cidade);
     fundo(this, lugarDaEtapa(jogo.etapa).fundo, 0x39426b);
-    texto(this, L / 2, 42, TITULO[quem], 44, { titulo: true, color: COR.ouro });
-    botao(this, 1170, 42, 160, 60, 'Voltar', () => trocarCena(this, 'Cidade', { n: quem }), { principal: true });
+    this.titulo = texto(this, L / 2, 42, titulo, 44, { titulo: true, color: COR.ouro });
+    botao(this, 1170, 42, 160, 60, 'Voltar', () => { if (this.lista) this.verLista(false); else trocarCena(this, 'Cidade', { n: quem, cidade }); }, { principal: true });
     painel(this, 215, 395, 370, 610); painel(this, 835, 395, 830, 610);
     const rosto = this.add.image(215, 255, `retrato-${quem}`);
     rosto.setScale(270 / rosto.height);
     texto(this, 215, 420, MORADORES[quem].nome, 30, { titulo: true, color: COR.ouro });
     texto(this, 215, 455, falaDe(quem, jogo.brasas), 30, { align: 'center', wordWrap: { width: 320 } }).setOrigin(0.5, 0);
     this.saldo = null; this.conteudo = this.add.container();
-    if (quem === 'mercadora') {
-      abrirBanca();
+    if (tipo === 'armas') {
+      this.estado = { melhorando: false };
+      abas(this, 443, 140, ['Comprar', 'Melhorar'], (i) => { this.estado = { melhorando: i === 1 }; this.desenhar(); }, { larg: 180, alt: 60 });
+    }
+    if (tipo === 'banca') {
+      abrirBanca(cidade);
       this.estado = { vendendo: false, foco: null, pagina: 0 };
       abas(this, 443, 140, ['Comprar', 'Vender'], (i) => { this.estado = { vendendo: i === 1, foco: null, pagina: 0 }; this.desenhar(); }, { larg: 180, alt: 60 });
     }
@@ -38,7 +44,7 @@ export class Loja extends Phaser.Scene {
     this.saldo?.destroy();
     this.saldo = contador(this, 940, 42, 'moeda', jogo.moedas);
     this.conteudo.removeAll(true);
-    ({ taverneira: this.taverna, maga: this.tenda, mercadora: this.mercado, aprendiz: this.ferreiro })[this.quem].call(this);
+    ({ descanso: this.lista ? this.missoes : this.taverna, pocoes: this.tenda, banca: this.mercado, melhorar: this.ferreiro, armas: this.armas, vela: this.capela })[this.tipo].call(this);
   }
   por(o) { this.conteudo.add(o); return o; }
   linha(x, y, str, tam = 27, extra) { return this.por(texto(this, x, y, str, tam, extra).setOrigin(0, 0.5)); }
@@ -71,7 +77,30 @@ export class Loja extends Phaser.Scene {
       barraMp(g, 650, y + 27, 420, 16, u.mp / at.mp);
       this.linha(1090, y + 34, `${u.mp}/${at.mp}`, 24, { color: COR.ouro });
     });
-    this.pago(835, 625, 320, 'Descansar', PRECO.descanso, cansado(), () => this.feito(descansar()));
+    const comLista = LOJAS[this.quem].missoes;
+    this.pago(comLista ? 640 : 835, 625, 320, 'Descansar', PRECO.descanso, cansado(), () => this.feito(descansar()));
+    if (comLista) this.por(botao(this, 1030, 625, 360, 84, 'Lista de Missões', () => this.verLista(true), { principal: true, tam: 30 }));
+  }
+  verLista(v) {
+    this.lista = v;
+    this.titulo.setText(v ? 'Lista de Missões' : LOJAS[this.quem].titulo);
+    this.desenhar();
+  }
+  // Três missões; aceita, só uma por vez.
+  missoes() {
+    const { ativa } = jogo.missoes;
+    quadro().forEach((id, i) => {
+      const m = LISTA[id], y = 190 + i * 198, minha = ativa?.id === id, fez = minha && cumprida(m, ativa.p);
+      const g = this.por(this.add.graphics());
+      g.fillStyle(COR.noite, 0.45).fillRoundedRect(450, y - 88, 770, 178, 12).lineStyle(2, COR.ouroN, minha ? 0.9 : 0.25).strokeRoundedRect(450, y - 88, 770, 178, 12);
+      this.linha(476, y - 52, m.nome, 31, { titulo: true, color: COR.ouro });
+      this.linha(476, y - 2, m.texto, 26, { wordWrap: { width: 490 } });
+      this.linha(476, y + 55, `+${m.xp} XP`, 28, { color: COR.ouro });
+      this.por(contador(this, 640, y + 55, 'moeda', `+${m.moedas}`));
+      if (minha) this.por(texto(this, 1080, y - 52, `${feitoDe(m, ativa.p)}/${totalDe(m)}`, 34, { color: fez ? COR.ouro : COR.osso }));
+      const [rotulo, cb] = fez ? ['Receber', () => this.feito(receber())] : minha ? ['Desistir', () => this.feito(desistir(), 'toque')] : ['Aceitar', () => this.feito(aceitar(id), 'toque')];
+      this.por(botao(this, 1080, y + 28, 230, 80, rotulo, cb, { principal: !minha || fez, tam: 30 }).ligar(minha || !ativa));
+    });
   }
 
   tenda() {
@@ -85,7 +114,7 @@ export class Loja extends Phaser.Scene {
   }
 
   mercado() {
-    const s = this.estado, lista = s.vendendo ? jogo.bolsa : jogo.banca.itens;
+    const s = this.estado, lista = s.vendendo ? jogo.bolsa : abrirBanca(this.cidade);
     const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
     s.pagina = Math.min(s.pagina, paginas - 1);
     if (!lista.includes(s.foco)) s.foco = (!s.vendendo && lista[s.pagina * POR_PAGINA]) || null; // para vender, só o que foi tocado: um segundo toque no botão não leva o item seguinte
@@ -112,7 +141,7 @@ export class Loja extends Phaser.Scene {
     if (dif) this.linha(562 + v.width + 14, meio, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
     this.por(casaItem(this, 940, y, { lado: 72, img: `retrato-${it.de}` }));
     if (s.vendendo) this.pago(1110, y, 230, 'Vender', PRECO.venda[foco.r], true, () => this.feito(vender(foco)), 0);
-    else this.pago(1110, y, 230, 'Comprar', PRECO.peca[foco.r], true, () => this.feito(comprarPeca(foco)));
+    else this.pago(1110, y, 230, 'Comprar', PRECO.peca[foco.r], true, () => this.feito(comprarPeca(foco, this.cidade)));
   }
 
   ferreiro() {
@@ -124,5 +153,27 @@ export class Loja extends Phaser.Scene {
       this.linha(668, y + 22, `${it.dado} ${valorDe(a)}`);
       this.pago(1110, y, 240, 'Melhorar', PRECO.melhorar, (a.m ?? 0) < MAX_MELHORIA, () => this.feito(melhorar(c), 'martelo'));
     });
+  }
+
+  // Armas que só esta cidade vende, uma por herói.
+  armas() {
+    if (this.estado.melhorando) { this.ferreiro(); return; }
+    ARMAS_DE_LOJA.forEach((id, i) => {
+      const y = 228 + i * 122, it = ITENS[id], item = { id, r: 'comum' }, dif = diferenca(item);
+      this.por(casaItem(this, 500, y, { lado: 80, img: `retrato-${it.de}` }));
+      this.por(casaItem(this, 600, y, { lado: 98, img: it.img, raridade: 'comum' }));
+      this.linha(668, y - 22, it.nome, 29, { titulo: true, color: RARIDADE.comum.cor });
+      const v = this.linha(668, y + 22, `${it.dado} ${valorDe(item)}`);
+      if (dif) this.linha(668 + v.width + 14, y + 22, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
+      this.pago(1110, y, 240, 'Comprar', PRECO.armaDeLoja, true, () => this.feito(comprarArma(id)));
+    });
+  }
+
+  capela() {
+    const im = this.por(this.add.image(835, 270, 'vela'));
+    im.setScale(230 / im.height).setAlpha(jogo.vela ? 1 : 0.92);
+    this.por(texto(this, 835, 430, 'Vela da Coveira', 36, { titulo: true, color: COR.ouro }));
+    this.por(texto(this, 835, 495, 'Na próxima luta, esqueleto que cai não se levanta', 29, { wordWrap: { width: 640 }, align: 'center' }));
+    this.pago(835, 610, 320, 'Acender', PRECO.vela, !jogo.vela, () => this.feito(acenderVela()));
   }
 }

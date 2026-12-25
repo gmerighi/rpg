@@ -60,6 +60,8 @@ const montar = (etapa, xp, espada, roupas) => {
   Object.assign(jogo, { grupo: [...CLASSES], etapa, xp, abates: {}, vida: {}, mp: {}, moedas: 100 }); // cada luta medida começa cheia, com o que roubar
   for (const c of CLASSES) jogo.veste[c] = roupas?.[c] ?? { ...INICIAL[c] };
   if (espada && !roupas) jogo.veste.warrior.arma = comum('espada-aco');
+  jogo.vela = !!process.env.VELA; // com a vela da Coveira acesa
+  if (process.env.ARMAS) [['warrior', 'espada-ruinas'], ['mage', 'cajado-jade'], ['rogue', 'arco-negro'], ['dwarf', 'martelo-entalhado']].forEach(([c, id]) => { jogo.veste[c] = { ...jogo.veste[c], arma: { ...comum(id), m: +process.env.ARMAS } }; }); // as da Ferreira, com tantas melhorias
 };
 // Para cada lugar do corpo, a peça de maior valor entre os conjuntos dados. Nas mãos, a arma nível 5 de sempre (e a adaga de aço do Ladino).
 const MELHOR = { warrior: ['espada-aco'], mage: ['cajado-cristal'], rogue: ['arco-reforcado', 'adaga-aco'], dwarf: ['martelo-ferro'] };

@@ -1,9 +1,10 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_FIM, lutaSolta, exclusivoDe } from '../dados.js';
-import { jogo, salvar, abrirBau, fimPendente, apagarLuta } from '../progresso.js';
+import { CIDADES } from '../cidades.js';
+import { jogo, salvar, abrirBau, fimPendente, apagarLuta, emCurso } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
-import { casaItem, bau, fumaca, contador, ponto } from '../pecas.js';
+import { casaItem, bau, fumaca, contador, ponto, acompanhar } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, botao, trocarCena, entrar } from '../interface.js';
 import { criarInimigo, pular } from '../combate.js';
@@ -58,6 +59,14 @@ export class Mapa extends Phaser.Scene {
       else im.setInteractive({ useHandCursor: true }).on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
     }
 
+    // as cidades de fora da vila: entra-se pelo desenho delas
+    const cidades = m.regioes.filter((r) => r.etapa && CIDADES[r.id] && chegou(r)).map((r) => ({ x: r.cidade[0], y: r.cidade[1], cidade: r.id, aberto: true }));
+    for (const c of cidades) {
+      this.add.zone(c.x, c.y, 130, 130).setInteractive({ useHandCursor: true })
+        .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: c.x, y: c.y }; this.rumo = c; });
+    }
+    this.paradas = [...this.lugares, ...cidades]; // onde se entra
+
     const guardado = jogo.mapa && livre(...jogo.mapa) ? jogo.mapa : m.lugares[0];
     this.passeio = new Caminhada(this, ...guardado, { alt: 66, fila: 34, vel: 0.21, livre });
     jogo.grupo.slice(1).forEach((c) => this.passeio.juntar(c));
@@ -73,7 +82,7 @@ export class Mapa extends Phaser.Scene {
     this.camada = null; // o que cobre a tela enquanto um baú é aberto
     this.baus = m.baus.flatMap(({ em: [x, y], tipo }, n) => (livre(x, y) ? [this.porBau(n, tipo, x, y)] : [])); // `n`, a posição na lista, é o que fica salvo: baú novo entra no fim
     // quem já está encostado ao abrir o mapa não dispara: é preciso sair de perto primeiro
-    this.trava = [...this.lugares.filter((p) => p.aberto), ...this.soltos].filter((p) => this.passeio.dist(p) < 120);
+    this.trava = [...this.paradas.filter((p) => p.aberto), ...this.soltos].filter((p) => this.passeio.dist(p) < 120);
 
     this.seta = this.add.triangle(0, 0, 0, 0, 30, 0, 15, 22, COR.ouroN).setStrokeStyle(3, COR.noite).setDepth(6000);
     this.toqueSeta = this.add.zone(0, 0, 96, 96).setDepth(6001).setInteractive({ useHandCursor: true })
@@ -86,6 +95,7 @@ export class Mapa extends Phaser.Scene {
       contador(this, 370, 50, 'moeda', jogo.moedas).setDepth(7000)];
     if (jogo.grupo.some(temMelhor)) fixos.push(ponto(this, 322, 26).setDepth(7001));
     fixos.forEach(fixar);
+    acompanhar(this, emCurso());
 
     this.segurando = false;
     this.input.on('pointerdown', () => { if (this.camada) return; this.segurando = true; this.rumo = null; });
@@ -184,7 +194,7 @@ export class Mapa extends Phaser.Scene {
     if (this.input.activePointer.downTime !== r.toque || eu.direcao()) {
       if (eu.destino === r.destino) eu.destino = null;
       this.rota = null;
-      this.trava.push(...this.lugares.filter((q) => q.aberto && eu.dist(q) < 44)); // largada em cima de um lugar, não se entra nele
+      this.trava.push(...this.paradas.filter((q) => q.aberto && eu.dist(q) < 44)); // largada em cima de um lugar, não se entra nele
       return;
     }
     while (r.pontos.length > 1 && eu.dist(r.pontos[0]) < 12) r.pontos.shift();
@@ -218,12 +228,13 @@ export class Mapa extends Phaser.Scene {
     const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
     if (b) { this.abrir(b); return; }
     const acao = eu.acao();
-    const l = this.lugares.find((q) => q.aberto && eu.dist(q) < 44 && (!this.rota || q === this.rota.alvo)); // de passagem pela estrada não se entra
+    const l = this.paradas.find((q) => q.aberto && eu.dist(q) < 44 && (!this.rota || q === this.rota.alvo)); // de passagem pela estrada não se entra
     // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele
     if (l && (acao || this.rumo === l || !this.trava.includes(l))) {
       // a vila de dia, depois da primeira luta; no fim da fase 1, só depois da conversa final, que é na outra
       const falta = fimPendente() === 'fim';
-      if (l.i === 0 && jogo.grupo.length === 4 && jogo.etapa > 0 && !falta) this.sair('Cidade');
+      if (l.cidade) this.sair('Cidade', { cidade: l.cidade });
+      else if (l.i === 0 && jogo.grupo.length === 4 && jogo.etapa > 0 && !falta) this.sair('Cidade', { cidade: 'vila' });
       else this.sair('Vila', { n: falta && l.i === 0 ? 'fim' : l.i });
     }
   }
