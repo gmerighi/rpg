@@ -1234,7 +1234,7 @@ def cidade(p, pasta, brasas=0, moradores=('guarda', 'campones', 'menina', 'apren
     Vai em quatro partes, porque o Chrome fecha sozinho quando uma demora."""
     lojas = {'taverneira': 'Taverna', 'mercadora': 'Mercado', 'maga': 'Tenda'}
     if True:
-        t = Tela(p, pasta, salvo(versao=3, etapa=1, xp=70, brasas=brasas, mapa=[400, 1210]))
+        t = Tela(p, pasta, salvo(versao=3, etapa=1, xp=70, brasas=brasas, mapa=[400, 1210], ouvidas=list(REVELADO)))
         t.clicar(640, 440)
         t.cena('Mapa')
         t.pg.evaluate("(() => { const m = cena('Mapa'), l = m.lugares[0]; m.soltos = []; m.passeio.destino = { x: l.x, y: l.y }; m.rumo = l; })()")
@@ -3369,7 +3369,212 @@ def mago_osso(p, pasta):
     return f'acerto em ms: {tempos}'
 
 
+# As conversas que revelam a história, como foram aprovadas: (quem, frase), com o nome que aparece na tela.
+_T, _M, _A, _P, _N, _C = 'Taverneira', 'Maga da tenda', 'Ancião', 'Aprendiz de ferreiro', 'Menina', 'Coveira'
+_G, _L, _D = 'Guerreiro', 'Ladino', 'Anão'
+REVELADO = {
+    'taverneira': [(_T, 'Um homem de capuz dormiu aqui. Pagou bem e não tirou as luvas.'), (_T, 'Olha a moeda do homem de capuz. Ninguém aceita.'),
+                   (_G, 'Essa moeda é de onde eu vim.'), (_T, 'E ele?'), (_G, 'Espero que não.')],
+    'maga': [(_G, 'Existe caminho para outro mundo?'), (_M, 'Com uma brasa, não. Com a chama inteira, ela abre.'), (_G, 'Faltam cinco.'), (_M, 'Então não perca essa.')],
+    'anciao': [(_A, 'Meu avô falava de um guardião, lá no vulcão. Cuidava da chama.'), (_G, 'E o que houve com ele?'), (_A, 'Ninguém foi ver. A chama nunca tinha falhado.')],
+    'aprendiz': [(_P, 'Tem um A dentro de um círculo na sua espada.'), (_D, 'Marca do meu clã. Todo martelo de lá tem.'), (_G, 'E esta espada veio de lá?'), (_D, 'Devia ter vindo.')],
+    'menina': [(_N, 'Minha avó diz que o Ceifador não tem rosto. Só capuz e luvas.'), (_L, 'E o que ele quer?'), (_N, 'Que ninguém durma tarde.')],
+    'coveira1': [(_C, 'Enterrei o mesmo homem três vezes. Na quarta, cobro.'), (_C, 'Aquela vazia era de um rapaz novo. O irmão pagou e nunca mais veio.'), (_L, 'Vamos andando.')],
+    'coveira2': [(_C, 'Alguém fechou a cova do rapaz. Ficou melhor que as minhas.'), (_L, 'Quanto eu devo?'), (_C, 'Nada. Volte de vez em quando.')],
+}
+SEGUNDA = {
+    'anciao': 'Duas brasas. Meu avô não viu nem uma apagar.', 'taverneira': 'Passou um mineiro por aqui. Com pressa e sem chapéu.',
+    'aprendiz': 'Duas forjas acesas. Dá para ver a fumaça da outra daqui.', 'mercadora': 'Já chega mercadoria das ruínas. Osso eu não compro.',
+    'maga': 'Uma brasa puxa a outra. Repare para onde ela esquenta.', 'guarda': 'Veio gente da mina pedir abrigo. Disseram que a pedra fechou a saída.',
+    'campones': 'O espantalho voltou. Não fui eu que busquei.', 'menina': 'A Pipoca chocou! O pintinho se chama Brasa.',
+}
+SINAIS = "cena('Cidade').pontos.filter((p) => p.sinal?.active).map((p) => p.quem).sort()"
+CELULAR = dict(viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True, device_scale_factor=2)
+
+
+def salvo_conversas(etapa=8, brasas=1, **k):
+    return salvo(**{'versao': 4, 'etapa': etapa, 'xp': 900, 'mapa': None, 'brasas': brasas, 'fim2Contado': True, 'fim3Contado': etapa >= 12, 'fim4Contado': etapa >= 16, **k})
+
+
+def ouvir_tudo(t, foto=None, quais=range(1, 9)):
+    """Passa a conversa até o fim e devolve o que apareceu, conferindo o retrato e se o texto cabe no painel."""
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=12000)
+    falas = []
+    x, y, larg = t.pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x, r.y, r.width]; })()")
+    while t.pg.evaluate("jogo.scene.isActive('Dialogo')"):
+        assert len(falas) < 8, ('a conversa não andou', falas[-1])
+        t.pg.wait_for_timeout(80)
+        nome, frase, retrato, quem, pe = t.pg.evaluate("""(() => { const d = cena('Dialogo'); d.completar(); const l = d.linhas[d.i];
+          return [d.nome.text, d.corpo.text, d.retrato.texture.key, l[0], d.corpo.getBounds().bottom]; })()""")
+        assert retrato == f'retrato-{quem}' and pe <= 700, (retrato, quem, pe, frase)
+        falas.append((nome, frase))
+        if foto and len(falas) in quais:
+            t.foto(f'{foto}-{len(falas)}')
+        t.clicar(x + 160 * larg / 1280, y + 690 * larg / 1280, 80)
+    t.pg.wait_for_timeout(350)  # a cena só volta a aceitar toque depois de uma pausa curta
+    return falas
+
+
+def falar_com(t, quem):
+    """Manda o grupo até o morador, como o toque nele."""
+    t.pg.evaluate("q => { acelerar(4); const s = cena('Cidade'), p = s.pontos.find((o) => o.quem === q); s.alvo = p; s.ir(p.x, p.y); }", quem)
+
+
+def textos_da_loja(t, quem):
+    t.cena('Loja')
+    t.pg.wait_for_timeout(450)
+    assert t.pg.evaluate("cena('Loja').quem") == quem
+    return t.pg.evaluate("cena('Loja').children.list.filter((o) => o.text).map((o) => o.text)")
+
+
+def conversas_vila(p, pasta, quems, brasas=1):
+    """Cada conversa toca uma vez, inteira; a loja abre em seguida; depois é a fala de sempre."""
+    t = Tela(p, pasta, salvo_conversas(brasas=brasas))
+    t.ir('Cidade')
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate(SINAIS) == ['anciao', 'aprendiz', 'maga', 'menina', 'taverneira']
+    depois = t.pg.evaluate("import('/js/falas.js').then((m) => m.MORADORES)")
+    for quem in quems:
+        fala = SEGUNDA[quem] if brasas == 2 else depois[quem]['depois']
+        loja = quem in ('taverneira', 'maga', 'aprendiz')
+        falar_com(t, quem)
+        assert ouvir_tudo(t) == REVELADO[quem], quem
+        assert quem in t.dados()['ouvidas']
+        if loja:
+            assert fala in textos_da_loja(t, quem)
+            t.clicar(1170, 42)
+            t.cena('Cidade')
+            t.pg.wait_for_timeout(500)
+        assert quem not in t.pg.evaluate(SINAIS)
+        falar_com(t, quem)  # de novo: tudo como sempre
+        if loja:
+            assert fala in textos_da_loja(t, quem) and not t.pg.evaluate("jogo.scene.isActive('Dialogo')")
+            t.clicar(1170, 42)
+            t.cena('Cidade')
+            t.pg.wait_for_timeout(500)
+        else:
+            assert ouvir_tudo(t) == [(depois[quem]['nome'], fala)], quem
+    t.fechar()
+
+
+def conversas_segunda(p, pasta):
+    """Com duas brasas, os oito têm fala nova, inclusive no painel das lojas; sem brasa, não há sinal."""
+    t = Tela(p, pasta, salvo_conversas(brasas=2, ouvidas=list(REVELADO)))
+    t.ir('Cidade')
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate(SINAIS) == []
+    for quem in ('anciao', 'guarda', 'campones', 'menina'):
+        t.pg.evaluate("q => { const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", quem)
+        assert [f for _, f in ouvir_tudo(t)] == [SEGUNDA[quem]], quem
+    for quem in ('taverneira', 'mercadora', 'maga', 'aprendiz'):
+        t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+        t.pg.wait_for_timeout(80)
+        t.pg.evaluate("q => { jogo.scene.start('Loja', { quem: q }); }", quem)
+        assert SEGUNDA[quem] in textos_da_loja(t, quem), quem
+        t.foto(f'v-loja-{quem}')
+    t.fechar()
+    t = Tela(p, pasta, salvo_conversas(brasas=0))
+    t.ir('Cidade')
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate(SINAIS) == []
+    t.fechar()
+
+
+def conversas_salvo(p, pasta):
+    """`ouvidas` sobrevive a salvar e abrir; o salvo sem o campo abre vazio; o que não é nome de conversa fica de fora."""
+    for extra, esperado in (({}, []), ({'ouvidas': 'maga'}, []), ({'ouvidas': {'maga': True}}, []), ({'ouvidas': None}, []),
+                            ({'ouvidas': ['maga', 'x', 5, None, '__proto__', 'maga', 'anciao']}, ['maga', 'anciao'])):
+        t = Tela(p, pasta, salvo_conversas(**extra))
+        assert t.pg.evaluate(LER)['ouvidas'] == esperado, (extra, esperado)
+        t.pg.reload()
+        t.preparar()
+        assert t.pg.evaluate(LER)['ouvidas'] == esperado
+        t.fechar()
+    t = Tela(p, pasta, salvo(versao=3, etapa=8, xp=730, brasas=1))
+    assert t.pg.evaluate(LER)['ouvidas'] == []
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.ouvir('taverneira'); m.ouvir('taverneira'); m.ouvir('nada'); })")
+    t.pg.reload()
+    t.preparar()
+    assert t.pg.evaluate(LER)['ouvidas'] == ['taverneira']
+    t.pg.evaluate("import('/js/progresso.js').then((m) => m.comecarNovo())")
+    assert t.dados()['ouvidas'] == []
+    t.fechar()
+
+
+def coveira_na_tela(t):
+    return t.pg.evaluate("""(() => { const s = cena('Vila'), c = s.pontos.find((p) => p.spr?.texture?.key === 'coveira');
+      if (!c) return null; const sinal = s.children.list.filter((o) => o.type === 'Arc' && o.active).length;
+      return { x: c.x, y: c.y, alt: c.alt, sinal, chao: s.passeio.livre(c.x, c.y), seta: [Math.round(s.seta.x), s.seta.visible] }; })()""")
+
+
+def conversas_coveira(p, pasta, etapa, brasas, nome):
+    """A Coveira na terceira luta da fase 3: antes e depois da segunda brasa, repetindo, com o sinal só até ouvir."""
+    if True:
+        t = Tela(p, pasta, salvo_conversas(etapa, brasas))
+        t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+        t.pg.wait_for_timeout(80)
+        t.pg.evaluate("() => { jogo.scene.start('Vila', { n: 10 }); }")
+        t.cena('Vila')
+        t.pg.wait_for_timeout(600)
+        c = coveira_na_tela(t)
+        assert c['sinal'] == 1 and c['chao'] and c['x'] < 530 and 115 < c['alt'] < 135, c
+        if etapa == 10:  # a seta continua nos esqueletos
+            assert c['seta'] == [950, True], c
+        t.foto(f'v-{nome}-lugar')
+        for volta in range(2):
+            t.pg.evaluate("acelerar(1)")
+            t.clicar(c['x'], c['y'] - 60)
+            assert ouvir_tudo(t, f'v-{nome}-fala' if not volta else None) == REVELADO[nome], nome
+            assert t.pg.evaluate("cena('Vila').passeio.dist(cena('Vila').pontos.find((p) => p.opcional))") < 95
+            assert coveira_na_tela(t)['sinal'] == 0 and t.dados()['ouvidas'] == [nome]
+        t.fechar()
+
+
+def conversas_coveira_ouvida(p, pasta):
+    """Já ouvida, sem sinal; e a Coveira só mora no lugar 10."""
+    t = Tela(p, pasta, salvo_conversas(10, 1, ouvidas=['coveira1']))
+    t.ir('Vila')
+    t.pg.wait_for_timeout(500)
+    assert coveira_na_tela(t)['sinal'] == 0
+    t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+    t.pg.wait_for_timeout(80)
+    t.pg.evaluate("() => { jogo.scene.start('Vila', { n: 9 }); }")
+    t.cena('Vila')
+    assert coveira_na_tela(t) is None
+    t.fechar()
+
+
+def conversas_celular(p, pasta, quem):
+    """No celular deitado: a vila com os sinais e a conversa de um morador."""
+    t = Tela(p, pasta, salvo_conversas(10, 1), **CELULAR)
+    t.ir('Cidade')
+    t.pg.wait_for_timeout(600)
+    t.foto(f'v-celular-vila-{quem}')
+    maior = 1 + max(range(len(REVELADO[quem])), key=lambda i: len(REVELADO[quem][i][1]))
+    t.pg.evaluate("q => { const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", quem)
+    assert ouvir_tudo(t, f'v-celular-{quem}', (maior,)) == REVELADO[quem]
+    t.cena('Loja')
+    t.fechar()
+
+
+def conversas_celular_coveira(p, pasta):
+    """No celular deitado: a Coveira no lugar dela e a conversa, por toque."""
+    t = Tela(p, pasta, salvo_conversas(10, 1), **CELULAR)
+    t.ir('Vila')
+    t.pg.wait_for_timeout(600)
+    t.foto('v-celular-coveira-lugar')
+    q = t.pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x, r.y, r.width]; })()")
+    t.pg.touchscreen.tap(q[0] + 290 * q[2] / 1280, q[1] + 365 * q[2] / 1280)
+    assert ouvir_tudo(t, 'v-celular-coveira', (2,)) == REVELADO['coveira1']
+    t.fechar()
+
+
 PARTES = {
+    **{f'conversas-{q}': partial(conversas_vila, quems=(q,)) for q in ('taverneira', 'maga', 'anciao', 'aprendiz', 'menina')},
+    'conversas-brasa-2': partial(conversas_vila, quems=('maga',), brasas=2), 'conversas-segunda': conversas_segunda, 'conversas-salvo': conversas_salvo,
+    'conversas-coveira': partial(conversas_coveira, etapa=10, brasas=1, nome='coveira1'), 'conversas-coveira-2': partial(conversas_coveira, etapa=16, brasas=2, nome='coveira2'),
+    'conversas-coveira-ouvida': conversas_coveira_ouvida, 'conversas-celular': partial(conversas_celular, quem='taverneira'),
+    'conversas-celular-maga': partial(conversas_celular, quem='maga'), 'conversas-celular-coveira': conversas_celular_coveira,
     **{f'ruinas-luta-{e}': partial(ruinas_luta, etapa=e) for e in range(8, 16)},
     'esqueletos-levantar': esqueletos_levantar, 'esqueletos-golpes': esqueletos_golpes, 'esqueletos-escudo': esqueletos_escudo, 'esqueletos-fotos': esqueletos_fotos, 'guardiao': guardiao, 'mago-osso': mago_osso,
     'regiao-musica': regiao_musica,

@@ -2,6 +2,7 @@
 Uso: uv run --with pillow --with numpy python ferramentas/recortar_npcs.py
 
 Sai em jogo/img/npcs/<quem>.webp e retrato-<quem>.webp. Todos saem na mesma escala, então um fica do tamanho certo perto do outro.
+A Coveira vem à parte (artes/npc-coveira.jpeg, uma figura só) e sai com a mesma altura em pixels dos moradores.
 """
 from pathlib import Path
 
@@ -16,6 +17,8 @@ BUSTOS = {
     'anciao': (0.52, 0.11, 0.52), 'taverneira': (0.47, 0.11, 0.50), 'aprendiz': (0.42, 0.08, 0.50), 'mercadora': (0.40, 0.09, 0.55),
     'maga': (0.52, 0.08, 0.52), 'guarda': (0.42, 0.04, 0.52), 'campones': (0.39, 0.04, 0.52), 'menina': (0.36, 0.12, 0.50),
 }
+ALTURA_COVEIRA = 286  # a da Taverneira tem 280
+BUSTO_COVEIRA = (0.49, 0.025, 0.48)  # centro x em fração da largura; topo e lado em fração da altura
 
 
 def sem_magenta(im):
@@ -28,6 +31,10 @@ def sem_magenta(im):
     return Image.fromarray(np.dstack([px.clip(0, 255), alfa * 255]).astype(np.uint8), 'RGBA')
 
 
+def cortado(im):
+    return im.crop(im.getchannel('A').point(lambda a: 255 if a > 24 else 0).getbbox())
+
+
 def guardar(im, nome, fator):
     im.resize((round(im.width * fator), round(im.height * fator)), Image.LANCZOS).save(SAIDA / f'{nome}.webp', quality=90, method=4)
 
@@ -38,7 +45,13 @@ if __name__ == '__main__':
     w, h = folha.width // 4, folha.height // 2
     for i, quem in enumerate(QUEM):
         celula = folha.crop((i % 4 * w, i // 4 * h, (i % 4 + 1) * w, (i // 4 + 1) * h))
-        guardar(celula.crop(celula.getchannel('A').point(lambda a: 255 if a > 24 else 0).getbbox()), quem, 0.45)
+        guardar(cortado(celula), quem, 0.45)
         cx, topo, lado = BUSTOS[quem]
         meio, l = cx * w, lado * w
         guardar(celula.crop((round(meio - l / 2), round(topo * h), round(meio + l / 2), round(topo * h + l))), f'retrato-{quem}', 280 / l)
+    arte = sem_magenta(Image.open(R / 'artes/npc-coveira.jpeg'))
+    corpo = cortado(arte)
+    guardar(corpo, 'coveira', ALTURA_COVEIRA / corpo.height)
+    cx, topo, lado = BUSTO_COVEIRA
+    meio, l = cx * arte.width, lado * arte.height
+    guardar(arte.crop((round(meio - l / 2), round(topo * arte.height), round(meio + l / 2), round(topo * arte.height + l))), 'retrato-coveira', 280 / l)

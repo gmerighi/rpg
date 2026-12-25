@@ -1,6 +1,8 @@
 // Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
 import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, INIMIGOS } from '../dados.js';
-import { jogo, salvar, fimPendente, lugarAtual, FINS } from '../progresso.js';
+import { jogo, salvar, fimPendente, lugarAtual, FINS, aOuvir, ouvir } from '../progresso.js';
+import { REVELAM } from '../falas.js';
+import { ponto } from '../pecas.js';
 import { L, A, COR } from '../cores.js';
 import { fundo, botao, conversar, trocarCena, entrar } from '../interface.js';
 import { criarHeroi, criarInimigo } from '../combate.js';
@@ -9,6 +11,7 @@ import { clima, botaoSom } from '../som.js';
 import { explorar } from '../partidas.js';
 
 const PERTO = 95;
+const COVEIRA = { lugar: ETAPA_RUINAS + 2, x: 290, y: 425 }; // à esquerda, fora do caminho até os esqueletos
 const emPe = (t) => INIMIGOS[t].goblin || INIMIGOS[t].osso; // goblins e esqueletos: mais altos e mais afastados que os slimes
 
 export class Vila extends Phaser.Scene {
@@ -44,6 +47,7 @@ export class Vila extends Phaser.Scene {
     this.input.on('pointerdown', (p) => { this.alvo = null; this.passeio.destino = { x: p.x, y: p.y }; });
     this.porInimigos();
     this.pontos.forEach((p) => this.tocavel(p));
+    if (n === COVEIRA.lugar) this.porCoveira();
 
     if (ETAPAS[jogo.etapa]?.item && !jogo.itemContado) this.contar('item', 'itemContado');
     const fim = FINS.find((f) => f.chave === fimPendente());
@@ -76,6 +80,17 @@ export class Vila extends Phaser.Scene {
     this.tocavel(p);
   }
 
+  // Mora nas Ruínas e conversa sempre que se toca nela; a seta não aponta para ela.
+  porCoveira() {
+    const { x, y } = COVEIRA, nome = jogo.brasas >= 2 ? 'coveira2' : 'coveira1';
+    const spr = this.add.image(x, y, 'coveira').setOrigin(0.5, 1).setDepth(y).setScale(this.passeio.alt / 96 / 3); // a mesma escala dos moradores na vila de dia
+    const sinal = aOuvir(nome) ? ponto(this, x, y - spr.displayHeight - 14).setDepth(6000) : null;
+    const agir = async () => { await this.falar(REVELAM[nome]); ouvir(nome); sinal?.destroy(); };
+    const p = { x, y, spr, alt: spr.displayHeight, opcional: true, falta: () => true, agir };
+    this.pontos.push(p);
+    this.tocavel(p);
+  }
+
   async falar(chave) {
     this.parar(); this.falando = true;
     await conversar(this, chave);
@@ -96,7 +111,7 @@ export class Vila extends Phaser.Scene {
   parar() { this.alvo = null; this.passeio.parar(); }
 
   update(tempo, dt) {
-    const eu = this.passeio, prox = this.pontos.find((p) => p.falta());
+    const eu = this.passeio, prox = this.pontos.find((p) => p.falta() && !p.opcional);
     this.seta.setVisible(!!prox && !this.falando);
     if (prox) this.seta.setPosition(prox.x, prox.y - prox.alt - 34 + Math.sin(tempo / 200) * 6);
     eu.acompanhar(dt);

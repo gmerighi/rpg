@@ -114,7 +114,7 @@ export const CONVERSAS = {
     ['rogue', 'Capuz, luvas, e ninguém nunca viu o rosto. O homem da taverna.'],
   ],
   'f4-luta3': [
-    ['rogue', 'Aquele ali, com o meu nariz. É o meu irmão.'],
+    ['rogue', 'Aquela espada fui eu que dei. É o meu irmão.'],
     ['dwarf', 'Por que não disse antes?'],
     ['rogue', 'Vim saber se ele estava andando. Está.'],
   ],
@@ -132,14 +132,60 @@ export const CONVERSAS = {
   ],
 };
 
-// Moradores da vila, aprovadas em 23/12/2026. `antes` e `depois` da primeira brasa.
+// Moradores da vila, aprovadas em 23/12/2026. `antes` e `depois` da primeira brasa; `segunda`, depois da segunda (aprovadas em 24/12/2026).
 export const MORADORES = {
-  anciao: { nome: 'Ancião', antes: 'A colheita sumiu pela estrada da floresta. Sem ela, a vila não passa do inverno.', depois: 'A forja acordou. Faltam cinco brasas, e as ruínas ficam ao norte.' },
-  taverneira: { nome: 'Taverneira', antes: 'Sentem. A sopa está quente, e é a única coisa quente por aqui.', depois: 'Um homem de capuz dormiu aqui. Pagou bem e não tirou as luvas.' },
-  aprendiz: { nome: 'Aprendiz de ferreiro', antes: 'Sem fogo, só consigo varrer o chão. Traga uma brasa e eu trabalho a noite toda.', depois: 'Olha essa chama! Me dá a sua arma aqui.' },
-  mercadora: { nome: 'Mercadora', antes: 'Os goblins levaram minha carroça. O que sobrou está na banca.', depois: 'A estrada abriu de novo. Pode olhar, tem coisa boa.' },
-  maga: { nome: 'Maga da tenda', antes: 'Poção não precisa de forja, só de paciência. Qual vai levar?', depois: 'Uma brasa acesa. As outras cinco também sentiram.' },
-  guarda: { nome: 'Guarda', antes: 'Os goblins andam em bando. Voltem antes de escurecer.', depois: 'Esta noite ninguém passou pelo portão. Nem slime.' },
-  campones: { nome: 'Camponês', antes: 'Levaram o trigo todo. Até o espantalho.', depois: 'O trigo voltou. O espantalho, não.' },
-  menina: { nome: 'Menina', antes: 'A Pipoca não bota ovo desde que o fogo apagou.', depois: 'A Pipoca botou um ovo! Está quentinho!' },
+  anciao: { nome: 'Ancião', antes: 'A colheita sumiu pela estrada da floresta. Sem ela, a vila não passa do inverno.', depois: 'A forja acordou. Faltam cinco brasas, e as ruínas ficam ao norte.', segunda: 'Duas brasas. Meu avô não viu nem uma apagar.' },
+  taverneira: { nome: 'Taverneira', antes: 'Sentem. A sopa está quente, e é a única coisa quente por aqui.', depois: 'Um homem de capuz dormiu aqui. Pagou bem e não tirou as luvas.', segunda: 'Passou um mineiro por aqui. Com pressa e sem chapéu.' },
+  aprendiz: { nome: 'Aprendiz de ferreiro', antes: 'Sem fogo, só consigo varrer o chão. Traga uma brasa e eu trabalho a noite toda.', depois: 'Olha essa chama! Me dá a sua arma aqui.', segunda: 'Duas forjas acesas. Dá para ver a fumaça da outra daqui.' },
+  mercadora: { nome: 'Mercadora', antes: 'Os goblins levaram minha carroça. O que sobrou está na banca.', depois: 'A estrada abriu de novo. Pode olhar, tem coisa boa.', segunda: 'Já chega mercadoria das ruínas. Osso eu não compro.' },
+  maga: { nome: 'Maga da tenda', antes: 'Poção não precisa de forja, só de paciência. Qual vai levar?', depois: 'Uma brasa acesa. As outras cinco também sentiram.', segunda: 'Uma brasa puxa a outra. Repare para onde ela esquenta.' },
+  guarda: { nome: 'Guarda', antes: 'Os goblins andam em bando. Voltem antes de escurecer.', depois: 'Esta noite ninguém passou pelo portão. Nem slime.', segunda: 'Veio gente da mina pedir abrigo. Disseram que a pedra fechou a saída.' },
+  campones: { nome: 'Camponês', antes: 'Levaram o trigo todo. Até o espantalho.', depois: 'O trigo voltou. O espantalho, não.', segunda: 'O espantalho voltou. Não fui eu que busquei.' },
+  menina: { nome: 'Menina', antes: 'A Pipoca não bota ovo desde que o fogo apagou.', depois: 'A Pipoca botou um ovo! Está quentinho!', segunda: 'A Pipoca chocou! O pintinho se chama Brasa.' },
+};
+export const falaDe = (quem, brasas) => MORADORES[quem][brasas >= 2 ? 'segunda' : brasas ? 'depois' : 'antes'];
+// Quem fala e não mora na vila.
+export const OUTROS = { coveira: { nome: 'Coveira' } };
+
+// Conversas que revelam a história, aprovadas em 24/12/2026: cada uma se ouve uma vez, a partir da primeira brasa (a Coveira repete).
+export const REVELAM = {
+  taverneira: [
+    ['taverneira', MORADORES.taverneira.depois],
+    ['taverneira', 'Olha a moeda do homem de capuz. Ninguém aceita.'],
+    ['warrior', 'Essa moeda é de onde eu vim.'],
+    ['taverneira', 'E ele?'],
+    ['warrior', 'Espero que não.'],
+  ],
+  maga: [
+    ['warrior', 'Existe caminho para outro mundo?'],
+    ['maga', 'Com uma brasa, não. Com a chama inteira, ela abre.'],
+    ['warrior', 'Faltam cinco.'],
+    ['maga', 'Então não perca essa.'],
+  ],
+  anciao: [
+    ['anciao', 'Meu avô falava de um guardião, lá no vulcão. Cuidava da chama.'],
+    ['warrior', 'E o que houve com ele?'],
+    ['anciao', 'Ninguém foi ver. A chama nunca tinha falhado.'],
+  ],
+  aprendiz: [
+    ['aprendiz', 'Tem um A dentro de um círculo na sua espada.'],
+    ['dwarf', 'Marca do meu clã. Todo martelo de lá tem.'],
+    ['warrior', 'E esta espada veio de lá?'],
+    ['dwarf', 'Devia ter vindo.'],
+  ],
+  menina: [
+    ['menina', 'Minha avó diz que o Ceifador não tem rosto. Só capuz e luvas.'],
+    ['rogue', 'E o que ele quer?'],
+    ['menina', 'Que ninguém durma tarde.'],
+  ],
+  coveira1: [
+    ['coveira', 'Enterrei o mesmo homem três vezes. Na quarta, cobro.'],
+    ['coveira', 'Aquela vazia era de um rapaz novo. O irmão pagou e nunca mais veio.'],
+    ['rogue', 'Vamos andando.'],
+  ],
+  coveira2: [
+    ['coveira', 'Alguém fechou a cova do rapaz. Ficou melhor que as minhas.'],
+    ['rogue', 'Quanto eu devo?'],
+    ['coveira', 'Nada. Volte de vez em quando.'],
+  ],
 };

@@ -3,6 +3,7 @@
 import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau,
   sortearBanca } from './itens.js';
+import { REVELAM } from './falas.js';
 
 // As antigas (até a 0.5.0) só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo.
 const CHAVE = 'a-ultima-forja-4', ANTIGAS = ['a-ultima-forja-3', 'a-ultima-forja'];
@@ -21,6 +22,7 @@ const novo = () => ({
   vida: {}, mp: {}, // como cada herói saiu da última luta, { classe: número }; sem registro = cheio
   moedas: 0,
   brasas: 0, // brasas já recuperadas: com uma, a forja da vila acende
+  ouvidas: [], // conversas que revelam a história já ouvidas: nomes em REVELAM (falas.js)
   banca: { itens: [], resta: 0 }, // peças à venda no mercado e quantas vitórias faltam para renovar (0 = renova ao abrir)
   etapa: 0, // a próxima luta, em ETAPAS (dados.js); ETAPA_FIM = a história contada até aqui acabou
   veste: Object.fromEntries(CLASSES.map((c) => [c, { arma: comum(ARMA_INICIAL[c]), ...(c === 'rogue' && { apoio: comum('adaga-gasta') }) }])), // o que cada herói usa: { lugar: item }
@@ -66,6 +68,7 @@ function conferir(d) {
   if (Number.isInteger(d.xp) && d.xp >= 0) p.xp = d.xp;
   if (Number.isInteger(d.moedas) && d.moedas >= 0) p.moedas = Math.min(999999, d.moedas);
   if (Number.isInteger(d.brasas) && d.brasas >= 0 && d.brasas <= 6) p.brasas = d.brasas;
+  if (Array.isArray(d.ouvidas)) p.ouvidas = Object.keys(REVELAM).filter((k) => d.ouvidas.includes(k));
   if (Array.isArray(d.banca?.itens)) p.banca.itens = d.banca.itens.filter((i) => itemValido(i) && PRECO.peca[i.r]).slice(0, BANCA.comum + BANCA.raro).map(({ id, r }) => ({ id, r }));
   if (Number.isInteger(d.banca?.resta) && d.banca.resta >= 0 && d.banca.resta <= BANCA.vitorias) p.banca.resta = d.banca.resta;
   if (Array.isArray(d.bolsa)) p.bolsa = d.bolsa.filter(itemValido).slice(0, MAX_BOLSA + FOLGA).map(limpo);
@@ -133,6 +136,14 @@ export function continuar() { jogo = lerSalvo() ?? novo(); mudouRoupa(); }
 const faseAcabou = () => FINS.find((f) => jogo.etapa === f.etapa && !jogo[f.marca]);
 export const fimPendente = () => faseAcabou()?.chave ?? null;
 export const lugarAtual = () => faseAcabou()?.lugar ?? Math.min(jogo.etapa, ETAPA_FIM - 1);
+
+// Conversa que revela a história: ainda falta ouvir?
+export const aOuvir = (nome) => jogo.brasas > 0 && Object.hasOwn(REVELAM, nome) && !jogo.ouvidas.includes(nome);
+export function ouvir(nome) {
+  if (!aOuvir(nome)) return;
+  jogo.ouvidas.push(nome);
+  salvar();
+}
 
 // Moedas levadas na luta saem na hora e ficam salvas; `recuperar` devolve. Sair no meio não cria nem dobra moeda.
 export function furtar(max) {
