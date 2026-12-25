@@ -1,3 +1,5 @@
+import { CIDADES } from './cidades.js';
+
 // Falas da fase 1, aprovadas pelo Guilherme em 22/12/2026 e, as do ferreiro de outro mundo, em 24/12/2026. Fala nova ou alterada precisa do ok dele antes de entrar.
 
 export const INTRO = [
@@ -164,7 +166,12 @@ export const MORADORES = {
   porteiro: { nome: 'Porteiro', antes: 'O guardião saiu. Não disse quando volta.', depois: 'Acesa. Vou ter de achar outra coisa para esperar.' },
   cozinheira: { nome: 'Cozinheira', antes: 'Sopa para um eu faço. Para mais, esqueci a conta.', depois: 'Voltou gente. Vou ter de lavar a panela grande.' },
 };
-export const falaDe = (quem, brasas) => (brasas >= 2 && MORADORES[quem].segunda) || (brasas && MORADORES[quem].depois) || MORADORES[quem].antes;
+const NOVAS = ['mina', 'montanha', 'arcana', 'vulcao'];
+export function falaDe(quem, brasas) {
+  const m = MORADORES[quem], nova = NOVAS.find((c) => Object.hasOwn(CIDADES[c].moradores, quem));
+  if (nova) return brasas >= CIDADES[nova].forja.brasa ? m.depois : m.antes; // a de fora só muda com a forja de lá
+  return (brasas >= 2 && m.segunda) || (brasas && m.depois) || m.antes;
+}
 
 // Conversas que revelam a história, aprovadas em 24/12/2026: cada uma se ouve uma vez, a partir da primeira brasa (a Coveira repete).
 export const REVELAM = {

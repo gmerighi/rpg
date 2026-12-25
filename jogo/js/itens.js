@@ -134,7 +134,7 @@ const daqui = (grupo, lista) => Object.fromEntries(Object.entries(lista).filter(
 export const sortearItem = (minimo, grupo = []) => ({ id: sortear(daqui(grupo, CAEM)), r: sortearRaridade(minimo) });
 export const sortearPocao = () => sortear(Object.fromEntries(Object.entries(POCAO).filter(([, p]) => p.peso > 0).map(([k, p]) => [k, p.peso])));
 export const sortearBau = () => sortear(Object.fromEntries(Object.entries(BAU).map(([k, b]) => [k, b.peso])));
-// A banca das Ruínas só tem peças do conjunto 10; a da vila, de tudo.
-const DAS_RUINAS = Object.fromEntries(Object.entries(CAEM).filter(([k]) => ITENS[k].n === 10));
-export const sortearBanca = (cidade = 'vila', grupo = []) => ['comum', 'raro'].flatMap((r) => Array.from({ length: BANCA[r] }, () => ({ id: sortear(daqui(grupo, cidade === 'ruinas' ? DAS_RUINAS : CAEM)), r })));
+// A banca da vila tem de tudo; as das outras cidades, só peças do conjunto 10.
+const DO_DEZ = Object.fromEntries(Object.entries(CAEM).filter(([k]) => ITENS[k].n === 10));
+export const sortearBanca = (cidade = 'vila', grupo = []) => ['comum', 'raro'].flatMap((r) => Array.from({ length: BANCA[r] }, () => ({ id: sortear(daqui(grupo, cidade === 'vila' ? CAEM : DO_DEZ)), r })));
 export const ARMAS_DE_LOJA = Object.keys(ITENS).filter((k) => ITENS[k].deLoja);

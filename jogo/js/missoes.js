@@ -6,6 +6,7 @@ import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS } from './dados.js';
 
 const slime = (t) => !INIMIGOS[t].goblin && !INIMIGOS[t].osso;
 const osso = (t) => !!INIMIGOS[t].osso;
+const goblin = (t) => !!INIMIGOS[t].goblin;
 const contra = (v, f) => v.solta && v.inimigos.length > 0 && v.inimigos.every(f);
 const quantos = (v, tex) => v.inimigos.filter((t) => t === tex).length;
 
@@ -25,7 +26,7 @@ export const MISSOES = {
   },
   carga: {
     quem: 'mercadora', nome: 'A carga da carroça', brasas: 1, xp: 100, moedas: 80, alvos: { lutas: 3 },
-    conta: (v) => ({ lutas: v.dePe && contra(v, (t) => INIMIGOS[t].goblin) ? 1 : 0 }),
+    conta: (v) => ({ lutas: v.dePe && contra(v, goblin) ? 1 : 0 }),
     pede: [['mercadora', 'Minha carga está espalhada entre os goblins.'], ['mercadora', 'Tragam. Mas voltem inteiros, que eu não vendo para defunto.']],
     entrega: [['mercadora', 'Faltam dois sacos e uma chaleira.'], ['mercadora', 'A chaleira era da minha mãe. Fico com a raiva, vocês com as moedas.']],
   },
@@ -85,6 +86,35 @@ export const MISSOES = {
       ['boticaria', 'Enquanto isso, poupem meu estoque: duas lutas sem gastar frasco.']],
     passos: [['pedreiro', [['pedreiro', 'Tônico? Já bebi. Levantei uma fiada inteira sem sentir o braço.'], ['pedreiro', 'Diga a ela que funciona. Não diga que ainda não sinto.']]]],
     entrega: [['boticaria', 'Funciona, então. Vou cobrar como remédio.'], ['boticaria', 'E vocês não gastaram um frasco. Péssimo para o comércio. Obrigada.']],
+  },
+  // ---- as quatro cidades abertas para visita ----
+  cerveja: {
+    quem: 'capataz', nome: 'Rodada atrasada', brasas: 2, xp: 150, moedas: 90, alvos: { lutas: 2, passo: 1 },
+    conta: (v) => ({ lutas: v.dePe && contra(v, goblin) ? 1 : 0 }),
+    pede: [['capataz', 'Quer sentar neste salão? Traga um barril. São trinta anos de rodada atrasada.'], ['dwarf', 'Vinte e nove. Num ano eu paguei.'],
+      ['capataz', 'A vila tem cerveja. Os goblins também querem. Barril furado não vale.']],
+    passos: [['taverneira', [['taverneira', 'Um barril? Levem. Anoto na conta do baixinho.'], ['taverneira', 'Cuidado com os goblins. Quem cair, cai em cima do barril.']]]],
+    entrega: [['capataz', 'Chegou inteiro. Mais do que se pode dizer da sua fama.'], ['capataz', 'Senta. No canto. O canto ainda é melhor que a porta.']],
+  },
+  subida: {
+    quem: 'sineiro', nome: 'Quem vem pelo sino', brasas: 2, xp: 170, moedas: 90, alvos: { bandos: 3 },
+    conta: (v) => ({ bandos: Number.isInteger(v.n) && contra(v, goblin) ? [v.n] : [] }),
+    pede: [['sineiro', 'Quem sobe para cá passa pela mata, e a mata é dos goblins.'], ['sineiro', 'Limpem três bandos. Quem vier precisa chegar com as duas botas.']],
+    entrega: [['sineiro', 'Ouvi passos na estrada. De bota, desta vez.'], ['sineiro', 'Ainda não chegaram. Neve. Vou tocando.']],
+  },
+  fermento: {
+    quem: 'padeiro', nome: 'Fermento de fora', brasas: 2, xp: 140, moedas: 80, alvos: { nucleo: 6 },
+    conta: (v) => ({ nucleo: v.solta ? v.feitos.nucleo ?? 0 : 0 }),
+    pede: [['padeiro', 'Nada cresce aqui. Nem a massa.'], ['padeiro', 'Dizem que slime tem miolo vivo. Acertem seis no núcleo.'], ['padeiro', 'Meu pai prova. Se fizer mal, não muda nada.']],
+    entrega: [['padeiro', 'Não cresceu. Mas mexeu. É a primeira novidade desta cozinha.'], ['padeiro', 'Meu pai provou e pediu para parar com as novidades.']],
+  },
+  chamada: {
+    quem: 'porteiro', nome: 'Chamada das forjas', brasas: 2, xp: 120, moedas: 80, alvos: { passo: 5 }, conta: () => ({}),
+    pede: [['porteiro', 'O guardião vai querer saber das forjas quando voltar.'], ['porteiro', 'Eu não saio da porta. Perguntem aos ferreiros, um por um.'], ['porteiro', 'A daqui eu já contei. Fria.']],
+    passos: [['aprendiz', [['aprendiz', 'Acesa. Diga que não queimei nada. Quase.']]], ['ferreira', [['ferreira', 'Acesa. Diga que agora eu cobro.']]],
+      ['fundidor', [['fundidor', 'Fria. Diga que a culpa é do golem.']]], ['armeira', [['armeira', 'Fria. Se ele passar aqui, que traga lenha.']]],
+      ['cuteleiro', [['cuteleiro', 'Fria. Igual ontem. Igual anteontem.']]]],
+    entrega: [['porteiro', 'Duas acesas, quatro frias, contando a daqui.'], ['porteiro', 'Vou anotar na porta. Assim ele vê quando chegar.']],
   },
 };
 
