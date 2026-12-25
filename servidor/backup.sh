@@ -1,6 +1,7 @@
 #!/bin/bash
 # Backup diário da lista de inscritos e das contas do jogo. Na VPS: /root/scripts/backup_forja.sh, chamado por /etc/cron.d/forja-backup.
-# Não há retenção automática: nada aqui apaga cópia antiga. Podar, só com autorização.
+# Só as cópias das contas têm prazo, 30 dias, para quem apagou a conta não continuar nelas (autorizado em 25/12/2026).
+# As dos inscritos nunca saem daqui: podar, só com autorização.
 set -u
 umask 077
 DEST=/root/backups-forja
@@ -24,4 +25,8 @@ copiar() {  # $1: banco em /var/lib/forja; $2: nome da cópia
 
 copiar inscritos.db inscritos
 copiar contas.db contas
+# sem uma cópia boa de hoje, nenhuma antiga sai
+if [ $falhou = 0 ] && [ -e "$DEST/contas_$(date +%F).db.gz" ]; then
+  find "$DEST" -maxdepth 1 -type f -name 'contas_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].db.gz' -mtime +30 -print -delete
+fi
 exit $falhou
