@@ -12,7 +12,7 @@ import { explorar } from '../partidas.js';
 
 const PERTO = 95;
 const COVEIRA = { lugar: ETAPA_RUINAS + 2, x: 290, y: 425 }; // à esquerda, fora do caminho até os esqueletos
-const emPe = (t) => INIMIGOS[t].goblin || INIMIGOS[t].osso; // goblins e esqueletos: mais altos e mais afastados que os slimes
+const emPe = (t) => INIMIGOS[t].corpo; // goblins, esqueletos, orcs e golens: mais altos e mais afastados que os slimes
 
 export class Vila extends Phaser.Scene {
   constructor() { super('Vila'); }

@@ -78,6 +78,11 @@ export const INIMIGOS = {
   'temple-guard': { nome: 'Guarda do Templo', xp: 38, moedas: 13, vida: 120, atk: 18, vel: 7, alt: 132, golpes: ['montante', 'varrida'], fracos: ['nucleo', 'impacto', 'corte'], forte: 'perfuracao', osso: true, corpo: true },
   'two-handed-skeleton': { nome: 'Esqueleto de Duas Mãos', moedas: 80, vida: 1138, atk: 26, vel: 7, alt: 185, chefe: true, forte: 'perfuracao', osso: true, corpo: true },
   'skeleton-mage': { nome: 'Esqueleto Mago', moedas: 100, vida: 1188, atk: 24, vel: 8, alt: 155, chefe: true, forte: 'fogo', osso: true, corpo: true },
+  // os da Mina: só duas fraquezas e nenhum ponto forte. `furia`: com essa fração da vida ou menos, o ataque sobe
+  'orc-warrior': { nome: 'Orc Guerreiro', xp: 46, moedas: 16, vida: 150, atk: 21, vel: 9, alt: 136, golpes: ['machadada', 'grito'], fracos: ['cabeca', 'fogo'], corpo: true },
+  'orc-berserker': { nome: 'Orc Berserker', xp: 52, moedas: 18, vida: 130, atk: 24, vel: 11, alt: 132, golpes: ['machados'], fracos: ['base', 'perfuracao'], corpo: true, furia: { ferido: 0.5, atk: 1.3 } },
+  'stone-golem': { nome: 'Golem de Pedra', xp: 54, moedas: 19, vida: 210, atk: 20, vel: 6, alt: 140, golpes: ['soco', 'tremor'], fracos: ['nucleo', 'impacto'], corpo: true },
+  'moss-golem': { nome: 'Golem de Musgo', xp: 50, moedas: 18, vida: 180, atk: 19, vel: 6, alt: 138, golpes: ['cipo', 'musgo'], fracos: ['nucleo', 'fogo'], corpo: true },
   // a torre da ponte e as barricadas dela (torre.js): não são bichos. `dobra`: o tipo de dano que rende o dobro nelas
   'torre-arco': { nome: 'Torre de arco', moedas: 100, vida: 1000, atk: 26, vel: 0, alt: 336, chefe: true, dobra: 'impacto' },
   barricada: { nome: 'Barricada', moedas: 0, vida: 60, atk: 0, vel: 0, alt: 66, dobra: 'impacto' },
@@ -99,7 +104,19 @@ export const GOLPES = {
   montante: { nome: 'Montante', mult: 2.1 }, // uma vez erguendo, outra batendo; golpe no peito cancela
   varrida: { nome: 'Varrida', mult: 0.75, alvos: 2 }, // pega dois heróis; o aparo de quem foi mirado cancela para os dois
   levantar: { nome: 'Levantar', vida: 0.4 }, // esqueleto que cai se levanta uma vez, na vez dele, com esta fração da vida; não se levanta se caiu com golpe na cabeça ou de impacto, nem se todos caíram
+  machadada: { nome: 'Machadada', mult: 1.3 },
+  grito: { nome: 'Grito', atk: 1.25, vezes: 2, chance: 0.35 }, // os outros monstros de pé batem mais forte pelas `vezes` seguintes de cada um; não acumula
+  machados: { nome: 'Dois machados', mult: 0.7, golpes: 2 }, // um aparo anula os dois
+  soco: { nome: 'Soco pesado', mult: 2.1 }, // como o montante
+  tremor: { nome: 'Tremor', mult: 0.75, alvos: 2 }, // como a varrida
+  cipo: { nome: 'Cipó', mult: 0.9 }, // joga a vez do herói para o fim da rodada, uma vez por rodada; aparar ou defender anula
+  musgo: { nome: 'Musgo', cura: 0.08, vezes: 3, ferido: 0.7, chance: 0.5 }, // com `ferido` da vida ou menos: recupera `cura` da máxima no começo das `vezes` seguintes dele
 };
+// O ataque do monstro agora: com o Grito de outro e, no Berserker ferido, a fúria.
+export function ataqueDe(e) {
+  const f = INIMIGOS[e.tex]?.furia;
+  return e.atk * (e.grito ? GOLPES.grito.atk : 1) * (f && e.vida <= e.max * f.ferido ? f.atk : 1);
+}
 // Aparar anula o dano e o efeito, e quem aparou revida com `contra` vezes o ataque. O tempo para tocar está em DIFICULDADES.
 export const APARAR = { contra: 1 };
 // Onde mirar. `mult`: dano; o efeito de cada parte está em turnos.js. A parte atingida fica fechada até a próxima vez do monstro.
@@ -115,9 +132,10 @@ export const FECHADA = 0.5; // com as três fechadas ainda dá para bater, com m
 // Fraquezas: a cada `ABATES` derrotados de um tipo, a próxima da lista `fracos` é revelada.
 export const ABATES = 10, POR_FRAQUEZA = 0.1, CORTE_FORTE = 0.7, DANO_MESTRE = 0.05;
 // Região do mapa: com todas as fraquezas dos seus monstros reveladas, o grupo ganha o Dano Mestre dela, que soma com os das outras.
-export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }, { monstros: ['goblin-scout', 'hopper-goblin'] }, { monstros: ['skeleton-warrior', 'temple-guard'] }];
+export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }, { monstros: ['goblin-scout', 'hopper-goblin'] }, { monstros: ['skeleton-warrior', 'temple-guard'] },
+  { monstros: ['orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem'], semMestre: true }]; // a Mina não tem elite nem Dano Mestre
 export const reveladas = (abates, tex) => (INIMIGOS[tex].fracos ?? []).slice(0, Math.floor((abates[INIMIGOS[tex].base ?? tex] ?? 0) / ABATES)); // o elite conta como o base
-export const mestres = (abates) => REGIOES.filter((r) => r.monstros.every((m) => reveladas(abates, m).length === INIMIGOS[m].fracos.length)).length;
+export const mestres = (abates) => REGIOES.filter((r) => !r.semMestre && r.monstros.every((m) => reveladas(abates, m).length === INIMIGOS[m].fracos.length)).length;
 export const textoMestre = (regioes) => `+${Math.round(regioes * DANO_MESTRE * 100)}%`; // arredonda: 3 x 0,05 dá 0,15000000000000002
 // Quanto o golpe rende: o ponto forte corta; a fraqueza já revelada soma, se o golpe acertar nela; o Dano Mestre vale contra chefe.
 export function rendimento(abates, tex, tipo, parte) {
@@ -241,7 +259,7 @@ export const lutaSolta = (inimigos) => ({ inimigos, xp: inimigos.reduce((a, t) =
 // Emboscada no mapa: depois de `folga` ms andando sem luta, a chance é constante, com `media` ms até pegar. De `min` a `max` monstros (o último só
 // com a média de níveis de quem está em campo a partir de `cheio`),
 // sorteados entre os da região de REGIOES onde o grupo está (`regiao`: id da região em mapa.json -> posição em REGIOES).
-export const EMBOSCADA = { folga: 30000, media: 10000, min: 2, max: 4, cheio: 8, regiao: { vila: 0, floresta: 1, ruinas: 2, mina: 2, montanha: 2, arcana: 2, vulcao: 2 } };
+export const EMBOSCADA = { folga: 30000, media: 10000, min: 2, max: 4, cheio: 8, regiao: { vila: 0, floresta: 1, ruinas: 2, mina: 3, montanha: 2, arcana: 2, vulcao: 2 } };
 
 // XP acumulada para chegar a cada nível (posição 0 = nível 1). A história leva ao 3; a floresta, ao 5; o resto, até o 10, vem de farmar no mapa.
 export const XP_NIVEL = [0, 60, 130, 330, 600, 950, 1400, 1950, 2600, 3400, 4350, 5450, 6750, 8250, 9950, 11900, 14100, 16550, 19250, 22250,

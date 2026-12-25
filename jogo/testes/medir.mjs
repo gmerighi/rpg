@@ -4,6 +4,7 @@
 // ELITE=1 troca um monstro de cada luta por turnos pelo elite dele; ELITE=0 mede sem, com os mesmos casos (inclui as "Solta").
 // RUNAS=gelo,gelo,gelo põe essas pedras na arma de todos.
 import { registerHooks } from 'node:module';
+import { readFileSync } from 'node:fs';
 
 const N = Number(process.argv[2]) || 150;
 const VISUAL = `
@@ -32,6 +33,8 @@ export const agachar = nada, moedas = nada, erguerCajado = nada, atirarFogo = na
 export const erguerMartelo = nada, desfazerMartelo = nada, devolver = nada, fundir = nada, desviar = nada, punho = nada, respingar = nada, chover = nada, soprar = nada;
 export const montante = bate, varrida = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); };
 export const erguerEscudo = nada, erguerDoChao = nada, girar = nada, correr = nada, convocar = nada;
+export const machadada = bate, machados = async (s, u, alvo, f) => { await f(alvo); await f(alvo); }, socar = bate, enredar = bate;
+export const tremer = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); }, gritar = nada, brotar = nada;
 export const fogoDe = () => ({});
 `;
 // objeto que aceita qualquer chamada ou propriedade e não faz nada
@@ -113,9 +116,9 @@ async function turnos(atento, apoio, solta = null) {
     const lista = ataquesDe(u.cls), hab = HEROIS[u.cls].hab, tem = !!hab && u.mp >= hab.custo && daTempo(u, hab);
     if (u.runico && runicoPronto(u.carga)) { s.mirarRunico(); s.aoEscolher?.(v[0]); return; }
     if (atento) {
-      const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((['martelo', 'montante'].includes(e.golpe?.id) && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
+      const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((['martelo', 'montante', 'soco'].includes(e.golpe?.id) && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
       const armado = v.find((e) => aberta(e, 'base') && e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme), urgente = nucleo ?? armado;
-      const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'montante', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
+      const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'montante', 'soco', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
       if (!urgente && u.cargas === 1 && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
       const cura = apoio && !urgente && curar(s, u);
       if (cura) { s.apoiar(...cura); return; }
@@ -140,7 +143,7 @@ async function turnos(atento, apoio, solta = null) {
     s.escolherParte?.(Phaser.Utils.Array.GetRandom(Object.keys(PARTES).filter((p) => !s.alvo.fechadas.has(p) || s.alvo.fechadas.size === 3)));
   };
   // com elite, a luta da história é trocada só enquanto a cena é montada
-  const etapa = ETAPAS[jogo.etapa], luta = etapa.luta;
+  const etapa = ETAPAS[jogo.etapa], luta = etapa?.luta; // depois da história não há etapa
   if (elites) { if (solta) solta = elites.lutaComElite(solta); else etapa.luta = elites.lutaComElite(luta); }
   s.create({ solta });
   while (!s.fim) await respiro();
@@ -217,7 +220,13 @@ const sortear = (lista, n) => Array.from({ length: n }, () => lista[Math.floor(M
 const emboscadas = [['vila', 2, 3, undefined, ['green-slime', 'blue-slime']], ['floresta', 4, 4, C5, ['goblin-scout', 'hopper-goblin']], ['floresta', 6, 5, C5, ['goblin-scout', 'hopper-goblin']],
   ['ruinas', 8, 6, C5R, ['skeleton-warrior', 'temple-guard']], ['ruinas', 10, 7, C5R, ['skeleton-warrior', 'temple-guard']], ['templo', 12, 8, RARO, ['skeleton-warrior', 'temple-guard']], ['templo', 14, 10, RARO, ['skeleton-warrior', 'temple-guard']]]
   .flatMap(([onde, etapa, nv, roupa, quem]) => [2, 3, 4, 'pior'].map((n) => [`Emb ${onde} x${n} nv${nv}`, (a, b) => turnos(a, b, { ...lutaSolta(n === 'pior' ? Array(4).fill(quem[1]) : sortear(quem, n)), emboscada: true }), etapa, NV(nv), false, roupa]));
-for (const [nome, f, ...estado] of [...emboscadas, ...soltas, ...ruinas, ...guardioes, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
+// Mina: os cinco grupos de mapa.json e emboscadas de 2, 3 e 4, no nível 10 e 12, com o que se junta farmando
+const MINA = ['orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem'];
+const { slimes } = JSON.parse(readFileSync(new URL('../dados/mapa.json', import.meta.url)));
+const mina = [10, 12].flatMap((nv) => [
+  ...slimes.filter((s) => s.grupo.every((t) => MINA.includes(t))).map((s, i) => [`Mina ${i + 1} nv${nv}`, (a, b) => turnos(a, b, lutaSolta(s.grupo)), 16, NV(nv), false, RARO]),
+  ...[2, 3, 4].map((n) => [`Mina emb x${n} nv${nv}`, (a, b) => turnos(a, b, { ...lutaSolta(sortear(MINA, n)), emboscada: true }), 16, NV(nv), false, RARO])]);
+for (const [nome, f, ...estado] of [...mina, ...emboscadas, ...soltas, ...ruinas, ...guardioes, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],

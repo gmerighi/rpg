@@ -4,7 +4,7 @@
 // `feitos` o que se fez na luta (nucleo, aparos, saltos, pocoes, quebrados); `elites`, os de elite entre os `inimigos`. Contador em lista (`bandos`) só cresce com valor que ainda não está nela.
 import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS } from './dados.js';
 
-const slime = (t) => !INIMIGOS[t].goblin && !INIMIGOS[t].osso;
+const slime = (t) => !INIMIGOS[t].corpo; // goblins, esqueletos, orcs e golens têm corpo
 const osso = (t) => !!INIMIGOS[t].osso;
 const goblin = (t) => !!INIMIGOS[t].goblin;
 const contra = (v, f) => v.solta && v.inimigos.length > 0 && v.inimigos.every(f);

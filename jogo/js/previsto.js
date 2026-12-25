@@ -1,5 +1,5 @@
 // Luta em turnos: ao lado do golpe anunciado, o dano médio que o alvo levaria agora. Vermelho quando derruba.
-import { GOLPES, danoEm } from './dados.js';
+import { GOLPES, danoEm, ataqueDe } from './dados.js';
 import { COR } from './cores.js';
 import { prepara } from './monstros.js';
 import { texto } from './interface.js';
@@ -11,7 +11,7 @@ export function danoPrevisto(e, golpe, livres, antes = null) {
   const alvo = { ...golpe.alvo }, mesmo = antes?.alvo === golpe.alvo;
   if (golpe.id === 'chicote' || (mesmo && antes.id === 'chicote')) alvo.defendendo = false; // o chicote derruba a defesa antes
   if (mesmo && antes.id === 'acido' && !alvo.defendendo) alvo.acido = true;
-  return danoEm(alvo, Math.max(1, Math.round(e.atk * cfg.mult))) * (cfg.golpes ?? 1); // as mesmas contas de `rolar` no sorteio do meio
+  return danoEm(alvo, Math.max(1, Math.round(ataqueDe(e) * cfg.mult))) * (cfg.golpes ?? 1); // as mesmas contas de `rolar` no sorteio do meio
 }
 
 // `x` e `y`: os mesmos dos ícones do golpe, em `avisos`.

@@ -4329,6 +4329,8 @@ def cargas_monstro(p, pasta):
       for (const tex of Object.keys(INIMIGOS).filter((k) => INIMIGOS[k].golpes)) { out[tex] = new Set(); for (let i = 0; i < 200; i++) { const e = { tex, golpes: INIMIGOS[tex].golpes, cargasMax: 3, golpe: { id: INIMIGOS[tex].golpes[0] } }, l = m.completar(e, { herois, moedas: 5 });
         if (l.length !== 2 || l.some((g) => m.PESADOS.includes(g.id) || (g.id !== 'escudo' && !g.alvo))) throw Error(tex + JSON.stringify(l)); l.forEach((g) => out[tex].add(g.id)); } out[tex] = [...out[tex]].sort(); } return out; })()""")
     assert r['goblin-scout'] == ['facada', 'roubo'] and r['hopper-goblin'] == ['duplo'] and r['temple-guard'] == ['varrida'] and r['blue-slime'] == ['chicote'] and r['skeleton-warrior'] == ['escudo', 'espadada'], r
+    # sem saber dos outros monstros nem da própria vida, nem Grito nem Musgo
+    assert [r[t] for t in MINA] == [['machadada'], ['machados'], ['tremor'], ['cipo']], r
     t.ir('Turnos')
     t.pg.evaluate(TURNOS_0)
     t.pg.wait_for_timeout(800)
@@ -6271,7 +6273,7 @@ def emboscada_sorteio(p, pasta):
     assert r['cheio'] == [3, 4], r['cheio']
     assert r['depois'] == [None, True] and r['acima'] is None and r['abaixo'] is True, r
     ossos = ['skeleton-warrior', 'temple-guard']
-    for regiao, especies in (('vila', ['green-slime', 'blue-slime']), ('floresta', ['goblin-scout', 'hopper-goblin']), *((q, ossos) for q in ('ruinas', 'mina', 'montanha', 'arcana', 'vulcao'))):
+    for regiao, especies in (('vila', ['green-slime', 'blue-slime']), ('floresta', ['goblin-scout', 'hopper-goblin']), ('mina', ['orc-warrior', 'moss-golem']), *((q, ossos) for q in ('ruinas', 'montanha', 'arcana', 'vulcao'))):
         assert r[regiao] == [[especies[0]] * 2, [especies[1]] * 4], (regiao, r[regiao])
     assert r['misto'] == ['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], r['misto']
     t.fechar()
@@ -6487,7 +6489,180 @@ def emboscada_fotos(p, pasta, grupo=QUATRO_OSSOS, nome='ossos', **ctx):
     t.fechar()
 
 
+MINA = ['orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem']
+
+
+def preparar_mina(p, pasta, **k):
+    "Os quatro da Mina em campo, a luta parada: cada golpe sai por `S.executar`, com o sorteio no meio."
+    t = Tela(p, pasta, salvo(versao=4, etapa=12, xp=3400, torre='aberta', **k))
+    emboscada(t, MINA, False)
+    t.pg.evaluate(TURNOS_0)
+    t.pg.wait_for_timeout(700)
+    t.pg.evaluate("""(async () => { window.D = await import('/js/dados.js'); window.M = await import('/js/monstros.js'); window.V = await import('/js/previsto.js');
+      for (const u of S.herois) u.vida = u.max = 9000; [window.orc, window.fera, window.pedra, window.musgo] = S.inimigos; for (const e of S.inimigos) { e.golpe = null; e.depois = []; }
+      const real = Math.random; // o dano sai sem sorteio; o resto do jogo segue com o acaso dele
+      Math.random = () => (new Error().stack.includes('/js/dados.js') ? 0.5 : real());
+      // um golpe, com ou sem aparo; devolve o que cada herói perdeu
+      window.soltar = async (e, id, alvo, aparo = false) => { for (const h of S.herois) { h.vida = 9000; h.spr.setAlpha(1); } const x = S.executar(e, { id, alvo }); if (aparo) S.toque = 1e12; await x;
+        return Object.fromEntries(S.herois.map((h) => [h.cls, 9000 - h.vida])); };
+      window.sorteados = (e, monstros) => { const out = new Set(); let n = 0; const antes = Math.random; Math.random = () => (n++ % 97) / 97;
+        for (let i = 0; i < 300; i++) out.add(M.decidir(e, { herois: S.herois, monstros }).id); Math.random = antes; return [...out].sort(); };
+      S.esconder(); acelerar(3); })()""")
+    t.pg.wait_for_function('() => !!window.sorteados', timeout=5000)
+    return t
+
+
+def mina_grito(p, pasta):
+    """O Grito dá x1,25 aos outros por duas vezes de cada um, sem acumular; o Berserker ferido bate x1,3, e o dano previsto conta os dois."""
+    t = preparar_mina(p, pasta)
+    previsto = "V.danoPrevisto(fera, { id: 'machados', alvo: h.mage }, 4)"
+    conta = "(k) => D.danoEm(h.mage, Math.round(fera.atk * k * 0.7)) * 2"
+    assert t.pg.evaluate(previsto) == t.pg.evaluate(f'({conta})(1)')
+    assert t.pg.evaluate("sorteados(orc, S.inimigos)") == ['grito', 'machadada'] and t.pg.evaluate("sorteados(orc, [orc])") == ['machadada']
+    t.pg.evaluate("soltar(orc, 'grito')")
+    assert t.pg.evaluate("S.inimigos.map((e) => e.grito ?? 0)") == [0, 2, 2, 2]
+    t.pg.wait_for_timeout(300)
+    t.foto('mina-grito')
+    t.pg.evaluate("soltar(orc, 'grito')")
+    assert t.pg.evaluate("[S.inimigos.map((e) => e.grito ?? 0), D.ataqueDe(fera) / fera.atk]") == [[0, 2, 2, 2], 1.25], 'o Grito acumulou'
+    assert t.pg.evaluate("sorteados(orc, S.inimigos)") == ['machadada'], 'gritou com todos já gritados'
+    assert t.pg.evaluate(previsto) == t.pg.evaluate(f'({conta})(1.25)')
+    # fúria: com metade da vida ou menos, e só nele
+    t.pg.evaluate("fera.vida = fera.max / 2 + 1; 0")
+    assert t.pg.evaluate("D.ataqueDe(fera) / fera.atk") == 1.25
+    t.pg.evaluate("fera.vida = fera.max / 2; pedra.vida = 1; 0")
+    assert t.pg.evaluate("[D.ataqueDe(fera) / fera.atk, D.ataqueDe(pedra) / pedra.atk]") == [1.25 * 1.3, 1.25]
+    esperado = t.pg.evaluate(f'({conta})(1.25 * 1.3)')
+    assert t.pg.evaluate(previsto) == esperado
+    r = t.pg.evaluate("soltar(fera, 'machados', h.mage)")
+    assert r['mage'] == esperado and sum(r.values()) == esperado, (r, esperado)
+    assert sum(t.pg.evaluate("soltar(fera, 'machados', h.mage, true)").values()) == 0, 'um aparo não anulou os dois'
+    # o efeito acaba depois de duas vezes de quem o recebeu
+    for resta in (1, 0):
+        t.pg.evaluate("pedra.golpe = null; pedra.depois = []; S.ativo = pedra; S.vezDoInimigo(pedra)")
+        assert t.pg.evaluate("[pedra.grito, musgo.grito]") == [resta, 2]
+    t.fechar()
+
+
+def mina_golpes(p, pasta):
+    """Machadada, Tremor em dois, Cipó (fim da rodada, uma vez por rodada) e Musgo (cura três vezes, só ferido)."""
+    t = preparar_mina(p, pasta)
+    r = t.pg.evaluate("soltar(orc, 'machadada', h.dwarf)")
+    assert r['dwarf'] == t.pg.evaluate("D.danoEm(h.dwarf, Math.round(orc.atk * 1.3))") and sum(r.values()) == r['dwarf'], r
+    r = t.pg.evaluate("soltar(pedra, 'tremor', h.mage)")
+    assert r['mage'] > 0 and sum(1 for x in r.values() if x) == 2, r
+    assert sum(t.pg.evaluate("soltar(pedra, 'tremor', h.mage, true)").values()) == 0, 'o aparo não cancelou para os dois'
+    fila = "S.fila.map((u) => u.cls)"
+    t.pg.evaluate("S.fila = [h.mage, h.rogue, h.dwarf]; 0")
+    assert t.pg.evaluate("soltar(musgo, 'cipo', h.mage)")['mage'] > 0 and t.pg.evaluate(fila) == ['rogue', 'dwarf', 'mage']
+    t.pg.evaluate("S.fila = [h.mage, h.rogue, h.dwarf]; soltar(musgo, 'cipo', h.mage)")
+    assert t.pg.evaluate(fila) == ['mage', 'rogue', 'dwarf'], 'atrasou duas vezes na rodada'
+    assert t.pg.evaluate("soltar(musgo, 'cipo', h.rogue, true)")['rogue'] == 0 and t.pg.evaluate(fila) == ['mage', 'rogue', 'dwarf'] and not t.pg.evaluate("!!h.rogue.enredado")
+    t.pg.evaluate("h.dwarf.defendendo = true; soltar(musgo, 'cipo', h.dwarf)")
+    assert t.pg.evaluate(fila) == ['mage', 'rogue', 'dwarf'], 'defender não anulou'
+    t.pg.evaluate("h.dwarf.defendendo = false; h.dwarf.spr.play('dwarf-idle'); S.fila = []; h.warrior.atraso = false; soltar(musgo, 'cipo', h.warrior)")
+    assert t.pg.evaluate("h.warrior.atraso"), 'quem já agiu não ficou para o fim da próxima'
+    # Musgo
+    assert t.pg.evaluate("sorteados(musgo, S.inimigos)") == ['cipo']
+    t.pg.evaluate("musgo.max = 1000; musgo.vida = 700; 0")
+    assert t.pg.evaluate("sorteados(musgo, S.inimigos)") == ['cipo', 'musgo']
+    t.pg.evaluate("musgo.vida = 500; soltar(musgo, 'musgo')")
+    assert t.pg.evaluate("[musgo.musgo, musgo.vida, sorteados(musgo, S.inimigos)]") == [3, 500, ['cipo']]
+    t.pg.wait_for_timeout(200)
+    t.foto('mina-musgo')
+    for vida in (580, 660, 740, 740):
+        t.pg.evaluate("musgo.golpe = null; musgo.depois = []; S.ativo = musgo; S.vezDoInimigo(musgo)")
+        assert t.pg.evaluate("musgo.vida") == vida, (vida, t.pg.evaluate("musgo.vida"))
+    # sem ponto forte, a ficha mostra só as fraquezas
+    t.pg.evaluate("acelerar(1); S.ativo = h.warrior; h.warrior.cargas = 2; S.mirar(ataquesDe('warrior')[0]); S.aoEscolher(orc); 0")
+    t.pg.wait_for_timeout(700)
+    textos = t.pg.evaluate("S.ficha.list.filter((o) => o.type === 'Text').map((o) => o.text)")
+    assert textos == ['Fraquezas', '?', '?'], textos
+    t.foto('mina-partes')
+    t.fechar()
+
+
+def mina_soco(p, pasta):
+    """O Soco pesado é como o montante: bate antes com o Tremor, ergue, o golpe no peito cancela; sem isso, sai na vez seguinte."""
+    t = preparar_mina(p, pasta)
+    t.pg.evaluate("""(() => { window.feitos = []; const ex = S.executar; S.executar = async function (u, g) { feitos.push([g.id, !!g.erguido]); return ex.call(S, u, g); };
+      pedra.cargas = pedra.cargasMax = 2; for (let k = 0; k < 200 && !pedra.depois.some((g) => g.id === 'soco'); k++) { pedra.golpe = null; S.anunciar(pedra); }
+      window.jogar = () => { feitos = []; passou = 0; S.ativo = pedra; pedra.cargas = 2; S.vezDoInimigo(pedra); }; })()""")
+    assert t.pg.evaluate("[pedra.golpe.id, ...pedra.depois.map((g) => g.id)]") == ['tremor', 'soco']
+    t.pg.evaluate("jogar(); 0")
+    t.pg.wait_for_function('() => passou === 1', timeout=8000)
+    assert t.pg.evaluate("[feitos, pedra.golpe.id, pedra.golpe.erguido]") == [[['tremor', False], ['soco', False]], 'soco', True]
+    t.pg.wait_for_timeout(200)
+    t.foto('mina-soco-erguido')
+    t.pg.evaluate("S.sentir(pedra, 'nucleo')")
+    assert t.pg.evaluate("[pedra.golpe, pedra.depois.length, pedra.firme, pedra.spr.texture.key.replace(/-parado.*/, '')]") == [None, 0, True, 'stone-golem']
+    # sem interromper, o soco sai primeiro, com o dobro do ataque
+    t.pg.evaluate("pedra.golpe = { id: 'soco', alvo: h.dwarf, erguido: true }; pedra.depois = []; h.dwarf.vida = 9000; jogar(); 0")
+    t.pg.wait_for_function('() => passou === 1', timeout=8000)
+    assert t.pg.evaluate("feitos[0]") == ['soco', True]
+    assert t.pg.evaluate("9000 - h.dwarf.vida >= D.danoEm(h.dwarf, Math.round(pedra.atk * 2.1))")
+    t.fechar()
+
+
+def mina_mapa(p, pasta):
+    """Grupos soltos nas quatro regiões abertas depois da segunda brasa, cada um no chão da região; a luta na Mina não conta como slime."""
+    t = Tela(p, pasta, salvo_cidades(mapa=[1500, 330], missoes={'pessoas': {k: {'p': {}, 'feita': False} for k in ('horta', 'aco', 'ronda')}}))
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(500)
+    r = t.pg.evaluate("""(() => { const m = cena('Mapa'); return m.soltos.filter((q) => q.i >= 15).map((q) => [m.abertas.find((a) => a.terra.contains(q.casa.x, q.casa.y))?.id, q.grupo]); })()""")
+    assert [x[0] for x in r] == ['mina'] * 5 + ['montanha'] * 3 + ['arcana'] * 3 + ['vulcao'] * 3, r
+    assert all(2 <= len(g) <= 3 and set(g) <= set(MINA if onde == 'mina' else ['skeleton-warrior', 'temple-guard']) for onde, g in r), r
+    t.foto('mina-mapa')
+    t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos.find((q) => q.i === 18); Object.assign(m.passeio, { x: s.x, y: s.y }); })()")
+    t.cena('Turnos')
+    grupo = ['orc-warrior', 'orc-berserker']
+    assert t.pg.evaluate("[cena('Turnos').inimigos.map((u) => u.tex), cena('Turnos').lugar]") == [grupo, 8]
+    t.pg.reload()
+    t.preparar()
+    t.clicar(640, 440)  # "Continuar"
+    t.cena('Turnos')
+    assert t.pg.evaluate("cena('Turnos').inimigos.map((u) => u.tex)") == grupo
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=12000)
+    t.pg.evaluate("(async () => { const s = cena('Turnos'); s.proximo = () => {}; s.esconder(); for (const e of s.inimigos) await s.golpearMonstro(e, 1, 'corte', 'nucleo'); s.inimigos.forEach((e) => { e.vivo = false; }); acelerar(4); await s.encerrar(); })()")
+    t.cena('Resultado')
+    d = t.dados()
+    assert d['abates'] == {'orc-warrior': 1, 'orc-berserker': 1}, d['abates']
+    assert all(d['missoes']['pessoas'][k]['p'] in ({}, {'bandos': []}) for k in ('horta', 'aco', 'ronda')), d['missoes']['pessoas']
+    # a Mina não entra no Dano Mestre
+    n = t.pg.evaluate("import('/js/dados.js').then((m) => m.mestres(Object.fromEntries(Object.keys(m.INIMIGOS).map((k) => [k, 99]))))")
+    assert n == 3, n
+    # a emboscada lá é com os monstros de lá
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate("sorteio.bando = () => 0.6; 0")
+    t.pg.evaluate(PERTO_DE_PEGAR)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); Object.assign(m.passeio, { x: 1900, y: 420 }); m.tentarEmboscada(16); })()")
+    t.cena('Turnos')
+    assert t.pg.evaluate("cena('Turnos').inimigos.map((u) => u.tex)") == ['stone-golem'] * 3
+    t.fechar()
+
+
+def mina_poses(p, pasta):
+    """Uma foto de cada pose dos quatro, e uma no meio de cada golpe."""
+    t = preparar_mina(p, pasta)
+    t.pg.evaluate("import('/js/combate.js').then((m) => { window.C = m; }); acelerar(1); 0")
+    t.pg.wait_for_function('() => !!window.C', timeout=3000)
+    for pose in ('dano', 'armar', 'bater', 'caido'):
+        t.pg.evaluate("(p) => { for (const e of S.inimigos) C.posar(e, p); }", pose)
+        t.pg.wait_for_timeout(150)
+        t.foto(f'mina-pose-{pose}')
+    t.pg.evaluate("for (const e of S.inimigos) C.posar(e, null); 0")
+    for quem, golpe, ms in (('orc', 'machadada', 640), ('fera', 'machados', 640), ('pedra', 'soco', 690), ('pedra', 'tremor', 680), ('musgo', 'cipo', 560)):
+        t.pg.evaluate("([q, g]) => { window.vai = soltar(window[q], g, h.mage); }", [quem, golpe])
+        t.pg.wait_for_timeout(ms)
+        t.foto(f'mina-golpe-{golpe}')
+        t.pg.evaluate('vai.then(() => 0)')
+    t.fechar()
+
+
 PARTES = {
+    **{f'mina-{f.__name__[5:]}': f for f in (mina_grito, mina_golpes, mina_soco, mina_mapa, mina_poses)},
+    'mina-fotos': partial(emboscada_fotos, grupo=MINA, nome='mina'), 'mina-celular': partial(emboscada_fotos, grupo=MINA, nome='mina-celular', **CELULAR),
     **{f'emboscada-{f.__name__[10:]}': f for f in (emboscada_ordem, emboscada_aviso, emboscada_sorteio, emboscada_mapa, emboscada_regioes, emboscada_retomar, emboscada_fuga, emboscada_vitoria)},
     'agressivo-golpes': agressivo_golpes, 'agressivo-cargas': agressivo_cargas,
     'emboscada-fotos': emboscada_fotos, 'emboscada-fotos-2': partial(emboscada_fotos, grupo=['goblin-scout', 'hopper-goblin', 'blue-slime', 'green-slime'], nome='mistos'),

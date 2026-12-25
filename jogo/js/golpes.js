@@ -17,6 +17,10 @@ export const POSES_MONSTROS = {
   'temple-guard': ['dano', 'armar', 'bater', 'caido'],
   'two-handed-skeleton': ['dano', 'armar', 'bater', 'caido'],
   'skeleton-mage': ['dano', 'erguer', 'atirar', 'caido'],
+  'orc-warrior': ['dano', 'armar', 'bater', 'caido'],
+  'orc-berserker': ['dano', 'armar', 'bater', 'caido'],
+  'stone-golem': ['dano', 'armar', 'bater', 'caido'],
+  'moss-golem': ['dano', 'armar', 'bater', 'caido'],
   'torre-arco': ['rachada', 'caida'],
   barricada: ['rachada', 'caida'],
 };
@@ -369,6 +373,84 @@ export async function erguerEscudo(scene, u) {
   tocar(scene, 'marreta', 0.35);
   pararRespiro(u);
   await tween(scene, { targets: u.spr, scaleX: u.esc * 1.1, scaleY: u.esc * 0.94, duration: 180, yoyo: true, hold: 160 });
+  if (u.vivo) respirar(scene, u);
+}
+// ---- golpes dos orcs e dos golens ----
+export async function machadada(scene, u, alvo, aoAcertar) {
+  await investir(scene, u, alvo, (lado) => talhar(scene, u, lado, 190, [alvo], aoAcertar), 108);
+}
+// Dois machados: dois cortes seguidos, na mesma investida.
+export async function machados(scene, u, alvo, aoAcertar) {
+  await investir(scene, u, alvo, async (lado) => {
+    const x = u.spr.x;
+    await talhar(scene, u, lado, 180, [alvo], aoAcertar);
+    u.spr.x = x;
+    await talhar(scene, u, lado, 110, [alvo], aoAcertar);
+  }, 108);
+}
+// O punho desce: chão tremendo e a poeira do golpe em cada um.
+async function esmurrar(scene, u, lado, antes, alvos, aoAcertar) {
+  posar(u, 'armar');
+  await espera(scene, antes);
+  posar(u, 'bater');
+  await tween(scene, { targets: u.spr, x: u.spr.x - lado * 30, duration: 90, ease: 'Quad.easeIn' });
+  tocar(scene, 'marreta', 0.9);
+  scene.cameras.main.shake(220, 0.009);
+  for (const a of alvos) efeito(scene, 'dwarf', a.spr.x, a.spr.y, 0.8);
+  await Promise.all(alvos.map(aoAcertar));
+  await espera(scene, 140);
+}
+export async function socar(scene, u, alvo, aoAcertar) {
+  u.arma = u.base = null;
+  await investir(scene, u, alvo, (lado) => esmurrar(scene, u, lado, 240, [alvo], aoAcertar), 115);
+}
+export async function tremer(scene, u, alvo, outro, aoAcertar) {
+  await investir(scene, u, alvo, (lado) => esmurrar(scene, u, lado, 210, outro ? [alvo, outro] : [alvo], aoAcertar), 115);
+}
+// O cipó sai do chão debaixo do herói e o enrosca, com o golem de punho erguido.
+export async function enredar(scene, u, alvo, aoAcertar) {
+  pararRespiro(u);
+  posar(u, 'armar');
+  await espera(scene, 260);
+  posar(u, 'bater');
+  tocar(scene, 'chicote', 0.7);
+  const { x, y } = alvo.spr, g = scene.add.graphics().setDepth(alvo.spr.depth + 1);
+  await contar(scene, 260, (k) => {
+    g.clear();
+    for (const [dx, cor, w] of [[-26, 0x3f5a1e, 9], [8, 0x6f8f2c, 7], [30, 0x3f5a1e, 6]]) {
+      g.lineStyle(w, cor, 1).beginPath().moveTo(x + dx * 1.6, y + 6);
+      for (let t = 0.1; t <= k + 0.001; t += 0.1) g.lineTo(x + dx * (1.6 - t) + Math.sin(t * 9 + dx) * 16, y + 6 - t * alvo.alt * 0.8);
+      g.strokePath();
+    }
+  });
+  await aoAcertar(alvo);
+  await espera(scene, 160);
+  g.destroy();
+  posar(u);
+  if (u.vivo) respirar(scene, u);
+}
+// Um anel que cresce a partir de `u`, da cor `cor`.
+function anel(scene, u, cor, atraso = 0) {
+  const g = scene.add.graphics({ x: u.spr.x, y: u.spr.y - u.alt * 0.55 }).setDepth(8450).lineStyle(7, cor, 1).strokeCircle(0, 0, 40).setVisible(false);
+  scene.tweens.add({ targets: g, scale: 3.2, alpha: 0, delay: atraso, duration: 420, onStart: () => g.setVisible(true), onComplete: () => g.destroy() });
+}
+export async function gritar(scene, u) {
+  pararRespiro(u);
+  posar(u, 'armar');
+  tocar(scene, 'derrota', 0.3);
+  scene.cameras.main.shake(260, 0.004);
+  anel(scene, u, 0xff6a3d); anel(scene, u, 0xffc05a, 160);
+  await tween(scene, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.1, duration: 200, yoyo: true, hold: 220 });
+  posar(u);
+  if (u.vivo) respirar(scene, u);
+}
+export async function brotar(scene, u) {
+  pararRespiro(u);
+  posar(u, 'armar');
+  tocar(scene, 'poca', 0.6);
+  anel(scene, u, 0x8ee07a);
+  await tween(scene, { targets: u.spr, scaleY: u.esc * 1.08, duration: 220, yoyo: true, hold: 160 });
+  posar(u);
   if (u.vivo) respirar(scene, u);
 }
 // Os ossos se juntam: sai da pose caída e cresce do chão.

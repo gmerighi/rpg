@@ -25,6 +25,10 @@ MONSTROS = {
     'green-slime': dict(cabeca=0.42, base=0.72, miolo=(0.5, 0.6, 0.2, 0.25)), 'blue-slime': dict(cabeca=0.42, base=0.72, miolo=(0.5, 0.6, 0.2, 0.25)),
     'goblin-scout': dict(cabeca=0.43, base=0.68, perto={'cabeca': (0, 0.25, 0.72), 'nucleo': (0.05, 0.54, 0.5), 'base': (0.04, 0.8, 0.52)}), 'hopper-goblin': dict(cabeca=0.41, base=0.63, perto={'cabeca': (-0.04, 0.24, 0.72), 'nucleo': (0.05, 0.51, 0.5), 'base': (0.08, 0.79, 0.54)}),
     'skeleton-warrior': dict(cabeca=0.37, base=0.64, perto={'cabeca': (0, 0.2, 0.6), 'nucleo': (0, 0.49, 0.5), 'base': (0, 0.8, 0.52)}), 'temple-guard': dict(cabeca=0.33, base=0.63, perto={'cabeca': (0.02, 0.18, 0.54), 'nucleo': (0.02, 0.45, 0.5), 'base': (0.02, 0.79, 0.56)}),
+    'orc-warrior': dict(cabeca=0.33, base=0.66, perto={'cabeca': (-0.04, 0.2, 0.56), 'nucleo': (-0.08, 0.48, 0.54), 'base': (-0.08, 0.8, 0.58)}),
+    'orc-berserker': dict(cabeca=0.33, base=0.66, perto={'cabeca': (0.07, 0.19, 0.54), 'nucleo': (0.07, 0.48, 0.54), 'base': (0.08, 0.81, 0.58)}),
+    'stone-golem': dict(cabeca=0.3, base=0.66, perto={'cabeca': (-0.1, 0.2, 0.56), 'nucleo': (-0.02, 0.45, 0.6), 'base': (0, 0.79, 0.6)}),
+    'moss-golem': dict(cabeca=0.33, base=0.66, perto={'cabeca': (-0.08, 0.22, 0.56), 'nucleo': (-0.02, 0.47, 0.6), 'base': (0, 0.8, 0.6)}),
 }
 GOLPES = {  # arte e recorte (esquerda, alto, direita, baixo), em fração da figura
     'martelo': ('inimigos/blue-slime-armar', (0.24, 0, 1, 0.56)), 'engolir': ('inimigos/blue-slime-boca', (0, 0, 1, 1)),
@@ -32,6 +36,10 @@ GOLPES = {  # arte e recorte (esquerda, alto, direita, baixo), em fração da fi
     'salto': ('inimigos/hopper-goblin-salto', (0, 0, 1, 1)),
     'espadada': ('inimigos/skeleton-warrior-bater', (0, 0, 0.46, 0.72)), 'escudo': ('inimigos/skeleton-warrior', (0.66, 0.33, 0.96, 0.73)),
     'montante': ('inimigos/temple-guard-armar', (0, 0, 1, 0.5)), 'varrida': ('inimigos/temple-guard-bater', (0, 0, 0.62, 1)),
+    'machadada': ('inimigos/orc-warrior-armar', (0, 0, 1, 0.55)), 'grito': ('inimigos/orc-warrior-dano', (0.28, 0, 0.66, 0.42)),
+    'machados': ('inimigos/orc-berserker-armar', (0, 0, 1, 0.5)), 'soco': ('inimigos/stone-golem-armar', (0, 0, 1, 0.55)),
+    'tremor': ('inimigos/stone-golem-bater', (0, 0.3, 0.62, 1)), 'cipo': ('inimigos/moss-golem-armar', (0.4, 0, 1, 0.6)),
+    'musgo': ('inimigos/moss-golem', (0.18, 0, 0.82, 0.46)),
     'levantar': ('inimigos/skeleton-warrior', (0.3, 0, 0.72, 0.4)), 'faca': ('inimigos/goblin-scout', (0, 0.18, 0.3, 0.61)),
 }
 OURO = np.array([255, 205, 96])
@@ -195,7 +203,7 @@ if __name__ == '__main__':
         im = Image.open(R / f'jogo/img/{arq}.webp').convert('RGBA')
         im = im.crop(im.getbbox())
         im = im.crop((round(a * im.width), round(b * im.height), round(c * im.width), round(d * im.height)))
-        recortes[golpe] = quadro({'faca': sem_mao, 'martelo': sem_corte, 'escudo': redondo}.get(golpe, lambda i: i)(im))
+        recortes[golpe] = quadro({'faca': sem_mao, 'martelo': sem_corte, 'escudo': redondo, 'grito': redondo, 'musgo': redondo}.get(golpe, lambda i: i)(im))
     faca = recortes.pop('faca')
     recortes['facada'] = faca
     recortes['duplo'] = Image.alpha_composite(contorno(faca), contorno(faca.transpose(Image.FLIP_LEFT_RIGHT)))

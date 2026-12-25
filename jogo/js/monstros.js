@@ -7,10 +7,18 @@ const quase = (lista, nota) => { const l = [...lista].sort((a, b) => nota(b) - n
 const fraco = (h) => 1 - h.vida / h.max + (h.vida < 30 ? 0.3 : 0);
 const mira = (e) => (e.golpe?.alvo?.vivo ? e.golpe.alvo : null);
 
+// o Grito só sai se for servir a alguém; o Musgo, com o golem ferido e sem o de antes
+const podeGritar = (e, monstros = []) => monstros.some((m) => m !== e && !m.grito);
+const podeMusgo = (e) => !e.musgo && e.vida <= e.max * GOLPES.musgo.ferido;
+
 // `herois`: os que podem ser atingidos (vivos e fora da barriga de um slime); `monstros`: os vivos; `moedas`: as que dá para roubar.
 export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
   const outros = monstros.filter((m) => m !== e), focados = outros.map(mira).filter((h) => h && herois.includes(h));
   const fragil = () => quase(herois, (h) => fraco(h) + (focados.includes(h) ? 0.4 : 0));
+  if (e.golpes.includes('machadada')) return podeGritar(e, monstros) && sorte(GOLPES.grito.chance) ? { id: 'grito' } : { id: 'machadada', alvo: fragil() };
+  if (e.golpes.includes('machados')) return { id: 'machados', alvo: fragil() };
+  if (e.golpes.includes('soco')) return { id: sorte(0.45) ? 'soco' : 'tremor', alvo: fragil() };
+  if (e.golpes.includes('cipo')) return podeMusgo(e) && sorte(GOLPES.musgo.chance) ? { id: 'musgo' } : { id: 'cipo', alvo: fragil() };
   if (e.golpes.includes('facada')) return { id: moedas > 0 && !e.saco && sorte(0.4) ? 'roubo' : 'facada', alvo: fragil() };
   if (e.golpes.includes('salto')) return { id: sorte(0.45) ? 'salto' : 'duplo', alvo: fragil() };
   if (e.golpes.includes('escudo')) return !e.escudo && sorte(0.35) ? { id: 'escudo' } : { id: 'espadada', alvo: fragil() }; // com o escudo ainda erguido, ele bate
@@ -36,15 +44,19 @@ export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
 
 // Golpes pesados. Fusão e engolir tomam a vez inteira. Os de `prepara` saem no fim da vez, depois dos leves: erguer ou agachar gasta o que sobrou,
 // e o golpe cai na vez seguinte, com tempo de interromper. Depois de erguido, bater gasta uma carga só.
-export const PESADOS = ['martelo', 'montante', 'salto', 'fusao', 'engolir'];
+export const PESADOS = ['martelo', 'montante', 'soco', 'salto', 'fusao', 'engolir'];
 export const tomaVez = (g) => PESADOS.includes(g.id) && !g.erguido;
-export const prepara = (g) => ['martelo', 'montante', 'salto'].includes(g.id) && !g.erguido;
+export const prepara = (g) => ['martelo', 'montante', 'soco', 'salto'].includes(g.id) && !g.erguido;
 // Os golpes leves que completam a vez, além de `e.golpe`: um por carga que sobra.
-export function completar(e, { herois, moedas = 0 }) {
+export function completar(e, { herois, monstros, moedas = 0 }) {
   const lista = [e.golpe], tem = (id) => e.golpes.includes(id), ja = (id) => lista.some((g) => g.id === id);
   while (lista.length < e.cargasMax) {
     const alvo = quase(herois, fraco), secos = herois.filter((h) => !h.acido);
-    if (tem('facada')) lista.push({ id: moedas > 0 && !e.saco && !ja('roubo') && sorte(0.4) ? 'roubo' : 'facada', alvo });
+    if (tem('machadada')) lista.push(!ja('grito') && podeGritar(e, monstros) && sorte(GOLPES.grito.chance) ? { id: 'grito' } : { id: 'machadada', alvo });
+    else if (tem('machados')) lista.push({ id: 'machados', alvo });
+    else if (tem('soco')) lista.push({ id: 'tremor', alvo });
+    else if (tem('cipo')) lista.push(!ja('musgo') && podeMusgo(e) && sorte(GOLPES.musgo.chance) ? { id: 'musgo' } : { id: 'cipo', alvo });
+    else if (tem('facada')) lista.push({ id: moedas > 0 && !e.saco && !ja('roubo') && sorte(0.4) ? 'roubo' : 'facada', alvo });
     else if (tem('salto')) lista.push({ id: 'duplo', alvo });
     else if (tem('escudo')) lista.push(!e.escudo && !ja('escudo') && sorte(0.35) ? { id: 'escudo' } : { id: 'espadada', alvo });
     else if (tem('montante')) lista.push({ id: 'varrida', alvo });

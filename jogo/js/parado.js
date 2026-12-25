@@ -10,6 +10,8 @@ const JEITO = {
   'goblin-mage': { desce: 5.2, peito: 0.036, tomba: 2.6, pano: 5.2, brilho: 'fogo' },
   'skeleton-warrior': { desce: 4.6, peito: 0.012, tomba: 2.9, pano: 2.6 }, 'temple-guard': { desce: 4.2, peito: 0.012, tomba: 2.3, pano: 2.6 },
   'two-handed-skeleton': { desce: 3.8, peito: 0.012, tomba: 2, pano: 2.3 }, 'skeleton-mage': { desce: 4.4, peito: 0.015, tomba: 2.4, pano: 5.2, brilho: 'azul' },
+  'orc-warrior': { desce: 4.4, peito: 0.034, tomba: 2, pano: 2.2 }, 'orc-berserker': { desce: 5, peito: 0.042, tomba: 2.6, pano: 2.4 },
+  'stone-golem': { desce: 3.4, peito: 0.016, tomba: 1.2, pano: 0 }, 'moss-golem': { desce: 3.6, peito: 0.018, tomba: 1.4, pano: 1.6 },
   'green-slime': { gosma: 4.5 }, 'blue-slime': { gosma: 4 }, 'red-slime': { gosma: 3.6 },
 };
 const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

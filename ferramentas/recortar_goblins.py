@@ -26,6 +26,11 @@ FOLHAS = {
     'two-handed-skeleton': ('acoes-inimigos-esqueletos.jpeg', 2, 5, 0, ['', 'dano', 'armar', 'bater', 'caido']),
     'temple-guard': ('acoes-inimigos-esqueletos.jpeg', 2, 5, 0, ['', 'dano', 'armar', 'bater', 'caido']),  # o Duas Mãos recolorido
     'skeleton-mage': ('acoes-inimigos-esqueletos.jpeg', 2, 5, 1, ['', 'dano', 'erguer', 'atirar', 'caido']),
+    # os da Mina: a escala sai da altura do corpo parado, e a arma passa dele
+    'orc-warrior': ('acoes-inimigos-nivel-01-10.jpeg', 3, 5, 1, ['', 'dano', 'armar', 'bater', 'caido']),
+    'orc-berserker': ('acoes-orc-berserker.jpeg', 1, 5, 0, ['', 'dano', 'armar', 'bater', 'caido']),
+    'stone-golem': ('acoes-inimigos-golens.jpeg', 3, 5, 0, ['', 'dano', 'armar', 'bater', 'caido']),
+    'moss-golem': ('acoes-inimigos-golens.jpeg', 3, 5, 1, ['', 'dano', 'armar', 'bater', 'caido']),
 }
 # retrato dos magos, em fração da figura parada: esquerda, topo e lado (pela largura)
 BUSTOS = {'goblin-mage': (0.27, 0.07, 0.66), 'skeleton-mage': (0.25, 0.0, 0.66)}
@@ -59,6 +64,11 @@ def pele(p):
 def osso(p):
     r, g, b = p[..., 0], p[..., 1], p[..., 2]
     return (p[..., 3] > 200) & (r > 165) & (r >= g) & (g > b + 12) & (r - b > 35) & (r - b < 120)
+
+
+def pedra(p):
+    """O corpo dos golens: a pedra, sem o clarão do soco, que é muito mais claro."""
+    return (p[..., 3] > 200) & (p[..., :3].max(-1) < 170)
 
 
 def meio(im, cor=pele):
@@ -124,7 +134,7 @@ if __name__ == '__main__':
             continue
         figs = list(figuras(*folha))
         k = ALTO / figs[0].height
-        cor = osso if 'skeleton' in nome or nome == 'temple-guard' else pele
+        cor = osso if 'skeleton' in nome or nome == 'temple-guard' else pedra if 'golem' in nome else pele
         for i, (pose, f) in enumerate(zip(poses, figs)):
             if pose is not None:
                 guardar(f, k, f'{nome}-{pose}' if pose else nome, cor, (lambda im, olhos=OLHOS[i]: guarda(im, olhos)) if nome == 'temple-guard' else None)

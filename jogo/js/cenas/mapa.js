@@ -160,7 +160,7 @@ export class Mapa extends Phaser.Scene {
 
   soltar({ em: [x, y], grupo }, i) {
     const maior = grupo.reduce((a, b) => (INIMIGOS[b].vida > INIMIGOS[a].vida ? b : a));
-    const u = criarInimigo(this, maior, x, y, (INIMIGOS[maior].goblin || INIMIGOS[maior].osso ? 54 : 40) + grupo.length * 7);
+    const u = criarInimigo(this, maior, x, y, (INIMIGOS[maior].corpo ? 54 : 40) + grupo.length * 7);
     const s = { u, i, grupo, casa: { x, y }, get x() { return u.spr.x; }, get y() { return u.spr.y; } };
     this.soltos.push(s);
     this.rondar(s);
