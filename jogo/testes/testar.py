@@ -29,8 +29,8 @@ AJUDA = """
 window.acelerar = (v) => { window.ritmo = v; };
 window.ritmo = 1;
 import('/js/dados.js').then((m) => { window.ataquesDe = m.ataquesDe; });
-// sem elite ao acaso: quem testa o elite troca o sorteio
-import('/js/progresso.js').then((m) => { window.sorteio = m.sorteio; m.sorteio.elite = () => 1; });
+// sem elite nem emboscada ao acaso: quem testa troca o sorteio
+import('/js/progresso.js').then((m) => { window.sorteio = m.sorteio; m.sorteio.elite = () => 1; m.sorteio.emboscada = () => 1; });
 window.cena = (n) => jogo.scene.getScene(n);
 window.ativa = (n) => jogo.scene.isActive(n);
 window.pose = (u) => u.spr.texture.key.replace(/-parado-\\d+$/, ''); // o desenho na tela, sem o quadro do movimento de parado
@@ -4322,7 +4322,7 @@ def cargas(p, pasta):
 
 
 def cargas_monstro(p, pasta):
-    """Em turnos, o monstro dá os dois golpes anunciados, na ordem; o pesado toma a vez, e interromper cancela tudo."""
+    """Em turnos, o monstro dá os dois golpes anunciados, na ordem; o pesado erguido sai primeiro, e interromper cancela tudo."""
     t = Tela(p, pasta, salvo(versao=4, etapa=2, xp=130))
     r = t.pg.evaluate("""(async () => { const m = await import('/js/monstros.js'), { INIMIGOS } = await import('/js/dados.js'), out = {};
       const herois = ['a', 'b'].map((cls) => ({ cls, vida: 50, max: 50, atk: 9 }));
@@ -4341,7 +4341,7 @@ def cargas_monstro(p, pasta):
     t.pg.wait_for_function('() => passou === 1', timeout=8000)
     assert t.pg.evaluate('feitos') == [['chicote', False, 'mage'], ['acido', False, 'dwarf']], t.pg.evaluate('feitos')
     assert t.pg.evaluate("[!!S.inimigos[1].golpe, S.inimigos[1].depois.length + (['martelo', 'engolir', 'fusao'].includes(S.inimigos[1].golpe.id) ? 1 : 0)]") == [True, 1]
-    # o martelo toma a vez para erguer; na seguinte bate e dá mais um golpe
+    # armado sozinho, o martelo toma a vez para erguer; na seguinte bate e dá mais um golpe
     t.pg.evaluate("armar(S.inimigos[0], { id: 'martelo', alvo: h.mage }); passou = 0; S.ativo = S.inimigos[0]; S.vezDoInimigo(S.ativo); 0")
     t.pg.wait_for_function('() => passou === 1', timeout=8000)
     assert t.pg.evaluate('[feitos.length, S.inimigos[0].golpe.id, S.inimigos[0].golpe.erguido, S.inimigos[0].depois.length]') == [1, 'martelo', True, 1]
@@ -6182,7 +6182,305 @@ def mapa_cidades_fotos(p, pasta, linha):
     t.fechar()
 
 
+# ---- emboscada e monstros mais agressivos ----
+# Começa uma luta solta de dentro da página; `emb` é a emboscada. Para tudo antes, como em `ir`.
+def emboscada(t, grupo, emb=True):
+    t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+    t.pg.wait_for_timeout(80)
+    t.pg.evaluate("async ([g, emb]) => { const d = await import('/js/dados.js'); jogo.scene.start('Turnos', { solta: { ...d.lutaSolta(g), ...(emb && { emboscada: true }) } }); }", [grupo, emb])
+    t.cena('Turnos')
+
+
+QUATRO_OSSOS = ['temple-guard', 'skeleton-warrior', 'temple-guard', 'skeleton-warrior']
+GRITO = "cena('Turnos').children.list.filter((o) => o.type === 'Text' && o.text === 'Emboscada!').length"
+# anota quem age, em vez de agir
+SO_ANOTAR = """(() => { const s = window.S = cena('Turnos'); window.vezes = []; acelerar(3); const passar = (u) => { vezes.push([u.heroi ? 'h' : 'm', s.todos.indexOf(u)]); if (vezes.length === 1) window.faixa = s.proximasVezes().slice(0, 7).map((v) => (v.heroi ? 'h' : 'm'));
+  if (vezes.length < 24) s.time.delayedCall(10, () => s.proximo()); }; s.vezDoHeroi = passar; s.vezDoInimigo = passar; })()"""
+
+
+def emboscada_ordem(p, pasta):
+    """Na primeira rodada todos os monstros agem antes de todos os heróis, e a faixa mostra; depois volta a velocidade."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=2, xp=130))
+    for n, emb in ((4, True), (2, True), (3, False)):
+        emboscada(t, ['green-slime', 'blue-slime', 'green-slime', 'blue-slime'][:n], emb)
+        t.pg.evaluate(SO_ANOTAR)
+        t.pg.wait_for_function('() => window.vezes.length === 24', timeout=9000)
+        vezes, faixa = t.pg.evaluate('[vezes, faixa]')
+        lados = [v[0] for v in vezes[:n + 4]]
+        por_velocidade = t.pg.evaluate("S.porVelocidade().map((u) => S.todos.indexOf(u))")
+        segunda, terceira = [v[1] for v in vezes[n + 4:2 * n + 8]], [v[1] for v in vezes[2 * n + 8:3 * n + 12]]
+        assert segunda == por_velocidade and terceira == por_velocidade, (segunda, terceira, por_velocidade)
+        if emb:
+            assert lados == ['m'] * n + ['h'] * 4 and faixa[:n + 4] == (['m'] * n + ['h'] * 4)[:7], (lados, faixa)
+            assert [v[1] for v in vezes[:n]] == [i for i in por_velocidade if i >= 4], 'entre os monstros, por velocidade'
+        else:
+            assert [v[1] for v in vezes[:n + 4]] == por_velocidade, (vezes[:n + 4], por_velocidade)
+    t.fechar()
+
+
+def emboscada_aviso(p, pasta):
+    """"Emboscada!" aparece quando a luta começa e some; encostando num monstro visível não há nem aviso nem vez trocada."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=60))
+    emboscada(t, ['green-slime', 'blue-slime', 'green-slime'])
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate(GRITO) == 1 and not t.pg.evaluate("!!cena('Turnos').ativo"), 'o primeiro golpe não espera o aviso'
+    t.foto('emb-aviso')
+    t.pg.wait_for_function(f'() => {GRITO} === 0', timeout=2500)
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos.find((q) => !m.trava.includes(q)); Object.assign(m.passeio, { x: s.x, y: s.y }); })()")
+    t.cena('Turnos')
+    assert t.pg.evaluate(GRITO) == 0 and t.pg.evaluate("cena('Turnos').emboscada") is False and 'emboscada' not in t.dados()['luta']['solta']
+    t.fechar()
+
+
+def emboscada_sorteio(p, pasta):
+    """A folga de 30 s andando, a chance constante depois dela, de 2 a 4 monstros da região, e nada antes da primeira vitória."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=0))
+    r = t.pg.evaluate("""(async () => { const P = await import('/js/progresso.js'), out = {};
+      sorteio.emboscada = () => 0; sorteio.bando = () => 0;
+      out.semVitoria = [P.emboscar(40000, 'vila'), P.emboscar(40000, 'vila')];
+      P.jogo.abates = { 'green-slime': 1 };
+      out.folga = [P.emboscar(29950, 'vila'), P.emboscar(50, 'vila')]; // até os 30 s certos, nada
+      out.passou = P.emboscar(50, 'vila');
+      P.fotografarLuta(null); P.apagarLuta(); // uma luta zera a folga
+      P.jogo.abates = {}; P.jogo.etapa = 1;
+      out.depois = [P.emboscar(30000, 'vila'), !!P.emboscar(50, 'vila')];
+      const chance = 1 - Math.exp(-50 / 10000); // passada a folga, por quadro de 50 ms
+      sorteio.emboscada = () => chance * 1.001; out.acima = P.emboscar(50, 'vila');
+      sorteio.emboscada = () => chance * 0.999; out.abaixo = !!P.emboscar(50, 'vila');
+      sorteio.emboscada = () => 0;
+      const cheio = (xp) => { for (const c of Object.keys(P.jogo.xp)) P.jogo.xp[c] = xp; sorteio.bando = () => 0.999; return P.emboscar(50, 'vila').length; };
+      out.cheio = [cheio(1949), cheio(1950)]; // o quarto monstro só a partir do nível 8
+      for (const regiao of ['vila', 'floresta', 'ruinas', 'mina', 'montanha', 'arcana', 'vulcao']) out[regiao] = [0, 0.999].map((v) => { sorteio.bando = () => v; return P.emboscar(50, regiao); });
+      let i = 0; sorteio.bando = () => [0.4, 0, 0.9, 0.1][i++]; out.misto = P.emboscar(50, 'ruinas');
+      return out; })()""")
+    assert r['semVitoria'] == [None, None] and r['folga'] == [None, None] and len(r['passou']) == 2, r
+    assert r['cheio'] == [3, 4], r['cheio']
+    assert r['depois'] == [None, True] and r['acima'] is None and r['abaixo'] is True, r
+    ossos = ['skeleton-warrior', 'temple-guard']
+    for regiao, especies in (('vila', ['green-slime', 'blue-slime']), ('floresta', ['goblin-scout', 'hopper-goblin']), *((q, ossos) for q in ('ruinas', 'mina', 'montanha', 'arcana', 'vulcao'))):
+        assert r[regiao] == [[especies[0]] * 2, [especies[1]] * 4], (regiao, r[regiao])
+    assert r['misto'] == ['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], r['misto']
+    t.fechar()
+
+
+# o grupo vai e volta no lugar, sem sair de perto
+PASSEAR = "(() => { const m = cena('Mapa'), x0 = m.passeio.x; window.ida = 1; window.anda = setInterval(() => { if (!ativa('Mapa') || m.saindo) return; if (Math.abs(m.passeio.x - x0) > 40) ida = m.passeio.x > x0 ? -1 : 1; m.passeio.destino = { x: x0 + ida * 60, y: m.passeio.y }; }, 30); })()"
+SEM_SOLTOS = "(() => { const m = cena('Mapa'); m.soltos.forEach((s) => s.u.spr.destroy()); m.soltos = []; m.baus = []; m.paradas = []; })()"
+PERTO_DE_PEGAR = "import('/js/progresso.js').then((m) => { m.fotografarLuta(null); m.apagarLuta(); sorteio.emboscada = () => 1; m.emboscar(31000, 'vila'); sorteio.emboscada = () => 0; })"
+
+
+def emboscada_mapa(p, pasta):
+    """No mapa: só conta andando; parado, com baú aberto ou saindo para outra tela não há emboscada."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=60, mapa=[500, 1100]))
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate(SEM_SOLTOS)
+    t.pg.evaluate(PERTO_DE_PEGAR)
+    t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate("ativa('Mapa') && !cena('Mapa').saindo"), 'pegou o grupo parado'
+    t.pg.evaluate("cena('Mapa').camada = []; 0")
+    t.pg.evaluate(PASSEAR)
+    t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate("ativa('Mapa') && !cena('Mapa').saindo"), 'pegou com o baú aberto'
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.camada = null; m.sair('Mochila', { de: 'Mapa' }); })()")
+    t.cena('Mochila')
+    assert 'luta' not in t.dados()
+    t.pg.evaluate("clearInterval(window.anda); sorteio.emboscada = () => 1; 0")
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate(SEM_SOLTOS)
+    t.pg.evaluate(PERTO_DE_PEGAR)
+    t.pg.evaluate(PASSEAR)
+    t.cena('Turnos', 6000)
+    s = t.pg.evaluate("[cena('Turnos').inimigos.map((u) => u.tex), cena('Turnos').volta.solta.emboscada, cena('Turnos').lugar, !!cena('Turnos').extras]")
+    assert len(s[0]) >= 2 and all(x.endswith('slime') or x.startswith('slime') for x in s[0]) and s[1:] == [True, 1, True], s
+    foto = t.dados()['luta']['solta']
+    assert foto == {'emboscada': True, 'grupo': s[0]} and t.dados()['mapa'] and t.dados()['mapa'] != [500, 1100], (foto, t.dados()['mapa'])
+    t.fechar()
+
+
+def emboscada_regioes(p, pasta):
+    """A região é a de onde o grupo está no mapa."""
+    t = Tela(p, pasta, salvo_cidades(mapa=[1000, 400]))
+    t.ir('Mapa')
+    pontos = {'vila': [500, 1100], 'floresta': [600, 700], 'ruinas': [566, 300], 'mina': [1711, 330], 'montanha': [2987, 420], 'arcana': [3045, 1050], 'vulcao': [1812, 960]}
+    r = t.pg.evaluate("(p) => Object.values(p).map(([x, y]) => cena('Mapa').abertas.find((q) => q.terra.contains(x, y))?.id)", pontos)
+    assert r == list(pontos), r
+    t.pg.evaluate("sorteio.bando = () => 0; 0")
+    t.pg.evaluate(PERTO_DE_PEGAR)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); Object.assign(m.passeio, { x: 600, y: 700 }); m.tentarEmboscada(16); })()")
+    t.cena('Turnos')
+    assert t.pg.evaluate("cena('Turnos').inimigos.map((u) => u.tex)") == ['goblin-scout'] * 2
+    t.fechar()
+
+
+def emboscada_retomar(p, pasta):
+    """Fechar o jogo no meio da emboscada volta para a mesma luta, com os mesmos quatro, e os monstros de novo na frente."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=2, xp=130))
+    grupo = ['green-slime', 'blue-slime', 'green-slime', 'blue-slime']
+    emboscada(t, grupo)
+    assert t.dados()['luta']['solta'] == {'emboscada': True, 'grupo': grupo}, t.dados()['luta']
+    for _ in range(2):
+        t.pg.reload()
+        t.preparar()
+        t.clicar(640, 440)  # "Continuar"
+        t.cena('Turnos')
+        r = t.pg.evaluate("[cena('Turnos').inimigos.map((u) => u.tex), cena('Turnos').emboscada, !!cena('Turnos').extras]")
+        assert r == [grupo, True, True] and t.pg.evaluate(GRITO) == 1 and t.dados()['luta']['solta'] == {'emboscada': True, 'grupo': grupo}, (r, t.dados()['luta'])
+    t.fechar()
+
+
+def emboscada_fuga(p, pasta):
+    """Fugir da emboscada volta ao mapa sem foto da luta, e a folga recomeça."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=60))
+    t.pg.evaluate(PERTO_DE_PEGAR)
+    emboscada(t, ['green-slime', 'green-slime'])
+    t.pg.wait_for_function(MENU, timeout=9000)
+    t.clicar(*B_FUGIR, 100)
+    t.cena('Mapa')
+    assert 'luta' not in t.dados()
+    r = t.pg.evaluate("import('/js/progresso.js').then((m) => { sorteio.emboscada = () => 0; return [m.emboscar(29999, 'vila'), !!m.emboscar(50, 'vila')]; })")
+    assert r == [None, True], r
+    t.fechar()
+
+
+def emboscada_vitoria(p, pasta):
+    """Vitória paga como luta solta, não conta como bando do mapa (missão de bandos diferentes) e a folga recomeça."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=4, brasas=2, xp=600, moedas=0, missoes={'pessoas': {'ronda': {'p': {}, 'feita': False}}}))
+    vencer = lambda: (t.pg.evaluate("(() => { const s = cena('Turnos'); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vivo = false; }); s.esconder(); acelerar(4); s.encerrar(); })()"), t.cena('Resultado'), t.pg.evaluate('acelerar(1)'))
+    t.pg.evaluate(PERTO_DE_PEGAR)
+    emboscada(t, ['green-slime', 'green-slime', 'green-slime', 'blue-slime'])
+    vencer()
+    d = t.dados()
+    assert d['missoes']['pessoas']['ronda']['p'] in ({}, {'bandos': []}) and d['moedas'] == 14 and d['abates'] == {'green-slime': 3, 'blue-slime': 1} and 'luta' not in d, d
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => { sorteio.emboscada = () => 0; return m.emboscar(29999, 'vila'); })") is None
+    t.ir('Mapa')  # o monstro visível conta, como sempre
+    t.pg.evaluate("sorteio.emboscada = () => 1; 0")
+    t.pg.wait_for_timeout(300)
+    n = t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos.find((q) => !m.trava.includes(q) && q.grupo.every((x) => x.endsWith('slime'))); Object.assign(m.passeio, { x: s.x, y: s.y }); return s.i; })()")
+    t.cena('Turnos')
+    vencer()
+    assert t.dados()['missoes']['pessoas']['ronda']['p'] == {'bandos': [n]}, t.dados()['missoes']['pessoas']['ronda']
+    t.fechar()
+
+
+def agressivo_golpes(p, pasta):
+    """Quem ia erguer ou agachar bate antes com os leves; o pesado sai na vez seguinte, e dá para interromper."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=2, xp=130))
+    emboscada(t, ['blue-slime', 'temple-guard', 'hopper-goblin'], False)
+    t.pg.evaluate(TURNOS_0)
+    t.pg.wait_for_timeout(800)
+    t.pg.evaluate("""(() => { for (const u of S.herois) u.vida = u.max = 9000; window.feitos = []; const ex = S.executar; S.executar = async function (u, g) { feitos.push([g.id, !!g.erguido]); return ex.call(S, u, g); };
+      window.anunciar = (i, golpe, cargas) => { const e = S.inimigos[i], so = e.golpes; e.golpes = [golpe]; e.cargas = e.cargasMax = cargas; e.golpe = null; e.depois = []; e.firme = false;
+        for (let k = 0; k < 200 && ![e.golpe, ...e.depois].some((g) => g?.id === golpe); k++) { e.golpe = null; S.anunciar(e); } e.golpes = so; return [e.golpe.id, ...e.depois.map((g) => g.id)]; };
+      window.jogar = (i) => { feitos = []; passou = 0; S.esconder(); S.ativo = S.inimigos[i]; S.ativo.cargas = S.ativo.cargasMax; S.vezDoInimigo(S.ativo); }; acelerar(4); })()""")
+    for i, pesado, leve in ((0, 'martelo', 'chicote'), (1, 'montante', 'varrida'), (2, 'salto', 'duplo')):
+        for cargas in (2, 3):
+            plano = t.pg.evaluate('([i, g, c]) => anunciar(i, g, c)', [i, pesado, cargas])
+            assert plano == [leve] * (cargas - 1) + [pesado], (pesado, cargas, plano)
+            t.pg.evaluate('(i) => { jogar(i); }', i)
+            t.pg.wait_for_function('() => passou === 1', timeout=8000)
+            r = t.pg.evaluate('(i) => { const e = S.inimigos[i]; return [feitos, e.golpe.id, !!e.golpe.erguido, e.depois.length]; }', i)
+            assert r == [[[leve, False]] * (cargas - 1) + [[pesado, False]], pesado, True, cargas - 1], (pesado, cargas, r)
+        # erguido, o golpe certo cancela tudo
+        parte = 'base' if pesado == 'salto' else 'nucleo'
+        t.pg.evaluate("([i, p]) => S.sentir(S.inimigos[i], p)", [i, parte])
+        assert t.pg.evaluate('(i) => [S.inimigos[i].golpe, S.inimigos[i].depois.length, S.inimigos[i].firme]', i) == [None, 0, True], pesado
+    # sem interromper, o pesado sai primeiro na vez seguinte
+    t.pg.evaluate("anunciar(0, 'martelo', 2); jogar(0); 0")
+    t.pg.wait_for_function('() => passou === 1', timeout=8000)
+    t.pg.evaluate("jogar(0); 0")
+    t.pg.wait_for_function('() => passou === 1', timeout=8000)
+    assert t.pg.evaluate('feitos[0]') == ['martelo', True], t.pg.evaluate('feitos')
+    # engolir e fusão seguem tomando a vez inteira
+    assert t.pg.evaluate("anunciar(0, 'engolir', 3)") == ['engolir']
+    t.fechar()
+
+
+def agressivo_cargas(p, pasta):
+    """Com a média de quem está em campo em 8 ou mais, cada monstro solto tem três cargas; em bando de quatro, na história, na tática e no chefe, nada muda."""
+    xp7, xp8 = 1400, 1950  # o começo dos níveis 7 e 8
+    casos = ((todos(xp7), 2), (todos(xp8), 3), ({**todos(xp8), 'warrior': xp7}, 2), ({**todos(xp8), 'warrior': xp7, 'mage': 2600}, 3))
+    t = Tela(p, pasta, salvo(versao=5, etapa=2, xp=todos(xp7), torre='aberta'))
+    for xp, cargas in casos:
+        t.pg.evaluate("(xp) => import('/js/progresso.js').then((m) => { Object.assign(m.jogo.xp, xp); })", xp)
+        emboscada(t, ['green-slime', 'blue-slime'], False)
+        r = t.pg.evaluate("cena('Turnos').inimigos.map((u) => [u.cargas, u.cargasMax, 1 + u.depois.length])")
+        assert all(c[:2] == [cargas, cargas] and c[2] in (1, cargas) for c in r), (xp, r)
+    emboscada(t, QUATRO_OSSOS)
+    assert t.pg.evaluate("cena('Turnos').inimigos.map((u) => u.cargasMax)") == [2] * 4
+    t.ir('Turnos')  # a luta da história: duas cargas, e quem ergue o golpe pesado não bate antes
+    r = t.pg.evaluate("""(() => { const s = cena('Turnos'), e = s.inimigos[0], v = []; e.golpes = ['martelo', 'chicote'];
+      for (let k = 0; k < 200; k++) { e.golpe = null; s.anunciar(e); v.push([e.golpe.id, ...e.depois.map((g) => g.id)].join()); } return [s.inimigos.map((u) => u.cargasMax), v.filter((x) => x.includes('martelo'))]; })()""")
+    assert set(r[0]) == {2} and r[1] and set(r[1]) == {'martelo'}, r
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 3; })")
+    t.ir('Tatico')
+    assert t.pg.evaluate("cena('Tatico').vivos(false).every((u) => u.cargasMax === 2)"), t.pg.evaluate("cena('Tatico').vivos(false).map((u) => u.cargasMax)")
+    t.fechar()
+
+
+# O que os golpes anunciados de um monstro cobrem: dos outros, o corpo, o nome e os anúncios; e o que passa da borda do que a câmera mostra.
+COBERTOS = """(() => { const s = cena('Turnos'), v = s.cameras.main.worldView, cx = (a, b) => Math.min(a.right, b.right) - Math.max(a.x, b.x) > 6 && Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y) > 6;
+  const anuncios = (e) => [e.aviso, e.rosto, e.previsto, e.rosto2, e.previsto2].filter((c) => c?.visible).map((c) => c.getBounds());
+  const corpo = (e) => ({ x: e.casa.x - e.alt * 0.4, right: e.casa.x + e.alt * 0.4, y: e.casa.y - e.alt * 0.9, bottom: e.casa.y });
+  const out = [];
+  for (const e of s.vivos(false)) for (const a of anuncios(e)) {
+    if (a.right > v.right + 2 || a.bottom > v.bottom + 2) out.push(['borda', s.inimigos.indexOf(e), Math.round(a.right), Math.round(a.bottom)]);
+    for (const o of s.todos) if (o !== e && (cx(a, corpo(o)) || cx(a, o.rotulo.getBounds()) || (!o.heroi && anuncios(o).some((b) => cx(a, b))))) out.push([s.inimigos.indexOf(e), s.todos.indexOf(o), Math.round(a.x), Math.round(a.y)]);
+  }
+  return out; })()"""
+
+
+def emboscada_fotos(p, pasta, grupo=QUATRO_OSSOS, nome='ossos', **ctx):
+    """Quatro monstros: fotos do começo, do menu, da mira e das partes, sem anúncio por cima de monstro, nome ou outro anúncio."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=12, xp=3400, torre='aberta'), **ctx)
+    emboscada(t, grupo)
+    t.pg.evaluate("for (const u of cena('Turnos').herois) u.vida = u.max = 900; 0")
+    t.pg.wait_for_timeout(500)
+    t.foto(f'emb-{nome}-0')
+    t.pg.evaluate('acelerar(4)')
+    t.pg.wait_for_function(MENU, timeout=15000)
+    t.pg.evaluate('acelerar(1)')
+    t.pg.wait_for_timeout(900)
+    t.foto(f'emb-{nome}-1menu')
+    ruins = [('menu', t.pg.evaluate(COBERTOS))]
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.esconder(); s.ativo = null; s.herois.forEach((h) => h.spr.clearTint()); s.seta.setVisible(false); s.palco.focar(); })()")
+    t.pg.wait_for_timeout(600)
+    t.foto(f'emb-{nome}-2aberto')
+    ruins.append(('aberto', t.pg.evaluate(COBERTOS)))
+    # o pior caso: todos com dois anúncios no mesmo herói
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.inimigos.forEach((e) => { const id = e.golpes.includes('montante') ? 'montante' : e.golpes.includes('escudo') ? 'espadada' : e.golpes.includes('martelo') ? 'martelo' : e.golpes[0]; e.golpe = { id, alvo: s.herois[0] }; e.depois = [{ id, alvo: s.herois[0] }]; }); })()")
+    t.pg.wait_for_timeout(300)
+    t.foto(f'emb-{nome}-3cheio')
+    ruins.append(('cheio', t.pg.evaluate(COBERTOS)))
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.ativo = s.herois[0]; s.ativo.cargas = s.ativo.cargasMax; s.mirar(ataquesDe(s.ativo.cls)[0]); })()")
+    t.pg.wait_for_timeout(600)
+    t.foto(f'emb-{nome}-4mirar')
+    for i in (0, 3):
+        t.pg.evaluate("(i) => { const s = cena('Turnos'); s.aoEscolher(s.inimigos[i]); }", i)
+        t.pg.wait_for_timeout(700)
+        t.foto(f'emb-{nome}-5partes{i}')
+    for i in range(4):  # os quatro se tocam, cada um no seu
+        t.pg.evaluate("(() => { const s = cena('Turnos'); s.esconder(); s.ativo = s.herois[0]; s.mirar(ataquesDe(s.ativo.cls)[0]); })()")
+        if ctx.get('has_touch'):  # no celular, o dedo: do ponto do jogo (1280x720) para o da tela
+            t.pg.wait_for_timeout(400)
+            t.pg.touchscreen.tap(*t.pg.evaluate("(i) => { const s = cena('Turnos'), v = s.cameras.main.worldView, z = s.cameras.main.zoom, u = s.inimigos[i], r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + (u.casa.x - v.x) * z * r.width / 1280, r.y + (u.casa.y - u.alt * 0.4 - v.y) * z * r.width / 1280]; }", i))
+            t.pg.wait_for_timeout(500)
+        else:
+            t.monstro(i, 500)
+        assert t.pg.evaluate("cena('Turnos').inimigos.indexOf(cena('Turnos').alvo)") == i, i
+    assert not [x for x in ruins if x[1]], ruins
+    t.fechar()
+
+
 PARTES = {
+    **{f'emboscada-{f.__name__[10:]}': f for f in (emboscada_ordem, emboscada_aviso, emboscada_sorteio, emboscada_mapa, emboscada_regioes, emboscada_retomar, emboscada_fuga, emboscada_vitoria)},
+    'agressivo-golpes': agressivo_golpes, 'agressivo-cargas': agressivo_cargas,
+    'emboscada-fotos': emboscada_fotos, 'emboscada-fotos-2': partial(emboscada_fotos, grupo=['goblin-scout', 'hopper-goblin', 'blue-slime', 'green-slime'], nome='mistos'),
+    'emboscada-celular': partial(emboscada_fotos, nome='celular', **CELULAR),
+    'emboscada-celular-2': partial(emboscada_fotos, grupo=['blue-slime'] * 4, nome='azuis', **CELULAR),  # o nome de golpe mais comprido
     'missoes-cidades-conta': missoes_cidades_conta, 'missoes-cidades-textos': missoes_cidades_textos, 'missoes-cidades-conversa': missoes_cidades_conversa, 'missoes-cidades-celular': missoes_cidades_celular,
     'lojas-cidades': lojas_cidades, 'lojas-cidades-salvo': lojas_cidades_salvo,
     'mapa-cidades-fechadas': mapa_cidades_fechadas, 'mapa-cidades-caminho': mapa_cidades_caminho,

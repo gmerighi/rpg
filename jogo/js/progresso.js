@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
@@ -234,6 +234,8 @@ export function recuperar(n) { jogo.moedas = Math.min(999999, jogo.moedas + n); 
 export const nivelDoHeroi = (cls) => nivelDe(jogo.xp[cls]);
 // Onde vale um nível só (a vida do chefe): o maior entre os que estão em campo.
 export const nivelDoGrupo = (quem = jogo.grupo) => Math.max(...quem.map(nivelDoHeroi));
+// A força dos monstros soltos olha a média, arredondada para baixo: levar um herói novo não puxa a luta para cima.
+export const mediaEmCampo = () => { const quem = emCampo(); return Math.floor(quem.reduce((a, c) => a + nivelDoHeroi(c), 0) / quem.length); };
 
 // ---- quem luta ----
 export const turmaCompleta = () => TURMA.every((c) => jogo.liberados.includes(c));
@@ -329,9 +331,10 @@ let feitos = {};
 export function marcar(que) { feitos[que] = (feitos[que] ?? 0) + 1; }
 
 // ---- foto de antes da luta ----
-// `luta`: { solta: null (a da história) ou { n, grupo }, vida, mp, pocoes, moedas, vela }. Existe só enquanto a luta não termina.
+// `luta`: { solta: null (a da história), { n, grupo } ou { emboscada, grupo }, vida, mp, pocoes, moedas, vela }. Existe só enquanto a luta não termina.
 export function fotografarLuta(solta, torre = false) {
   feitos = {};
+  semLuta = 0; // depois de qualquer luta, a emboscada espera a folga de novo
   jogo.luta = { solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }) };
   salvar();
 }
@@ -357,9 +360,9 @@ function conferirLuta(d, p) {
   if (!d || typeof d !== 'object') return null;
   let solta = null;
   if (d.solta) {
-    const { n, grupo, cidade, onde } = d.solta;
-    if (!Number.isInteger(n) || n < 0 || n >= 100 || !Array.isArray(grupo) || !grupo.length || grupo.length > 3 || !grupo.every((t) => Object.hasOwn(INIMIGOS, t))) return null;
-    solta = { n, grupo: [...grupo] };
+    const { n, grupo, cidade, onde, emboscada } = d.solta, daVez = emboscada === true; // a emboscada não é grupo do mapa (`n`)
+    if ((!daVez && (!Number.isInteger(n) || n < 0 || n >= 100)) || !Array.isArray(grupo) || !grupo.length || grupo.length > (daVez ? EMBOSCADA.max : 3) || !grupo.every((t) => Object.hasOwn(INIMIGOS, t))) return null;
+    solta = daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
     if (cidade !== undefined) { // bando de uma cidade: tem de ser um dos declarados nela
       if (!Object.hasOwn(CIDADES, cidade) || CIDADES[cidade].bandos?.[n]?.grupo.join() !== grupo.join()) return null;
       solta.cidade = cidade;
@@ -592,13 +595,25 @@ export function abrirEncaixe(cls) {
 }
 
 // ---- elites: só na luta solta do mapa ----
-export const sorteio = { elite: Math.random, pedra: Math.random }; // o teste troca, para repetir
+export const sorteio = { elite: Math.random, pedra: Math.random, emboscada: Math.random, bando: Math.random }; // o teste troca, para repetir
 // Ao começar a luta: pela contagem da região, um dos monstros vira o elite dela. Recomeço de luta fica como estava.
 export function talvezElite(luta) {
   if (jogo.luta) return luta;
   const { surge, contagem } = sortearElite(jogo.elites, regiaoDe(luta.inimigos), sorteio.elite);
   jogo.elites = contagem;
   return surge ? lutaComElite(luta, sorteio.elite) : luta;
+}
+
+// ---- emboscada: conta só o tempo andando no mapa, e não vai para o salvo ----
+let semLuta = 0; // ms andados desde a última luta, ou desde que o jogo abriu
+// `ms` andados agora, na região `regiao` de mapa.json. Devolve os monstros que pegam o grupo, ou null. Só depois da primeira vitória.
+export function emboscar(ms, regiao) {
+  if (!jogo.etapa && !Object.keys(jogo.abates).length) return null;
+  semLuta += ms;
+  if (semLuta <= EMBOSCADA.folga || !(sorteio.emboscada() < 1 - Math.exp(-ms / EMBOSCADA.media))) return null;
+  const { monstros } = REGIOES[EMBOSCADA.regiao[regiao] ?? 0], max = EMBOSCADA.max - (mediaEmCampo() < EMBOSCADA.cheio);
+  const quantos = EMBOSCADA.min + Math.floor(sorteio.bando() * (max - EMBOSCADA.min + 1));
+  return Array.from({ length: quantos }, () => monstros[Math.floor(sorteio.bando() * monstros.length)]);
 }
 
 // ---- missões ----

@@ -34,10 +34,12 @@ export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
   return { id, alvo: quase(herois, (h) => fraco(h) + (h.acido ? 0.6 : 0) + (focados.includes(h) ? 0.4 : 0)) };
 }
 
-// Golpes que tomam a vez inteira: sobra tempo de interromper quem ergueu, agachou ou vai engolir. Depois de erguido, bater gasta uma carga só.
+// Golpes pesados. Fusão e engolir tomam a vez inteira. Os de `prepara` saem no fim da vez, depois dos leves: erguer ou agachar gasta o que sobrou,
+// e o golpe cai na vez seguinte, com tempo de interromper. Depois de erguido, bater gasta uma carga só.
 export const PESADOS = ['martelo', 'montante', 'salto', 'fusao', 'engolir'];
 export const tomaVez = (g) => PESADOS.includes(g.id) && !g.erguido;
-// Os golpes leves que completam a vez, depois de `e.golpe`: um por carga que sobra.
+export const prepara = (g) => ['martelo', 'montante', 'salto'].includes(g.id) && !g.erguido;
+// Os golpes leves que completam a vez, além de `e.golpe`: um por carga que sobra.
 export function completar(e, { herois, moedas = 0 }) {
   const lista = [e.golpe], tem = (id) => e.golpes.includes(id), ja = (id) => lista.some((g) => g.id === id);
   while (lista.length < e.cargasMax) {

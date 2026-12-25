@@ -55,7 +55,9 @@ export const HEROIS = {
 export const MP_POR_NIVEL = 4;
 export const MP_DEFENDER = 3; // defender, na luta por turnos, devolve isto
 // Ações por vez: `base`, mais uma a cada `niveis` níveis, até `max`. Os monstros têm `base`, ou o `cargas` deles em INIMIGOS.
-export const CARGAS = { base: 2, niveis: 10, max: 5 };
+// `reforco`: só na luta por turnos fora da história, com até `ate` monstros e a média de níveis de quem está em campo (arredondada para baixo)
+// a partir de `nivel`, o monstro tem `cargas`.
+export const CARGAS = { base: 2, niveis: 10, max: 5, reforco: { nivel: 8, cargas: 3, ate: 3 } };
 // Quantas cargas uma habilidade ou magia gasta, e se ainda sobram para ela.
 export const acoesDe = (m) => m.acoes ?? 1;
 export const daTempo = (u, m) => u.cargas >= acoesDe(m);
@@ -235,6 +237,11 @@ export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1, aparar: 
 
 // Luta contra os slimes soltos no mapa: XP de cada um; o que cai está em DROP (itens.js).
 export const lutaSolta = (inimigos) => ({ inimigos, xp: inimigos.reduce((a, t) => a + INIMIGOS[t].xp, 0), solta: true });
+
+// Emboscada no mapa: depois de `folga` ms andando sem luta, a chance é constante, com `media` ms até pegar. De `min` a `max` monstros (o último só
+// com a média de níveis de quem está em campo a partir de `cheio`),
+// sorteados entre os da região de REGIOES onde o grupo está (`regiao`: id da região em mapa.json -> posição em REGIOES).
+export const EMBOSCADA = { folga: 30000, media: 10000, min: 2, max: 4, cheio: 8, regiao: { vila: 0, floresta: 1, ruinas: 2, mina: 2, montanha: 2, arcana: 2, vulcao: 2 } };
 
 // XP acumulada para chegar a cada nível (posição 0 = nível 1). A história leva ao 3; a floresta, ao 5; o resto, até o 10, vem de farmar no mapa.
 export const XP_NIVEL = [0, 60, 130, 330, 600, 950, 1400, 1950, 2600, 3400, 4350, 5450, 6750, 8250, 9950, 11900, 14100, 16550, 19250, 22250,

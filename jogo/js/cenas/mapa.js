@@ -2,7 +2,7 @@
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_FIM, TORRE_NOSSA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, salvar, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, erguerTorre, rendeTorre, recolherTorre } from '../progresso.js';
+import { jogo, salvar, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { casaItem, bau, fumaca, contador, ponto, acompanhar } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
@@ -23,6 +23,8 @@ const FOLGA = 5000; // ms em que o grupo de que se fugiu não pega de novo
 const fugidos = new Map(); // índice do grupo -> quando se fugiu dele
 // Os dados de uma luta solta: `n` é o índice do grupo em mapa.json (o título os remonta para retomar a luta).
 export const lutaDoMapa = (n, grupo) => ({ solta: lutaSolta(grupo), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
+// A emboscada não é grupo do mapa: sem `n`, não conta como bando para as missões.
+export const lutaDaEmboscada = (grupo) => ({ solta: { ...lutaSolta(grupo), emboscada: true } });
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
 export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
@@ -38,8 +40,9 @@ export class Mapa extends Phaser.Scene {
     const barrada = jogo.torre === 'de-pe'; // com a torre de pé, a ponte para as Ruínas fica fechada
     const chegou = (r) => !r.etapa || (jogo.etapa >= r.etapa && !(barrada && r.etapa >= ETAPA_RUINAS));
     const fechado = (i) => barrada && i >= ETAPA_RUINAS;
-    const abertas = m.regioes.filter((r) => r.aberta && chegou(r)).map((r) => new Phaser.Geom.Polygon(r.terra.flat()));
-    const livre = (x, y) => abertas.some((p) => p.contains(x, y));
+    const abertas = m.regioes.filter((r) => r.aberta && chegou(r)).map((r) => ({ id: r.id, terra: new Phaser.Geom.Polygon(r.terra.flat()) }));
+    const livre = (x, y) => abertas.some((p) => p.terra.contains(x, y));
+    this.abertas = abertas; // a emboscada é da região onde o grupo está
     this.livre = livre;
     this.comMusica = m.regioes.filter((r) => r.aberta && chegou(r) && temMusica(r.id)).map((r) => ({ id: r.id, terra: new Phaser.Geom.Polygon(r.terra.flat()) }));
     this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa && !fechado(i) }));
@@ -216,6 +219,12 @@ export class Mapa extends Phaser.Scene {
     this.segurando = false;
   }
 
+  // Andando e sem mais nada no caminho, o grupo pode ser pego de surpresa. `dt` com o mesmo teto do passo (andar.js).
+  tentarEmboscada(dt) {
+    const { x, y } = this.passeio, grupo = emboscar(Math.min(dt, 50), this.abertas.find((r) => r.terra.contains(x, y))?.id);
+    if (grupo) this.sair('Turnos', lutaDaEmboscada(grupo));
+  }
+
   sair(cena, dados) {
     this.passeio.parar();
     jogo.mapa = [Math.round(this.passeio.x), Math.round(this.passeio.y)];
@@ -292,6 +301,6 @@ export class Mapa extends Phaser.Scene {
       else if (l.cidade) this.sair('Cidade', { cidade: l.cidade });
       else if (l.i === 0 && turmaCompleta() && jogo.etapa > 0 && !falta) this.sair('Cidade', { cidade: 'vila' });
       else this.sair('Vila', { n: falta && l.i === 0 ? 'fim' : l.i });
-    }
+    } else if (eu.andando) this.tentarEmboscada(dt);
   }
 }

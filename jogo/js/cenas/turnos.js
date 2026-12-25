@@ -1,14 +1,14 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
 // O esqueleto que cai e ainda pode levantar (`caido`) sai do alcance de todos, mas continua na ordem das vezes.
-import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, LUGARES, MP_DEFENDER, iconeDaParte, reveladas, atributos, rolar, rolarGolpe, ataquesDe, apoiosDe, acoesDe, daTempo } from '../dados.js';
-import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta, marcar, gastarVela, nivelDoHeroi, emCampo, efeitosDe, talvezElite } from '../progresso.js';
+import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, LUGARES, MP_DEFENDER, CARGAS, iconeDaParte, reveladas, atributos, rolar, rolarGolpe, ataquesDe, apoiosDe, acoesDe, daTempo } from '../dados.js';
+import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta, marcar, gastarVela, nivelDoHeroi, emCampo, mediaEmCampo, efeitosDe, talvezElite } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, aDistancia, auraDeItem, posar, pararRespiro, sumir } from '../combate.js';
 import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar } from '../habilidades.js';
 import { clima, tocar, botaoSom, musicaFinal } from '../som.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
-import { decidir, completar, tomaVez } from '../monstros.js';
+import { decidir, completar, tomaVez, prepara } from '../monstros.js';
 import { carregar, recarregar, desenharCargas } from '../cargas.js';
 import { cuspir, chicotear, erguerMartelo, desfazerMartelo, martelar, engolir, digerir, devolver, fundir, desviar, respingar, facada, duplo, agachar, saltar, moedas, montante, varrida, erguerEscudo, erguerDoChao } from '../golpes.js';
 import { icone, iconesDoQuadro } from '../icones.js';
@@ -23,6 +23,9 @@ import { mostrarPrevisto, mostrarSeguinte } from '../previsto.js';
 
 const LUGAR_HEROI = { warrior: [430, 270], mage: [240, 350], rogue: [400, 482], dwarf: [230, 575] }; // quem chega depois fica no lugar de quem não veio
 const LUGAR_INIMIGO = [[860, 300], [980, 420], [850, 540]];
+// com quatro (só na emboscada), duas colunas, à direita do leque de comandos; os golpes anunciados vão acima da cabeça de cada um (`acima`)
+const LUGAR_QUATRO = [[875, 300], [1105, 325], [875, 575], [1105, 585]];
+const PERTO_DE_QUATRO = { x: 137, y: 20, zoom: 1.12 }; // com quatro, a câmera chega menos: os anúncios do alto e os da direita têm de caber
 export const CHEGA = { acido: 805, chicote: 550, martelo: 695, engolir: 865, facada: 615, roubo: 615, duplo: 615, salto: 780, espadada: 615, montante: 670, varrida: 630 }; // ms do começo do golpe até acertar, conforme golpes.js
 const naVez = (u) => u.vivo || u.caido;
 const ERGUIDOS = ['martelo', 'montante']; // uma vez ergue, na outra bate; o golpe no peito cancela
@@ -32,6 +35,7 @@ export class Turnos extends Phaser.Scene {
   constructor() { super('Turnos'); }
 
   // `solta`: luta do mapa, fora da história; `aoVencer` e `aoFugir` avisam o mapa; `n`: qual grupo do mapa é
+  // Com `solta.emboscada` não há grupo do mapa: na primeira rodada os monstros agem antes de todos os heróis.
   // Contra o bando de uma cidade tomada vêm `cidade` e `onde`: é para lá que o grupo volta.
   create({ solta = null, aoVencer = null, aoFugir = null, n = 0, cidade = null, onde = null } = {}) {
     entrar(this);
@@ -40,10 +44,11 @@ export class Turnos extends Phaser.Scene {
     this.alvo = null; this.escolherParte = null; this.ficha = null; this.fundiu = false;
     // o elite só surge na luta solta do mapa: o bando da cidade e a história ficam como estão
     this.luta = solta ? (solta.bando ? solta : talvezElite(solta)) : ETAPAS[jogo.etapa].luta;
+    const emboscada = this.emboscada = !!solta?.emboscada;
     // grupo solto luta no cenário da região: esqueletos nas Ruínas, goblins na floresta, slimes no último lugar da vila a que o grupo chegou
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : INIMIGOS[solta.inimigos[0]].osso ? ETAPA_RUINAS : INIMIGOS[solta.inimigos[0]].goblin ? ETAPA_FLORESTA : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
-    fotografarLuta(solta && { n, grupo: [...this.luta.inimigos], ...(cidade && { cidade, onde }) });
+    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(cidade && { cidade, onde }) });
     this.vela = this.luta.inimigos.some((t) => INIMIGOS[t].osso) && gastarVela(); // com a vela da Coveira, esqueleto que cai não se levanta
     clima(this, 'luta');
     this.palco = prepararPalco(this);
@@ -69,13 +74,19 @@ export class Turnos extends Phaser.Scene {
         .on('pointerdown', () => { if (this.amigos?.includes(u)) this.aoAmigo(u); });
       return u;
     });
-    const forca = forcaDosMonstros();
+    const forca = forcaDosMonstros(), lugares = this.luta.inimigos.length > LUGAR_INIMIGO.length ? LUGAR_QUATRO : LUGAR_INIMIGO;
+    // as lutas da história foram medidas com a regra antiga: o monstro mais agressivo é o da luta solta, do bando e da emboscada
+    this.agressivos = !!solta;
+    const reforco = this.agressivos && this.luta.inimigos.length <= CARGAS.reforco.ate && mediaEmCampo() >= CARGAS.reforco.nivel;
     this.inimigos = this.luta.inimigos.map((t, i) => {
-      const u = this.completar(criarInimigo(this, t, ...LUGAR_INIMIGO[i]), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * (this.luta.atk ?? 1) * forca.atk });
+      const u = this.completar(criarInimigo(this, t, ...lugares[i]), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * (this.luta.atk ?? 1) * forca.atk });
+      u.acima = lugares === LUGAR_QUATRO;
+      if (reforco) u.cargas = u.cargasMax = Math.max(u.cargasMax, CARGAS.reforco.cargas);
       this.add.zone(u.casa.x, u.casa.y - u.alt / 2, 180, u.alt + 30).setInteractive({ useHandCursor: true })
         .on('pointerdown', () => { if (u.vivo) this.aoEscolher?.(u); });
       return u;
     });
+    this.quatro = lugares === LUGAR_QUATRO;
     this.todos = [...this.herois, ...this.inimigos];
     for (const e of this.inimigos) this.anunciar(e);
     this.seta = this.add.triangle(0, 0, 0, 0, 30, 0, 15, 22, COR.ouroN).setStrokeStyle(3, COR.noite).setDepth(6000).setVisible(false);
@@ -101,7 +112,11 @@ export class Turnos extends Phaser.Scene {
     this.extras = solta ? controlesDaSolta(this, naTela) : null;
     if (this.vela) naTela(caber(this.add.image(L - 40, 122, 'vela'), 56).setDepth(6400)); // acesa nesta luta
     this.auto = false;
-    this.time.delayedCall(500, () => this.proximo());
+    if (emboscada) {
+      const grito = naTela(texto(this, L / 2 - 90, 120, 'Emboscada!', 84, { titulo: true, color: '#ff8a70' }).setDepth(8700).setAlpha(0));
+      this.tweens.add({ targets: grito, alpha: 1, duration: 150, hold: 900, yoyo: true, onComplete: () => grito.destroy() });
+    }
+    this.time.delayedCall(emboscada ? 1100 : 500, () => this.proximo()); // o primeiro golpe espera o aviso
   }
 
   completar(u, at) {
@@ -189,10 +204,10 @@ export class Turnos extends Phaser.Scene {
   }
   // Um passo só: do alvo de uma magia para a lista; do resto, para o menu.
   voltar() { if (this.daLista) this.listarMagias(); else this.menu(); }
-  // A câmera chega perto de quem age e os outros heróis escurecem. Os três monstros continuam à vista: o golpe anunciado decide a jogada.
+  // A câmera chega perto de quem age e os outros heróis escurecem. Os monstros continuam à vista: o golpe anunciado decide a jogada.
   destacar(u) {
     this.herois.forEach((h) => { if (h !== u && h.vivo) h.spr.setTint(0x9c929f); });
-    return this.palco.focar({ x: 170, y: 50 + (u.casa.y - 270) * 0.11, zoom: 1.25 });
+    return this.palco.focar(this.quatro ? PERTO_DE_QUATRO : { x: 170, y: 50 + (u.casa.y - 270) * 0.11, zoom: 1.25 });
   }
 
   proximo() {
@@ -202,6 +217,7 @@ export class Turnos extends Phaser.Scene {
     this.fila = this.fila.filter(naVez);
     if (!this.fila.length) {
       this.fila = this.porVelocidade();
+      if (this.emboscada) { this.emboscada = false; this.fila.sort((a, b) => !!a.heroi - !!b.heroi); } // só a primeira rodada
       this.passarMuralha((por) => !por.vivo); // quem ergueu caiu: conta por rodada
     }
     const u = this.ativo = this.fila.shift();
@@ -246,8 +262,8 @@ export class Turnos extends Phaser.Scene {
     this.daLista = golpe === HEROIS[u.cls].hab;
     this.herois.forEach((h) => { if (h.vivo) h.spr.clearTint(); });
     if (golpe.todos) { this.agir(u, this.vivos(false), golpe); return; }
-    this.palco.focar({ x: 332, y: 90, zoom: 1.35 });
-    this.bVoltar.surgir(40, 664);
+    this.palco.focar(this.quatro ? PERTO_DE_QUATRO : { x: 332, y: 90, zoom: 1.35 });
+    this.bVoltar.surgir(this.quatro ? 470 : 40, 664); // com quatro a câmera chega menos, e no canto ele taparia o Anão
     this.aoEscolher = (alvo) => this.mirarParte(u, alvo, golpe);
     const vivos = this.vivos(false);
     if (vivos.length === 1) this.aoEscolher(vivos[0]);
@@ -260,8 +276,8 @@ export class Turnos extends Phaser.Scene {
     this.herois.forEach((h) => { if (h.vivo) h.spr.clearTint(); });
     const vivos = this.vivos(false);
     if (DANO_RUNICO[u.runico.id].em !== 'um') { this.runico(u, null); return; }
-    this.palco.focar({ x: 332, y: 90, zoom: 1.35 });
-    this.bVoltar.surgir(40, 664);
+    this.palco.focar(this.quatro ? PERTO_DE_QUATRO : { x: 332, y: 90, zoom: 1.35 });
+    this.bVoltar.surgir(this.quatro ? 470 : 40, 664); // com quatro a câmera chega menos, e no canto ele taparia o Anão
     this.aoEscolher = (alvo) => this.runico(u, alvo);
     if (vivos.length === 1) this.aoEscolher(vivos[0]);
   }
@@ -387,13 +403,15 @@ export class Turnos extends Phaser.Scene {
 
   // ---- vez dos monstros: cada um executa o golpe que já tinha anunciado e anuncia o próximo ----
   livres() { return this.vivos(true).filter((h) => !h.preso); }
-  // `golpe` é o primeiro da vez; `depois`, os que vêm em seguida, um por carga. O golpe pesado toma a vez inteira; erguido, é o primeiro da vez seguinte.
+  // `golpe` é o primeiro da vez; `depois`, os que vêm em seguida, um por carga. Fusão e engolir tomam a vez inteira. O golpe que se prepara
+  // (martelo, montante, salto) vai para o fim, depois dos leves; erguido, é o primeiro da vez seguinte. Na história, ele também toma a vez.
   anunciar(e) {
     const estado = { herois: this.livres(), monstros: this.vivos(false), fundiu: this.fundiu, moedas: jogo.moedas };
     e.depois = [];
     if (!estado.herois.length) { if (!e.golpe?.erguido) e.golpe = null; return; }
     if (!e.golpe?.erguido) e.golpe = decidir(e, estado);
-    if (!tomaVez(e.golpe)) e.depois = completar(e, estado);
+    if (this.agressivos && prepara(e.golpe)) [e.golpe, ...e.depois] = [...completar(e, estado), e.golpe];
+    else if (!tomaVez(e.golpe)) e.depois = completar(e, estado);
   }
   cancelar(e) { e.golpe = null; e.depois = []; }
   async vezDoInimigo(u) {
@@ -570,13 +588,15 @@ export class Turnos extends Phaser.Scene {
   avisos() {
     const g = this.sinais;
     for (const e of this.inimigos) {
-      const v = naVez(e) && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null, x = e.casa.x + e.alt * 0.62 - 60; // acompanha quem cresceu na fusão
-      let y = e.casa.y - 52;
-      e.aviso.setVisible(!!a).setX(x + 66); e.rosto.setVisible(!!a?.alvo);
+      const v = naVez(e) && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null;
+      const x = e.acima ? e.casa.x - 140 : e.casa.x + e.alt * 0.62 - 60; // ao lado (ou acima) da cabeça; acompanha quem cresceu na fusão
+      let y = e.acima ? e.casa.y - e.alt - 26 : e.casa.y - 52;
+      e.aviso.setVisible(!!a).setX(x + (e.acima ? 59 : 66)); e.rosto.setVisible(!!a?.alvo);
       if (a) {
         // o nome que passaria da borda da tela (monstro do meio) quebra em duas linhas, a segunda para baixo
         const { nome } = GOLPES[a.id];
-        e.aviso.setText(nome).setY(e.casa.y - 16);
+        e.aviso.setText(nome).setY(e.acima ? y - 42 : e.casa.y - 16).setScale(1);
+        if (e.acima && e.aviso.width > 128) e.aviso.setScale(128 / e.aviso.width); // o vizinho da direita começa logo ali
         if (e.aviso.x + e.aviso.width > 1180) e.aviso.setText(nome.replace(/ (?=\S+$)/, '\n')).setY(e.casa.y - 16 + e.aviso.height / 4);
         // em duas linhas e com outro golpe embaixo, o conjunto sobe para não cair no nome do monstro
         if (e.aviso.text.includes('\n') && e.depois.length) { y -= 34; e.aviso.y -= 34; }

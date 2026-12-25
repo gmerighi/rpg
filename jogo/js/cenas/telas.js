@@ -10,7 +10,7 @@ import { chapa } from '../chapas.js';
 import { abas } from '../pecas.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { parar } from '../partidas.js';
-import { lutaDoMapa } from './mapa.js';
+import { lutaDoMapa, lutaDaEmboscada } from './mapa.js';
 import { lutaDoBando } from './cidade.js';
 import { versaoNoAr, podeInstalar } from '../aparelho.js';
 import { guardarCopia, escolherCopia } from '../copia.js';
@@ -24,6 +24,7 @@ function continuarDeOndeParou(scene) {
   const foto = retomarLuta();
   if (!foto) trocarCena(scene, aposLuta());
   else if (foto.solta?.cidade) trocarCena(scene, 'Turnos', lutaDoBando(foto.solta.cidade, foto.solta.n, foto.solta.onde));
+  else if (foto.solta?.emboscada) trocarCena(scene, 'Turnos', lutaDaEmboscada(foto.solta.grupo));
   else if (foto.solta) trocarCena(scene, 'Turnos', lutaDoMapa(foto.solta.n, foto.solta.grupo));
   else if (foto.torre) trocarCena(scene, 'Tatico', { chefe: 'torre-arco' });
   else trocarCena(scene, ETAPAS[jogo.etapa].chefe ? 'Tatico' : 'Turnos');
