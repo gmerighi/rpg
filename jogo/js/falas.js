@@ -148,6 +148,21 @@ export const MORADORES = {
   boticaria: { nome: 'Boticária', antes: 'Vendo poção. Explicação eu não tenho.', segunda: 'A flor da fonte abriu. Fora de época, mas abriu.' },
   pedreiro: { nome: 'Pedreiro', antes: 'De dia eu levanto o muro. De noite eles também levantam.', segunda: 'O muro ficou de pé. E só ele.' },
   ferreira: { nome: 'Ferreira', antes: 'Forja fria, braço parado. Traga fogo.', segunda: 'Aço das ruínas. Derruba e fica derrubado.' },
+  // As quatro cidades abertas para visita depois da segunda brasa (aprovadas em 25/12/2026): `depois` só com a forja de cada uma acesa.
+  capataz: { nome: 'Capataz', antes: 'Trinta anos. E volta sem trazer nem cerveja.', depois: 'Golem voltou a puxar carro. E você continua aí.' },
+  cervejeira: { nome: 'Cervejeira', antes: 'Cama tem. Cerveja acabou. Não me pergunte qual é pior.', depois: 'Chegou cevada no primeiro carro. O clã até sorriu.' },
+  cristaleira: { nome: 'Cristaleira', antes: 'Os cristais ainda brilham. Só eles trabalham aqui.', depois: 'Forja quente, frasco novo. Vidro frio trinca.' },
+  fundidor: { nome: 'Fundidor', antes: 'Forja fria e túnel fechado por golem. Encomenda, só depois.', depois: 'Aço do clã. Pode dizer onde comprou.' },
+  sineiro: { nome: 'Sineiro', antes: 'Toco há quarenta dias. Ninguém chegou. Muita coisa respondeu.', depois: 'Caiu uma goteira. Quase parei o sino para ouvir.' },
+  hospedeira: { nome: 'Hospedeira', antes: 'Lenha eu tenho. Primavera, não.', depois: 'Abri uma janela. Reclamaram do vento. Que saudade disso.' },
+  ervanaria: { nome: 'Ervanária', antes: 'Erva não brota. Vendo o estoque e chamo de safra nova.', depois: 'Brotou uma coisa. Não sei o nome. Já botei preço.' },
+  armeira: { nome: 'Armeira', antes: 'Aço neste frio quebra feito bolacha. Sem fogo, nada feito.', depois: 'Agora ele dobra sem chorar. Pode escolher.' },
+  padeiro: { nome: 'Padeiro', antes: 'É o mesmo pão desde aquela noite.', depois: 'Meu pai descansou. O pão queimou. Chorei pelos dois.' },
+  anfitria: { nome: 'Anfitriã', antes: 'Durmam. Amanhã é igual, então não há pressa.', depois: 'Amanheceu diferente. Tive que varrer de novo.' },
+  alquimista: { nome: 'Alquimista', antes: 'Minha poção está quase pronta há semanas. Leve assim mesmo.', depois: 'Ferveu, passou do ponto e explodiu. Estou radiante.' },
+  cuteleiro: { nome: 'Cuteleiro', antes: 'Aqui o ferro nem enferruja. Também não amolece.', depois: 'O ferro cedeu. Já não era sem tempo.' },
+  porteiro: { nome: 'Porteiro', antes: 'O guardião saiu. Não disse quando volta.', depois: 'Acesa. Vou ter de achar outra coisa para esperar.' },
+  cozinheira: { nome: 'Cozinheira', antes: 'Sopa para um eu faço. Para mais, esqueci a conta.', depois: 'Voltou gente. Vou ter de lavar a panela grande.' },
 };
 export const falaDe = (quem, brasas) => (brasas >= 2 && MORADORES[quem].segunda) || (brasas && MORADORES[quem].depois) || MORADORES[quem].antes;
 

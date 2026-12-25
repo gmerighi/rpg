@@ -70,6 +70,39 @@ export const CIDADES = {
     ],
     forja: { brasa: 2, em: [1880, 770], acesa: 'cidade-ruinas-forja-acesa' },
   },
+  // Abertas para visita depois da segunda brasa; as lutas e a brasa de cada uma vêm depois.
+  mina: {
+    arte: 'cidade-mina', alt: 96, escala: 1.5,
+    chao: [[280, 290], [1040, 290], [1040, 660], [280, 660]], // provisório
+    buracos: [[[584, 433], [644, 398], [704, 433], [644, 468]]],
+    inicio: [420, 545],
+    moradores: { capataz: [531, 345], cervejeira: [400, 420], cristaleira: [900, 540], fundidor: [838, 360] },
+    forja: { brasa: 3, em: [0, 0] },
+  },
+  montanha: {
+    arte: 'cidade-montanha', alt: 96, escala: 1.5,
+    chao: [[280, 290], [1040, 290], [1040, 660], [280, 660]], // provisório
+    buracos: [[[604, 400], [664, 365], [724, 400], [664, 435]]],
+    inicio: [960, 500],
+    moradores: { sineiro: [768, 362], hospedeira: [480, 395], ervanaria: [860, 450], armeira: [563, 340] },
+    forja: { brasa: 4, em: [0, 0] },
+  },
+  arcana: {
+    arte: 'cidade-arcana', alt: 96, escala: 1.5,
+    chao: [[280, 290], [1040, 290], [1040, 660], [280, 660]], // provisório
+    buracos: [[[577, 450], [637, 415], [697, 450], [637, 485]]],
+    inicio: [1010, 410],
+    moradores: { padeiro: [960, 610], anfitria: [350, 625], alquimista: [490, 310], cuteleiro: [320, 405] },
+    forja: { brasa: 5, em: [0, 0] },
+  },
+  vulcao: {
+    arte: 'cidade-vulcao', alt: 96, escala: 1.5,
+    chao: [[280, 290], [1040, 290], [1040, 660], [280, 660]], // provisório
+    buracos: [],
+    inicio: [960, 440],
+    moradores: { porteiro: [550, 375], cozinheira: [745, 375] },
+    forja: { brasa: 6, em: [0, 0] },
+  },
 };
 
 // Quem vende: `tipo` diz o que a loja faz; `titulo`, o nome no alto da tela. A de `forja` só abre com a forja da cidade acesa.
@@ -83,5 +116,18 @@ export const LOJAS = {
   pedreiro: { cidade: 'ruinas', titulo: 'Mercado', tipo: 'banca' },
   ferreira: { cidade: 'ruinas', titulo: 'Ferreira', tipo: 'armas', forja: true },
   coveira: { cidade: 'ruinas', titulo: 'Capela', tipo: 'vela' },
+  capataz: { cidade: 'mina', titulo: 'Mercado', tipo: 'banca' },
+  cervejeira: { cidade: 'mina', titulo: 'Taverna', tipo: 'descanso' },
+  cristaleira: { cidade: 'mina', titulo: 'Tenda', tipo: 'pocoes' },
+  fundidor: { cidade: 'mina', titulo: 'Fundidor', tipo: 'armas', forja: true },
+  sineiro: { cidade: 'montanha', titulo: 'Mercado', tipo: 'banca' },
+  hospedeira: { cidade: 'montanha', titulo: 'Estalagem', tipo: 'descanso' },
+  ervanaria: { cidade: 'montanha', titulo: 'Tenda', tipo: 'pocoes' },
+  armeira: { cidade: 'montanha', titulo: 'Armeira', tipo: 'armas', forja: true },
+  padeiro: { cidade: 'arcana', titulo: 'Mercado', tipo: 'banca' },
+  anfitria: { cidade: 'arcana', titulo: 'Taverna', tipo: 'descanso' },
+  alquimista: { cidade: 'arcana', titulo: 'Tenda', tipo: 'pocoes' },
+  cuteleiro: { cidade: 'arcana', titulo: 'Cuteleiro', tipo: 'armas', forja: true },
+  cozinheira: { cidade: 'vulcao', titulo: 'Taverna', tipo: 'descanso' },
 };
 export const lojaAberta = (quem, brasas) => !!LOJAS[quem] && (!LOJAS[quem].forja || brasas >= CIDADES[LOJAS[quem].cidade].forja.brasa);
