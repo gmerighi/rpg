@@ -2,6 +2,12 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.12.0 (25/12/2026)
+
+- Quatro cidades abertas para visita depois da segunda brasa: Mina, Montanha, Cidade Arcana e Vulcão
+- 14 moradores novos, com descanso nas quatro cidades e banca e poções em três delas
+- Quatro missões novas, uma em cada cidade
+
 ## 0.11.0 (25/12/2026)
 
 - Missões dos moradores das Ruínas e Lista de Missões na Estalagem
