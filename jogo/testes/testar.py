@@ -3871,9 +3871,12 @@ def salvo_08(**k):
     return salvo(**{'versao': 4, 'etapa': 9, 'brasas': 1, 'xp': 1500, 'moedas': 500, 'mapaLargo': True, 'mapa': [566, 520], 'ouvidas': list(REVELADO), 'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True, 'bandos': {'ruinas': [0, 1, 2]}, **k})  # a cidade já livre
 
 
+RUINAS_FEITAS = {'pessoas': {k: {'p': {}, 'feita': True} for k in ('ferramentas', 'sono', 'vermelho', 'derruba', 'tonico')}}
+
+
 def ruinas_cidade(p, pasta, quem=('estalajadeiro', 'ferreira'), brasas=1):
     """A cidade das Ruínas: entra-se pelo desenho no mapa; noite e forja fria até a segunda brasa; cada morador atende e devolve à mesma cidade."""
-    t = Tela(p, pasta, salvo_08(brasas=brasas, etapa=9 if brasas == 1 else 16))
+    t = Tela(p, pasta, salvo_08(brasas=brasas, etapa=9 if brasas == 1 else 16, missoes=RUINAS_FEITAS))  # sem missão a pedir, a loja abre direto
     t.ir('Mapa')
     t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; })()")
     t.clicar(*t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main.worldView; return [566 - c.x, 440 - c.y]; })()"), 30)

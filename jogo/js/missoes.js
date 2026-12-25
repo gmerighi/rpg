@@ -105,7 +105,7 @@ export const LISTA = {
   seco: { cidade: 'ruinas', nome: 'Sem conta na tenda', texto: '2 lutas contra esqueletos sem poção', etapa: ETAPA_RUINAS, xp: 40, moedas: 25, alvos: { lutas: 2 }, conta: (v) => ({ lutas: !v.feitos.pocoes && contra(v, osso) ? 1 : 0 }) },
 };
 
-export const cidadeDaLista = (id) => LISTA[id].cidade ?? 'vila';
+export const cidadeDaLista = (id) => LISTA[id]?.cidade ?? 'vila';
 
 const n = (x) => (Array.isArray(x) ? x.length : x ?? 0);
 export const totalDe = (m) => Object.values(m.alvos).reduce((a, b) => a + b, 0);
