@@ -2,6 +2,14 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.7.0 (24/12/2026)
+
+- Ruínas e Templo: oito lugares novos no mapa, seis lutas e dois chefes
+- Esqueletos que se levantam, erguem o escudo e acertam dois heróis de uma vez
+- Esqueleto de Duas Mãos e Esqueleto Mago, com a segunda brasa
+- Moradores contam mais da história, e a Coveira espera nas Ruínas
+- Três músicas novas nas Ruínas, sorteadas
+
 ## 0.6.2 (24/12/2026)
 
 - O Guerreiro agora vem de outro mundo: abertura e conversas novas

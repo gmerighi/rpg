@@ -3275,8 +3275,8 @@ def guardiao(p, pasta):
     """Esqueleto de Duas Mãos: giro, investida com o chefe mudando de casa, a guarda que ele chama, o montante que se apara."""
     t = nas_ruinas(p, pasta, 11, 'Tatico')
     t.foto('k0-duas-maos')
+    assert t.pg.evaluate("[cena('Tatico').chefe.tex, cena('Tatico').chefe.tam, cena('Tatico').chefe.max]") == ['two-handed-skeleton', 2, t.pg.evaluate("import('/js/dados.js').then((m) => m.vidaDoChefe(7, 'two-handed-skeleton'))")]
     t.pg.evaluate(B_CHEFE)
-    assert t.pg.evaluate("[S.chefe.tex, S.chefe.tam, S.chefe.max]") == ['two-handed-skeleton', 2, t.pg.evaluate("import('/js/dados.js').then((m) => m.vidaDoChefe(7, 'two-handed-skeleton'))")]
     t.pg.evaluate("por(S.chefe, 6, 2); por(h.warrior, 4, 2); por(h.mage, 1, 3); por(h.rogue, 0, 0); por(h.dwarf, 6, 5)")
     cai = "async () => { const antes = S.vivos(true).map((u) => u.vida), dentro = S.vivos(true).map((u) => S.marca.area.has(u.c + ',' + u.r)); await S.cuspir(); return [dentro, S.vivos(true).map((u, i) => u.vida < antes[i])]; }"
     r = t.pg.evaluate("(() => { S.marcadas = 0; S.marcar(); return [S.marca.tipo, S.marca.area.size, S.vivos(true).map((u) => S.naMarca(u.c, u.r))]; })()")
