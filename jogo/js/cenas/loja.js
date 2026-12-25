@@ -2,7 +2,7 @@
 import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, vender, melhorar, diferenca } from '../progresso.js';
 import { ITENS, POCAO, PRECO, MAX_MELHORIA, valorDe, nomeDe } from '../itens.js';
 import { HEROIS, lugarDaEtapa, atributos, nivelDe } from '../dados.js';
-import { MORADORES } from '../falas.js';
+import { MORADORES, falaDe } from '../falas.js';
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp } from '../interface.js';
 import { casaItem, abas, fumaca, contador, caber, POCOES } from '../pecas.js';
@@ -25,7 +25,7 @@ export class Loja extends Phaser.Scene {
     const rosto = this.add.image(215, 255, `retrato-${quem}`);
     rosto.setScale(270 / rosto.height);
     texto(this, 215, 420, MORADORES[quem].nome, 30, { titulo: true, color: COR.ouro });
-    texto(this, 215, 455, MORADORES[quem][brasa ? 'depois' : 'antes'], 30, { align: 'center', wordWrap: { width: 320 } }).setOrigin(0.5, 0);
+    texto(this, 215, 455, falaDe(quem, jogo.brasas), 30, { align: 'center', wordWrap: { width: 320 } }).setOrigin(0.5, 0);
     this.saldo = null; this.conteudo = this.add.container();
     if (quem === 'mercadora') {
       abrirBanca();

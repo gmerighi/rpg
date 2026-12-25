@@ -1,10 +1,10 @@
 // A vila de dia: andar entre os moradores, conversar e entrar nas lojas. Chão e posições em CIDADE (dados.js).
 import { CIDADE } from '../dados.js';
-import { jogo } from '../progresso.js';
-import { MORADORES } from '../falas.js';
+import { jogo, aOuvir, ouvir } from '../progresso.js';
+import { REVELAM, falaDe } from '../falas.js';
 import { L } from '../cores.js';
 import { botao, conversar, trocarCena, entrar } from '../interface.js';
-import { contador } from '../pecas.js';
+import { contador, ponto } from '../pecas.js';
 import { Caminhada } from '../andar.js';
 import { fixar } from './mapa.js';
 import { clima, botaoSom } from '../som.js';
@@ -34,6 +34,7 @@ export class Cidade extends Phaser.Scene {
       const x = mx * k, y = my * k, spr = this.add.image(x, y, quem).setOrigin(0.5, 1).setDepth(y);
       spr.setScale(ALTURA * (quem === 'menina' ? 0.8 : 1));
       const p = { quem, x, y, spr, alt: spr.displayHeight };
+      if (aOuvir(quem)) p.sinal = ponto(this, x, y - p.alt - 14).setDepth(6000); // tem o que contar
       this.add.zone(x, y - p.alt / 2, 110, p.alt + 30).setInteractive({ useHandCursor: true }).setDepth(y)
         .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.alvo = p; this.ir(p.x, p.y); });
       return p;
@@ -120,10 +121,12 @@ export class Cidade extends Phaser.Scene {
   parar() { this.alvo = null; this.rumo = []; this.segurando = false; this.passeio.parar(); }
 
   async agir(p) {
-    const brasa = jogo.brasas > 0;
-    if (LOJAS.includes(p.quem) && (p.quem !== 'aprendiz' || brasa)) { trocarCena(this, 'Loja', { quem: p.quem }); return; }
+    const loja = LOJAS.includes(p.quem) && (p.quem !== 'aprendiz' || jogo.brasas > 0), nova = aOuvir(p.quem);
+    if (loja && !nova) { trocarCena(this, 'Loja', { quem: p.quem }); return; }
     this.falando = true;
-    await conversar(this, [[p.quem, MORADORES[p.quem][brasa ? 'depois' : 'antes']]]);
+    await conversar(this, nova ? REVELAM[p.quem] : [[p.quem, falaDe(p.quem, jogo.brasas)]]);
+    if (nova) { ouvir(p.quem); p.sinal.destroy(); }
+    if (loja) { trocarCena(this, 'Loja', { quem: p.quem }); return; } // a loja abre em seguida
     this.falando = false;
   }
 
