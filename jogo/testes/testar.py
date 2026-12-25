@@ -4070,7 +4070,7 @@ def missoes_conversa(p, pasta):
     assert fala('menina') == [f for _, f in REVELADO['menina']] and t.pg.evaluate(SINAIS) == ['menina']
     assert fala('menina')[1].startswith('O Brasa sumiu!') and t.pg.evaluate(SINAIS) == ['campones']
     t.foto('d-missao-em-curso')
-    assert t.pg.evaluate("cena('Cidade').curso.map((o) => o.text)") == ['Cadê a Brasa? 0/2']
+    assert t.pg.evaluate("cena('Cidade').curso.map((o) => o.text)") == ['Cadê a Brasa? 0/2', 'Menina, Vila']
     assert fala('campones') == ['Pintinho? Passou aqui. Foi na direção do calor.'] and t.pg.evaluate(SINAIS) == ['aprendiz']
     assert fala('aprendiz')[0].startswith('Está dormindo no balde')
     t.cena('Loja')
@@ -4197,7 +4197,7 @@ def missoes_estalagem(p, pasta):
     t.cena('Cidade')
     t.pg.wait_for_timeout(500)
     linhas = t.pg.evaluate("cena('Cidade').curso.map((o) => o.text)")
-    assert linhas == ['Osso vermelho 1/1', 'Ferramentas de morto 0/3', 'Térreo sem barulho 0/3', 'Fica derrubado 0/5', '+3'], linhas
+    assert linhas == ['Osso vermelho 1/1', 'Estalajadeiro, Ruínas', 'Ferramentas de morto 0/3', 'Pedreiro, Ruínas', 'Térreo sem barulho 0/3', 'Estalajadeiro, Ruínas', 'Fica derrubado 0/5', 'Ferreira, Ruínas', '+3'], linhas
     t.foto('d-muitas-missoes')
     t.fechar()
 
@@ -6043,6 +6043,18 @@ def missoes_cidades_celular(p, pasta):
     t.cena('Cidade')
     t.pg.wait_for_timeout(500)
     t.foto('mc-em-curso')
+    # toda missão diz quem pediu e em que cidade, inclusive as das listas e a da Sacerdotisa, que não é moradora
+    donos = t.pg.evaluate("""Promise.all(['missoes', 'progresso', 'pecas'].map((n) => import(`/js/${n}.js`))).then(([m, g, p]) => {
+      const s = cena('Cidade'), v = g.jogo.missoes, ver = () => g.emCurso().map((x) => { const l = p.acompanhar(s, [x]), r = l[1].text; l.forEach((o) => o.destroy()); return r; }), r = {};
+      v.ativa = null;
+      for (const id of Object.keys(m.MISSOES)) { v.pessoas = { [id]: { p: {}, feita: false } }; [r[id]] = ver(); }
+      v.pessoas = {};
+      for (const id of ['baldes', 'rubro']) { g.listaDe(m.cidadeDaLista(id)).ativa = { id, p: {} }; r[id] = ver().at(-1); }
+      return r; })""")
+    assert all(', ' in x for x in donos.values()), donos
+    esperado = {'horta': 'Camponês, Vila', 'cova': 'Sacerdotisa, Ruínas', 'cerveja': 'Capataz, Mina', 'subida': 'Sineiro, Montanha', 'fermento': 'Padeiro, Cidade Arcana',
+                'chamada': 'Porteiro, Vulcão', 'baldes': 'Taverneira, Vila', 'rubro': 'Estalajadeiro, Ruínas'}
+    assert {k: donos[k] for k in esperado} == esperado, donos
     longa = t.pg.evaluate("import('/js/missoes.js').then((m) => { const f = ['cerveja', 'subida', 'fermento', 'chamada'].flatMap((k) => [...m.MISSOES[k].pede, ...m.MISSOES[k].entrega]).sort((a, b) => b[1].length - a[1].length)[0]; cena('Cidade').scene.launch('Dialogo', { chave: [f], fim: () => {} }); jogo.scene.bringToTop('Dialogo'); return f[1]; })")
     t.cena('Dialogo')
     t.pg.wait_for_timeout(2500)
