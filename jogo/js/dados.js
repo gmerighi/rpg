@@ -1,5 +1,5 @@
 // Números e configuração da fase 1. Balanceamento se mexe aqui; o dos itens, em itens.js.
-import { somaDe, corteDe } from './itens.js';
+import { ITENS, somaDe, corteDe } from './itens.js';
 
 export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf'];
 
@@ -193,6 +193,8 @@ export function atributos(cls, nivel, veste) {
   return at;
 }
 export const vidaDoChefe = (nivel, tex = 'red-slime') => Math.round(INIMIGOS[tex].vida * (1 + CHEFES[tex].vidaPorNivel * Math.max(0, nivel - CHEFES[tex].nivelBase)));
+// Item com o mesmo nome em mais de um herói (os escudos): a descrição diz de quem é. Nos outros, null.
+export const exclusivoDe = (id) => (Object.values(ITENS).filter((i) => i.nome === ITENS[id].nome).length > 1 ? `Exclusivo do ${HEROIS[ITENS[id].de].nome}` : null);
 export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => nivel >= a.nivel);
 // Dano que de fato entra: a armadura vestida corta `protecao`, a defesa corta pela metade (turnos), a Muralha corta a sua fração (tático)
 // e a poção de proteção, a dela. Os cortes se multiplicam.

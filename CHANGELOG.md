@@ -2,6 +2,10 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.7.1 (24/12/2026)
+
+- Mapa mais largo, com mais espaço em cada região
+
 ## 0.7.0 (24/12/2026)
 
 - Ruínas e Templo: oito lugares novos no mapa, seis lutas e dois chefes

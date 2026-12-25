@@ -1,5 +1,5 @@
 // Vitória: XP, nível e o que caiu na luta.
-import { LUGARES, XP_NIVEL, DANO_MESTRE, nivelDe, iconeDaParte } from '../dados.js';
+import { LUGARES, XP_NIVEL, DANO_MESTRE, nivelDe, iconeDaParte, exclusivoDe } from '../dados.js';
 import { ITENS, POCAO } from '../itens.js';
 import { casaItem, bau, fumaca, contador } from '../pecas.js';
 import { jogo } from '../progresso.js';
@@ -51,14 +51,14 @@ export class Resultado extends Phaser.Scene {
       else if (que === 'mestre') {
         icone(this, 'corte', x, 470, 92);
         texto(this, x, 546, `Dano Mestre\n+${mestre * DANO_MESTRE * 100}%`, 22, { color: COR.ouro, align: 'center' });
-      } else if (que === 'item') this.peca(x, ITENS[item.id].img, ITENS[item.id].nome, item.r);
+      } else if (que === 'item') this.peca(x, ITENS[item.id].img, ITENS[item.id].nome, item.r, exclusivoDe(item.id));
       else if (que === 'pocao') this.peca(x, pocao, POCAO[pocao].nome);
       else {
         // montado maior e reduzido, para a fumaça e o clarão encolherem junto
         const ct = bau(this, x, 528, caixa.tipo, 175, { raridade: caixa.item.r, aoAbrir: () => this.time.delayedCall(700, () => {
           this.tweens.killTweensOf(ct.list);
           ct.destroy();
-          this.peca(x, ITENS[caixa.item.id].img, ITENS[caixa.item.id].nome, caixa.item.r);
+          this.peca(x, ITENS[caixa.item.id].img, ITENS[caixa.item.id].nome, caixa.item.r, exclusivoDe(caixa.item.id));
         }) }).setScale(0.55);
       }
     });
@@ -70,9 +70,10 @@ export class Resultado extends Phaser.Scene {
     icone(this, iconeDaParte(tex, fraco), x + 42, 512, 40).setDepth(5);
     texto(this, x, 553, 'Fraquezas', 24, { color: COR.ouro });
   }
-  peca(x, img, nome, raridade) {
+  peca(x, img, nome, raridade, dono) {
     if (RARIDADE[raridade]?.marcas > 2) fumaca(this, x, 505, raridade, 80, 0.5);
     casaItem(this, x, 478, { lado: 100, img, raridade });
-    texto(this, x, 553, nome, 24, { color: RARIDADE[raridade]?.cor ?? COR.osso, align: 'center', wordWrap: { width: 215 } });
+    texto(this, x, dono ? 543 : 553, nome, 24, { color: RARIDADE[raridade]?.cor ?? COR.osso, align: 'center', wordWrap: { width: 215 } });
+    if (dono) texto(this, x, 567, dono, 21);
   }
 }

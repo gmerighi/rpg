@@ -3,7 +3,7 @@ import { jogo, equipar, desequipar, podeEquipar, podeTirar, diferenca, usarPocao
 import { ITENS, POCAO, LUGARES_EM_USO, DUAS_ARMAS, fixo, valorDe, nomeDe } from '../itens.js';
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar } from '../interface.js';
-import { lugarDaEtapa, atributos, nivelDe } from '../dados.js';
+import { lugarDaEtapa, atributos, nivelDe, exclusivoDe } from '../dados.js';
 import { casaItem, boneco, abas, fumaca, contador, caber, ponto } from '../pecas.js';
 import { ehMelhor, temMelhor, equiparMelhor } from '../melhor.js';
 import { tocar } from '../som.js';
@@ -106,10 +106,12 @@ export class Mochila extends Phaser.Scene {
     const it = item(foco), r = RARIDADE[it.r];
     if (r.marcas > 2) ficha.add(fumaca(this, 640, y - 20, it.r, 90, 0.8));
     ficha.add(casaItem(this, 640, y, { lado: 108, img: it.img, raridade: it.r }));
-    linha(-24, nomeDe(foco), 29, { titulo: true, color: r.cor });
-    const v = linha(20, `${it.dado} ${valorDe(foco)}`, 27);
+    const dono = exclusivoDe(foco.id), meio = dono ? 2 : 20; // com a terceira linha, as outras sobem
+    linha(dono ? -36 : -24, nomeDe(foco), 29, { titulo: true, color: r.cor });
+    if (dono) linha(36, dono, 24);
+    const v = linha(meio, `${it.dado} ${valorDe(foco)}`, 27);
     const dif = onde ? 0 : diferenca(foco);
-    if (dif) linha(20, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' }, 712 + v.width + 14);
+    if (dif) linha(meio, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' }, 712 + v.width + 14);
     if (onde) {
       if (!fixo(foco, onde)) ficha.add(botao(this, 1130, y, 190, 80, 'Tirar', () => this.tirar(onde), { tam: 30 }).ligar(podeTirar(s.cls, onde)));
       return;

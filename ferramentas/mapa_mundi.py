@@ -130,7 +130,7 @@ ARVORES = {}
 def grama(im, livre):
     """Tufos e flores miúdas no vale, para o chão não ficar liso."""
     d = ImageDraw.Draw(im)
-    for _ in range(5200):
+    for _ in range(5200 * W // 2560):
         x, y = int(rng.integers(20, W - 20)), int(rng.integers(20, H - 20))
         if not livre[y, x]: continue
         if rng.random() < .05:

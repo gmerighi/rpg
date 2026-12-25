@@ -671,11 +671,11 @@ def mapa(p, pasta):
     t.clicar(640, 640)
     t.cena('Mapa')
     t.pg.wait_for_timeout(500)
-    n, dist = t.pg.evaluate("(() => { const m = cena('Mapa'); return [m.soltos.length, Math.hypot(m.passeio.x - 400, m.passeio.y - 1210)]; })()")
+    n, dist = t.pg.evaluate("(() => { const m = cena('Mapa'); return [m.soltos.length, Math.hypot(m.passeio.x - 580, m.passeio.y - 1210)]; })()")
     assert n == 6 and dist < 200, (n, dist)
     t.foto('41-mapa-volta')
     # regiões fechadas não deixam passar
-    assert t.pg.evaluate("[[390, 440], [1250, 960], [2060, 420]].some(([x, y]) => cena('Mapa').livre(x, y))") is False
+    assert t.pg.evaluate("[[566, 440], [1812, 960], [2987, 420]].some(([x, y]) => cena('Mapa').livre(x, y))") is False
     t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; const l = m.lugares[1]; m.passeio.destino = { x: l.x, y: l.y }; })()")
     t.cena('Vila', 6000)
     assert t.pg.evaluate("cena('Vila').n") == 1
@@ -1657,6 +1657,31 @@ def maos_luta(p, pasta):
     t.fechar()
 
 
+def exclusivo(p, pasta):
+    "Os escudos têm o mesmo nome e a mesma arte: na mochila, no mercado, na vitória e no baú do mapa se lê de quem são; os outros itens, não."
+    escudo = it('mage-escudo-5', 'raro')
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=30, moedas=500, veste={'mage': {'arma': it('varinha-galho')}}, bolsa=[escudo], banca={'itens': [it('dwarf-escudo-10')], 'resta': 5}))
+    com = t.pg.evaluate("Promise.all([import('/js/dados.js'), import('/js/itens.js')]).then(([d, i]) => Object.fromEntries(Object.keys(i.ITENS).map((k) => [k, d.exclusivoDe(k)]).filter(([, v]) => v)))")
+    assert com == {f'{c}-escudo-{n}': f'Exclusivo do {nome}' for c, nome in (('warrior', 'Guerreiro'), ('mage', 'Mago'), ('dwarf', 'Anão')) for n in (5, 10)}, com
+    ve = lambda cena, x: t.pg.evaluate("([c, x]) => { const tudo = (l) => l.flatMap((o) => [o, ...tudo(o.list ?? [])]); return tudo(cena(c).children.list).some((o) => o.text?.includes(x)); }", [cena, x])
+    abrir = lambda nome, dados: (t.pg.evaluate("([n, d]) => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start(n, d), 80); }", [nome, dados]), t.cena(nome), t.pg.wait_for_timeout(500))
+    abrir('Mochila', {'cls': 'mage'})
+    assert ve('Mochila', 'Exclusivo do Mago')
+    t.foto('ex-mochila')
+    abrir('Loja', {'quem': 'mercadora'})
+    assert ve('Loja', 'Exclusivo do Anão')
+    t.foto('ex-mercado')
+    abrir('Resultado', {'lugar': 1, 'ganho': {'xp': 8, 'antes': 30, 'depois': 38, 'nivelAntes': 1, 'moedas': 3, 'item': escudo, 'pocao': 'pocao-vida'}})
+    assert ve('Resultado', 'Exclusivo do Mago')
+    t.foto('ex-vitoria')
+    abrir('Mapa', {})
+    t.pg.evaluate("(i) => { const m = cena('Mapa'); m.soltos = []; m.camada = []; m.revelar(i); }", escudo)
+    t.pg.wait_for_timeout(1500)
+    assert ve('Mapa', 'Exclusivo do Mago')
+    t.foto('ex-bau')
+    t.fechar()
+
+
 def maos_mercado(p, pasta):
     "Mercado: compara pela mesma regra do equipar; venda da segunda arma guardada."
     t = Tela(p, pasta, salvo(versao=4, moedas=500, veste={'warrior': {'arma': it('espada-aco'), 'apoio': it('warrior-escudo-5')}},
@@ -1695,7 +1720,7 @@ def floresta_salvo(p, pasta):
     t.cena('Mapa')
     t.pg.wait_for_timeout(400)
     y = t.pg.evaluate("[cena('Mapa').seta.visible, cena('Mapa').seta.x]")
-    assert y == [True, 540], y
+    assert y == [True, 783], y
     t.fechar()
     t = Tela(p, pasta, salvo(versao=3, etapa=4, xp=210, fimContado=False))
     t.clicar(640, 440)
@@ -1712,7 +1737,7 @@ def floresta_salvo(p, pasta):
 
 def floresta_mapa(p, pasta):
     """A floresta fica escura e fechada antes da etapa 4; depois abre, com quatro lugares e os goblins soltos."""
-    estado = "(() => { const m = cena('Mapa'); return { livre: [[430, 700], [540, 720], [390, 555], [160, 760]].map(([x, y]) => m.livre(x, y)), baus: m.baus.map((b) => b.n), goblins: m.soltos.filter((s) => s.grupo[0].includes('goblin')).length, passa: [...Array(40)].every((_, i) => m.livre(440 - (i > 24 ? (i - 24) * 0.7 : 0), 900 - i * 7)) }; })()"
+    estado = "(() => { const m = cena('Mapa'); return { livre: [[624, 700], [783, 720], [566, 555], [232, 760]].map(([x, y]) => m.livre(x, y)), baus: m.baus.map((b) => b.n), goblins: m.soltos.filter((s) => s.grupo[0].includes('goblin')).length, passa: [...Array(40)].every((_, i) => m.livre(638 - (i > 24 ? i - 24 : 0), 900 - i * 7)) }; })()"
     for etapa, nome in ((2, 'f1-mapa-fechado'), (4, 'f2-mapa-aberto')):
         t = Tela(p, pasta, salvo(versao=3, etapa=etapa, xp=130, mapa=[430, 880]))
         t.ir('Mapa')
@@ -1725,8 +1750,8 @@ def floresta_mapa(p, pasta):
         if aberta:
             assert d['passa'], 'fresta entre a vila e a floresta'
             # a pé: da vila até o primeiro lugar da floresta, pela estrada
-            t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; acelerar(4); m.passeio.destino = { x: 430, y: 745 }; })()")
-            t.pg.wait_for_function("() => Math.hypot(cena('Mapa').passeio.x - 430, cena('Mapa').passeio.y - 745) < 8", timeout=8000)
+            t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; acelerar(4); m.passeio.destino = { x: 624, y: 745 }; })()")
+            t.pg.wait_for_function("() => Math.hypot(cena('Mapa').passeio.x - 624, cena('Mapa').passeio.y - 745) < 8", timeout=8000)
             t.pg.evaluate("(() => { const m = cena('Mapa'); m.passeio.destino = { x: m.lugares[4].x, y: m.lugares[4].y }; })()")
             t.cena('Vila', 9000)
             assert t.pg.evaluate("cena('Vila').n") == 4
@@ -2093,7 +2118,7 @@ def c_seta(p, pasta):
     t.clicar(x, y)
     t.pg.wait_for_timeout(900)
     a = t.pg.evaluate(onde)
-    assert t.pg.evaluate("!!cena('Mapa').rota") and a != [270, 1150], a
+    assert t.pg.evaluate("!!cena('Mapa').rota") and a != [392, 1150], a
     t.clicar(900, 600, 300)  # outro toque: larga a rota e vai para onde tocou
     assert t.pg.evaluate("cena('Mapa').rota") is None
     t.pg.wait_for_timeout(300)
@@ -2108,7 +2133,7 @@ def c_seta(p, pasta):
     t.clicar(*t.pg.evaluate(seta)[:2], 100)
     t.cena('Vila', 20000)
     assert t.pg.evaluate("cena('Vila').n") == 5
-    for q in ((440, 900), (430, 760)):
+    for q in ((638, 900), (624, 760)):
         assert t.pg.evaluate("([x, y]) => trilha.some((p) => Math.hypot(p[0] - x, p[1] - y) < 25)", q), q
     t.fechar()
     # o lugar 1 fica na estrada até o 2: de passagem, não se entra nele
@@ -2121,7 +2146,7 @@ def c_seta(p, pasta):
     assert t.pg.evaluate("cena('Vila').n") == 2
     # monstro no meio do caminho
     no_mapa(t)
-    t.pg.evaluate("(() => { const m = cena('Mapa'); m.passeio.x = 270; m.passeio.y = 1150; m.passeio.lider.spr.setPosition(270, 1150); m.cameras.main.centerOn(270, 1150); m.soltos[0].u.spr.setPosition(400, 1040); m.trava = m.lugares.slice(0, 1); })()")
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.passeio.x = 392; m.passeio.y = 1150; m.passeio.lider.spr.setPosition(392, 1150); m.cameras.main.centerOn(392, 1150); m.soltos[0].u.spr.setPosition(580, 1040); m.trava = m.lugares.slice(0, 1); })()")
     t.pg.wait_for_timeout(500)
     t.clicar(*t.pg.evaluate(seta)[:2], 100)
     t.cena('Turnos', 12000)
@@ -2675,7 +2700,7 @@ def a_tentar(p, pasta):
     t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
     t.pg.wait_for_timeout(1200)
     d = t.dados()
-    assert t.pg.evaluate(NA_LUTA) == antes and d['pocoes']['pocao-mana'] == 1 and d['mapa'] == [400, 1210] and d['luta']['pocoes']['pocao-mana'] == 1, (t.pg.evaluate(NA_LUTA), d)
+    assert t.pg.evaluate(NA_LUTA) == antes and d['pocoes']['pocao-mana'] == 1 and d['mapa'] == [580, 1210] and d['luta']['pocoes']['pocao-mana'] == 1, (t.pg.evaluate(NA_LUTA), d)
     assert t.volumes()[1] > 0 and t.pg.evaluate("import('/js/som.js').then((m) => m.finalTocando())") is None, t.volumes()
     t.foto('a6-de-novo')
     t.pg.evaluate(CAIR)
@@ -2956,7 +2981,7 @@ def regiao_musica(p, pasta):
     assert all(a != b for a, b in zip(ouvidas, ouvidas[1:])), ouvidas
     assert max(t.volumes()) < 0.01, t.volumes()
     # de volta à terra da vila: entra a música de antes, e a da floresta sai da memória
-    t.pg.evaluate("(() => { const q = cena('Mapa').passeio; q.destino = null; q.x = 430; q.y = 900; })()")
+    t.pg.evaluate("(() => { const q = cena('Mapa').passeio; q.destino = null; q.x = 624; q.y = 900; })()")
     t.pg.wait_for_function(f"() => !{viva}.length && !jogo.cache.audio.getKeys().some((k) => k.startsWith('regiao-'))", timeout=8000)
     t.pg.wait_for_timeout(1500)
     assert sum(v > 0.4 for v in t.volumes()) == 1, t.volumes()
@@ -2985,7 +3010,7 @@ def regiao_musica(p, pasta):
     for nome in ('floresta', 'ruinas', 'floresta'):
         t.pg.evaluate("(n) => som.clima(cena('Mapa'), n)", nome)
         t.pg.wait_for_timeout(250)
-    t.pg.evaluate("(() => { const q = cena('Mapa').passeio; q.destino = null; q.x = 430; q.y = 700; })()")
+    t.pg.evaluate("(() => { const q = cena('Mapa').passeio; q.destino = null; q.x = 624; q.y = 700; })()")
     cheia()
     assert t.pg.evaluate('som.regiaoTocando()').startswith('regiao-floresta-')
     for n in (8, 12, 15):
@@ -3015,6 +3040,10 @@ def ruinas_salvo(p, pasta):
         assert (j['etapa'], j['xp'], j['brasas'], j['moedas'], j['fim2Contado'], j['fim3Contado'], j['fim4Contado']) == (8, 730, 1, 90, True, False, False), j
         continuar_no_titulo(t, 'Mapa')
         assert t.pg.evaluate("cena('Mapa').seta.visible")
+        # quem parou no mapa estreito (até a 0.7.0) volta no mesmo lugar do largo, e salvar de novo não o empurra outra vez
+        assert t.pg.evaluate("[cena('Mapa').passeio.x, cena('Mapa').passeio.y]") == [566, 555]
+        t.pg.evaluate("import('/js/progresso.js').then((m) => m.salvar())")
+        assert (t.dados()['mapa'], t.dados()['mapaLargo']) == ([566, 555], True) and prog(t, "return m.lerSalvo().mapa;") == [566, 555], t.dados()
         t.fechar()
         t = Tela(p, pasta, salvo(versao=versao, etapa=8, xp=730, brasas=1, fim2Contado=False))
         continuar_no_titulo(t, 'Vila')
@@ -3029,7 +3058,7 @@ def ruinas_salvo(p, pasta):
 
 def ruinas_mapa(p, pasta):
     """Fechadas até a etapa 8; depois, lugar, baús e esqueletos, e da floresta se chega ao lugar 8 pela seta."""
-    estado = """(() => { const m = cena('Mapa'); return { livre: [[390, 440], [565, 440], [265, 175], [150, 415]].map(([x, y]) => m.livre(x, y)), baus: m.baus.map((b) => b.n),
+    estado = """(() => { const m = cena('Mapa'); return { livre: [[566, 440], [819, 440], [384, 175], [218, 415]].map(([x, y]) => m.livre(x, y)), baus: m.baus.map((b) => b.n),
       ossos: m.soltos.filter((s) => s.grupo[0].includes('skeleton') || s.grupo[0].includes('temple')).length, lugares: m.lugares.every((l) => m.livre(l.x, l.y) || l.i > m.jogoEtapa) }; })()"""
     for etapa in (7, 8):
         t = Tela(p, pasta, salvo_ruinas(etapa, mapa=[390, 555]))
@@ -3042,7 +3071,7 @@ def ruinas_mapa(p, pasta):
         t.foto(f'r0-mapa-{etapa}')
         if not aberta:
             # nem mandando andar para lá se entra: o grupo para na divisa
-            t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; m.baus = []; acelerar(4); m.passeio.destino = { x: 565, y: 440 }; })()")
+            t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; m.baus = []; acelerar(4); m.passeio.destino = { x: 819, y: 440 }; })()")
             t.pg.wait_for_timeout(1500)
             assert t.pg.evaluate("cena('Mapa').passeio.y") > 500
         else:
@@ -3601,7 +3630,7 @@ PARTES = {
     'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     'cidade-entradas': cidade_entradas, 'cidade-celular': cidade_celular, 'lojas': lojas, 'pocao-fora': pocao_fora,
     'recursos': recursos, 'roupa': roupa,
-    'maos-salvo': maos_salvo, 'maos-equipar': maos_equipar, 'maos-tela': maos_tela, 'maos-luta': maos_luta, 'maos-mercado': maos_mercado,
+    'maos-salvo': maos_salvo, 'maos-equipar': maos_equipar, 'maos-tela': maos_tela, 'maos-luta': maos_luta, 'maos-mercado': maos_mercado, 'exclusivo': exclusivo,
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes,

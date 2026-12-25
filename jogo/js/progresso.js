@@ -7,6 +7,7 @@ import { REVELAM } from './falas.js';
 
 // As antigas (até a 0.5.0) só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo.
 const CHAVE = 'a-ultima-forja-4', ANTIGAS = ['a-ultima-forja-3', 'a-ultima-forja'];
+const ALARGOU = 1.45; // quanto o mapa cresceu na largura depois da 0.7.0
 const MAX_BOLSA = 300;
 const FOLGA = 8; // na leitura, o que a conversão ou o conserto manda para a bolsa cheia não se perde
 const comum = (id) => ({ id, r: 'comum' });
@@ -32,6 +33,7 @@ const novo = () => ({
   baus: [], // baús do mapa já abertos (posição na lista de mapa.json)
   itemContado: false, fimContado: false, fim2Contado: false, fim3Contado: false, fim4Contado: false,
   mapa: null, // onde o grupo parou no mapa-múndi, [x, y]
+  mapaLargo: true, // a posição já é a do mapa de 3712 px; até a 0.7.0 ele tinha 2560 (ALARGOU)
 });
 
 // Até a 0.2.0 o registro era uma lista de armas e a escolhida de cada herói: viram itens comuns.
@@ -93,7 +95,7 @@ function conferir(d) {
   if (Array.isArray(d.baus)) p.baus = [...new Set(d.baus.filter((n) => Number.isInteger(n) && n >= 0 && n < 100))];
   p.itemContado = d.itemContado === true;
   for (const { marca } of FINS) p[marca] = d[marca] === true;
-  if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapa;
+  if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapaLargo === true ? d.mapa : [Math.round(d.mapa[0] * ALARGOU), d.mapa[1]];
   const luta = conferirLuta(d.luta, p);
   if (luta) p.luta = luta;
   return p;
