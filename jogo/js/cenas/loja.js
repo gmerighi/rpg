@@ -1,5 +1,5 @@
 // As lojas das cidades. Quem atende aparece à esquerda; o que cada uma faz está em LOJAS (cidades.js) e as regras do negócio, em progresso.js.
-import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, diferenca, acenderVela, quadro, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
+import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, diferenca, acenderVela, quadro, listaDe, bandosEm, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
 import { ITENS, POCAO, PRECO, MAX_MELHORIA, ARMAS_DE_LOJA, valorDe, nomeDe, efeitoDe, maxDe } from '../itens.js';
 import { LISTA, feitoDe, totalDe, cumprida } from '../missoes.js';
 import { CIDADES, LOJAS } from '../cidades.js';
@@ -94,7 +94,7 @@ export class Loja extends Phaser.Scene {
       barraMp(g, 650, y + 27, 420, 16, u.mp / at.mp);
       this.linha(1090, y + 34, `${u.mp}/${at.mp}`, 24, { color: COR.ouro });
     });
-    const comLista = LOJAS[this.quem].missoes;
+    const comLista = LOJAS[this.quem].missoes && !bandosEm(this.cidade).length; // com a cidade tomada, só o descanso
     this.pago(comLista ? 590 : 835, 625, comLista ? 270 : 320, 'Descansar', PRECO.descanso, cansado(), () => this.feito(descansar()));
     this.por(botao(this, comLista ? 805 : 1100, 625, comLista ? 140 : 180, 84, 'Grupo', () => this.verGrupo(true), { principal: true, tam: 30 }));
     if (comLista) this.por(botao(this, 1060, 625, 350, 84, 'Lista de Missões', () => this.verLista(true), { principal: true, tam: 30 }));
@@ -122,8 +122,8 @@ export class Loja extends Phaser.Scene {
   }
   // Três missões; aceita, só uma por vez.
   missoes() {
-    const { ativa } = jogo.missoes;
-    quadro().forEach((id, i) => {
+    const { ativa } = listaDe(this.cidade);
+    quadro(this.cidade).forEach((id, i) => {
       const m = LISTA[id], y = 190 + i * 198, minha = ativa?.id === id, fez = minha && cumprida(m, ativa.p);
       const g = this.por(this.add.graphics());
       g.fillStyle(COR.noite, 0.45).fillRoundedRect(450, y - 88, 770, 178, 12).lineStyle(2, COR.ouroN, minha ? 0.9 : 0.25).strokeRoundedRect(450, y - 88, 770, 178, 12);
@@ -132,7 +132,7 @@ export class Loja extends Phaser.Scene {
       this.linha(476, y + 55, `+${m.xp} XP`, 28, { color: COR.ouro });
       this.por(contador(this, 640, y + 55, 'moeda', `+${m.moedas}`));
       if (minha) this.por(texto(this, 1080, y - 52, `${feitoDe(m, ativa.p)}/${totalDe(m)}`, 34, { color: fez ? COR.ouro : COR.osso }));
-      const [rotulo, cb] = fez ? ['Receber', () => this.feito(receber())] : minha ? ['Desistir', () => this.feito(desistir(), 'toque')] : ['Aceitar', () => this.feito(aceitar(id), 'toque')];
+      const [rotulo, cb] = fez ? ['Receber', () => this.feito(receber(this.cidade))] : minha ? ['Desistir', () => this.feito(desistir(this.cidade), 'toque')] : ['Aceitar', () => this.feito(aceitar(id), 'toque')];
       this.por(botao(this, 1080, y + 28, 230, 80, rotulo, cb, { principal: !minha || fez, tam: 30 }).ligar(minha || !ativa));
     });
   }

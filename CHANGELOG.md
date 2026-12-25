@@ -2,6 +2,14 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.11.0 (25/12/2026)
+
+- Missões dos moradores das Ruínas e Lista de Missões na Estalagem
+- A torre da ponte pode ser reconstruída e rende experiência e moedas todos os dias
+- Moradores e animais da vila agora se movem
+- Escudo, orbe e livro aparecem no herói
+- Estradas do mapa redesenhadas
+
 ## 0.10.1 (25/12/2026)
 
 - Corrigido o percentual do Dano Mestre

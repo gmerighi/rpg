@@ -1,10 +1,11 @@
 // Missões: as dos moradores, uma vez só, e as da Lista de Missões da taverna, que se repetem. Aqui só os dados e a conta; o que está em
 // andamento fica no jogo salvo (progresso.js). Falas e recompensas se mexem só aqui.
 // `alvos`: { contador: quanto }. `conta(v)`: o que uma vitória soma; `v` = { solta, n, inimigos, dePe, feitos }, com `n` o grupo do mapa e
-// `feitos` o que se fez na luta (nucleo, aparos, saltos, pocoes). Contador em lista (`bandos`) só cresce com valor que ainda não está nela.
-import { INIMIGOS, ETAPA_FLORESTA } from './dados.js';
+// `feitos` o que se fez na luta (nucleo, aparos, saltos, pocoes, quebrados); `elites`, os de elite entre os `inimigos`. Contador em lista (`bandos`) só cresce com valor que ainda não está nela.
+import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS } from './dados.js';
 
 const slime = (t) => !INIMIGOS[t].goblin && !INIMIGOS[t].osso;
+const osso = (t) => !!INIMIGOS[t].osso;
 const contra = (v, f) => v.solta && v.inimigos.length > 0 && v.inimigos.every(f);
 const quantos = (v, tex) => v.inimigos.filter((t) => t === tex).length;
 
@@ -51,9 +52,44 @@ export const MISSOES = {
     entrega: [['priestess', 'Fechei eu mesma. É a primeira vez que ele fica onde eu deixo.'], ['rogue', 'Fez bem.'],
       ['priestess', 'Não sobrou templo para varrer. E vocês têm cara de quem apanha.'], ['dwarf', 'Todo dia. Pegue suas coisas.']],
   },
+  // ---- Ruínas: só pedem com a praça livre ----
+  ferramentas: {
+    quem: 'pedreiro', nome: 'Ferramentas de morto', brasas: 1, xp: 150, moedas: 80, alvos: { bandos: 3 },
+    conta: (v) => ({ bandos: Number.isInteger(v.n) && contra(v, osso) ? [v.n] : [] }),
+    pede: [['pedreiro', 'Levaram minhas ferramentas. Morto voltando ao serviço, só que no meu.'], ['pedreiro', 'Foram pela estrada. Tragam a colher, o prumo e a marreta.']],
+    entrega: [['pedreiro', 'Colher, prumo e marreta. A marreta veio com a mão junto.'], ['pedreiro', 'A mão eu deixei com a Coveira. Ela vai querer me cobrar.']],
+  },
+  sono: {
+    quem: 'estalajadeiro', nome: 'Térreo sem barulho', brasas: 1, xp: 130, moedas: 70, alvos: { lutas: 3 },
+    conta: (v) => ({ lutas: v.dePe && contra(v, osso) ? 1 : 0 }),
+    pede: [['estalajadeiro', 'Hóspede meu não dorme. Cada um que cai na estrada faz um barulho danado.'], ['estalajadeiro', 'Três lutas com os ossos, sem ninguém cair. Gente caindo acorda gente.']],
+    entrega: [['estalajadeiro', 'O hóspede do sótão dormiu. Roncou tanto que reclamaram.'], ['estalajadeiro', 'Antes a queixa era dos mortos. Isso é progresso.']],
+  },
+  vermelho: {
+    quem: 'coveira', nome: 'O vermelho', brasas: 2, xp: 180, moedas: 100, alvos: { elites: 1 },
+    conta: (v) => ({ elites: v.elites.filter(osso).length }),
+    pede: [['coveira', 'Os da praça deitaram. Lá fora tem teimoso que não recebeu o recado.'], ['coveira', 'Um anda vermelho. Nunca enterrei ninguém dessa cor. Ponham no chão.'],
+      ['coveira', 'Ele só dá as caras depois que vocês derrubam uns colegas dele.']],
+    entrega: [['coveira', 'Deitou? Anotei: um, vermelho, sem parentes. Sem parente, sem pagamento.'], ['coveira', 'Desta vez quem paga sou eu. Não espalhe.']],
+  },
+  derruba: {
+    quem: 'ferreira', nome: 'Fica derrubado', brasas: 2, xp: 150, moedas: 90, alvos: { quebrados: 5 },
+    conta: (v) => ({ quebrados: v.feitos.quebrados ?? 0 }),
+    pede: [['ferreira', 'Aço meu derruba e fica derrubado. É o que eu digo ao freguês.'], ['ferreira', 'Derrubem cinco na cabeça, ou no impacto. Quero poder repetir a frase.']],
+    entrega: [['ferreira', 'Cinco no chão e nenhum reclamou. Melhor freguesia que já tive.'], ['ferreira', 'Um deixou uma fivela. Boa liga. Virou prego.']],
+  },
+  tonico: {
+    quem: 'boticaria', nome: 'Tônico da fonte', brasas: 2, xp: 120, moedas: 70, alvos: { lutas: 2, passo: 1 },
+    conta: (v) => ({ lutas: !v.feitos.pocoes && contra(v, osso) ? 1 : 0 }),
+    pede: [['boticaria', 'Fiz um tônico com a flor da fonte. Falta saber se funciona ou só fede.'], ['boticaria', 'O Pedreiro prova. Ele engole qualquer coisa, se for de graça.'],
+      ['boticaria', 'Enquanto isso, poupem meu estoque: duas lutas sem gastar frasco.']],
+    passos: [['pedreiro', [['pedreiro', 'Tônico? Já bebi. Levantei uma fiada inteira sem sentir o braço.'], ['pedreiro', 'Diga a ela que funciona. Não diga que ainda não sinto.']]]],
+    entrega: [['boticaria', 'Funciona, então. Vou cobrar como remédio.'], ['boticaria', 'E vocês não gastaram um frasco. Péssimo para o comércio. Obrigada.']],
+  },
 };
 
-export const NO_QUADRO = 3; // quantas aparecem por vez; aceita, só uma
+export const NO_QUADRO = 3; // quantas aparecem por vez; aceita, só uma em cada cidade
+// `cidade`: em que lista ela entra; sem isso, na da vila.
 export const LISTA = {
   baldes: { nome: 'Baldes atrás da forja', texto: '4 Slimes Verdes e 3 Azuis', xp: 25, moedas: 20, alvos: { verdes: 4, azuis: 3 }, conta: (v) => ({ verdes: quantos(v, 'green-slime'), azuis: quantos(v, 'blue-slime') }) },
   chao: { nome: 'Ninguém no chão', texto: '2 lutas contra 3 monstros com os quatro de pé', xp: 30, moedas: 25, alvos: { lutas: 2 }, conta: (v) => ({ lutas: v.inimigos.length === 3 && v.dePe ? 1 : 0 }) },
@@ -61,7 +97,15 @@ export const LISTA = {
   frasco: { nome: 'Sem gastar frasco', texto: '2 lutas contra 3 monstros sem poção', xp: 25, moedas: 20, alvos: { lutas: 2 }, conta: (v) => ({ lutas: v.inimigos.length === 3 && !v.feitos.pocoes ? 1 : 0 }) },
   ladroes: { nome: 'Ladrões da colheita', texto: '4 Batedores e 3 Saltadores', etapa: ETAPA_FLORESTA, xp: 45, moedas: 30, alvos: { batedores: 4, saltadores: 3 }, conta: (v) => ({ batedores: quantos(v, 'goblin-scout'), saltadores: quantos(v, 'hopper-goblin') }) },
   salto: { nome: 'No ar, não', texto: 'Cancelar 3 saltos acertando as Pernas', etapa: ETAPA_FLORESTA, xp: 35, moedas: 30, alvos: { saltos: 3 }, conta: (v) => ({ saltos: v.feitos.saltos ?? 0 }) },
+  retardatarios: { cidade: 'ruinas', nome: 'Retardatários', texto: '5 Esqueletos Guerreiros e 2 Guardas do Templo', etapa: ETAPA_RUINAS, xp: 60, moedas: 35, alvos: { guerreiros: 5, guardas: 2 }, conta: (v) => ({ guerreiros: quantos(v, 'skeleton-warrior'), guardas: quantos(v, 'temple-guard') }) },
+  dupla: { cidade: 'ruinas', nome: 'Turno dobrado', texto: '2 lutas contra Guerreiro e Guarda juntos', etapa: ETAPA_RUINAS, xp: 40, moedas: 25, alvos: { lutas: 2 }, conta: (v) => ({ lutas: quantos(v, 'skeleton-warrior') && quantos(v, 'temple-guard') ? 1 : 0 }) },
+  'aparo-osso': { cidade: 'ruinas', nome: 'Osso no ferro', texto: '5 aparos contra esqueletos', etapa: ETAPA_RUINAS, xp: 45, moedas: 30, alvos: { aparos: 5 }, conta: (v) => ({ aparos: v.inimigos.some(osso) ? v.feitos.aparos ?? 0 : 0 }) },
+  deitados: { cidade: 'ruinas', nome: 'Deitou, fica', texto: '4 esqueletos derrubados na cabeça ou no impacto', etapa: ETAPA_RUINAS, xp: 50, moedas: 30, alvos: { quebrados: 4 }, conta: (v) => ({ quebrados: v.feitos.quebrados ?? 0 }) },
+  rubro: { cidade: 'ruinas', nome: 'Osso vermelho', texto: '1 Esqueleto Rubro ou Guarda Sangrento', etapa: ETAPA_RUINAS, xp: 80, moedas: 50, alvos: { elites: 1 }, conta: (v) => ({ elites: v.elites.filter(osso).length }) },
+  seco: { cidade: 'ruinas', nome: 'Sem conta na tenda', texto: '2 lutas contra esqueletos sem poção', etapa: ETAPA_RUINAS, xp: 40, moedas: 25, alvos: { lutas: 2 }, conta: (v) => ({ lutas: !v.feitos.pocoes && contra(v, osso) ? 1 : 0 }) },
 };
+
+export const cidadeDaLista = (id) => LISTA[id].cidade ?? 'vila';
 
 const n = (x) => (Array.isArray(x) ? x.length : x ?? 0);
 export const totalDe = (m) => Object.values(m.alvos).reduce((a, b) => a + b, 0);

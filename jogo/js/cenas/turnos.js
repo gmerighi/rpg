@@ -373,7 +373,10 @@ export class Turnos extends Phaser.Scene {
       if (parte === 'base') e.escudo = false; else dano *= 1 - GOLPES.escudo.corte;
     }
     const estava = e.vivo, feito = ferir(this, e, dano, critico);
-    if (estava && !e.vivo) e.quebrado = parte === 'cabeca' || tipo === 'impacto';
+    if (estava && !e.vivo) {
+      e.quebrado = parte === 'cabeca' || tipo === 'impacto';
+      if (e.quebrado && INIMIGOS[e.tex].osso) marcar('quebrados');
+    }
     await feito;
   }
   async caminhar(u, x, y) {

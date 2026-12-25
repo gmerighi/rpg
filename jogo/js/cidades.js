@@ -25,6 +25,11 @@ export const CIDADES = {
       mercadora: [300, 448], guarda: [1042, 622], campones: [965, 378], menina: [1065, 430],
     },
     forja: { brasa: 1, em: [1350, 330], apagada: 'vila-forja-apagada' }, // `em`: canto do recorte que cobre a arte, já no tamanho do mundo
+    // os bichos do cercado, recortados da arte por ferramentas/recortar_bichos.py: [desenho, pés x, pés y, para que lado olha (1: direita)]
+    bichos: {
+      cercado: [[1111, 479], [1145, 460], [1175, 445], [1215, 452], [1225, 471], [1267, 485], [1265, 495], [1215, 523], [1167, 498], [1125, 481]],
+      lista: [['ovelha-1', 1161, 489, 1], ['galinha-1', 1198, 465, -1], ['galinha-2', 1218, 485, -1], ['galinha-3', 1193, 507, 1], ['ovelha-2', 1238, 506, -1]],
+    },
   },
   // Vista de cima e maior que a tela. Até a segunda brasa é noite, a forja está fria e os mortos andam pela praça.
   ruinas: {
@@ -73,7 +78,7 @@ export const LOJAS = {
   maga: { cidade: 'vila', titulo: 'Tenda', tipo: 'pocoes' },
   mercadora: { cidade: 'vila', titulo: 'Mercado', tipo: 'banca' },
   aprendiz: { cidade: 'vila', titulo: 'Ferreiro', tipo: 'melhorar', forja: true },
-  estalajadeiro: { cidade: 'ruinas', titulo: 'Estalagem', tipo: 'descanso' },
+  estalajadeiro: { cidade: 'ruinas', titulo: 'Estalagem', tipo: 'descanso', missoes: true },
   boticaria: { cidade: 'ruinas', titulo: 'Tenda', tipo: 'pocoes' },
   pedreiro: { cidade: 'ruinas', titulo: 'Mercado', tipo: 'banca' },
   ferreira: { cidade: 'ruinas', titulo: 'Ferreira', tipo: 'armas', forja: true },

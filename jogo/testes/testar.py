@@ -1448,6 +1448,90 @@ def cidade_celular(p, pasta):
     t.fechar()
 
 
+# Adianta `n` quadros de 50 ms da vida da cidade e devolve o que saiu da regra: chão, raio, encontrão, zona e ponto que não acompanharam.
+ADIANTAR = """(n) => { const s = cena('Cidade'), k = s.cfg.escala, ms = s.vida.moradores, erros = new Set(), longe = {}, passos = {};
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), antes = ms.map((a) => ms.map((b) => d(a.p, b.p))), dentro = s.vida.cercado;
+  for (let i = 0; i < n; i++) { s.vida.passar(50);
+    ms.forEach((m, a) => { const p = m.p;
+      longe[p.quem] = Math.max(longe[p.quem] ?? 0, d(p, m.casa));
+      if (!s.livre(p.x, p.y)) erros.add('chao ' + p.quem);
+      if (d(p, m.casa) > 70.5) erros.add('raio ' + p.quem);
+      if (p.zona.x !== p.x || p.zona.y !== p.y - p.alt / 2 || p.zona.depth !== p.y || p.spr.depth !== p.y || Math.abs(p.spr.x - p.x) > 0.01 || Math.abs(p.spr.y - p.y) > 3.1) erros.add('solto ' + p.quem);
+      if (p.sinal && (p.sinal.x !== p.x || p.sinal.y !== p.y - p.alt - 14)) erros.add('ponto ' + p.quem);
+      ms.forEach((o, b) => { if (b > a && d(p, o.p) < Math.min(54, antes[a][b] - 1)) erros.add(`encontrao ${p.quem} ${o.p.quem}`); });
+    });
+    for (const b of s.vida.bichos) { passos[b.nome] = Math.max(passos[b.nome] ?? 0, d(b, b.inicio ??= { x: b.x, y: b.y }));
+      if (!dentro.contains(b.x, b.y)) erros.add('cercado ' + b.nome);
+      if (b.spr.depth !== b.y || b.sombra.x !== b.x) erros.add('solto ' + b.nome); }
+  }
+  return [[...erros], longe, passos]; }"""
+
+
+def cidade_vida(p, pasta, cidade='vila'):
+    """Os moradores passeiam em volta de casa (em chão livre, sem se amontoar, levando zona e ponto) e param com o grupo perto; na vila,
+    os bichos se mexem dentro do cercado."""
+    t = Tela(p, pasta, salvo(versao=3, etapa=1, xp=70, brasas=0 if cidade == 'vila' else 2))
+    t.pg.evaluate("c => { jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: c }), 80); }", cidade)
+    t.cena('Cidade')
+    t.pg.wait_for_timeout(500)
+    t.foto(f'v-{cidade}-antes')
+    erros, longe, passos = t.pg.evaluate(ADIANTAR, 2400)  # 2 min de cidade
+    assert not erros, erros
+    assert len(longe) == (8 if cidade == 'vila' else 5) and min(longe.values()) > 12, longe
+    assert (len(passos) == 5 and min(passos.values()) > 8) if cidade == 'vila' else not passos, passos
+    t.pg.wait_for_timeout(400)
+    t.foto(f'v-{cidade}-depois')
+    if cidade == 'vila':  # o cercado de perto, em três momentos
+        t.pg.evaluate("(() => { const c = cena('Cidade').cameras.main; c.stopFollow(); c.setZoom(4).centerOn(1760, 718); })()")
+        for i in range(3):
+            t.pg.wait_for_timeout(700)
+            t.foto(f'v-cercado-{i}')
+        t.pg.evaluate("(() => { const s = cena('Cidade'); s.cameras.main.setZoom(1).startFollow(s.passeio.lider.spr); })()")
+    # com o grupo perto, ele para e olha para o grupo, de um lado e do outro
+    for lado in (-1, 1):
+        r = t.pg.evaluate("""(lado) => { const s = cena('Cidade'), m = s.vida.moradores[0], e = s.passeio;
+          m.espera = 0; m.rumo = { x: m.p.x + 20, y: m.p.y };
+          e.x = m.p.x + lado * 100; e.y = m.p.y; e.lider.spr.setPosition(e.x, e.y);
+          const de = [m.p.x, m.p.y]; for (let i = 0; i < 300; i++) s.vida.passar(50);
+          return [m.p.x - de[0], m.p.y - de[1], m.p.spr.flipX, m.p.spr.angle, m.p.spr.y - m.p.y]; }""", lado)
+        assert r == [0, 0, lado < 0, 0, 0], (lado, r)
+    # conversando, ninguém anda
+    assert t.pg.evaluate("""(() => { const s = cena('Cidade'), de = JSON.stringify(s.vida.moradores.map((m) => [m.p.x, m.p.y]));
+      s.falando = true; for (let i = 0; i < 300; i++) s.vida.passar(50); s.falando = false;
+      return de === JSON.stringify(s.vida.moradores.map((m) => [m.p.x, m.p.y])); })()""")
+    t.fechar()
+
+
+def cidade_vida_toque(p, pasta):
+    """Tocar em quem está andando para o morador e abre a conversa ou a loja dele."""
+    t = Tela(p, pasta, salvo(versao=3, etapa=1, xp=70))
+    t.ir('Cidade')
+    for quem, abre in (('guarda', 'Dialogo'), ('mercadora', 'Loja')):
+        # põe o morador a andar, com a câmera nele
+        t.pg.evaluate("""q => { const s = cena('Cidade'), m = s.vida.moradores.find((o) => o.p.quem === q);
+          s.cameras.main.stopFollow(); s.cameras.main.centerOn(m.p.x, m.p.y); m.espera = 0; m.rumo = null; }""", quem)
+        t.pg.wait_for_function("q => { const m = cena('Cidade').vida.moradores.find((o) => o.p.quem === q); if (!m.rumo) m.espera = 0; return m.rumo && Math.hypot(m.p.x - m.casa.x, m.p.y - m.casa.y) > 6; }", arg=quem, timeout=8000)
+        x, y = t.pg.evaluate(NA_TELA, t.pg.evaluate("q => { const p = cena('Cidade').pontos.find((o) => o.quem === q); return [p.x, p.y - p.alt / 2]; }", quem))
+        t.clicar(x, y, 30)
+        onde = "q => { const s = cena('Cidade'), m = s.vida.moradores.find((o) => o.p.quem === q); return [s.alvo?.quem ?? q, m.p.x, m.p.y]; }"
+        a = t.pg.evaluate(onde, quem)
+        t.pg.wait_for_timeout(300)
+        assert a[0] == quem and t.pg.evaluate(onde, quem)[1:] == a[1:], (a, 'não parou')
+        t.pg.wait_for_function("n => jogo.scene.isActive(n)", arg=abre, timeout=12000)
+        t.pg.wait_for_timeout(900)
+        t.foto(f'v-toque-{quem}')
+        if abre == 'Loja':
+            assert t.pg.evaluate("cena('Loja').quem") == quem
+            t.clicar(1170, 42)
+            t.cena('Cidade')
+            t.pg.wait_for_timeout(300)
+            assert t.pg.evaluate("q => { const s = cena('Cidade'); return s.passeio.dist(s.pontos.find((o) => o.quem === q)); }", quem) < 95
+        else:
+            assert t.pg.evaluate("cena('Dialogo').retrato.texture.key") == f'retrato-{quem}'
+            t.conversa()
+    t.fechar()
+
+
 def lojas(p, pasta):
     """Descansar, comprar, vender e melhorar: saldo, limites e o que fica salvo."""
     i = lambda id, r='comum', **k: {'id': id, 'r': r, **k}
@@ -1808,6 +1892,43 @@ def maos_mercado(p, pasta):
     t.clicar(1110, 630, 300)
     j = t.dados()
     assert j['moedas'] == 460 and j['bolsa'][0] == it('espadao'), j
+    t.fechar()
+
+
+def segunda_mao(p, pasta):
+    "O que vai na segunda mão aparece no herói (parado, andando e no golpe) e no boneco só quando está equipado; o escudo pintado saiu."
+    veste = {c: {'arma': it(a)} for c, a in (('warrior', 'espada-gasta'), ('mage', 'varinha-galho'), ('rogue', 'arco-simples'), ('dwarf', 'martelo-pedra'))}
+    bolsa = [it('warrior-escudo-5'), it('dwarf-escudo-10'), it('orbe'), it('adaga-aco'), it('espadao')]
+    t = Tela(p, pasta, salvo(versao=2, etapa=1, veste=veste, bolsa=bolsa))
+    t.pg.evaluate("""window.marca = (k) => { const c = jogo.textures.get(k).getSourceImage(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) s = (s * 31 + i + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1e9; return s; }; 0""")
+    herois = ('warrior', 'dwarf', 'mage', 'rogue')
+    quadros = [f'{c}-{q}' for c in herois for q in ('idle-1', 'walk-1', 'walk-2', 'golpe-1', 'golpe-3', 'golpe-5', 'defend-1')]
+    marcas = lambda: dict(zip(quadros, t.pg.evaluate('(l) => l.map(marca)', quadros)))
+    sem = marcas()
+    # sem item, a folha de arma não traz escudo: nada no lugar dele na defesa (pose 11 da folha)
+    pintado = t.pg.evaluate("""async (cls) => { const im = await createImageBitmap(new Blob([jogo.cache.binary.get(`vestido-${cls}-arma-5`)], { type: 'image/webp' }));
+      const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      return g.getImageData(Math.round((1 * 537 + 268) * 0.6) + 55, Math.round((2 * 504 + 480) * 0.6) + 2 - 108, 1, 1).data[3]; }""", 'warrior')
+    assert pintado == 0, 'o escudo continua pintado na folha da arma'
+    ids = [i['id'] for i in bolsa[:4]]
+    prog(t, f"for (const id of {json.dumps(ids)}) m.equipar(m.jogo.bolsa.find((i) => i.id === id));")
+    t.pg.wait_for_timeout(900)
+    com = marcas()
+    iguais = [q for q in quadros if com[q] == sem[q]]
+    assert iguais == ['rogue-defend-1'], iguais  # na defesa o Ladino usa as duas adagas pintadas, com ou sem item
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(400)
+    maos = lambda: t.pg.evaluate("cena('Mochila').boneco.maos.map((i) => i.texture.key)")
+    assert maos() == ['arma-warrior-1', 'arma-escudo-5'], maos()
+    t.foto('sm-boneco-escudo')
+    prog(t, "m.desequipar('warrior', 'apoio');")
+    t.pg.wait_for_timeout(700)
+    volta = marcas()
+    assert all(volta[q] == sem[q] for q in quadros if q.startswith('warrior')), 'o escudo ficou depois de tirado'
+    prog(t, "m.equipar(m.jogo.bolsa.find((i) => i.id === 'espadao'));")
+    t.ir('Mochila')
+    assert maos() == ['arma-warrior-duas'], maos()
     t.fechar()
 
 
@@ -3966,6 +4087,92 @@ def missoes_lista(p, pasta):
     t.fechar()
 
 
+def missoes_ruinas(p, pasta):
+    """As cinco dos moradores das Ruínas: cada uma conta só o que vale, e ninguém pede nada com a cidade tomada."""
+    t = Tela(p, pasta, salvo_08(brasas=1, etapa=12, missoes={}, bandos={}))
+    pede = lambda q: prog(t, f"const x = m.missaoCom('{q}'); if (x) return [x.id, x.tipo, m.tratar(x)]; return null;")
+    vencer = lambda inimigos, solta=True, n=11, de_pe=True, **f: t.pg.evaluate(VENCER, [inimigos, solta, n, f, de_pe])['pessoas']
+    todos_ = ('pedreiro', 'estalajadeiro', 'coveira', 'ferreira', 'boticaria')
+    assert [pede(q) for q in todos_] == [None] * 5  # praça tomada
+    prog(t, "m.jogo.bandos.ruinas = [0, 1, 2]; return 0;")
+    assert [pede(q) for q in todos_] == [['ferramentas', 'pede', None], ['sono', 'pede', None], None, None, None]
+    prog(t, "m.jogo.brasas = 2; return 0;")
+    assert [pede(q) for q in ('coveira', 'ferreira', 'boticaria')] == [['vermelho', 'pede', None], ['derruba', 'pede', None], ['tonico', 'pede', None]]
+    e, slime = 'skeleton-warrior', 'green-slime'
+    vencer([slime], n=1, quebrados=0)
+    v = vencer([e, e], n=11, de_pe=False, pocoes=1, quebrados=2)
+    assert {k: x['p'] for k, x in v.items()} == {'ferramentas': {'bandos': [11]}, 'sono': {}, 'vermelho': {}, 'derruba': {'quebrados': 2}, 'tonico': {}}, v
+    v = vencer(['temple-guard', 'esqueleto-rubro'], n=11, quebrados=9)
+    assert {k: x['p'] for k, x in v.items()} == {'ferramentas': {'bandos': [11]}, 'sono': {'lutas': 1}, 'vermelho': {'elites': 1}, 'derruba': {'quebrados': 5}, 'tonico': {'lutas': 1}}, v
+    vencer([e], n=12)
+    vencer([e], n=13)
+    assert pede('pedreiro')[:2] == ['ferramentas', 'entrega'] and pede('boticaria') is None  # falta o Pedreiro provar
+    assert pede('pedreiro') == ['tonico', 'passo', None]
+    antes = t.dados()
+    assert [pede(q) for q in ('estalajadeiro', 'coveira', 'ferreira', 'boticaria')] == [['sono', 'entrega', {'xp': 130, 'moedas': 70}], ['vermelho', 'entrega', {'xp': 180, 'moedas': 100}],
+                                                                                      ['derruba', 'entrega', {'xp': 150, 'moedas': 90}], ['tonico', 'entrega', {'xp': 120, 'moedas': 70}]]
+    assert t.dados()['moedas'] - antes['moedas'] == 330 and [pede(q) for q in todos_] == [None] * 5
+    # nenhum balão passa do que cabe, e a missão da Vila não aparece antes da das Ruínas para quem está lá
+    longas = t.pg.evaluate("import('/js/missoes.js').then((x) => Object.values(x.MISSOES).flatMap((m) => [...m.pede, ...m.entrega, ...(m.passos ?? []).flatMap(([, f]) => f)]).map(([, f]) => f).filter((f) => f.length > 90))")
+    assert longas == [], longas
+    t.fechar()
+
+
+def missoes_estalagem(p, pasta):
+    """A lista da Estalagem: a dela, com uma aceita junto com a da taverna; a de cima não mexe na de baixo; volta igual do salvo."""
+    t = Tela(p, pasta, salvo_08(brasas=1, etapa=12, moedas=100, bandos={}, missoes={'quadro': ['golpe', 'chao', 'baldes'], 'ativa': {'id': 'golpe', 'p': {'aparos': 1}}, 'pessoas': {}}))
+    abrir = lambda: (t.pg.evaluate("for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Loja', { quem: 'estalajadeiro' }), 80); 0"), t.cena('Loja'), t.pg.wait_for_timeout(300))
+    botoes = "cena('Loja').conteudo.list.some((o) => o.list?.some((x) => x.text === 'Lista de Missões'))"
+    abrir()
+    assert not t.pg.evaluate(botoes)  # cidade tomada: só o descanso
+    prog(t, "m.jogo.bandos.ruinas = [0, 1, 2]; m.salvar(); return 0;")
+    abrir()
+    assert t.pg.evaluate(botoes)
+    t.clicar(1030, 625, 250)
+    m = t.dados()['missoes']
+    assert m['ruinas'] == {'quadro': ['retardatarios', 'dupla', 'aparo-osso'], 'ativa': None}, m
+    t.clicar(1080, 416, 250)
+    t.foto('d-lista-estalagem')
+    v = t.pg.evaluate(VENCER, [['skeleton-warrior', 'temple-guard'], True, 12, {'aparos': 2}, True])
+    assert v['ruinas']['ativa'] == {'id': 'dupla', 'p': {'lutas': 1}} and v['ativa']['p'] == {'aparos': 3}, v
+    t.pg.evaluate(VENCER, [['skeleton-warrior', 'temple-guard'], True, 12, {}, True])
+    antes = t.dados()
+    t.pg.evaluate("cena('Loja').desenhar()")
+    t.clicar(1080, 416, 250)
+    j = t.dados()
+    q = j['missoes']['ruinas']
+    assert j['moedas'] - antes['moedas'] == 25 and q['ativa'] is None and q['quadro'][1] in ('deitados', 'rubro', 'seco'), q
+    assert j['missoes']['ativa'] == {'id': 'golpe', 'p': {'aparos': 3}} and j['missoes']['quadro'] == ['golpe', 'chao', 'baldes']
+    r = t.pg.evaluate("""import('/js/missoes.js').then((x) => { const v = (id, o) => x.LISTA[id].conta({ solta: true, inimigos: ['skeleton-warrior'], elites: [], dePe: true, feitos: {}, ...o });
+      return [v('rubro', { elites: ['guarda-sangrento'] }).elites, v('rubro', { elites: ['slime-geada'] }).elites, v('seco', {}).lutas, v('seco', { feitos: { pocoes: 1 } }).lutas, v('deitados', { feitos: { quebrados: 3 } }).quebrados, v('aparo-osso', { inimigos: ['green-slime'], feitos: { aparos: 3 } }).aparos, v('retardatarios', {}).guerreiros]; })""")
+    assert r == [1, 0, 1, 0, 3, 0, 1], r
+    t.fechar()
+    # do salvo: missão de uma cidade na lista da outra não entra; com muitas em curso, a coluna fica em cinco linhas
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16, missoes={'quadro': ['baldes', 'rubro'], 'ruinas': {'quadro': ['rubro', 'baldes', 7], 'ativa': {'id': 'rubro', 'p': {'elites': 9}}},
+                                                          'pessoas': {k: {'p': {}, 'feita': False} for k in ('aco', 'carga', 'ronda', 'ferramentas', 'sono', 'derruba')}}), **CELULAR)
+    lida = prog(t, "return m.jogo.missoes;")
+    assert lida['quadro'] == ['baldes'] and lida['ruinas'] == {'quadro': ['rubro'], 'ativa': {'id': 'rubro', 'p': {'elites': 1}}}, lida
+    t.pg.evaluate("jogo.scene.start('Cidade', { cidade: 'ruinas' }); 0")
+    t.cena('Cidade')
+    t.pg.wait_for_timeout(500)
+    linhas = t.pg.evaluate("cena('Cidade').curso.map((o) => o.text)")
+    assert linhas == ['Osso vermelho 1/1', 'Ferramentas de morto 0/3', 'Térreo sem barulho 0/3', 'Fica derrubado 0/5', '+3'], linhas
+    t.foto('d-muitas-missoes')
+    t.fechar()
+
+
+def missoes_quebrados(p, pasta):
+    """Na luta, o esqueleto que cai com golpe na cabeça ou de impacto conta; o que cai de outro jeito, ou o slime, não."""
+    t = com_runas(p, pasta, etapa=16, brasas=2, missoes={'pessoas': {'derruba': {'p': {}, 'feita': False}}})
+    solta(t, ['skeleton-warrior', 'skeleton-warrior', 'skeleton-warrior'])
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.esconder(); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vida = 1; }); })()")
+    r = t.pg.evaluate("""import('/js/progresso.js').then(async (m) => { const s = cena('Turnos'), [x, y, z] = s.inimigos;
+      await s.golpearMonstro(x, 90, 'corte', 'nucleo'); await s.golpearMonstro(y, 90, 'corte', 'cabeca'); await s.golpearMonstro(z, 90, 'impacto');
+      m.vencer({ xp: 0, solta: true, inimigos: ['skeleton-warrior'] }, { herois: s.herois }); return [x.quebrado, y.quebrado, z.quebrado, m.jogo.missoes.pessoas.derruba.p]; })""")
+    assert r == [False, True, True, {'quebrados': 2}], r
+    t.fechar()
+
+
 def missoes_luta(p, pasta):
     """Na luta de verdade, o golpe no núcleo e o aparo só contam com a vitória."""
     t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=70, brasas=1, pocoes={'pocao-vida': 2}, missoes={'quadro': ['golpe', 'chao', 'baldes'], 'ativa': {'id': 'golpe', 'p': {'aparos': 1}}, 'pessoas': {'aco': {'p': {'nucleo': 2}}}}))
@@ -5267,6 +5474,46 @@ def torre_vitoria(p, pasta):
     t.fechar()
 
 
+def torre_nossa(p, pasta):
+    """Nos restos ergue-se a nossa por 200; ela rende por dia, até três, e só paga uma vez; relógio atrasado não paga nem tira."""
+    t = Tela(p, pasta, salvo_torre(torre='caida', moedas=150, mapa=[640, 640]))  # no caminho há um lugar da história, e nele não se entra
+    tocar = lambda: (t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; m.baus = []; acelerar(4); m.passeio.destino = { x: 680, y: 548 }; m.rumo = m.obra; })()"), t.pg.wait_for_function("() => cena('Mapa').camada", timeout=9000))
+    ver = "(() => { const m = cena('Mapa'), b = m.camada.filter((o) => 'ligado' in o); return [b.map((o) => [o.list[1].text, o.ligado]), !!m.obra.sinal, m.obra.im.texture.key]; })()"
+    t.ir('Mapa')
+    tocar()
+    assert t.pg.evaluate(ver) == [[['Reconstruir', False], ['Voltar', True]], False, 'torre-arco-caida']  # falta moeda
+    t.clicar(800, 485, 300)
+    assert t.pg.evaluate("cena('Mapa').camada") is None
+    prog(t, "m.jogo.moedas = 500; m.salvar(); return 0;")
+    tocar()
+    t.pg.wait_for_timeout(200)
+    t.foto('t2-reconstruir')
+    t.clicar(800, 390, 300)
+    j = t.dados()
+    assert (j['torre'], j['moedas']) == ('nossa', 300) and t.pg.evaluate("cena('Mapa').camada") is None, j
+    tocar()
+    assert t.pg.evaluate(ver) == [[['Recolher', False], ['Voltar', True]], False, 'torre-nossa']  # só amanhã
+    t.clicar(800, 485, 300)
+    rende = lambda dias: prog(t, f"m.jogo.guarda = m.hoje() - ({dias}); return m.rendeTorre();")
+    assert [rende(d) for d in (-5, 0, 1, 3, 40)] == [{'xp': x, 'moedas': m} for x, m in ((0, 0), (0, 0), (60, 30), (180, 90), (180, 90))]
+    rende(2)
+    t.pg.evaluate("cena('Mapa').verObra()")
+    tocar()
+    assert t.pg.evaluate(ver) == [[['Recolher', True], ['Voltar', True]], True, 'torre-nossa']
+    t.foto('t3-recolher')
+    antes = t.dados()
+    t.clicar(800, 390, 300)
+    j = t.dados()
+    assert j['moedas'] - antes['moedas'] == 60 and all(j['xp'][c] - antes['xp'][c] == (120 if c in j['grupo'] else 0) for c in j['xp']), j['xp']
+    assert prog(t, "return [m.recolherTorre(), m.erguerTorre()];") == [None, False] and not t.pg.evaluate("!!cena('Mapa').obra.sinal")
+    t.foto('t4-nossa')
+    lido = lambda guarda: prog(t, f"const d = JSON.parse(JSON.stringify(m.jogo)); d.guarda = {guarda}; const r = m.lerArquivo(JSON.stringify(d)); return [r.torre, m.hoje() - r.guarda];")
+    assert [lido(x) for x in ('m.hoje() - 2', 'm.hoje() + 9', "'lixo'")] == [['nossa', 2], ['nossa', 0], ['nossa', 0]]
+    # meia-noite do aparelho, e não a de Londres
+    assert prog(t, "return m.hoje(new Date(2026, 11, 26, 0, 1)) - m.hoje(new Date(2026, 11, 25, 23, 59));") == 1
+    t.fechar()
+
+
 def torre_salvo(p, pasta):
     """Salvo de antes da torre nas Ruínas passa direto, com ela de pé."""
     for versao, etapa, esperado in ((4, 8, 'aberta'), (4, 7, 'de-pe'), (5, 8, 'de-pe')):
@@ -5653,7 +5900,7 @@ def cova(p, pasta, cheio=False):
 
 PARTES = {
     'cova': cova, 'cova-cheio': partial(cova, cheio=True),
-    **{f'torre-{f.__name__[6:]}': f for f in (torre_mapa, torre_flechas, torre_protecao, torre_arqueiro, torre_fogo, torre_anao, torre_vitoria, torre_salvo, torre_retomar, torre_celular)},
+    **{f'torre-{f.__name__[6:]}': f for f in (torre_mapa, torre_flechas, torre_protecao, torre_arqueiro, torre_fogo, torre_anao, torre_vitoria, torre_salvo, torre_nossa, torre_retomar, torre_celular)},
     'elite-sorteio': elite_sorteio, 'elite-luta': elite_luta, 'elite-poses': partial(elite_poses, grupo=['slime-geada', 'slime-glacial', 'goblin-tormenta']),
     'elite-poses-2': partial(elite_poses, grupo=['saltador-trovao', 'esqueleto-rubro', 'guarda-sangrento']), 'elite-missao': elite_missao, 'runa-queda': runa_queda, 'runa-encaixe': runa_encaixe,
     'runa-golpe': runa_golpe, 'runico-turnos': partial(runico_turnos, quais=('fogo', 'raio', 'gelo')), 'runico-turnos-2': partial(runico_turnos, quais=('sangue', 'luz', 'prisma')),
@@ -5668,7 +5915,7 @@ PARTES = {
     'cargas': cargas, 'cargas-monstro': cargas_monstro, 'cargas-chefe': cargas_chefe, 'curar': curar, 'curar-chefe': curar_chefe,
     'ruinas-cidade': ruinas_cidade, 'ruinas-cidade-2': partial(ruinas_cidade, quem=('coveira', 'boticaria', 'pedreiro')), 'ruinas-cidade-brasa': partial(ruinas_cidade, quem=('ferreira', 'coveira'), brasas=2),
     'ruinas-cidade-fechada': ruinas_cidade_fechada, 'ruinas-cidade-celular': ruinas_cidade_celular, 'ruinas-vela': ruinas_vela, 'ruinas-vela-luta': ruinas_vela_luta, 'ruinas-sem-vela': ruinas_sem_vela, 'ruinas-lojas': ruinas_lojas,
-    'missoes-moradores': missoes_moradores, 'missoes-conversa': missoes_conversa, 'missoes-lista': missoes_lista, 'missoes-luta': missoes_luta, 'missoes-derrota': missoes_derrota, 'missoes-comeco': missoes_comeco, 'missoes-salvo': missoes_salvo,
+    'missoes-moradores': missoes_moradores, 'missoes-conversa': missoes_conversa, 'missoes-lista': missoes_lista, 'missoes-ruinas': missoes_ruinas, 'missoes-estalagem': missoes_estalagem, 'missoes-quebrados': missoes_quebrados, 'missoes-luta': missoes_luta, 'missoes-derrota': missoes_derrota, 'missoes-comeco': missoes_comeco, 'missoes-salvo': missoes_salvo,
     **{f'conversas-{q}': partial(conversas_vila, quems=(q,)) for q in ('taverneira', 'maga', 'anciao', 'aprendiz', 'menina')},
     'conversas-brasa-2': partial(conversas_vila, quems=('maga',), brasas=2), 'conversas-segunda': conversas_segunda, 'conversas-salvo': conversas_salvo,
     'conversas-coveira': partial(conversas_coveira, etapa=10, brasas=1, nome='coveira1'), 'conversas-coveira-2': partial(conversas_coveira, etapa=16, brasas=2, nome='coveira2'),
@@ -5683,9 +5930,10 @@ PARTES = {
     'c-progresso': c_progresso, 'c-seta': c_seta, 'c-melhor': c_melhor, 'c-instalar': c_instalar, 'c-volumes': c_volumes,
     'cidade': cidade, 'cidade-2': partial(cidade, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
+    'cidade-vida': cidade_vida, 'cidade-vida-ruinas': partial(cidade_vida, cidade='ruinas'), 'cidade-vida-toque': cidade_vida_toque,
     'cidade-entradas': cidade_entradas, 'cidade-celular': cidade_celular, 'lojas': lojas, 'pocao-fora': pocao_fora,
     'recursos': recursos, 'roupa': roupa,
-    'maos-salvo': maos_salvo, 'maos-equipar': maos_equipar, 'maos-tela': maos_tela, 'maos-luta': maos_luta, 'maos-mercado': maos_mercado, 'exclusivo': exclusivo,
+    'maos-salvo': maos_salvo, 'maos-equipar': maos_equipar, 'maos-tela': maos_tela, 'maos-luta': maos_luta, 'segunda-mao': segunda_mao, 'maos-mercado': maos_mercado, 'exclusivo': exclusivo,
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'aparar-janelas': partial(aparar, janelas=True), 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes, 'pocoes-chefe': pocoes_chefe,

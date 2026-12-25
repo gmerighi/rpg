@@ -3,6 +3,7 @@ Uso: uv run --with pillow --with numpy --with scipy python ferramentas/recortar_
 
 `partes-<classe>.jpeg` é a mesma folha pintada em cores chapadas, uma por parte do corpo. As poses caem no mesmo pixel em todas as folhas,
 então um mapa só serve para os três conjuntos. Sai em jogo/img/vestido/<classe>-<lugar>-<conjunto>.webp, com as 13 poses de folha_roupas.py.
+Depois de rodar, rode ferramentas/segunda_mao_vestida.py: ela tira o escudo e a adaga pintados e refaz as folhas da segunda mão.
 """
 import sys
 from pathlib import Path

@@ -13,6 +13,7 @@ import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
 import { guardarParaOffline } from '../aparelho.js';
 import { MORADORES } from '../falas.js';
+import { CIDADES } from '../cidades.js';
 
 // cada desenho uma vez só: dois heróis podem usar o mesmo efeito, e um tiro pode reaproveitar o de outro
 const EFEITOS = () => [...new Set(Object.values(EFEITO_DE).map((e) => e.nome))];
@@ -35,7 +36,8 @@ export class Carga extends Phaser.Scene {
     const serie = (nome, n) => Array.from({ length: n }, (_, i) => `${nome}-${i + 1}`);
     img('cenarios', 'batalha-1', 'oficina', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6', 'vila', 'vila-forja-apagada', 'cidade-ruinas', 'cidade-ruinas-forja-acesa', 'floresta', 'floresta-2', 'floresta-3', 'ruinas', 'ruinas-2', 'ruinas-3', 'templo', 'templo-2', 'templo-3', 'ponte');
     img('npcs', ...Object.keys(MORADORES).flatMap((q) => [q, `retrato-${q}`]), 'retrato-goblin-mage', 'retrato-skeleton-mage');
-    img('mapa', 'mapa', 'veu-floresta', 'veu-ruinas', ...LUGARES.map((l, i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
+    img('bichos', ...CIDADES.vila.bichos.lista.map(([nome]) => nome));
+    img('mapa', 'mapa', 'torre-nossa', 'veu-floresta', 'veu-ruinas', ...LUGARES.map((l, i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...(POSES_MONSTROS[m] ?? []).map((p) => `${m}-${p}`)]));
     img('inimigos', 'arqueiro-torre', 'arqueiro-torre-atirar', 'arqueiro-torre-caido');
     img('efeitos', 'flecha-torre', 'chuva-flechas', 'flechas-chao', 'torre-fogo');

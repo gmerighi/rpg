@@ -111,6 +111,30 @@ export function carregarRoupas(scene, roupas) {
   }
 }
 
+// As mãos do boneco, em px da folha das roupas: a da arma (à esquerda na tela) e a outra.
+const MAOS = { warrior: [[37, 180], [148, 176]], mage: [[42, 178], [146, 174]], rogue: [[36, 176], [147, 175]], dwarf: [[40, 167], [165, 165]], priestess: [[68, 171], [160, 168]] };
+// Como cada tipo é segurado: `lado` é o maior lado da arte, `punho` o ponto dela na mão (0 a 1), `ponta` para onde aponta na mão da
+// arma, em graus (0 = direita, 90 = cima; na outra mão é o espelho), `dx`/`dy` o deslocamento. `frente`: por cima do corpo.
+const SEGURA = {
+  warrior: { lado: 92, punho: [0.17, 0.83], ponta: -118 }, dwarf: { lado: 82, punho: [0.27, 0.73], ponta: -112 }, adaga: { lado: 58, punho: [0.2, 0.8], ponta: -118 },
+  mage: { lado: 146, punho: [0.4, 0.6], ponta: 93, dx: -7 }, priestess: { lado: 138, punho: [0.4, 0.6], ponta: 93, dx: -7 }, varinha: { lado: 82, punho: [0.22, 0.78], ponta: 128, dx: -5 },
+  rogue: { lado: 132, punho: [0.5, 0.5], ponta: 100 },
+  escudo: { lado: 100, frente: true, dx: -2, dy: -10 }, orbe: { lado: 46, frente: true, dx: 2, dy: -12 }, livro: { lado: 54, frente: true, dx: 0, dy: 6 },
+};
+
+// A arma e a segunda mão no boneco, com a mesma arte da mochila. Arma de duas mãos é uma peça só (a cópia `apagado` não entra).
+function nasMaos(scene, cls, equipado) {
+  return ['arma', 'apoio'].flatMap((lugar, k) => {
+    const it = equipado[lugar], como = it && !it.apagado && SEGURA[it.img.split('-')[1]];
+    if (!como || !scene.textures.exists(it.img)) return [];
+    const [mx, my] = MAOS[cls][k], espelho = k === 1 && !como.frente;
+    const im = scene.add.image(mx - 95 + (como.dx ?? 0), my - 290 + (como.dy ?? 0), it.img).setData('frente', !!como.frente);
+    im.setScale(como.lado / Math.max(im.width, im.height));
+    if (como.punho) im.setOrigin(espelho ? 1 - como.punho[0] : como.punho[0], como.punho[1]).setFlipX(espelho).setAngle(espelho ? como.ponta - 45 : 45 - como.ponta);
+    return [im];
+  });
+}
+
 // O boneco: o herói de frente, com a roupa de baixo e só as peças equipadas por cima, e as casas de equipar em volta.
 // `equipado`: { lugar: { n, img, r, tipo, deFrente, apagado } }. `lugares`: quais casas aparecem (amuleto e anel ainda não têm casa).
 // A fumaça em volta segue o item mais raro. Tocar num lugar chama `cb(lugar, casa)`.
@@ -123,6 +147,8 @@ export function boneco(scene, x, y, { cls, equipado = {}, alt = 285, lugares = O
   const camadas = CAMADAS.map((c) => [c, c === 'forro-corpo' ? 1 : equipado[c.replace('forro-', '')]?.n ?? 1])
     .map(([c, n]) => vestida(cls, c, n)).filter((k) => scene.textures.exists(k)).map((k) => scene.add.image(0, 0, k).setOrigin(0.5, 1));
   corpo.add(camadas).setScale(alt / camadas[0].height);
+  const maos = nasMaos(scene, cls, equipado); // o cabo passa por trás da mão; escudo, orbe e livro vão na frente
+  maos.forEach((im) => (im.getData('frente') ? corpo.add(im) : corpo.addAt(im, 0)));
   ct.add(rara ? [luz, fumaca(scene, 0, chao - 30, melhor, 210, 1.7), corpo, fumaca(scene, 0, chao + 4, melhor, 170, 0.8)] : [luz, corpo]);
   for (const l of Object.keys(NICHOS)) {
     if (!lugares.includes(l)) continue;
@@ -134,7 +160,7 @@ export function boneco(scene, x, y, { cls, equipado = {}, alt = 285, lugares = O
     camadas.forEach((im) => im.setTintMode(Phaser.TintModes.FILL).setTint(0xffe3a0));
     scene.time.delayedCall(110, () => camadas.forEach((im) => im.active && im.clearTint().setTintMode(Phaser.TintModes.MULTIPLY)));
   };
-  return Object.assign(ct, { casas, camadas });
+  return Object.assign(ct, { casas, camadas, maos });
 }
 
 // Abas lado a lado a partir de (x, y), pelo canto esquerdo. Tocar chama `cb(indice)`.
@@ -162,9 +188,12 @@ export function contador(scene, x, y, icone, n) {
   return scene.add.container(x, y, [caber(scene.add.image(0, 0, `icone-${icone}`), 40), texto(scene, 30, 0, String(n), 30, { color: COR.ouro }).setOrigin(0, 0.5)]);
 }
 
-// As missões em curso, uma por linha: nome e quanto já se fez; em dourado, a que é só entregar. Fica presa na tela.
+const LINHAS = 5; // mais que isso cobre o jogo no celular; do resto fica só a quantidade
+// As missões em curso, uma por linha: nome e quanto já se fez; em dourado, e na frente, a que é só entregar. Fica presa na tela.
 export function acompanhar(scene, lista, y = 108) {
-  return lista.map(({ nome, feito, total }, i) => texto(scene, 24, y + i * 30, `${nome} ${feito}/${total}`, 23, { color: feito >= total ? COR.ouro : COR.osso, strokeThickness: 5 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(7000));
+  const pronta = (m) => m.feito >= m.total, linhas = [...lista].sort((a, b) => pronta(b) - pronta(a)).map((m) => [`${m.nome} ${m.feito}/${m.total}`, pronta(m)]);
+  if (linhas.length > LINHAS) linhas.splice(LINHAS - 1, linhas.length, [`+${linhas.length - LINHAS + 1}`, false]);
+  return linhas.map(([t, ouro], i) => texto(scene, 24, y + i * 30, t, 23, { color: ouro ? COR.ouro : COR.osso, strokeThickness: 5 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(7000));
 }
 
 // Texturas da fumaça, da fagulha e dos raios de luz, desenhadas uma vez.

@@ -1,15 +1,15 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
-import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_FIM, lutaSolta, exclusivoDe } from '../dados.js';
+import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_FIM, TORRE_NOSSA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, salvar, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa } from '../progresso.js';
+import { jogo, salvar, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, erguerTorre, rendeTorre, recolherTorre } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { casaItem, bau, fumaca, contador, ponto, acompanhar } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
-import { texto, botao, trocarCena, entrar } from '../interface.js';
+import { texto, botao, painel, trocarCena, entrar } from '../interface.js';
 import { criarInimigo, pular } from '../combate.js';
 import { Caminhada } from '../andar.js';
-import { clima, temMusica, botaoSom } from '../som.js';
+import { clima, tocar, temMusica, botaoSom } from '../som.js';
 import { explorar } from '../partidas.js';
 import { caminho } from '../rota.js';
 import { temMelhor } from '../melhor.js';
@@ -96,7 +96,7 @@ export class Mapa extends Phaser.Scene {
     const fixos = [botao(this, 90, 50, 140, 60, 'Grupo', () => this.sair('Grupo', { de: 'Mapa' }), { tam: 26 }),
       botao(this, 250, 50, 160, 60, 'Mochila', () => this.sair('Mochila', { de: 'Mapa' }), { tam: 26 }),
       botao(this, L - 90, 50, 140, 60, 'Início', () => this.sair('Titulo'), { tam: 26 }), botaoSom(this, L - 205, 50),
-      contador(this, 370, 50, 'moeda', jogo.moedas).setDepth(7000)];
+      this.saldo = contador(this, 370, 50, 'moeda', jogo.moedas).setDepth(7000)];
     if (jogo.liberados.some(temMelhor)) fixos.push(ponto(this, 322, 26).setDepth(7001));
     fixos.forEach(fixar);
     acompanhar(this, emCurso());
@@ -106,18 +106,46 @@ export class Mapa extends Phaser.Scene {
     this.input.on('pointerup', () => { this.segurando = false; });
   }
 
-  // A torre da ponte, onde o chão já está aberto: de pé, toca-se ou encosta-se para lutar; caída, só o resto dela.
+  // A torre da ponte, onde o chão já está aberto: de pé, toca-se ou encosta-se para lutar. Caída, tocar nos restos leva o grupo
+  // até lá para erguer a nossa; pronta, para recolher o que ela rende. Só de passar por ela nada se abre.
   porTorre() {
-    const { x, y } = TORRE, caida = jogo.torre === 'caida';
-    this.torre = null;
+    const { x, y } = TORRE, nossa = ['caida', 'nossa'].includes(jogo.torre);
+    this.torre = this.obra = null;
     if (!this.livre(x, y)) return;
-    const im = this.add.image(x, y + 14, caida ? 'torre-arco-caida' : 'torre-arco').setOrigin(0.5, 1).setDepth(y);
-    im.setScale(TORRE.alt / im.height);
-    if (caida) return;
-    this.torre = { x, y, torre: true, aberto: true };
-    this.paradas.push(this.torre);
+    const im = this.add.image(x, y + 14, 'torre-arco').setOrigin(0.5, 1).setDepth(y);
+    if (nossa) { this.obra = { x, y, im }; this.verObra(); } else {
+      im.setScale(TORRE.alt / im.height);
+      this.torre = { x, y, torre: true, aberto: true };
+      this.paradas.push(this.torre);
+    }
     this.add.zone(x, y - TORRE.alt / 2, 100, TORRE.alt + 20).setInteractive({ useHandCursor: true })
-      .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x, y }; this.rumo = this.torre; });
+      .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x, y }; this.rumo = this.torre ?? this.obra; });
+  }
+  // Os restos ou a nossa torre, com o ponto dourado quando há o que recolher.
+  verObra() {
+    const { x, y, im } = this.obra, tem = rendeTorre().xp > 0;
+    im.setTexture(jogo.torre === 'nossa' ? 'torre-nossa' : 'torre-arco-caida');
+    im.setScale(TORRE.alt / im.height);
+    this.obra.sinal?.destroy();
+    this.obra.sinal = tem ? ponto(this, x, y - TORRE.alt - 6).setDepth(6000) : null;
+  }
+  abrirObra() {
+    this.rota = null; this.rumo = null; this.segurando = false;
+    this.passeio.parar();
+    const pronta = jogo.torre === 'nossa', ganho = rendeTorre(), im = this.add.image(L / 2 - 190, 360, pronta ? 'torre-nossa' : 'torre-arco-caida');
+    im.setScale(Math.min(300 / im.width, 330 / im.height));
+    const valores = pronta
+      ? [texto(this, L / 2 + 160, 235, `+${ganho.xp} XP`, 40, { color: COR.ouro }), contador(this, L / 2 + 125, 300, 'moeda', `+${ganho.moedas}`)]
+      : [contador(this, L / 2 + 120, 270, 'moeda', TORRE_NOSSA.preco)];
+    const agir = botao(this, L / 2 + 160, 390, 300, 76, pronta ? 'Recolher' : 'Reconstruir', () => {
+      if (!(pronta ? recolherTorre() : erguerTorre())) return;
+      tocar(this, 'item', 0.5);
+      this.saldo.list[1].setText(String(jogo.moedas));
+      this.fecharBau(); this.verObra();
+    }, { principal: true, tam: 34, prof: 8003 }).ligar(pronta ? ganho.xp > 0 : jogo.moedas >= TORRE_NOSSA.preco);
+    const voltar = botao(this, L / 2 + 160, 485, 300, 76, 'Voltar', () => this.fecharBau(), { tam: 34, prof: 8003 });
+    const fundo = this.add.rectangle(0, 0, L, A, COR.noite, 0.82).setOrigin(0).setInteractive().setDepth(8000); // segura o toque
+    this.camada = [fundo, painel(this, L / 2, 360, 760, 420).setDepth(8001), im.setDepth(8002), ...valores.map((o) => o.setDepth(8002)), agir, voltar].map(fixar);
   }
   // Para onde a seta manda: o lugar da próxima luta, ou a torre, se é ela que fecha o caminho.
   objetivo() {
@@ -252,7 +280,8 @@ export class Mapa extends Phaser.Scene {
     const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
     if (b) { this.abrir(b); return; }
     const acao = eu.acao();
-    const l = this.paradas.find((q) => q.aberto && eu.dist(q) < 44 && (!this.rota || q === this.rota.alvo)); // de passagem pela estrada não se entra
+    if (this.obra && eu.dist(this.obra) < 60 && (acao || this.rumo === this.obra)) { this.abrirObra(); return; }
+    const l = this.paradas.find((q) => q.aberto && eu.dist(q) < 44 && (!this.rota || q === this.rota.alvo) && !(this.obra && this.rumo === this.obra)); // de passagem pela estrada, ou a caminho da nossa torre, não se entra
     // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele
     if (l && (acao || this.rumo === l || !this.trava.includes(l))) {
       // a vila de dia, depois da primeira luta; no fim da fase 1, só depois da conversa final, que é na outra

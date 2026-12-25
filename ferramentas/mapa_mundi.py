@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from scipy.ndimage import gaussian_filter, zoom
+from scipy.ndimage import distance_transform_edt, gaussian_filter, zoom
 
 R = Path(__file__).resolve().parent.parent
 D = R / 'jogo/img'
@@ -56,8 +56,9 @@ def desenhar():
     borda = Image.fromarray(((terra > .5) * 255).astype('uint8')).filter(ImageFilter.FIND_EDGES).filter(ImageFilter.MaxFilter(5))
     im.paste(TINTA, mask=borda)
     d = ImageDraw.Draw(im)
-    for e in ESTRADAS: estrada(d, e, 9)
-    caminho = (np.asarray(im)[..., 0] > 180) & (np.asarray(im)[..., 2] < 140)  # não planta grama na estrada
+    faixa = im.copy()  # a estrada antiga, lisa, só marca onde não se planta grama: trocar a marca mudaria o sorteio do resto
+    for e in ESTRADAS: estrada(ImageDraw.Draw(faixa), e, 9)
+    caminho = (np.asarray(faixa)[..., 0] > 180) & (np.asarray(faixa)[..., 2] < 140)
     trilha = np.zeros((H, W), bool)
     for e in ESTRADAS:
         for (x0, y0), (x1, y1) in zip(e, e[1:]):
@@ -72,8 +73,8 @@ def desenhar():
             if terra[y1, x1] > .85 and not trilha[y1, x1]: pes.append((y1, x1, dono[y1, x1]))
     grama(im, (terra > .9) & (dono == 'vila') & ~caminho)
     nova = np.zeros((H, W), bool)  # onde não se planta, por causa das estradas e dos lugares novos
+    im.paste(terra_batida(im, [(e, 9) for e in ESTRADAS] + [(e, 4) for e in NOVAS]))
     for e in NOVAS:
-        estrada(d, e, 4)
         for (x0, y0), (x1, y1) in zip(e, e[1:]):
             for k in np.linspace(0, 1, 40):
                 x, y = int(x0 + (x1 - x0) * k), int(y0 + (y1 - y0) * k); nova[max(0, y - 14):y + 84, max(0, x - 34):x + 34] = True
@@ -87,13 +88,77 @@ def desenhar():
     return im
 
 
-def estrada(d, e, liso):
+def tracado(e, liso):
     t = np.linspace(0, len(e) - 1, 160)
     p = np.stack([gaussian_filter(np.interp(t, range(len(e)), [q[i] for q in e]), liso, mode='nearest') for i in (0, 1)], 1)
-    p = [tuple(q) for q in p + np.sin(np.linspace(0, 14, 160))[:, None] * 5]
+    return [tuple(q) for q in p + np.sin(np.linspace(0, 14, 160))[:, None] * 5]
+
+
+def estrada(d, e, liso):
+    p = tracado(e, liso)
     for larg, cor in ((26, (92, 70, 48)), (19, (206, 174, 120))):
         d.line(p, fill=cor, width=larg, joint='curve')
         for x, y in p: d.ellipse((x - larg / 2, y - larg / 2, x + larg / 2, y + larg / 2), fill=cor)
+
+
+def terra_batida(im, estradas):
+    """As estradas em terra batida: largura que varia, dois sulcos de carroça, pedrinhas e a grama entrando pela borda.
+    Todas de uma vez, para os cruzamentos se juntarem. O sorteio é próprio e não mexe no do resto do mapa."""
+    sorte = np.random.default_rng(7)
+    w, h = im.size
+    def mancha(esc):
+        r = zoom(sorte.standard_normal((h // esc + 3, w // esc + 3)), esc, order=1)[:h, :w]
+        r = gaussian_filter(r, esc / 2.5)
+        return r / r.std()
+    linhas = [tracado(*e) for e in estradas]
+    eixo = Image.new('1', (w, h))
+    for p in linhas: ImageDraw.Draw(eixo).line(p, fill=1, width=1)
+    dist = distance_transform_edt(~np.asarray(eixo))
+    meia = 14.5 + np.clip(mancha(38), -2, 2) * 1.6 + np.clip(mancha(7), -2, 2) * 1.3  # meia largura em cada ponto
+    alfa = np.clip((meia - dist) / 3.2 + .5, 0, 1)
+    base = np.asarray(im, float)
+    chao = np.stack([gaussian_filter(base[..., i], 14) for i in range(3)], -1)
+
+    miolo = np.clip(1 - dist / meia, 0, 1)
+    cor = np.array([146, 112, 74.]) + np.array([52, 47, 38.]) * np.clip(miolo * 2.2, 0, 1)[..., None]  # borda úmida, centro seco
+    cor = cor * .86 + chao * .14  # puxa a cor da região
+    sulco = np.exp(-((dist - 6.2) / 1.9) ** 2) * np.clip(.62 + mancha(30) * .3, .15, 1)
+    cor -= sulco[..., None] * np.array([46, 42, 34.])
+    crista = np.exp(-((dist - 9.2) / 1.3) ** 2) * .5 + np.exp(-(dist / 2.2) ** 2) * .45  # a terra empurrada pelas rodas
+    cor += crista[..., None] * np.array([18, 17, 13.])
+    cor += (mancha(16) * 5 + mancha(4) * 4 + gaussian_filter(sorte.standard_normal((h, w)), .7) * 9)[..., None]
+    # a estrada é mais funda que o chão: sombra na borda de cima, luz na de baixo
+    funda = gaussian_filter(alfa, 1.6)
+    cor -= np.clip(funda - np.roll(funda, (3, 3), (0, 1)), 0, 1)[..., None] * -14 + np.clip(np.roll(funda, (-3, -3), (0, 1)) - funda, 0, 1)[..., None] * 62
+    # em volta, a grama pisada
+    pisado = np.exp(-(np.clip(dist - meia, 0, None) / 7) ** 2) * np.clip(.3 + mancha(12) * .16, 0, .6)
+    base = base * (1 - pisado[..., None]) + np.array([142, 126, 78.]) * pisado[..., None]
+    fim = Image.fromarray(np.clip(base * (1 - alfa[..., None]) + cor * alfa[..., None], 0, 255).astype('uint8'))
+
+    d = ImageDraw.Draw(fim)
+    for p in linhas:
+        for (x0, y0), (x1, y1) in zip(p, p[1:]):
+            passo = np.hypot(x1 - x0, y1 - y0)
+            if passo < .01: continue
+            nx, ny = -(y1 - y0) / passo, (x1 - x0) / passo
+            for _ in range(sorte.poisson(passo * .3)):
+                k, lado = sorte.random(), sorte.choice((-1, 1))
+                x, y = x0 + (x1 - x0) * k, y0 + (y1 - y0) * k
+                tufo = sorte.random() < .88
+                f = lado * (sorte.uniform(12, 18) if tufo else sorte.choice((sorte.uniform(0, 3), sorte.uniform(9, 17))))
+                x, y = x + nx * f, y + ny * f
+                xi, yi = int(x), int(y)
+                if not (4 < xi < w - 4 and 8 < yi < h - 4) or (tufo and dist[yi, xi] < 10): continue
+                if tufo:  # na cor do chão dali, mais clara ou mais escura
+                    luz = sorte.choice((.74, .86, 1.1)); tom = tuple(int(min(255, v * luz)) for v in chao[yi, xi])
+                    for dx in (-3, 0, 3): d.line((x + dx * .5, y + 2, x + dx * 1.2, y - sorte.uniform(2, 5)), fill=tom, width=2)
+                else:
+                    r = sorte.uniform(1.2, 2.2) if abs(f) < 9 else sorte.uniform(1.6, 3.6)
+                    v = int(sorte.integers(126, 158))
+                    d.ellipse((x - r * 1.3, y - r * .6, x + r * 1.5, y + r * 1.2), fill=(92, 72, 50))
+                    d.ellipse((x - r * 1.25, y - r, x + r * 1.25, y + r * .8), fill=(v, v - 6, v - 20))
+                    if r > 1.9: d.ellipse((x - r * .8, y - r * .8, x + r * .2, y - r * .1), fill=(v + 32, v + 28, v + 14))
+    return fim
 
 
 def arvores():
@@ -145,7 +210,7 @@ def enfeite(im, d, x, y, k):
     s = rng.uniform(.8, 1.25)
     c = rng.random()
     if k == 'vila' or (k == 'ruinas' and c < .85) or (k == 'montanha' and c >= .5): plantar(im, x, y, k, s)
-    elif k == 'ruinas': d.rectangle((x - 5 * s, y - 34 * s, x + 5 * s, y), fill=(168, 164, 148), outline=TINTA, width=2); d.rectangle((x - 9 * s, y - 6 * s, x + 9 * s, y), fill=(150, 146, 130), outline=TINTA, width=2)
+    elif k == 'ruinas': return  # eram colunas soltas entre as árvores: ele mandou tirar em 25/12/2026
     elif k in ('montanha', 'vulcao') and c * 797 % 1 < .32: return  # peça larga: com todas, o chão some
     elif k == 'mina': relevo(im, x, y, f'mina-{1 + int(c * 4)}', 92 * s)
     elif k == 'montanha': relevo(im, x, y, f'montanha-{1 + int(c * 8)}', 124 * s)

@@ -11,6 +11,7 @@ import { Caminhada } from '../andar.js';
 import { fixar } from './mapa.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { explorar } from '../partidas.js';
+import { Vida } from '../vida.js';
 
 const PERTO = 95, CASA = 20; // PERTO: distância para falar; CASA: lado da grade em que se procura o caminho
 const ALTURA = 288; // altura do adulto na arte dos moradores
@@ -62,6 +63,7 @@ export class Cidade extends Phaser.Scene {
       this.pontos.push(this.tocavel({ quem, x, y, u, spr: u.spr, alt: this.passeio.altura(quem) }));
     }
     this.sinalizar();
+    this.vida = new Vida(this);
     jogo.grupo.slice(1).forEach((c) => this.passeio.juntar(c));
     // com a fila à direita, todos entram olhando para a esquerda, e não uns para os outros
     if (this.passeio.rastro[0].x > onde[0]) [this.passeio.lider, ...this.passeio.seguindo].forEach((u) => u.spr.setFlipX(true));
@@ -77,7 +79,7 @@ export class Cidade extends Phaser.Scene {
       botao(this, L - 320, 50, 140, 60, 'Mapa', () => trocarCena(this, 'Mapa'), { tam: 26 }),
       botao(this, L - 90, 50, 140, 60, 'Início', () => trocarCena(this, 'Titulo'), { tam: 26 }), botaoSom(this, L - 205, 50),
       this.saldo = contador(this, 370, 50, 'moeda', jogo.moedas).setDepth(7000)].forEach(fixar);
-    this.curso = acompanhar(this, emCurso());
+    this.curso = acompanhar(this, emCurso(this.qual));
 
     this.input.on('pointerdown', () => {
       const [x, y] = this.tocado();
@@ -197,7 +199,7 @@ export class Cidade extends Phaser.Scene {
     const premio = missao && tratar(missao);
     this.sinalizar();
     this.curso.forEach((t) => t.destroy());
-    this.curso = acompanhar(this, emCurso());
+    this.curso = acompanhar(this, emCurso(this.qual));
     if (premio) await this.premiar(p, premio);
     if (premio && p.u) this.entra(p);
     if (loja) { trocarCena(this, 'Loja', { quem }); return; }
@@ -223,6 +225,7 @@ export class Cidade extends Phaser.Scene {
     const eu = this.passeio;
     eu.acompanhar(dt);
     const acao = eu.acao();
+    if (!this.saindo) this.vida.passar(dt);
     if (this.falando || this.saindo) return;
     if (eu.direcao()) { this.alvo = this.cacado = null; this.rumo = []; }
     const perto = this.alvo ?? (acao ? this.pontos.filter((p) => eu.dist(p) < PERTO + 25).sort((a, b) => eu.dist(a) - eu.dist(b))[0] : null);

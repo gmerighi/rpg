@@ -1,4 +1,4 @@
-"""Gera as artes leves do jogo em jogo/img. Uso: uv run --with pillow python ferramentas/preparar_jogo.py
+"""Gera as artes leves do jogo em jogo/img. Uso: uv run --with pillow --with numpy --with scipy python ferramentas/preparar_jogo.py
 
 Golpes, efeitos, projéteis e poses saem com metade do tamanho: na tela eles aparecem bem menores que o original.
 Quando artes/cidades/cidade-1-niveis-01-05-vila.jpeg existir, ela vira jogo/img/cenarios/vila.webp e o recorte da forja apagada
@@ -7,6 +7,8 @@ Quando artes/cidades/cidade-1-niveis-01-05-vila.jpeg existir, ela vira jogo/img/
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+
+from recortar_bichos import tirar as tirar_bichos
 
 R = Path(__file__).resolve().parent.parent
 D = R / 'jogo/img'
@@ -45,6 +47,7 @@ FORJA = (1350, 330, 1545, 480)  # o mesmo canto de CIDADES.vila.forja, em jogo/j
 def vila(origem):
     """A vila no tamanho do mundo (1920x1080) e o pedaço da forja sem o fogo, para cobrir até a primeira brasa."""
     im = Image.open(origem).convert('RGB').resize((1920, 1080), Image.LANCZOS)
+    im = tirar_bichos(im)  # as ovelhas e as galinhas se mexem no jogo: saem do fundo
     im.save(D / 'cenarios/vila.webp', quality=80, method=4)
     pedaco = im.crop(FORJA)
     frio = ImageEnhance.Brightness(ImageEnhance.Color(pedaco).enhance(0.45)).enhance(0.62)

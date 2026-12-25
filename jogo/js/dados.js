@@ -4,6 +4,8 @@ import { ITENS, somaDe, corteDe } from './itens.js';
 export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess'];
 // Quantos heróis lutam de cada vez, e o preço dos lugares a mais, em ordem, que só valem contra chefe.
 export const NO_CAMPO = 4, LUGARES_EXTRAS = [600, 1500, 3000];
+// A torre da ponte reconstruída pelo grupo: o que custa e o que rende por dia, juntando até `dias` (aprovado em 25/12/2026).
+export const TORRE_NOSSA = { preco: 200, xp: 60, moedas: 30, dias: 3 };
 // Quem chega depois dos quatro da vila: começa no nível 1, e os itens dela só caem e só se vendem com ela no grupo.
 export const CHEGAM_DEPOIS = ['priestess'];
 // Camadas que o herói não tem na arte: o manto cobre as mãos e as pernas do Mago; a Sacerdotisa usa túnica.

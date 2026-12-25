@@ -1,10 +1,10 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, NO_CAMPO, LUGARES_EXTRAS, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
-import { MISSOES, LISTA, NO_QUADRO, cumprida, somar, progressoValido, feitoDe, totalDe } from './missoes.js';
+import { MISSOES, LISTA, NO_QUADRO, cumprida, somar, progressoValido, feitoDe, totalDe, cidadeDaLista } from './missoes.js';
 import { CIDADES } from './cidades.js';
 import { RUNAS, PRECO_TIRAR, encaixesDe, precoDoEncaixe, runasValidas } from './runas.js';
 import { regiaoDe, conferirContagem, sortearElite, contarVitoria, lutaComElite, quedaDaPedra, baseDe } from './elites.js';
@@ -38,9 +38,11 @@ const novo = () => ({
   bancaRuinas: { itens: [], resta: 0 }, // a do Pedreiro
   vela: false, // a vela da Coveira está acesa: vale na próxima luta contra esqueletos
   // `quadro`: as da taverna que estão à mostra; `ativa`: a aceita, { id, p }; `pessoas`: as dos moradores, { id: { p, feita } }. `p`: o progresso (missoes.js)
+  // a lista de outra cidade fica em `missoes[cidade]`, { quadro, ativa }, desde a primeira vez que se abre (listaDe)
   missoes: { quadro: [], ativa: null, pessoas: {} },
   etapa: 0, // a próxima luta, em ETAPAS (dados.js); ETAPA_FIM = a história contada até aqui acabou
-  torre: 'de-pe', // a torre da ponte: 'de-pe' fecha as Ruínas; 'aberta' = de pé, mas quem já tinha passado segue; 'caida'
+  torre: 'de-pe', // a torre da ponte: 'de-pe' fecha as Ruínas; 'aberta' = de pé, mas quem já tinha passado segue; 'caida'; 'nossa' = reconstruída
+  guarda: 0, // o dia (hoje()) em que se recolheu pela última vez o que a nossa torre rende
   veste: Object.fromEntries(CLASSES.map((c) => [c, { arma: comum(ARMA_INICIAL[c]), ...(c === 'rogue' && { apoio: comum('adaga-gasta') }) }])), // o que cada herói usa: { lugar: item }
   bolsa: [comum('varinha-galho')], // itens guardados, do mais novo para o mais antigo; o que está vestido não fica aqui
   pocoes: Object.fromEntries(Object.keys(POCAO).map((k) => [k, 0])),
@@ -79,9 +81,14 @@ const daVersao3 = (d) => ({
 const daVersao4 = (d) => ({ ...d, versao: 5, xp: Object.fromEntries(CLASSES.filter((c) => !CHEGAM_DEPOIS.includes(c)).map((c) => [c, d.xp])) });
 
 function conferirMissoes(d) {
-  const m = { quadro: [], ativa: null, pessoas: {} };
-  if (Array.isArray(d?.quadro)) m.quadro = [...new Set(d.quadro.filter((id) => typeof id === 'string' && Object.hasOwn(LISTA, id)))].slice(0, NO_QUADRO);
-  if (m.quadro.includes(d?.ativa?.id)) m.ativa = { id: d.ativa.id, p: progressoValido(LISTA[d.ativa.id], d.ativa.p) };
+  const lista = (x, cidade) => {
+    const q = { quadro: [], ativa: null };
+    if (Array.isArray(x?.quadro)) q.quadro = [...new Set(x.quadro.filter((id) => typeof id === 'string' && Object.hasOwn(LISTA, id) && cidadeDaLista(id) === cidade))].slice(0, NO_QUADRO);
+    if (q.quadro.includes(x?.ativa?.id)) q.ativa = { id: x.ativa.id, p: progressoValido(LISTA[x.ativa.id], x.ativa.p) };
+    return q;
+  };
+  const m = { ...lista(d, 'vila'), pessoas: {} };
+  for (const c of Object.keys(CIDADES)) if (c !== 'vila' && d?.[c] && typeof d[c] === 'object') m[c] = lista(d[c], c);
   for (const [id, x] of Object.entries(MISSOES)) {
     const s = d?.pessoas?.[id];
     if (s && typeof s === 'object') m.pessoas[id] = { p: progressoValido(x, s.p), feita: s.feita === true };
@@ -148,7 +155,8 @@ function conferir(d) {
   }
   if (Number.isInteger(d.etapa) && d.etapa >= 0 && d.etapa <= ETAPA_FIM) p.etapa = d.etapa;
   if (antiga && p.etapa >= ETAPA_RUINAS) p.torre = 'aberta'; // já estava nas Ruínas: a passagem fica aberta
-  else if (d.torre === 'aberta' || d.torre === 'caida') p.torre = d.torre;
+  else if (['aberta', 'caida', 'nossa'].includes(d.torre)) p.torre = d.torre;
+  if (p.torre === 'nossa') p.guarda = Number.isInteger(d.guarda) && d.guarda > 0 ? Math.min(hoje(), d.guarda) : hoje(); // com o relógio atrasado, conta a partir de agora
   for (const k of Object.keys(POCAO)) if (Number.isInteger(d.pocoes?.[k]) && d.pocoes[k] > 0) p.pocoes[k] = Math.min(maxDe(k), d.pocoes[k]);
   for (const k of Object.keys(INIMIGOS)) if (Number.isInteger(d.abates?.[k]) && d.abates[k] > 0) p.abates[k] = Math.min(9999, d.abates[k]);
   if (Array.isArray(d.baus)) p.baus = [...new Set(d.baus.filter((n) => Number.isInteger(n) && n >= 0 && n < 100))];
@@ -313,7 +321,7 @@ export function bandosEm(cidade) {
   return jogo.brasas >= forja.brasa ? [] : bandos.map((b, i) => ({ ...b, i })).filter((b) => !jogo.bandos[cidade]?.includes(b.i));
 }
 
-// ---- o que se faz numa luta e as missões contam: nucleo, aparos, saltos, pocoes. Só vale se a luta for vencida ----
+// ---- o que se faz numa luta e as missões contam: nucleo, aparos, saltos, pocoes, quebrados. Só vale se a luta for vencida ----
 let feitos = {};
 export function marcar(que) { feitos[que] = (feitos[que] ?? 0) + 1; }
 
@@ -354,7 +362,7 @@ function conferirLuta(d, p) {
       solta.cidade = cidade;
       if (Array.isArray(onde) && onde.length === 2 && onde.every(Number.isFinite)) solta.onde = [...onde];
     }
-  } else if (d.torre === true ? p.torre === 'caida' : !ETAPAS[p.etapa]) return null;
+  } else if (d.torre === true ? ['caida', 'nossa'].includes(p.torre) : !ETAPAS[p.etapa]) return null;
   const foto = { solta, vida: {}, mp: {}, pocoes: {}, moedas: Number.isInteger(d.moedas) && d.moedas >= 0 ? Math.min(999999, d.moedas) : p.moedas, vela: d.vela === true }; // foto de antes da 0.7.0 não tem moedas
   if (d.torre === true && !solta) foto.torre = true;
   for (const c of CLASSES) {
@@ -475,6 +483,28 @@ export function comprarLugar() {
   salvar();
   return true;
 }
+// ---- a nossa torre ----
+// O dia corrente no relógio do aparelho, em número: vira à meia-noite de quem joga.
+export function hoje(agora = new Date()) { return Math.floor((agora.getTime() - agora.getTimezoneOffset() * 60000) / 86400000); }
+export function erguerTorre() {
+  if (jogo.torre !== 'caida' || !pagar(TORRE_NOSSA.preco)) return false;
+  jogo.torre = 'nossa'; jogo.guarda = hoje();
+  salvar();
+  return true;
+}
+// O que há a recolher, { xp, moedas }; zero antes de virar o primeiro dia.
+export function rendeTorre() {
+  const dias = jogo.torre === 'nossa' ? Math.max(0, Math.min(TORRE_NOSSA.dias, hoje() - jogo.guarda)) : 0;
+  return { xp: dias * TORRE_NOSSA.xp, moedas: dias * TORRE_NOSSA.moedas };
+}
+export function recolherTorre() {
+  const ganho = rendeTorre();
+  if (!ganho.xp) return null;
+  jogo.guarda = hoje();
+  premiar(ganho);
+  salvar();
+  return ganho;
+}
 export function comprarPocao(id) {
   if (!Object.hasOwn(POCAO, id) || jogo.pocoes[id] >= maxDe(id) || !pagar(PRECO.pocao[id])) return false;
   jogo.pocoes[id] += 1;
@@ -582,42 +612,49 @@ function premiar({ xp, moedas }) {
   for (const c of jogo.grupo) ganharXp(c, xp);
   jogo.moedas = Math.min(999999, jogo.moedas + moedas);
 }
-const naLista = () => Object.keys(LISTA).filter((id) => jogo.etapa >= (LISTA[id].etapa ?? 0));
-// As três da taverna. Só completa o que falta: a troca é ao receber.
-export function quadro() {
-  const { quadro: q } = jogo.missoes, faltam = NO_QUADRO - q.length;
-  if (faltam > 0) { q.push(...naLista().filter((id) => !q.includes(id)).slice(0, faltam)); salvar(); }
+const naLista = (cidade) => Object.keys(LISTA).filter((id) => cidadeDaLista(id) === cidade && jogo.etapa >= (LISTA[id].etapa ?? 0));
+// A Lista de Missões de cada cidade, { quadro, ativa }: aceita-se uma em cada.
+export const listaDe = (cidade) => (cidade === 'vila' ? jogo.missoes : (jogo.missoes[cidade] ??= { quadro: [], ativa: null }));
+const listas = () => Object.keys(CIDADES).filter((c) => c === 'vila' || jogo.missoes[c]).map(listaDe);
+// As três do quadro. Só completa o que falta: a troca é ao receber.
+export function quadro(cidade = 'vila') {
+  const { quadro: q } = listaDe(cidade), faltam = NO_QUADRO - q.length;
+  if (faltam > 0) { q.push(...naLista(cidade).filter((id) => !q.includes(id)).slice(0, faltam)); salvar(); }
   return q;
 }
 export function aceitar(id) {
-  if (jogo.missoes.ativa || !quadro().includes(id)) return false;
-  jogo.missoes.ativa = { id, p: {} };
+  const cidade = cidadeDaLista(id), m = listaDe(cidade);
+  if (m.ativa || !quadro(cidade).includes(id)) return false;
+  m.ativa = { id, p: {} };
   salvar();
   return true;
 }
-export function desistir() {
-  if (!jogo.missoes.ativa) return false;
-  jogo.missoes.ativa = null;
+export function desistir(cidade = 'vila') {
+  const m = listaDe(cidade);
+  if (!m.ativa) return false;
+  m.ativa = null;
   salvar();
   return true;
 }
-// Recebe a da taverna já cumprida; no lugar dela entra uma que não estava no quadro.
-export function receber() {
-  const m = jogo.missoes, a = m.ativa;
+// Recebe a da lista já cumprida; no lugar dela entra uma que não estava no quadro.
+export function receber(cidade = 'vila') {
+  const m = listaDe(cidade), a = m.ativa;
   if (!a || !cumprida(LISTA[a.id], a.p)) return false;
-  const fora = naLista().filter((id) => !m.quadro.includes(id));
+  const fora = naLista(cidade).filter((id) => !m.quadro.includes(id));
   if (fora.length) m.quadro[m.quadro.indexOf(a.id)] = fora[Math.floor(Math.random() * fora.length)];
   m.ativa = null;
   premiar(LISTA[a.id]);
   salvar();
   return true;
 }
+const cidadeDe = (quem) => Object.keys(CIDADES).find((c) => CIDADES[c].moradores[quem]);
+const tomada = (quem) => { const c = cidadeDe(quem); return !!c && bandosEm(c).length > 0; }; // com a cidade tomada, ninguém dela pede nada
 // O que este morador tem a tratar agora: { id, tipo: 'entrega' | 'passo' | 'pede', falas }, ou null.
 export function missaoCom(quem) {
   const achados = Object.entries(MISSOES).flatMap(([id, m]) => {
     const s = jogo.missoes.pessoas[id];
     if (s?.feita) return [];
-    if (!s) return m.quem === quem && jogo.brasas >= m.brasas ? [{ id, tipo: 'pede', falas: m.pede }] : [];
+    if (!s) return m.quem === quem && jogo.brasas >= m.brasas && !tomada(quem) ? [{ id, tipo: 'pede', falas: m.pede }] : [];
     if (m.quem === quem && cumprida(m, s.p)) return [{ id, tipo: 'entrega', falas: m.entrega }];
     const passo = m.passos?.[s.p.passo ?? 0];
     return passo?.[0] === quem ? [{ id, tipo: 'passo', falas: passo[1] }] : [];
@@ -638,15 +675,16 @@ export function tratar({ id, tipo }) {
   salvar();
   return tipo === 'entrega' ? { xp: m.xp, moedas: m.moedas } : null;
 }
-// As que estão em curso: [{ nome, feito, total }], a da taverna primeiro.
-export function emCurso() {
-  const { ativa, pessoas } = jogo.missoes, ver = (m, p) => ({ nome: m.nome, feito: feitoDe(m, p), total: totalDe(m) });
-  return [...(ativa ? [ver(LISTA[ativa.id], ativa.p)] : []), ...Object.entries(pessoas).filter(([, s]) => !s.feita).map(([id, s]) => ver(MISSOES[id], s.p))];
+// As que estão em curso: [{ nome, feito, total }], as das listas primeiro. Com `cidade`, as dela vêm antes das outras.
+export function emCurso(cidade) {
+  const ver = (m, p, de) => ({ nome: m.nome, feito: feitoDe(m, p), total: totalDe(m), de });
+  const todas = [...listas().flatMap(({ ativa: a }) => (a ? [ver(LISTA[a.id], a.p, cidadeDaLista(a.id))] : [])),
+    ...Object.entries(jogo.missoes.pessoas).filter(([, s]) => !s.feita).map(([id, s]) => ver(MISSOES[id], s.p, cidadeDe(MISSOES[id].quem) ?? 'ruinas'))]; // sem casa: a heroína da praça
+  return (cidade ? todas.sort((a, b) => (b.de === cidade) - (a.de === cidade)) : todas).map(({ de, ...m }) => m);
 }
 function contarMissoes(v) {
-  const { ativa, pessoas } = jogo.missoes;
-  if (ativa) ativa.p = somar(LISTA[ativa.id], ativa.p, LISTA[ativa.id].conta(v));
-  for (const [id, s] of Object.entries(pessoas)) if (!s.feita) s.p = somar(MISSOES[id], s.p, MISSOES[id].conta(v));
+  for (const { ativa: a } of listas()) if (a) a.p = somar(LISTA[a.id], a.p, LISTA[a.id].conta(v));
+  for (const [id, s] of Object.entries(jogo.missoes.pessoas)) if (!s.feita) s.p = somar(MISSOES[id], s.p, MISSOES[id].conta(v));
 }
 
 // Abre um baú do mapa, uma vez só. O item já fica guardado, mesmo que o jogador feche antes de a animação acabar.
@@ -686,7 +724,7 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre }, { her
       if (pedra) { ganho.runa = pedra; jogo.runas[pedra] = Math.min(99, jogo.runas[pedra] + 1); }
     }
   }
-  contarMissoes({ solta: !!solta, n: bando ? undefined : jogo.luta?.solta?.n, inimigos: bases ?? [], dePe: herois.length > 0 && herois.every((u) => u.vivo), feitos });
+  contarMissoes({ solta: !!solta, n: bando ? undefined : jogo.luta?.solta?.n, inimigos: bases ?? [], elites: (inimigos ?? []).filter((t) => INIMIGOS[t].elite), dePe: herois.length > 0 && herois.every((u) => u.vivo), feitos });
   // cada um de pé ganha a experiência inteira; quem está caído, nada. Quem sobe de nível fica cheio.
   const lutadores = herois.map((u) => {
     const antes = jogo.xp[u.cls], mais = u.vivo ? xp * (nivelDe(antes) < maior ? 2 : 1) : 0;
