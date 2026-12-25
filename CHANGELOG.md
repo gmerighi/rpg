@@ -2,6 +2,14 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.13.0 (25/12/2026)
+
+- Emboscadas: monstros podem atacar o grupo a qualquer momento no mapa, e eles agem primeiro
+- Monstros soltos mais agressivos, com até três golpes por vez a partir do nível 8
+- Quatro monstros novos na Mina: Orc Guerreiro, Orc Berserker, Golem de Pedra e Golem de Musgo
+- Monstros soltos também na Montanha, na Cidade Arcana e no Vulcão
+- A lista de missões mostra quem pediu e a cidade
+
 ## 0.12.0 (25/12/2026)
 
 - Quatro cidades abertas para visita depois da segunda brasa: Mina, Montanha, Cidade Arcana e Vulcão
