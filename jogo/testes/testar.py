@@ -3875,6 +3875,43 @@ def salvo_08(**k):
 RUINAS_FEITAS = {'pessoas': {k: {'p': {}, 'feita': True} for k in ('ferramentas', 'sono', 'vermelho', 'derruba', 'tonico')}}
 
 
+# Pontos da arte (1280x720) que não são chão: fonte, prédios, água, lava e vãos.
+FORA_DO_CHAO = {
+    'mina': [(650, 437), (260, 420), (450, 200), (840, 270), (1010, 450), (900, 400), (1150, 440), (680, 210), (380, 600), (640, 665), (405, 462), (403, 514)],
+    'montanha': [(665, 395), (390, 330), (600, 260), (830, 230), (950, 380), (600, 500), (750, 500), (575, 330), (300, 450), (430, 590), (1150, 300)],
+    'arcana': [(640, 440), (240, 330), (420, 230), (770, 240), (260, 560), (990, 540), (690, 580), (560, 620), (380, 480), (880, 500), (860, 340), (425, 350), (660, 650)],
+    'vulcao': [(450, 460), (430, 260), (750, 300), (930, 380), (300, 390), (680, 560), (120, 520), (1200, 520), (400, 640), (1030, 560), (538, 530)],
+}
+# Onde cada cidade é desenhada por cima para a foto, só no teste.
+DESENHAR_CHAO = """() => { const s = cena('Cidade'), k = s.cfg.escala, g = s.add.graphics().setDepth(9000), pt = (p) => p.map(([x, y]) => ({ x: x * k, y: y * k }));
+  g.fillStyle(0x00ff00, 0.28).fillPoints(pt(s.cfg.chao), true).lineStyle(3, 0x00ff00).strokePoints(pt(s.cfg.chao), true);
+  for (const b of s.cfg.buracos) g.fillStyle(0xff0000, 0.45).fillPoints(pt(b), true);
+  const c = s.cameras.main; c.stopFollow(); c.removeBounds(); c.setZoom(1 / k).centerOn(640 * k, 360 * k);
+  for (const o of s.children.list) if (o.scrollFactorX === 0) o.setVisible(false); return 0; }"""
+
+
+def cidade_chao(p, pasta, cidade):
+    """Uma cidade nova: o grupo cabe na entrada, todo morador está no chão e se chega a ele a pé, a fonte e os prédios não são chão e a forja
+    está apagada."""
+    t = Tela(p, pasta, salvo_08(brasas=2, etapa=16))
+    t.pg.evaluate("c => { jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: c }), 80); }", cidade)
+    t.cena('Cidade')
+    t.pg.wait_for_timeout(600)
+    t.foto(f'chao-{cidade}-entrada')
+    assert t.pg.evaluate("c => !!cena('Cidade').children.list.find((o) => o.texture?.key === `cidade-${c}-forja-apagada`)", cidade)
+    r = t.pg.evaluate("""(fora) => { const s = cena('Cidade'), k = s.cfg.escala, de = s.cfg.inicio.map((v) => v * k), e = s.passeio;
+      const longe = Object.entries(s.cfg.moradores).map(([quem, [mx, my]]) => {
+        const x = mx * k, y = my * k, u = s.caminho(x, y).at(-1);
+        return [quem, s.livre(x, y), u ? Math.round(Math.hypot(u.x - x, u.y - y)) : 9999]; }).filter(([, chao, d]) => !chao || d > 20);
+      return { longe, soltos: [e.lider, ...e.seguindo].filter((u) => !s.livre(u.spr.x, u.spr.y)).length, inicio: s.livre(...de), quantos: e.seguindo.length, amontoados: e.rastro[0].x === de[0] && e.rastro[0].y === de[1],
+        dentro: fora.filter(([x, y]) => s.livre(x * k, y * k)) }; }""", FORA_DO_CHAO[cidade])
+    assert r == {'longe': [], 'soltos': 0, 'inicio': True, 'quantos': 3, 'amontoados': False, 'dentro': []}, r
+    t.pg.evaluate(DESENHAR_CHAO)
+    t.pg.wait_for_timeout(200)
+    t.foto(f'chao-{cidade}')
+    t.fechar()
+
+
 def ruinas_cidade(p, pasta, quem=('estalajadeiro', 'ferreira'), brasas=1):
     """A cidade das Ruínas: entra-se pelo desenho no mapa; noite e forja fria até a segunda brasa; cada morador atende e devolve à mesma cidade."""
     t = Tela(p, pasta, salvo_08(brasas=brasas, etapa=9 if brasas == 1 else 16, missoes=RUINAS_FEITAS))  # sem missão a pedir, a loja abre direto
@@ -6096,6 +6133,7 @@ PARTES = {
     'c-progresso': c_progresso, 'c-seta': c_seta, 'c-melhor': c_melhor, 'c-instalar': c_instalar, 'c-volumes': c_volumes,
     'cidade': cidade, 'cidade-2': partial(cidade, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
+    **{f'cidade-chao-{c}': partial(cidade_chao, cidade=c) for c in FORA_DO_CHAO},
     'cidade-vida': cidade_vida, 'cidade-vida-ruinas': partial(cidade_vida, cidade='ruinas'), 'cidade-vida-toque': cidade_vida_toque,
     'cidade-entradas': cidade_entradas, 'cidade-celular': cidade_celular, 'lojas': lojas, 'pocao-fora': pocao_fora,
     'recursos': recursos, 'roupa': roupa,

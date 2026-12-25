@@ -78,6 +78,41 @@ def cidade_ruinas():
     acesa.save(D / 'cenarios/cidade-ruinas-forja-acesa.webp', quality=86, method=4)
 
 
+def cidade_nova(nome, nivel, escala, caixa, fogos, topo=None):
+    """Uma das cidades abertas depois das Ruínas, no tamanho do mundo (a arte em 1280x720 vezes `escala`, como em CIDADES), e o recorte
+    da forja sem o fogo, que a cobre até a brasa dela. `caixa`, `fogos` (elipses sobre os fornos) e `topo`
+    (a chama da chaminé, que vira fumaça em vez de carvão) são medidos em 1280x720; o canto da caixa vezes `escala` é o `forja.em`."""
+    im = Image.open(next((R / 'artes/cidades').glob(f'cidade-{nivel}-*.jpeg'))).convert('RGB')
+    im = im.resize((round(1280 * escala), round(720 * escala)), Image.LANCZOS)
+    im.save(D / f'cenarios/cidade-{nome}.webp', quality=80, method=4)
+    x, y = caixa[0] * escala, caixa[1] * escala
+    pedaco = im.crop(tuple(round(v * escala) for v in caixa))
+    frio = ImageEnhance.Brightness(ImageEnhance.Color(pedaco).enhance(0.45)).enhance(0.62)
+    px, novo = pedaco.load(), frio.load()
+    for j in range(pedaco.height):
+        for i in range(pedaco.width):
+            r, g, b = px[i, j]
+            no_topo = topo and topo[0] * escala <= x + i <= topo[2] * escala and topo[1] * escala <= y + j <= topo[3] * escala
+            # só a chama e a brasa viram carvão: o chão clareado por elas apenas perde a cor
+            if r > 150 and (r - b > 130 or (g < 120 and r - b > 55) or (no_topo and r - b > 40) or (r > 230 and g > 185 and r - b > 35)):
+                c = (78 if no_topo else 22) + (r + g + b) // 40
+                novo[i, j] = (c + 4, c, c)
+    alfa = Image.new('L', pedaco.size, 0)
+    for f in fogos + ([topo] if topo else []):
+        ImageDraw.Draw(alfa).ellipse((f[0] * escala - x, f[1] * escala - y, f[2] * escala - x, f[3] * escala - y), fill=255)
+    frio.putalpha(alfa.filter(ImageFilter.GaussianBlur(6)))
+    frio.save(D / f'cenarios/cidade-{nome}-forja-apagada.webp', quality=86, method=4)
+
+
+# nome, número da arte, escala, caixa do recorte e os fogos dentro dela
+CIDADES_NOVAS = (
+    ('mina', 3, 1.5, (790, 220, 900, 360), [(800, 232, 884, 348)]),
+    ('montanha', 4, 2, (515, 140, 580, 320), [(518, 256, 566, 318)], (536, 150, 570, 184)),
+    ('arcana', 5, 1.7, (141, 212, 306, 408), [(140, 352, 184, 402), (236, 336, 304, 404)], (158, 216, 196, 246)),
+    ('vulcao', 6, 2, (435, 468, 510, 530), [(442, 472, 506, 524)]),
+)
+
+
 def recorte(origem, nome, x, y, espelhar, larg=800):
     """Um pedaço de `larg` x 9/16 do campo (medidas na tela de 1280x720), ampliado: outro ponto do mesmo lugar."""
     im = Image.open(origem).convert('RGB')
@@ -103,6 +138,8 @@ def ruinas():
 def tarefas():
     yield from ruinas()
     yield (cidade_ruinas,)
+    for c in CIDADES_NOVAS:
+        yield cidade_nova, *c
     for c in HEROIS:
         # as poses dos heróis saem de recortar_roupas.py, em peças
         yield salvar, S / f'armas/{c}-nivel-01.png', f'itens/arma-{c}-1'
