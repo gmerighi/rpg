@@ -2,6 +2,29 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.10.0 (25/12/2026)
+
+- Heroína nova: a Sacerdotisa, que cura o grupo e ergue quem caiu
+- Monte o grupo com 1 a 4 heróis na taverna
+- Lugares extras contra chefes, à venda na tenda da vila
+- A cidade das Ruínas foi invadida: vença os três bandos para libertar a praça
+- Torre de arco na ponte, com luta tática para derrubá-la
+- Runas: até três pedras por arma, com golpe rúnico animado
+- Inimigos de elite, mais fortes e com pedras para as runas
+- Níveis liberados até o 30
+- Cada herói tem a própria XP, e quem cai na luta não ganha
+- Menu de magias na luta, com até cinco por herói
+- O Mago ganha duas magias que protegem e fortalecem o grupo
+- Magias de apoio duram alguns turnos, mesmo depois da luta
+- As magias que já existiam gastam duas ações
+- Magias batem mais forte
+- Monstros com 25% mais vida
+- Elixir do grupo e Brasa da vida, à venda nas tendas
+- Cada poção mostra o que faz
+- Montanhas novas no mapa
+- Baú esquecido no fim da luta se abre sozinho
+- Corrigida a tela cortada ao voltar para o jogo no iPhone
+
 ## 0.9.0 (25/12/2026)
 
 - Duas ações por vez para cada herói, e três a partir do nível 10

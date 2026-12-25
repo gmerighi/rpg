@@ -36,7 +36,7 @@ export function mostrarSeguinte(scene, sinais, e, golpe, antes, x) {
   if (!golpe) return;
   const largo = e.previsto?.visible ? e.previsto.width : 0, ao = x + 192 + largo, cabe = ao + 100 < 1194;
   const x0 = cabe ? ao : x + 66, y = cabe ? e.casa.y - 50 : e.aviso.y + e.aviso.height / 2 + 15;
-  sinais.por(golpe.id === 'chicote' && e.tex === 'blue-slime' ? 'chicote-azul' : golpe.id, x0 + 18, y, 34);
+  sinais.por(golpe.id === 'chicote' && (e.base ?? e.tex) === 'blue-slime' ? 'chicote-azul' : golpe.id, x0 + 18, y, 34);
   if (!mira) return;
   const dano = danoPrevisto(e, golpe, livres.length, antes), soma = dano + (antes.alvo === golpe.alvo ? danoPrevisto(e, antes, livres.length) : 0), cor = soma >= golpe.alvo.vida ? '#ff5a4a' : COR.osso;
   e.rosto2.setPosition(x0 + 53, y).setTexture(`retrato-${golpe.alvo.cls}`).setDisplaySize(32, 32);

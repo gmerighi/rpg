@@ -1,5 +1,8 @@
 // Mede a dificuldade: roda a lógica real de turnos.js e tatico.js sem tela, com a camada visual (interface.js e combate.js) trocada
-// por funções vazias. Uso: node jogo/testes/medir.mjs [lutas por caso] [começo do nome do caso]
+// por funções vazias. Uso: node jogo/testes/medir.mjs [lutas por caso] [começo do nome do caso] [facil|padrao|dificil]
+// GRUPO=warrior,mage muda quem está em campo (sem isto, os primeiros da lista de classes).
+// ELITE=1 troca um monstro de cada luta por turnos pelo elite dele; ELITE=0 mede sem, com os mesmos casos (inclui as "Solta").
+// RUNAS=gelo,gelo,gelo põe essas pedras na arma de todos.
 import { registerHooks } from 'node:module';
 
 const N = Number(process.argv[2]) || 150;
@@ -13,7 +16,7 @@ const spr = (x, y) => new Proxy({ x, y }, { get: (o, k) => (k in o ? o[k] : q) }
 export const criarHeroi = (s, cls, x, y, alt = 1) => ({ cls, heroi: true, vivo: true, spr: spr(x, y), alt });
 export const criarInimigo = (s, tex, x, y, alt = 1) => ({ tex, heroi: false, vivo: true, spr: spr(x, y), alt });
 export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
-export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d * (1 - (u.barreira ?? 0)))); u.vivo = u.vida > 0; };
+export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d * (1 - (u.barreira ?? 0)))); u.vivo = u.vida > 0; u.estrutura?.(); };
 export const pararRespiro = q, sumir = q;
 export const numero = q, auraDeItem = q, PROJETEIS = q;
 export const posar = q;
@@ -49,22 +52,30 @@ registerHooks({ resolve(alvo, ctx, prox) {
 const { Turnos } = await import('../js/cenas/turnos.js');
 const { Tatico } = await import('../js/cenas/tatico.js');
 const { jogo } = await import('../js/progresso.js');
-const { CLASSES, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, INIMIGOS, LUTAS, lutaSolta, ataquesDe } = await import('../js/dados.js');
+const { CLASSES, NO_CAMPO, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, INIMIGOS, LUTAS, lutaSolta, ataquesDe, daTempo, ETAPAS } = await import('../js/dados.js');
 const { ITENS, LUGARES_EM_USO } = await import('../js/itens.js');
+const { CIDADES } = await import('../js/cidades.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });
+const elites = process.env.ELITE === '1' ? await import('../js/elites.js') : null;
+const { sorteio } = await import('../js/progresso.js');
+sorteio.elite = () => 1; // o elite entra só por ELITE=1
+const { runicoPronto } = await import('../js/runas.js');
 
 // `roupas`: o que cada herói veste, as mãos incluídas; sem ele, só as armas iniciais (e a espada de aço, se `espada`).
 const comum = (id) => ({ id, r: 'comum' });
-const INICIAL = { warrior: { arma: comum('espada-gasta') }, mage: { arma: comum('cajado-galho') }, rogue: { arma: comum('arco-simples'), apoio: comum('adaga-gasta') }, dwarf: { arma: comum('martelo-pedra') } };
+const INICIAL = { warrior: { arma: comum('espada-gasta') }, mage: { arma: comum('cajado-galho') }, rogue: { arma: comum('arco-simples'), apoio: comum('adaga-gasta') }, dwarf: { arma: comum('martelo-pedra') }, priestess: { arma: comum('cetro-ferro') } };
+// quem vai a campo: os quatro de hoje, ou GRUPO=warrior,rogue,dwarf,priestess
+const EM_CAMPO = process.env.GRUPO?.split(',') ?? CLASSES.slice(0, 4);
 const montar = (etapa, xp, espada, roupas) => {
-  Object.assign(jogo, { grupo: [...CLASSES], etapa, xp, abates: {}, vida: {}, mp: {}, moedas: 100 }); // cada luta medida começa cheia, com o que roubar
+  Object.assign(jogo, { liberados: [...CLASSES], grupo: [...EM_CAMPO], efeitos: {}, etapa, xp: Object.fromEntries(CLASSES.map((c) => [c, xp])), abates: {}, vida: {}, mp: {}, moedas: 100 }); // cada luta medida começa cheia, com o que roubar
   for (const c of CLASSES) jogo.veste[c] = roupas?.[c] ?? { ...INICIAL[c] };
   if (espada && !roupas) jogo.veste.warrior.arma = comum('espada-aco');
+  if (process.env.RUNAS) for (const c of CLASSES) jogo.veste[c] = { ...jogo.veste[c], arma: { ...jogo.veste[c].arma, runas: process.env.RUNAS.split(',') } };
   jogo.vela = !!process.env.VELA; // com a vela da Coveira acesa
-  if (process.env.ARMAS) [['warrior', 'espada-ruinas'], ['mage', 'cajado-jade'], ['rogue', 'arco-negro'], ['dwarf', 'martelo-entalhado']].forEach(([c, id]) => { jogo.veste[c] = { ...jogo.veste[c], arma: { ...comum(id), m: +process.env.ARMAS } }; }); // as da Ferreira, com tantas melhorias
+  if (process.env.ARMAS) [['warrior', 'espada-ruinas'], ['mage', 'cajado-jade'], ['rogue', 'arco-negro'], ['dwarf', 'martelo-entalhado'], ['priestess', 'cetro-sol']].forEach(([c, id]) => { jogo.veste[c] = { ...jogo.veste[c], arma: { ...comum(id), m: +process.env.ARMAS } }; }); // as da Ferreira, com tantas melhorias
 };
 // Para cada lugar do corpo, a peça de maior valor entre os conjuntos dados. Nas mãos, a arma nível 5 de sempre (e a adaga de aço do Ladino).
-const MELHOR = { warrior: ['espada-aco'], mage: ['cajado-cristal'], rogue: ['arco-reforcado', 'adaga-aco'], dwarf: ['martelo-ferro'] };
+const MELHOR = { warrior: ['espada-aco'], mage: ['cajado-cristal'], rogue: ['arco-reforcado', 'adaga-aco'], dwarf: ['martelo-ferro'], priestess: ['cetro-bronze'] };
 const nasMaos = (r, [arma, apoio]) => ({ arma: { id: arma, r }, ...(apoio && { apoio: { id: apoio, r } }) });
 const traje = (r, conjuntos, maos = MELHOR) => Object.fromEntries(CLASSES.map((c) => [c, { ...Object.fromEntries(LUGARES_EM_USO.filter((l) => !['arma', 'apoio'].includes(l)).flatMap((l) => {
   const [id] = Object.keys(ITENS).filter((k) => ITENS[k].de === c && ITENS[k].lugar === l && conjuntos.includes(ITENS[k].n)).sort((a, b) => ITENS[b].v - ITENS[a].v);
@@ -72,33 +83,54 @@ const traje = (r, conjuntos, maos = MELHOR) => Object.fromEntries(CLASSES.map((c
 })), ...nasMaos(r, maos[c]) }]));
 // As três formas de ocupar as mãos (o Ladino é sempre arco e adaga; o Mago não leva duas armas, e sim varinha e orbe).
 const MAOS = {
-  escudo: { warrior: ['espada-aco', 'warrior-escudo-10'], mage: ['varinha-cristal', 'mage-escudo-10'], rogue: MELHOR.rogue, dwarf: ['martelo-ferro', 'dwarf-escudo-10'] },
-  'duas armas': { warrior: ['espada-aco', 'espada-aco'], mage: ['varinha-cristal', 'orbe'], rogue: MELHOR.rogue, dwarf: ['martelo-ferro', 'martelo-ferro'] },
-  'duas maos': { warrior: ['espadao'], mage: ['cajado-cristal'], rogue: MELHOR.rogue, dwarf: ['martelo-guerra'] },
+  escudo: { warrior: ['espada-aco', 'warrior-escudo-10'], mage: ['varinha-cristal', 'mage-escudo-10'], rogue: MELHOR.rogue, dwarf: ['martelo-ferro', 'dwarf-escudo-10'], priestess: MELHOR.priestess },
+  'duas armas': { warrior: ['espada-aco', 'espada-aco'], mage: ['varinha-cristal', 'orbe'], rogue: MELHOR.rogue, dwarf: ['martelo-ferro', 'martelo-ferro'], priestess: MELHOR.priestess },
+  'duas maos': { warrior: ['espadao'], mage: ['cajado-cristal'], rogue: MELHOR.rogue, dwarf: ['martelo-guerra'], priestess: MELHOR.priestess },
 };
 
 // atento, por turnos: interrompe martelo, fusão e engolido, defende-se do golpe pesado, confunde quem mira o mais fraco e foca um por vez.
 // atento: usa habilidades e foca o mais fraco. distraído: só ataca, em alvo qualquer, e não sai do fogo.
+// A Sacerdotisa, na ordem: levanta quem caiu, cura o mais ferido (todos, com a Bênção), e devolve MP a quem está sem. Devolve [magia, alvo].
+function curar(s, u) {
+  if (u.cls !== 'priestess') return null;
+  const de = (id) => u.apoios.find((a) => a.id === id && u.mp >= a.custo && daTempo(u, a)), vivos = s.vivos(true).filter((h) => !h.preso);
+  const caido = s.todos.find((h) => h.heroi && !h.vivo);
+  if (de('levantar') && caido && !s.levantou) return [de('levantar'), caido];
+  if (de('bencao') && vivos.filter((h) => h.vida < h.max * 0.6 && !h.efeitos.bencao).length > 2) return [de('bencao')];
+  const ferido = vivos.filter((h) => h.vida < h.max * 0.65 && !h.efeitos.cura).sort((a, b) => a.vida / a.max - b.vida / b.max)[0];
+  if (de('cura') && ferido) return [de('cura'), ferido];
+  const seco = vivos.find((h) => h !== u && h.mp < h.mpMax * 0.3 && !h.efeitos.fonte);
+  return de('fonte') && seco ? [de('fonte'), seco] : null;
+}
+// Se a habilidade rende mais que os ataques comuns que ela custa, acertando `n`: com duas ações, a de um alvo só perde para atacar duas vezes.
+const vale = (hab, n, mult = hab.mult) => (hab.acoes ?? 1) === 1 || mult * (hab.golpes ?? 1) * (hab.todos || hab.tatico ? n : 1) + (hab.volta ?? 0) * (n - 1) > hab.acoes || !!process.env.SEMPRE; // SEMPRE: o robô antigo, que usa a habilidade sempre que pode
 async function turnos(atento, apoio, solta = null) {
   const s = new Turnos();
   let vezes = 0;
   s.menu = () => {
     const v = s.vivos(false).sort((a, b) => a.vida - b.vida), u = s.ativo;
     if (u.cargas === u.cargasMax) vezes += 1;
-    const lista = ataquesDe(u.cls), tem = u.mp >= HEROIS[u.cls].hab.custo;
+    const lista = ataquesDe(u.cls), hab = HEROIS[u.cls].hab, tem = !!hab && u.mp >= hab.custo && daTempo(u, hab);
+    if (u.runico && runicoPronto(u.carga)) { s.mirarRunico(); s.aoEscolher?.(v[0]); return; }
     if (atento) {
       const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((['martelo', 'montante'].includes(e.golpe?.id) && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
       const armado = v.find((e) => aberta(e, 'base') && e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme), urgente = nucleo ?? armado;
       const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'montante', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
       if (!urgente && u.cargas === 1 && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
-      if (!urgente && apoio && u.apoios.length) { // Muralha com três golpes à vista; Provocar quando um amigo fraco está na mira e o Guerreiro aguenta
+      const cura = apoio && !urgente && curar(s, u);
+      if (cura) { s.apoiar(...cura); return; }
+      if (!urgente && apoio && u.cls === 'mage') { // Manto contra dois ou mais monstros, depois a Fúria
+        const a = v.length > 1 && ['manto', 'furia'].map((id) => u.apoios.find((x) => x.id === id)).find((x) => x && u.mp >= x.custo && daTempo(u, x) && !u.efeitos[x.id]);
+        if (a) { s.apoiar(a); return; }
+      }
+      if (!urgente && apoio && u.cls === 'warrior' && u.apoios.length) { // Muralha com três golpes à vista; Provocar quando um amigo fraco está na mira e o Guerreiro aguenta
         const [muralha, provocar] = u.apoios, mirados = v.filter((e) => e.golpe?.alvo && e.golpe.alvo !== u);
-        const a = provocar && u.mp >= provocar.custo && u.vida > u.max * 0.6 && mirados.some((e) => e.golpe.alvo.vida < e.golpe.alvo.max * 0.4) ? provocar : u.mp >= muralha.custo && !u.armadura && v.length > 1 ? muralha : null;
+        const a = provocar && u.mp >= provocar.custo && daTempo(u, provocar) && u.vida > u.max * 0.6 && mirados.some((e) => e.golpe.alvo.vida < e.golpe.alvo.max * 0.4) ? provocar : u.mp >= muralha.custo && daTempo(u, muralha) && !u.armadura && v.length > 1 ? muralha : null;
         if (a) { s.apoiar(a); return; }
       }
       if (!urgente && u.cls === 'mage' && tem && v.length > 1) { s.mirar(HEROIS.mage.hab); return; }
       const alvo = urgente ?? v[0], ordem = urgente ? [nucleo ? 'nucleo' : 'base'] : alvo.escudo ? ['base', 'nucleo', 'cabeca'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
-      s.mirar(tem && u.cls !== 'mage' ? HEROIS[u.cls].hab : lista.at(-1));
+      s.mirar(tem && u.cls !== 'mage' && vale(hab, v.length) ? hab : lista.at(-1));
       s.aoEscolher(alvo);
       s.escolherParte(ordem.find((p) => aberta(alvo, p)) ?? 'nucleo');
       return;
@@ -107,28 +139,39 @@ async function turnos(atento, apoio, solta = null) {
     s.aoEscolher?.(Phaser.Utils.Array.GetRandom(v));
     s.escolherParte?.(Phaser.Utils.Array.GetRandom(Object.keys(PARTES).filter((p) => !s.alvo.fechadas.has(p) || s.alvo.fechadas.size === 3)));
   };
+  // com elite, a luta da história é trocada só enquanto a cena é montada
+  const etapa = ETAPAS[jogo.etapa], luta = etapa.luta;
+  if (elites) { if (solta) solta = elites.lutaComElite(solta); else etapa.luta = elites.lutaComElite(luta); }
   s.create({ solta });
   while (!s.fim) await respiro();
-  return [s, vezes / 4];
+  return [s, vezes / s.herois.length];
 }
 // `apoio`: o Guerreiro protege quando não tem em quem bater, e provoca quando um amigo está fraco e ele aguenta.
-async function tatico(atento, apoio = atento) {
+async function tatico(atento, apoio = atento, chefe) {
   const s = new Tatico();
-  s.create();
+  s.create({ chefe });
   const d = (n, e) => { let m = 99; for (let i = 0; i < e.tam; i++) for (let j = 0; j < e.tam; j++) m = Math.min(m, Math.abs(n.c - e.c - i) + Math.abs(n.r - e.r - j)); return m; };
   while (!s.fim) {
     await respiro();
     if (s.ocupado || s.fim) continue;
     const h = s.sel;
-    if (h && apoio && h.apoios.length) {
+    if (h?.runico && runicoPronto(h.carga) && !s.mira) { s.mirarRunico(); if (s.mira?.runico) s.runico(h, s.alvos[0]); continue; }
+    const cura = h && apoio && curar(s, h);
+    if (cura) { s.mirarApoio(cura[0]); if (s.mira?.um) s.tocarMira(cura[1].c, cura[1].r); else if (s.mira) s.confirmar(); continue; } // a Bênção pede a confirmação
+    if (h && apoio && h.cls === 'mage' && !s.naMarca(h.c, h.r)) {
+      const a = ['manto', 'furia'].map((id) => h.apoios.find((x) => x.id === id)).find((x) => x && s.podeApoio(h, x) && !h.efeitos[x.id]);
+      if (a) { s.mirarApoio(a); s.confirmar(); continue; }
+    }
+    if (h && apoio && h.cls === 'warrior' && h.apoios.length) {
       const [muralha, provocar] = h.apoios, fraco = s.vivos(true).some((x) => x !== h && x.vida < x.max * 0.45);
       const livre = s.moveu && !s.alvos.length;
       const a = s.podeApoio(h, provocar) && h.vida > h.max * 0.5 && (fraco || (livre && h.armadura)) ? provocar : s.podeApoio(h, muralha) && livre ? muralha : null;
       if (a) { s.mirarApoio(a); s.confirmar(); continue; }
     }
     if (h && atento && s.podeHab(h) && !(s.naMarca(h.c, h.r) && !s.moveu)) { // usa a habilidade se não pegar nenhum amigo
-      if (!HEROIS[h.cls].hab.tatico) { s.mirarHab(); s.usarHab([s.alvos[0]]); continue; }
-      const bom = s.centros(h).find((p) => { const a = s.naArea(h, p); return a.some((o) => !o.heroi) && a.every((o) => !o.heroi); });
+      const hab = HEROIS[h.cls].hab;
+      if (!hab.tatico && vale(hab, 1)) { s.mirarHab(); s.usarHab([s.alvos[0]]); continue; }
+      const bom = hab.tatico && s.centros(h).find((p) => { const a = s.naArea(h, p); return a.some((o) => !o.heroi) && a.every((o) => !o.heroi) && vale(hab, a.length, hab.tatico.mult); });
       if (bom) { s.mirarHab(); s.mira.centro = bom; s.confirmar(); continue; }
     }
     if (!h) { const x = s.vivos(true).find((u) => !u.agiu); if (x) s.tocar(x.c, x.r); continue; }
@@ -144,7 +187,19 @@ async function tatico(atento, apoio = atento) {
 jogo.dificuldade = process.argv[4] ?? 'facil'; // facil, padrao ou dificil
 if (process.env.FORCA) [DIFICULDADES[jogo.dificuldade].vida, DIFICULDADES[jogo.dificuldade].atk] = process.env.FORCA.split(',').map(Number); // para experimentar números
 if (process.env.LUTA) { const [i, vida, atk] = process.env.LUTA.split(',').map(Number); Object.assign(LUTAS[i], { vida, atk }); } // idem, numa luta só: índice em LUTAS, vida, atk
+if (process.env.HIST) { const [de, vida, atk] = process.env.HIST.split(',').map(Number); for (const l of LUTAS.slice(de)) Object.assign(l, { vida: l.vida * vida, atk: l.atk * atk }); } // idem, em todas as da história a partir de uma: índice, e os dois fatores
 if (process.env.CHEFE) { const [tex, vida, atk] = process.env.CHEFE.split(','); Object.assign(INIMIGOS[tex], { vida: +vida, atk: +atk }); } // idem, num chefe
+// para comparar o custo em ações: ACOES=1 é como era (tudo 1); ACOES=ataque deixa só as habilidades de ataque em 2
+if (process.env.ACOES) for (const h of Object.values(HEROIS)) {
+  if (process.env.ACOES === '1' && h.hab) delete h.hab.acoes;
+  for (const a of h.apoio ?? []) delete a.acoes;
+}
+// para experimentar a força das habilidades: HAB=warrior,dwarf,rogue,mage,mageNoChefe (multiplicadores)
+if (process.env.HAB) {
+  const [g, a, l, m, c] = process.env.HAB.split(',').map(Number);
+  Object.assign(HEROIS.warrior.hab, { mult: g }); Object.assign(HEROIS.dwarf.hab, { mult: a }); Object.assign(HEROIS.rogue.hab, { mult: l });
+  Object.assign(HEROIS.mage.hab, { mult: m, tatico: { ...HEROIS.mage.hab.tatico, mult: c } });
+}
 const SO = process.argv[3]; // opcional: só os casos cujo nome começa assim
 // floresta: conjunto 5 comum (e a arma nível 5), o que dá para ter depois do Slime Vermelho
 const C5 = traje('comum', [5]), RARO = traje('raro', [5, 10]); // RARO: o que se junta farmando
@@ -153,17 +208,22 @@ const floresta = [4, 5, 6].flatMap((etapa, i) => [4, 5].map((nv) => [`Floresta $
 const NV = (nv) => XP_NIVEL[nv - 1], C5R = traje('raro', [5]);
 const ruinas = [['Ruinas', [8, 9, 10], [6, 7], C5R], ['Templo', [12, 13, 14], [8, 9], RARO]].flatMap(([onde, etapas, niveis, roupa]) => etapas.flatMap((etapa, i) => niveis.map((nv) => [`${onde} ${i + 1} no nível ${nv}`, turnos, etapa, NV(nv), false, roupa])));
 const guardioes = [[6, 11, C5R, 'Duas Maos'], [7, 11, C5R, 'Duas Maos'], [8, 15, RARO, 'Esq Mago'], [9, 15, RARO, 'Esq Mago']].map(([nv, etapa, roupa, quem]) => [`${quem} no nível ${nv}`, tatico, etapa, NV(nv), false, roupa]);
-for (const [nome, f, ...estado] of [...ruinas, ...guardioes, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
+// lutas soltas das regiões depois da vila (os grupos de mapa.json), no nível e com a roupa das da história
+const soltas = process.env.ELITE === undefined ? [] : [['floresta', 4, 4, C5, [['goblin-scout', 'hopper-goblin'], ['goblin-scout', 'hopper-goblin', 'goblin-scout'], ['hopper-goblin', 'goblin-scout', 'hopper-goblin']]],
+  ['ruinas', 8, 6, C5R, [['skeleton-warrior', 'skeleton-warrior'], ['skeleton-warrior', 'temple-guard']]], ['templo', 12, 8, RARO, [['temple-guard', 'temple-guard'], ['skeleton-warrior', 'temple-guard', 'skeleton-warrior']]]]
+  .flatMap(([onde, etapa, nv, roupa, grupos]) => grupos.map((g, i) => [`Solta ${onde} ${i + 1} nv${nv}`, (a, b) => turnos(a, b, lutaSolta(g)), etapa, NV(nv), false, roupa]));
+for (const [nome, f, ...estado] of [...soltas, ...ruinas, ...guardioes, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
+  ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
   ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5], ['Nível 10 Mago raro', tatico, 7, 3400, false, RARO], ['Nível 10 Slime raro', tatico, 3, 3400, false, RARO],
-  ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO]].filter(([n]) => !SO || n.startsWith(SO))) {
+  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO]].filter(([n]) => !SO || n.startsWith(SO))) {
   for (const [modo, atento, apoio] of [['atento', true, true], ['sem apoio', true, false], ['distraído', false, false]]) {
     let v = 0, vida = 0, pe = 0, rod = 0;
     for (let i = 0; i < N; i++) {
       montar(...estado);
-      const [s, r] = await f(atento, apoio), h = s.todos.filter((u) => u.heroi), vivos = h.filter((u) => u.vivo);
+      const [s, r] = await f(atento, apoio, estado[4]), h = s.todos.filter((u) => u.heroi), vivos = h.filter((u) => u.vivo);
       rod += r;
       if (vivos.length) { v++; pe += vivos.length; vida += vivos.reduce((a, u) => a + u.vida, 0) / h.reduce((a, u) => a + u.max, 0); }
     }

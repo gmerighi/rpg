@@ -15,9 +15,9 @@ export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
   if (e.golpes.includes('salto')) return { id: sorte(0.45) ? 'salto' : 'duplo', alvo: fragil() };
   if (e.golpes.includes('escudo')) return !e.escudo && sorte(0.35) ? { id: 'escudo' } : { id: 'espadada', alvo: fragil() }; // com o escudo ainda erguido, ele bate
   if (e.golpes.includes('montante')) return { id: sorte(0.45) ? 'montante' : 'varrida', alvo: fragil() };
-  if (!fundiu) { // fusão e engolir, só entre slimes
+  if (!fundiu && !INIMIGOS[e.tex].elite) { // fusão e engolir, só entre slimes; o elite não se funde
     const ferido = (m) => m.vida <= m.max * GOLPES.fusao.ferido && !m.dentro;
-    const par = ferido(e) && outros.find((m) => m.tex !== e.tex && !INIMIGOS[m.tex].corpo && ferido(m) && m.golpe?.id !== 'fusao');
+    const par = ferido(e) && outros.find((m) => m.tex !== e.tex && !INIMIGOS[m.tex].corpo && !INIMIGOS[m.tex].elite && ferido(m) && m.golpe?.id !== 'fusao');
     if (par) return { id: 'fusao', par };
   }
   const tem = (id) => e.golpes.includes(id);

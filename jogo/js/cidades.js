@@ -56,7 +56,13 @@ export const CIDADES = {
     ],
     inicio: [640, 530], // dentro do portão
     moradores: { coveira: [296, 264], estalajadeiro: [806, 284], boticaria: [348, 540], pedreiro: [1044, 414], ferreira: [852, 562] },
-    mortos: [[560, 340], [720, 420], [420, 330]], // por onde eles andam de noite
+    chega: { quem: 'priestess', em: [470, 300] }, // com a forja acesa, espera na praça até entrar para o grupo (a missão dela em missoes.js)
+    // Na primeira chegada a cidade está tomada: cada bando é uma luta solta, em `em`. Vencidos todos (ou com a forja já acesa), ela fica livre.
+    bandos: [
+      { em: [560, 340], grupo: ['skeleton-warrior', 'skeleton-warrior'] },
+      { em: [720, 420], grupo: ['skeleton-warrior', 'temple-guard'] },
+      { em: [420, 330], grupo: ['skeleton-warrior', 'temple-guard', 'skeleton-warrior'] },
+    ],
     forja: { brasa: 2, em: [1880, 770], acesa: 'cidade-ruinas-forja-acesa' },
   },
 };

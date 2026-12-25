@@ -5,7 +5,7 @@ export const QUADROS = 14, TAXA = 8;
 // `gosma`: ondula o corpo inteiro; `brilho`: cor que pulsa. Medidas para arte de 200 px de altura.
 const JEITO = {
   warrior: { desce: 4.16, peito: 0.029, tomba: 1.56, pano: 2.08 }, mage: { desce: 3.64, peito: 0.023, tomba: 1.82, pano: 4.68, brilho: 'azul' },
-  rogue: { desce: 3.9, peito: 0.026, tomba: 2.21, pano: 2.08 }, dwarf: { desce: 4.42, peito: 0.039, tomba: 1.3, pano: 1.82 },
+  rogue: { desce: 3.9, peito: 0.026, tomba: 2.21, pano: 2.08 }, dwarf: { desce: 4.42, peito: 0.039, tomba: 1.3, pano: 1.82 }, priestess: { desce: 3.64, peito: 0.023, tomba: 1.82, pano: 3.9 },
   'goblin-scout': { desce: 5.72, peito: 0.039, tomba: 3.12, pano: 3.12 }, 'hopper-goblin': { desce: 6.5, peito: 0.039, tomba: 3.38, pano: 2.86 },
   'goblin-mage': { desce: 5.2, peito: 0.036, tomba: 2.6, pano: 5.2, brilho: 'fogo' },
   'skeleton-warrior': { desce: 4.6, peito: 0.012, tomba: 2.9, pano: 2.6 }, 'temple-guard': { desce: 4.2, peito: 0.012, tomba: 2.3, pano: 2.6 },

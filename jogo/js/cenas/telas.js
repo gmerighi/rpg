@@ -1,9 +1,9 @@
 // Telas fora do mapa e das lutas: título, introdução, diálogo e grupo.
 import { VERSAO } from '../versao.js';
 import { ITENS, nomeDe } from '../itens.js';
-import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, ETAPAS, XP_NIVEL, alcanceDe, atributos, nivelDe } from '../dados.js';
+import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, ETAPAS, XP_NIVEL, alcanceDe, atributos, NO_CAMPO } from '../dados.js';
 import { INTRO, CONVERSAS, MORADORES } from '../falas.js';
-import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, salvar, condicao, fimPendente, trazer, retomarLuta } from '../progresso.js';
+import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, salvar, condicao, fimPendente, trazer, retomarLuta, nivelDoHeroi, turmaCompleta } from '../progresso.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
 import { chapa } from '../chapas.js';
@@ -11,18 +11,21 @@ import { abas } from '../pecas.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { parar } from '../partidas.js';
 import { lutaDoMapa } from './mapa.js';
+import { lutaDoBando } from './cidade.js';
 import { versaoNoAr, podeInstalar } from '../aparelho.js';
 import { guardarCopia, escolherCopia } from '../copia.js';
 import { botaoInstalar } from '../instalar.js';
 
-// O fim de cada fase se conta no lugar (cenas/vila.js); no resto, o jogo volta para o mapa assim que o grupo está completo.
-export const aposLuta = () => (jogo.grupo.length < 4 || fimPendente() ? 'Vila' : 'Mapa');
+// O fim de cada fase se conta no lugar (cenas/vila.js); no resto, o jogo volta para o mapa assim que a turma está completa.
+export const aposLuta = () => (!turmaCompleta() || fimPendente() ? 'Vila' : 'Mapa');
 
 // "Continuar" no título: com uma luta interrompida, recomeça-a; sem ela, o de sempre.
 function continuarDeOndeParou(scene) {
   const foto = retomarLuta();
   if (!foto) trocarCena(scene, aposLuta());
+  else if (foto.solta?.cidade) trocarCena(scene, 'Turnos', lutaDoBando(foto.solta.cidade, foto.solta.n, foto.solta.onde));
   else if (foto.solta) trocarCena(scene, 'Turnos', lutaDoMapa(foto.solta.n, foto.solta.grupo));
+  else if (foto.torre) trocarCena(scene, 'Tatico', { chefe: 'torre-arco' });
   else trocarCena(scene, ETAPAS[jogo.etapa].chefe ? 'Tatico' : 'Turnos');
 }
 
@@ -168,22 +171,28 @@ export class Dialogo extends Phaser.Scene {
 // Ficha do grupo.
 export class Grupo extends Phaser.Scene {
   constructor() { super('Grupo'); }
-  create({ de = 'Vila', n: lugar } = {}) {
-    this.volta = { de, n: lugar };
+  create({ de = 'Vila', n: lugar, pagina = 0 } = {}) {
+    this.volta = { de, n: lugar, pagina };
     entrar(this);
     fundo(this, lugarDaEtapa(jogo.etapa).fundo, 0x39426b);
-    const n = nivelDe(jogo.xp);
     texto(this, 60, 60, 'Grupo', 56, { titulo: true, color: COR.ouro }).setOrigin(0, 0.5);
-    const prox = XP_NIVEL[n];
-    texto(this, 640, 60, `Nível ${n}    XP ${jogo.xp}${prox ? `/${prox}` : ''}`, 32);
     botao(this, 1170, 60, 160, 60, 'Voltar', () => trocarCena(this, de, { n: lugar }), { principal: true });
-    jogo.grupo.forEach((c, i) => this.ficha(c, 175 + i * 310, n));
+    // todos os que entraram na história, quatro por página
+    const paginas = Math.ceil(jogo.liberados.length / NO_CAMPO), virar = (p) => this.scene.restart({ de, n: lugar, pagina: p });
+    if (paginas > 1) {
+      botao(this, 520, 60, 110, 60, '‹', () => virar(pagina - 1), { tam: 34 }).ligar(pagina > 0);
+      texto(this, 640, 60, `${pagina + 1}/${paginas}`, 30);
+      botao(this, 760, 60, 110, 60, '›', () => virar(pagina + 1), { tam: 34 }).ligar(pagina < paginas - 1);
+    }
+    jogo.liberados.slice(pagina * NO_CAMPO, (pagina + 1) * NO_CAMPO).forEach((c, i) => this.ficha(c, 175 + i * 310));
   }
-  ficha(c, x, n) {
+  ficha(c, x) {
+    const n = nivelDoHeroi(c), prox = XP_NIVEL[n];
     painel(this, x, 410, 290, 560);
-    const h = this.add.sprite(x, 330, `${c}-idle-1`).setOrigin(0.5, 1).play(`${c}-idle`);
-    h.setScale(170 / h.height);
-    texto(this, x, 358, HEROIS[c].nome, 32, { titulo: true, color: COR.ouro });
+    const h = this.add.sprite(x, 300, `${c}-idle-1`).setOrigin(0.5, 1).play(`${c}-idle`);
+    h.setScale(150 / h.height);
+    texto(this, x, 324, HEROIS[c].nome, 32, { titulo: true, color: jogo.grupo.includes(c) ? COR.ouro : '#9a939f' }); // apagado: fora do grupo
+    texto(this, x, 355, `Nível ${n}    XP ${jogo.xp[c]}${prox ? `/${prox}` : ''}`, 23);
     const at = atributos(c, n, jogo.veste[c]), agora = condicao(c);
     const ataque = at.atkPerto === undefined ? [['Ataque', at.atk]] : [['Arco', at.atk], ['Adaga', at.atkPerto]]; // o Ladino tem os dois
     const linhas = [['Vida', `${agora.vida}/${at.vida}`], ['MP', `${agora.mp}/${at.mp}`], ...ataque, ['Armadura', at.armadura], ['Velocidade', at.vel], ['Alcance', alcanceDe(c, n)]];

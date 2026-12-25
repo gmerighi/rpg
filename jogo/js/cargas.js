@@ -20,3 +20,7 @@ export function desenharCargas(g, x, y, u, r = 6) {
     if (acesa) { g.fillStyle(0xffe08a, 1); losango(r * 0.5); }
   }
 }
+// No botão de uma magia: um losango por ação que ela gasta, só quando é mais de uma.
+export function desenharCusto(g, x, y, acoes) {
+  if (acoes > 1) desenharCargas(g, x, y, { cargas: acoes, cargasMax: acoes }, 4);
+}

@@ -59,6 +59,9 @@ PUNHAL = f'<path d="M0 -25 L7 -14 V6 H15 V13 H5 V24 H-5 V13 H-15 V6 H-7 V-14 Z" 
 ESCUDO = f'<path d="M-18 -16 Q-6 -15 0 -21 Q6 -15 18 -16 V0 Q16 15 0 23 Q-16 15 -18 0 Z" {E}/><path d="M0 -14 V15" stroke="#8a4f1c" stroke-width="4"/>'
 RAIO = f'<path d="M7 -25 L-14 4 H-2 L-7 25 L15 -6 H3 Z" {E}/>'
 ESTRELA = f'<path d="M0 -25 L6 -6 L25 0 L6 6 L0 25 L-6 6 L-25 0 L-6 -6 Z" {E}/>'
+_c = 'M0 12 C-13 4 -15 -5 -8 -9 C-4 -11 -1 -8 0 -5 C1 -8 4 -11 8 -9 C15 -5 13 4 0 12 Z'
+CORACOES = f'<path d="{_c}" transform="translate(-12 8)" {E}/><path d="{_c}" transform="translate(12 8)" {E}/><path d="{_c}" transform="translate(0 -11)" {E}/>'
+CHAMA = f'<path d="M2 -27 C6 -14 20 -8 17 8 Q14 23 0 23 Q-14 23 -17 8 C-17 -2 -9 -4 -9 -14 C-3 -12 1 -18 2 -27 Z" {E}/><path d="M0 -3 V15 M-7 4 H7" stroke="#8a4f1c" stroke-width="5" stroke-linecap="round"/>'
 C = f'fill="url(#cristal)" {T}'
 G = f'fill="url(#metal)" {M}'
 FIO = 'fill="none" stroke-linecap="round" stroke-linejoin="round"'
@@ -76,6 +79,12 @@ POCOES = {
     'pocao-rapidez': pocao('M108 76 V92 C82 104 74 122 74 144 V204 C74 228 96 238 128 238 C160 238 182 228 182 204 V144 C182 122 174 104 148 92 V76 Z', (50, 18), 116, ('#f4ffb0', '#8ee23c', '#2f9a2c', '#0b3a1a'),
         (f'<path d="M80 132 Q48 128 22 96 Q26 124 42 138 Q32 138 24 134 Q32 156 52 162 Q44 164 38 162 Q52 182 82 178 Z M176 132 Q208 128 234 96 Q230 124 214 138 Q224 138 232 134 Q224 156 204 162 Q212 164 218 162 Q204 182 174 178 Z" {G}/>', f'<path d="M92 230 H164 L176 249 H80 Z" {G}/>'),
         f'<path d="M128 2 L146 28 L138 50 H118 L110 28 Z" {C}/><path d="M128 8 V48 M112 28 H144" stroke="#fff" stroke-opacity=".7" stroke-width="3"/>', RAIO, (128, 180)),
+    'elixir-grupo': pocao('M104 80 V96 H70 L36 132 V196 L70 236 H186 L220 196 V132 L186 96 H152 V80 Z', (52, 24), 122, ('#d8fff2', '#3fe3c2', '#138f86', '#053a3f'),
+        (f'<path d="M28 134 L62 98 H86 L52 138 V152 H28 Z M228 134 L194 98 H170 L204 138 V152 H228 Z M28 194 V178 H52 V192 L84 232 H62 Z M228 194 V178 H204 V192 L172 232 H194 Z" {G}/>', f'<path d="M66 230 H190 L198 249 H58 Z" {G}/>'),
+        f'<path d="M128 4 L146 24 L138 50 H118 L110 24 Z M92 20 L108 32 L112 50 H98 Z M164 20 L148 32 L144 50 H158 Z" {C}/><path d="M128 14 V42" stroke="#fff" stroke-opacity=".8" stroke-width="4" stroke-linecap="round"/>', CORACOES, (128, 168)),
+    'brasa-vida': pocao('M108 78 V96 C96 118 52 140 52 184 C52 216 84 238 128 238 C172 238 204 216 204 184 C204 140 160 118 148 96 V78 Z', (52, 20), 128, ('#fffdf0', '#ffe08a', '#f08a24', '#6b1a08'),
+        (arame('M98 116 C74 136 62 156 62 182') + arame('M158 116 C182 136 194 156 194 182') + f'<path d="M50 196 Q34 178 30 152 Q46 162 58 178 Z M206 196 Q222 178 226 152 Q210 162 198 178 Z" {G}/>', f'<path d="M82 228 H174 L190 249 H66 Z" {G}/>'),
+        f'<path d="M128 0 C134 16 160 20 156 38 Q152 52 128 52 Q104 52 100 38 C98 26 112 24 112 10 C120 14 126 10 128 0 Z" {C}/><path d="M128 22 C131 30 142 32 140 41 Q138 48 128 48 Q118 48 116 41 C116 34 126 32 128 22 Z" fill="#fff"/>', CHAMA, (128, 184)),
     'pocao-mana': pocao('M106 80 V98 L54 136 Q40 148 42 166 Q44 184 60 198 L104 232 Q128 246 152 232 L196 198 Q212 184 214 166 Q216 148 202 136 L150 98 V80 Z', (54, 20), 126, ('#f0dcff', '#a77bff', '#5a35d6', '#1a0d54'),
         (arame('M98 110 L62 140 Q50 152 54 168') + arame('M158 110 L194 140 Q206 152 202 168') + f'<path d="M94 222 L128 206 L162 222 L150 240 Q128 252 106 240 Z" {G}/>', ''),
         f'<path d="M142 2 A26 26 0 1 0 154 42 A19 19 0 0 1 142 2 Z" {C}/><path d="M158 6 L161 14 L169 17 L161 20 L158 28 L155 20 L147 17 L155 14 Z" fill="#fff" stroke="#140b0e" stroke-width="2"/>', ESTRELA, (128, 166)),

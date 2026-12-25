@@ -1,6 +1,7 @@
 // Só nas lutas soltas do mapa, em turnos: fugir e lutar no automático. Os botões ficam no alto, à esquerda do 1x.
-import { HEROIS, PARTES, ataquesDe } from './dados.js';
+import { HEROIS, PARTES, ataquesDe, daTempo } from './dados.js';
 import { fugir } from './progresso.js';
+import { runicoPronto } from './runas.js';
 import { botao, trocarCena } from './interface.js';
 
 export const AUTO = { mp: 0.6, defende: 0.35, desliga: 0.3 }; // frações do MP e da vida
@@ -12,7 +13,7 @@ export function controlesDaSolta(s, naTela) {
     s.auto = !s.auto;
     bAuto.marcar(s.auto);
     // ligada com o menu aberto ou escolhendo o alvo, já joga esta vez
-    if (s.auto && (s.bs.some((b) => b.visible) || s.aoEscolher || s.frascos)) jogarSozinho(s);
+    if (s.auto && ([...s.bs, ...s.bMagias].some((b) => b.visible) || s.aoEscolher || s.frascos)) jogarSozinho(s);
   }));
   return {
     bFugir, bAuto,
@@ -26,12 +27,13 @@ export function controlesDaSolta(s, naTela) {
   };
 }
 
-// Ataque comum no monstro de menor vida; habilidade com MP de sobra; defende quando é o alvo e está fraco. Sem poção e sem apoio.
+// Ataque comum no monstro de menor vida; golpe rúnico assim que carrega; habilidade com MP de sobra; defende quando é o alvo e está fraco. Sem poção e sem apoio.
 export function jogarSozinho(s) {
   const u = s.ativo, vivos = s.vivos(false).sort((a, b) => a.vida - b.vida);
   s.esconder();
   if (u.vida < u.max * AUTO.defende && vivos.some((e) => e.golpe?.alvo === u && !e.dentro)) return s.defender();
-  const { hab } = HEROIS[u.cls], golpe = u.mp >= hab.custo && u.mp >= u.mpMax * AUTO.mp ? hab : ataquesDe(u.cls).at(-1);
+  if (u.runico && runicoPronto(u.carga)) return s.runico(u, vivos[0]);
+  const { hab } = HEROIS[u.cls], golpe = hab && daTempo(u, hab) && u.mp >= hab.custo && u.mp >= u.mpMax * AUTO.mp ? hab : ataquesDe(u.cls).at(-1);
   if (golpe.todos) return s.agir(u, vivos, golpe);
   const parte = Object.keys(PARTES).sort((a, b) => (b === 'nucleo') - (a === 'nucleo')).find((p) => !vivos[0].fechadas.has(p)) ?? 'nucleo';
   return s.agir(u, [vivos[0]], golpe, parte);
@@ -45,5 +47,5 @@ function escapar(s) {
   s.tweens.killAll();
   fugir(s.herois);
   s.volta.aoFugir?.();
-  trocarCena(s, 'Mapa');
+  if (s.volta.cidade) trocarCena(s, 'Cidade', s.volta.cidade); else trocarCena(s, 'Mapa');
 }

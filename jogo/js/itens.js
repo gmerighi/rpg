@@ -1,6 +1,7 @@
 // Itens, raridades, poções e baús: o que existe, quanto vale e como se sorteia. Balanceamento de itens se mexe só aqui.
 // Um item guardado é { id, r }: `id` aponta para ITENS e `r` é a raridade sorteada quando ele caiu.
 // `duas`: ocupa as duas mãos. `perto`: o ataque vale só no golpe de perto (a adaga do Ladino). `deFrente`: a arte não é na diagonal.
+import { CHEGAM_DEPOIS } from './dados.js';
 const arma = (de, n, nome, v, extra) => ({ nome, de, v, img: `arma-${de}-${n}`, tipo: 'Armas', lugar: 'arma', dado: 'Ataque', ...extra });
 const mao = (de, lugar, nome, v, img, extra) => ({ nome, de, v, img: `arma-${img}`, tipo: 'Armas', lugar, dado: 'Ataque', ...extra });
 export const ITENS = {
@@ -8,11 +9,13 @@ export const ITENS = {
   'cajado-galho': arma('mage', 1, 'Cajado de galho', 0, { duas: true }), 'cajado-cristal': arma('mage', 5, 'Cajado de cristal', 6, { duas: true }),
   'arco-simples': arma('rogue', 1, 'Arco simples', 0), 'arco-reforcado': arma('rogue', 5, 'Arco reforçado', 4),
   'martelo-pedra': arma('dwarf', 1, 'Martelo de pedra', 0), 'martelo-ferro': arma('dwarf', 5, 'Martelo de ferro', 4),
+  'cetro-ferro': arma('priestess', 1, 'Cetro de ferro', 0, { duas: true }), 'cetro-bronze': arma('priestess', 5, 'Cetro de bronze', 5, { duas: true }),
   espadao: mao('warrior', 'arma', 'Espadão de aço', 8, 'warrior-duas', { duas: true }),
   'martelo-guerra': mao('dwarf', 'arma', 'Martelo de guerra', 6, 'dwarf-duas', { duas: true }),
   // `deLoja`: só na loja da cidade dela; não cai de monstro, não sai de baú nem entra na banca
   'espada-ruinas': arma('warrior', 10, 'Espada das ruínas', 8, { deLoja: true }), 'cajado-jade': arma('mage', 10, 'Cajado de jade', 9, { duas: true, deLoja: true }),
   'arco-negro': arma('rogue', 10, 'Arco de ferro negro', 7, { deLoja: true }), 'martelo-entalhado': arma('dwarf', 10, 'Martelo entalhado', 7, { deLoja: true }),
+  'cetro-sol': arma('priestess', 10, 'Cetro do sol', 8, { duas: true, deLoja: true }),
   'varinha-galho': mao('mage', 'arma', 'Varinha de galho', 0, 'varinha-1'), 'varinha-cristal': mao('mage', 'arma', 'Varinha de cristal', 4, 'varinha-5'),
   orbe: mao('mage', 'apoio', 'Orbe', 3, 'orbe', { deFrente: true }),
   'livro-magia': mao('mage', 'apoio', 'Livro de magia', 10, 'livro', { dado: 'MP', deFrente: true }),
@@ -39,9 +42,11 @@ conjunto('rogue', 5, { cabeca: ['Capuz de caça', 1], corpo: ['Couro de caça', 
 conjunto('rogue', 10, { cabeca: ['Capuz sombrio', 2], corpo: ['Couro reforçado', 6], maos: ['Braceletes reforçados', 2], pernas: ['Joelheiras reforçadas', 2], pes: ['Botas reforçadas', 2] });
 conjunto('dwarf', 5, { corpo: ['Cota de malha', 5], maos: ['Luvas de couro', 2], pernas: ['Calça escura', 1], pes: ['Botas de couro', 1] });
 conjunto('dwarf', 10, { corpo: ['Placas do clã', 8], maos: ['Manoplas do clã', 3], pernas: ['Joelheiras do clã', 3], pes: ['Grevas do clã', 3] });
+conjunto('priestess', 5, { corpo: ['Sobreveste do templo', 3], maos: ['Luvas do templo', 1], pes: ['Botas de viagem', 1] });
+conjunto('priestess', 10, { cabeca: ['Tiara de ouro', 1], corpo: ['Vestes do sol', 5], maos: ['Manoplas douradas', 2], pes: ['Botas douradas', 2] });
 export const ROUPAS = Object.values(ITENS).filter((i) => i.tipo === 'Roupas');
 
-export const ARMA_INICIAL = { warrior: 'espada-gasta', mage: 'cajado-galho', rogue: 'arco-simples', dwarf: 'martelo-pedra' };
+export const ARMA_INICIAL = { warrior: 'espada-gasta', mage: 'cajado-galho', rogue: 'arco-simples', dwarf: 'martelo-pedra', priestess: 'cetro-ferro' };
 // Lugares em que já existe item; os outros (amuleto e anel) esperam a arte e não aparecem na mochila. `apoio` é a segunda mão.
 export const LUGARES_EM_USO = ['cabeca', 'corpo', 'maos', 'pernas', 'pes', 'arma', 'apoio'];
 
@@ -85,11 +90,26 @@ export const POCAO = {
   'pocao-protecao': { nome: 'Poção de proteção', dado: 'Armadura', peso: 1, corte: 0.3, turnos: 2 },
   'pocao-rapidez': { nome: 'Poção de rapidez', dado: 'Velocidade', peso: 1, primeiro: true, turnos: 2 },
   'pocao-mana': { nome: 'Poção de mana', dado: 'MP', peso: 2, mp: 0.4 },
+  // Só à venda nas tendas (`peso: 0`: não caem de monstro). `max`: quantos se carregam. `grupo`: cura todos os de pé; `volta`: ergue um caído, só em luta.
+  'elixir-grupo': { nome: 'Elixir do grupo', dado: 'Vida', peso: 0, grupo: 0.35, max: 3 },
+  'brasa-vida': { nome: 'Brasa da vida', dado: 'Vida', peso: 0, volta: 0.5, max: 3 },
 };
+export const maxDe = (id) => POCAO[id].max ?? 99;
+// O que a poção faz, numa linha, na loja e na mochila. Sai dos números, para não dizer uma coisa e fazer outra.
+export function efeitoDe(id) {
+  const p = POCAO[id], pct = (v) => `${Math.round(v * 100)}%`, dura = `por ${p.turnos} turnos`;
+  if (p.grupo) return `Cura ${pct(p.grupo)} da vida do grupo`;
+  if (p.volta) return `Ergue um herói caído com ${pct(p.volta)} da vida`;
+  if (p.cura) return `Cura ${pct(p.cura)} da vida`;
+  if (p.mp) return `Recupera ${pct(p.mp)} do MP`;
+  if (p.atk) return `Ataque ${pct(p.atk - 1)} maior ${dura}`;
+  if (p.corte) return `Sofre ${pct(p.corte)} menos dano ${dura}`;
+  return `Age primeiro ${dura}`;
+}
 // Preços em moedas, nas lojas das cidades.
 export const PRECO = {
   descanso: 20, melhorar: 50, vela: 30, armaDeLoja: 150,
-  pocao: { 'pocao-vida': 15, 'pocao-mana': 15, 'pocao-forca': 20, 'pocao-protecao': 20, 'pocao-rapidez': 20 },
+  pocao: { 'pocao-vida': 15, 'pocao-mana': 15, 'pocao-forca': 20, 'pocao-protecao': 20, 'pocao-rapidez': 20, 'elixir-grupo': 120, 'brasa-vida': 250 },
   peca: { comum: 40, raro: 120 }, venda: { comum: 10, raro: 30, epico: 100, lendario: 300 },
 };
 export const MAX_MELHORIA = 3;
@@ -109,10 +129,12 @@ function sortear(pesos) {
 export const sortearRaridade = (minimo = 'comum') => sortear(Object.fromEntries(RARIDADES.slice(RARIDADES.findIndex((r) => r.id === minimo)).map((r) => [r.id, r.chance])));
 // O conjunto 10 é o mais forte: cada peça dele cai 4 vezes menos que as do 5 e as armas.
 const CAEM = Object.fromEntries(Object.keys(ITENS).filter((k) => ITENS[k].v > 0 && !ITENS[k].deLoja).map((k) => [k, ITENS[k].n === 10 ? 1 : 4]));
-export const sortearItem = (minimo) => ({ id: sortear(CAEM), r: sortearRaridade(minimo) });
-export const sortearPocao = () => sortear(Object.fromEntries(Object.entries(POCAO).map(([k, p]) => [k, p.peso])));
+// Os itens de quem chega depois (dados.js) só entram no sorteio com o herói no `grupo`.
+const daqui = (grupo, lista) => Object.fromEntries(Object.entries(lista).filter(([k]) => !CHEGAM_DEPOIS.includes(ITENS[k].de) || grupo.includes(ITENS[k].de)));
+export const sortearItem = (minimo, grupo = []) => ({ id: sortear(daqui(grupo, CAEM)), r: sortearRaridade(minimo) });
+export const sortearPocao = () => sortear(Object.fromEntries(Object.entries(POCAO).filter(([, p]) => p.peso > 0).map(([k, p]) => [k, p.peso])));
 export const sortearBau = () => sortear(Object.fromEntries(Object.entries(BAU).map(([k, b]) => [k, b.peso])));
 // A banca das Ruínas só tem peças do conjunto 10; a da vila, de tudo.
 const DAS_RUINAS = Object.fromEntries(Object.entries(CAEM).filter(([k]) => ITENS[k].n === 10));
-export const sortearBanca = (cidade = 'vila') => ['comum', 'raro'].flatMap((r) => Array.from({ length: BANCA[r] }, () => ({ id: sortear(cidade === 'ruinas' ? DAS_RUINAS : CAEM), r })));
+export const sortearBanca = (cidade = 'vila', grupo = []) => ['comum', 'raro'].flatMap((r) => Array.from({ length: BANCA[r] }, () => ({ id: sortear(daqui(grupo, cidade === 'ruinas' ? DAS_RUINAS : CAEM)), r })));
 export const ARMAS_DE_LOJA = Object.keys(ITENS).filter((k) => ITENS[k].deLoja);

@@ -1,11 +1,11 @@
-// Andar pelo cenário: Guerreiro na frente e companheiros no rastro dele. Usado pela vila e pelo mapa.
+// Andar pelo cenário: o primeiro do grupo (`quem`) na frente e os outros no rastro dele. Usado pela vila e pelo mapa.
 import { criarHeroi } from './combate.js';
 
 export class Caminhada {
   // livre(x, y): pode pisar ali? | alt: altura dos heróis | fila: distância entre um e outro, em px
-  constructor(scene, x, y, { livre, alt, fila, vel }) {
-    Object.assign(this, { scene, x, y, livre, alt, fila, vel, destino: null, andando: false, seguindo: [] });
-    this.lider = criarHeroi(scene, 'warrior', x, y, alt);
+  constructor(scene, x, y, { livre, alt, fila, vel, quem = 'warrior' }) {
+    Object.assign(this, { scene, x, y, livre, alt, fila, vel, quem, destino: null, andando: false, seguindo: [] });
+    this.lider = criarHeroi(scene, quem, x, y, quem === 'dwarf' ? this.altura(quem) : alt);
     this.rastro = Array.from({ length: 60 }, (_, i) => ({ x: x - (59 - i) * 4, y: y + (59 - i) * 0.8 }));
     this.teclas = scene.input.keyboard.addKeys('W,A,S,D,UP,LEFT,DOWN,RIGHT,SPACE,ENTER');
   }
@@ -30,7 +30,7 @@ export class Caminhada {
       if (anda !== !!u.anda) { u.anda = anda; s.play(`${u.cls}-${anda ? 'walk' : 'idle'}`); }
     });
   }
-  parar() { this.destino = null; if (this.andando) { this.andando = false; this.lider.spr.play('warrior-idle'); } }
+  parar() { this.destino = null; if (this.andando) { this.andando = false; this.lider.spr.play(`${this.quem}-idle`); } }
 
   // Lido a cada quadro, para a tecla que avança a conversa não ficar guardada e abrir outra depois.
   acao() { return [this.teclas.SPACE, this.teclas.ENTER].map((k) => Phaser.Input.Keyboard.JustDown(k)).some(Boolean); }
@@ -60,6 +60,6 @@ export class Caminhada {
     for (let k = 4; k <= d; k += 4) this.rastro.push({ x: u.x + (x - u.x) * k / d, y: u.y + (y - u.y) * k / d });
     if (this.rastro.length > 120) this.rastro.splice(0, this.rastro.length - 60);
     if (Math.abs(px) > 0.3) spr.setFlipX(px < 0);
-    if (!this.andando) { this.andando = true; spr.play('warrior-walk'); }
+    if (!this.andando) { this.andando = true; spr.play(`${this.quem}-walk`); }
   }
 }

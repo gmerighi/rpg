@@ -1,6 +1,7 @@
 // Heróis e inimigos na tela: criar, pular, golpear, atirar e ferir. Usado pelos dois modos de luta.
 import { HEROIS, INIMIGOS, danoEm } from './dados.js';
 import { COR, RARIDADE } from './cores.js';
+import { COR_RUNA } from './runas.js';
 import { fumaca } from './pecas.js';
 import { texto, espera, tween } from './interface.js';
 import { tocar } from './som.js';
@@ -8,15 +9,17 @@ import { QUADROS, mexerParado } from './parado.js';
 
 export const POSES = { idle: 2, walk: 3, defend: 2 };
 // De onde sai o tiro no quadro 5 do golpe: x a partir do centro, y a partir dos pés (px da textura)
-const SAIDA = { mage: { x: 76, y: 139 }, rogue: { x: 63, y: 135 } };
+const SAIDA = { priestess: { x: 76, y: 139 }, mage: { x: 76, y: 139 }, rogue: { x: 63, y: 135 } };
 export const EFEITO_DE = {
   warrior: { nome: 'corte', escala: 0.9 }, mage: { nome: 'explosao-fogo', escala: 1 },
   rogue: { nome: 'faisca-flecha', escala: 0.7 }, dwarf: { nome: 'impacto-chao', escala: 0.9, chao: true },
+  priestess: { nome: 'faisca-flecha', escala: 0.9 },
   alma: { nome: 'explosao-azul', escala: 1 }, // o estouro do fogo azul do Esqueleto Mago
 };
 // Escalas para um herói de 122 px; o projétil acompanha a altura de quem atira. A flecha tem 58% da altura do Ladino, como na arte.
-export const PROJETEIS = { flecha: { escala: 0.27, vel: 1.3 }, 'bola-de-fogo': { escala: 0.34, vel: 0.8 }, 'bola-azul': { escala: 0.34, vel: 0.8 } };
-const PROJETIL_DE = { mage: 'bola-de-fogo', rogue: 'flecha' };
+export const PROJETEIS = { flecha: { escala: 0.27, vel: 1.3 }, 'bola-de-fogo': { escala: 0.34, vel: 0.8 }, 'bola-azul': { escala: 0.34, vel: 0.8 },
+  luz: { escala: 0.26, vel: 1, arte: 'bola-de-fogo', cor: 0xffe9a0 } }; // `arte`: reaproveita o desenho de outro, pintado de `cor`
+const PROJETIL_DE = { mage: 'bola-de-fogo', rogue: 'flecha', priestess: 'luz' };
 export const aDistancia = (cls) => !!PROJETIL_DE[cls];
 
 // Unidade de luta: sprite e atributos. `alt` é a altura na tela.
@@ -32,7 +35,7 @@ export function criarInimigo(scene, tex, x, y, alt = INIMIGOS[tex].alt) {
   const esc = alt / spr.height;
   spr.setScale(esc);
   const u = { tex, heroi: false, vivo: true, nome: INIMIGOS[tex].nome, spr, alt, esc };
-  mexerParado(spr, tex, tex);
+  mexerParado(spr, tex, INIMIGOS[tex].base ?? tex);
   respirar(scene, u);
   return u;
 }
@@ -41,10 +44,11 @@ export function criarInimigo(scene, tex, x, y, alt = INIMIGOS[tex].alt) {
 export function auraDeItem(scene, u, veste) {
   const marcas = (r) => RARIDADE[r]?.marcas ?? 0;
   const melhor = Object.values(veste ?? {}).map((i) => i.r).sort((a, b) => marcas(b) - marcas(a))[0];
-  if (marcas(melhor) < 2) return;
-  const dy = u.alt * 0.1;
-  const f = fumaca(scene, u.spr.x, u.spr.y - dy, melhor, u.alt * 0.65, u.alt / 115).setDepth(u.spr.depth - 0.5);
-  f.frequency = 340 - marcas(melhor) * 40;
+  const pedras = veste?.arma?.runas?.map((r) => COR_RUNA[r]); // com pedra na arma, a fumaça é da cor dela
+  if (marcas(melhor) < 2 && !pedras?.length) return;
+  const dy = u.alt * 0.1, qual = pedras?.length ? 'epico' : melhor;
+  const f = fumaca(scene, u.spr.x, u.spr.y - dy, qual, u.alt * 0.65, u.alt / 115, pedras?.length ? pedras : undefined).setDepth(u.spr.depth - 0.5);
+  f.frequency = 340 - marcas(qual) * 40;
   const parar = () => scene.events.off('update', seguir);
   const seguir = () => {
     f.setPosition(u.spr.x, u.spr.y - dy).setDepth(u.spr.depth - 0.5);
@@ -62,7 +66,7 @@ export function posar(u, pose = u.base) {
   const k = pose ? `${u.tex}-${pose}` : u.tex;
   const chave = u.spr.scene.textures.exists(k) ? k : `${u.tex}-boca`; // o Azul que se fundiu cospe com a boca dele
   u.spr.stop().setTexture(chave);
-  if (u.vivo && pose === u.base) mexerParado(u.spr, chave, u.tex); // de descanso, ou segurando o golpe
+  if (u.vivo && pose === u.base) mexerParado(u.spr, chave, INIMIGOS[u.tex].base ?? u.tex); // de descanso, ou segurando o golpe
 }
 // Respiração: o corpo estica e achata por código.
 export function respirar(scene, u) {
@@ -100,9 +104,16 @@ export async function ferir(scene, u, dano, critico = false) {
   u.vida = Math.max(0, u.vida - dano);
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, dano, u.heroi, critico);
   const corpo = !u.heroi && !!INIMIGOS[u.tex].corpo;
-  tocar(scene, u.heroi || corpo ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
+  if (!u.estrutura) tocar(scene, u.heroi || corpo ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
   u.spr.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff);
   scene.time.delayedCall(100, () => { u.spr.clearTint(); u.spr.setTintMode(Phaser.TintModes.MULTIPLY); if (u.heroi && (!u.vivo || u.agiu)) u.spr.setTint(u.vivo ? 0x8a8a9a : 0x666666); });
+  if (u.estrutura) { // torre e barricada (torre.js) trocam o próprio desenho: não têm pose de dano nem respiração
+    u.vivo = u.vida > 0;
+    tocar(scene, 'marreta', 0.5);
+    u.estrutura();
+    await espera(scene, 380);
+    return;
+  }
   if (!u.heroi) posar(u, 'dano');
   if (u.vida <= 0) {
     u.vivo = false;
@@ -128,8 +139,9 @@ export function efeito(scene, cls, x, y, k = 1) {
   e.once('animationcomplete', () => e.destroy());
 }
 export async function projetil(scene, nome, x0, y0, x1, y1, k = 1) {
-  const cfg = PROJETEIS[nome];
-  const p = scene.add.sprite(x0, y0, `fx-${nome}-1`).setScale(cfg.escala * k).setDepth(8400).play(`fx-${nome}`);
+  const cfg = PROJETEIS[nome], arte = cfg.arte ?? nome;
+  const p = scene.add.sprite(x0, y0, `fx-${arte}-1`).setScale(cfg.escala * k).setDepth(8400).play(`fx-${arte}`);
+  if (cfg.cor) p.setTintMode(Phaser.TintModes.FILL).setTint(cfg.cor);
   p.setRotation(Math.atan2(y1 - y0, x1 - x0));
   await tween(scene, { targets: p, x: x1, y: y1, duration: Math.max(140, Math.hypot(x1 - x0, y1 - y0) / cfg.vel) });
   p.destroy();
@@ -168,7 +180,7 @@ export async function golpear(scene, u, alvos, aoAcertar, avanco = null) {
   if (avanco) await tween(scene, { targets: spr, x: x0 + avanco.dx, y: y0 + avanco.dy, duration: 90, ease: 'Quad.easeIn' });
   else await espera(scene, 90);
   q(5);
-  if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada' }[cls]);
+  if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', priestess: 'item' }[cls]);
   const golpes = alvos.map(async (a) => {
     const x = a.spr.x, y = a.spr.y - a.alt / 2;
     if (PROJETIL_DE[cls]) await projetil(scene, PROJETIL_DE[cls], spr.x + lado * SAIDA[cls].x * esc, spr.y - SAIDA[cls].y * esc, x, y, u.alt / 122);

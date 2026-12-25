@@ -1,56 +1,66 @@
 // Luta dos chefes, em casas, conforme CHEFES (dados.js): o Slime Vermelho ocupa 2x2, marca o chão e chama reforço na metade da vida;
 // o Goblin Mago ocupa uma casa, atira de longe, se afasta, deixa fogo no chão e chama batedores.
 // O Esqueleto de Duas Mãos ocupa 2x2, gira a espada e investe; o Esqueleto Mago atira fogo azul e tem barreira enquanto os mortos dele estiverem de pé.
-import { HEROIS, INIMIGOS, CAMPO, CHEFES, ETAPAS, lugarDaEtapa, DANO_MESTRE, mestres, alcanceDe, apoiosDe, atributos, nivelDe, rolar, rolarGolpe, ataquesDe, vidaDoChefe } from '../dados.js';
-import { jogo, vencer, condicao, rende, forcaDosMonstros, fotografarLuta } from '../progresso.js';
+import { HEROIS, INIMIGOS, CAMPO, CHEFES, ETAPAS, lugarDaEtapa, DANO_MESTRE, mestres, alcanceDe, apoiosDe, atributos, rolar, rolarGolpe, ataquesDe, vidaDoChefe, ETAPA_RUINAS } from '../dados.js';
+import { jogo, vencer, condicao, rende, forcaDosMonstros, fotografarLuta, nivelDoHeroi, nivelDoGrupo, emCampo, efeitosDe } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, posar, pular, ferir, golpear, adagar, projetil, efeito, aDistancia, auraDeItem } from '../combate.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { COLS, LINHAS, C, OX, OY, chave, casas, dist } from '../grade.js';
-import { habilidades, temPocao, atkDe, rapido, passarPocoes, iconesPocao } from '../habilidades.js';
+import { habilidades, temPocao, atkDe, rapido, passarPocoes, pulsar, iconesPocao, magiasDe } from '../habilidades.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { chicotear, erguerMartelo, martelar, punho, chover, soprar, facada, erguerCajado, atirarFogo, montante, girar, correr, convocar, fogoDe } from '../golpes.js';
-import { icone } from '../icones.js';
+import { icone, porIcone } from '../icones.js';
 import { derrota } from './turnos.js';
 import { controleDeRitmo } from '../ritmo.js';
 import { prepararAparo, armarAparo } from '../aparo.js';
-import { carregar, recarregar, desenharCargas } from '../cargas.js';
+import { DANO_RUNICO, RUNICO, golpeRunico, carregarRunico, runicoPronto, usarRunico } from '../runas.js';
+import { aplicarRunas, soltarRunico } from '../runico.js';
+import { carregar, recarregar, desenharCargas, desenharCusto } from '../cargas.js';
+import { torre } from '../torre.js';
 
 export class Tatico extends Phaser.Scene {
   constructor() { super('Tatico'); }
 
-  create() {
+  create({ chefe } = {}) { // `chefe`: o que está fora das etapas, a torre da ponte
     entrar(this);
-    Object.assign(this, { fim: false, ocupado: false, sel: null, moveu: false, alcance: new Map(), alvos: [], marca: null, mira: null, frascos: null, rodada: 0, reforcou: false, marcadas: 0, fogo: null, aceso: null, labaredas: [], aviso: '', passo: null, ameaca: null, armadoFim: null });
-    const cfg = this.cfg = ETAPAS[jogo.etapa]?.chefe ?? CHEFES['red-slime'], etapa = this.etapa = jogo.etapa;
-    const { fundo: arte, tomLuta, zoomLuta: z = 1 } = lugarDaEtapa(etapa);
+    Object.assign(this, { fim: false, ocupado: false, sel: null, moveu: false, alcance: new Map(), alvos: [], marca: null, mira: null, frascos: null, rodada: 0, reforcou: false, levantou: false, marcadas: 0, fogo: null, aceso: null, labaredas: [], aviso: '', passo: null, ameaca: null, armadoFim: null });
+    const cfg = this.cfg = CHEFES[chefe] ?? ETAPAS[jogo.etapa]?.chefe ?? CHEFES['red-slime'], etapa = this.etapa = cfg.torre ? ETAPA_RUINAS - 1 : jogo.etapa;
+    this.torre = !!cfg.torre;
+    this.reabrir = this.torre ? { chefe } : {}; // para o "Tentar de novo"
+    const { fundo: arte, tomLuta, zoomLuta: z = 1 } = cfg.fundo ? { fundo: cfg.fundo } : lugarDaEtapa(etapa);
     fundo(this, arte, tomLuta).setOrigin(0.5, 1).setPosition(L / 2, A).setDisplaySize(L * z, A * z);
     comecarLuta(cfg.modo);
-    fotografarLuta(null);
+    fotografarLuta(null, this.torre);
     clima(this, 'chefe');
     botaoSom(this);
     this.ritmo = controleDeRitmo(this);
     prepararAparo(this);
-    this.obst = new Set(cfg.obst.map(([c, r]) => chave(c, r)));
+    const agua = cfg.agua ?? [];
+    this.obst = new Set([...cfg.obst, ...agua.flatMap((r) => Array.from({ length: COLS }, (_, c) => [c, r]))].map(([c, r]) => chave(c, r)));
     const g = this.add.graphics().lineStyle(1.5, COR.noite, 0.42);
     for (let r = 0; r < LINHAS; r++) for (let c = 0; c < COLS; c++) {
+      if (agua.includes(r)) continue; // o rio é do desenho do fundo
       if (this.obst.has(chave(c, r))) g.fillStyle(COR.noite, 0.4).fillRect(OX + c * C, OY + r * C, C, C);
       g.strokeRect(OX + c * C, OY + r * C, C, C);
     }
     this.marcas = this.add.graphics().setDepth(1);
     this.barras = this.add.graphics().setDepth(5000);
-    const nivel = nivelDe(jogo.xp);
     this.todos = [];
-    for (const cls of jogo.grupo) {
-      const [c, r] = CAMPO.herois[cls], p = this.pe({ tam: 1 }, c, r);
+    const campo = emCampo({ historia: true, chefe: true }), sobra = [...CAMPO.sobra];
+    for (const cls of campo) {
+      const [c, r] = CAMPO.herois[cls] ?? sobra.shift(), p = this.pe({ tam: 1 }, c, r);
       const u = criarHeroi(this, cls, p.x, p.y, cls === 'dwarf' ? 88 : 100);
-      const at = atributos(cls, nivel, jogo.veste[cls]);
+      const nivel = nivelDoHeroi(cls), at = atributos(cls, nivel, jogo.veste[cls]);
       Object.assign(this.por(u, at, c, r, 1, alcanceDe(cls, nivel), HEROIS[cls].mov), condicao(cls), { mpMax: at.mp });
       auraDeItem(this, u, jogo.veste[cls]);
       u.apoios = apoiosDe(cls, nivel);
+      const runas = jogo.veste[cls].arma.runas ?? [];
+      Object.assign(u, { runas, runico: golpeRunico(runas), carga: 0, golpeComum: ataquesDe(cls).at(-1) }); // a carga não passa de uma luta para a outra
     }
-    this.chefe = this.inimigo(cfg.tex, ...cfg.em, cfg.tam, cfg.mov, vidaDoChefe(nivel, cfg.tex));
+    if (this.torre) this.montarTorre(nivelDoGrupo(campo));
+    else this.chefe = this.inimigo(cfg.tex, ...cfg.em, cfg.tam, cfg.mov, vidaDoChefe(nivelDoGrupo(campo), cfg.tex));
     this.chefe.alc = cfg.alc ?? 1;
     this.selo = this.aura = null;
     if (cfg.barreira) { // corta o dano enquanto houver esqueleto chamado por ele em campo
@@ -66,21 +76,31 @@ export class Tatico extends Phaser.Scene {
     this.nomeMarca = texto(this, 640, 102, '', 25, { color: COR.ouro }).setDepth(5001);
     const m = mestres(jogo.abates);
     if (m) texto(this, 40, 34, `Dano Mestre +${m * DANO_MESTRE * 100}%`, 25, { color: COR.ouro }).setOrigin(0, 0.5).setDepth(5001);
+    this.bRunico = botao(this, 370, 680, 240, 60, '', () => this.mirarRunico(), { tam: 24 }); // só com três pedras na arma
     this.bFim = botao(this, 1140, 680, 220, 60, 'Fim do turno', () => this.pedirFim(), { tam: 26 });
     this.bDesfazer = botao(this, 120, 600, 180, 60, 'Desfazer', () => this.desfazer(), { tam: 26 });
-    this.bHab = botao(this, 640, 680, 280, 60, '', () => this.mirarHab(), { tam: 26 });
-    this.bApoio = [375, 135].map((x, i) => botao(this, x, 680, 220, 60, '', () => this.mirarApoio(this.sel?.apoios[i]), { tam: 26 }));
+    this.bMagias = botao(this, 640, 680, 280, 60, 'Magias', () => this.listarMagias(), { tam: 26 });
+    // o segundo nível: em coluna, à esquerda do tabuleiro, com o Voltar embaixo
+    this.bLista = Array.from({ length: 5 }, (_, i) => {
+      const b = botao(this, 120, 680, 220, 60, '', () => this.usarMagia(i), { tam: 22 });
+      b.custo = this.add.graphics(); // os losangos de quem gasta mais de uma ação
+      b.list[1].x = 20;
+      b.add([icone(this, 'corte', -84, 0, 38), b.custo]);
+      return b;
+    });
+    this.bListaVoltar = botao(this, 120, 680, 220, 60, 'Voltar', () => this.largarMira(), { tam: 26 });
     this.bOk = botao(this, 510, 680, 240, 60, 'Confirmar', () => this.confirmar(), { principal: true, tam: 26 });
     this.bVoltar = botao(this, 770, 680, 240, 60, 'Voltar', () => this.largarMira(), { tam: 26 });
     this.bPocoes = botao(this, 900, 680, 200, 60, 'Poções', () => this.mirarPocoes(), { tam: 26 });
     this.botoes();
+    this.vivos(true).forEach((h) => pulsar(this, h)); // o que veio de antes pinga na primeira rodada
   }
 
   pe(u, c, r) { return { x: OX + (c + u.tam / 2) * C, y: OY + (r + u.tam) * C - 10 }; }
   por(u, at, c, r, tam, alc, mov) {
-    Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, atkPerto: at.atkPerto, protecao: at.protecao, c, r, tam, alc, mov, agiu: false });
+    Object.assign(u, { pocao: {}, efeitos: u.heroi ? efeitosDe(u.cls) : {}, novos: new Set(), vida: at.vida, max: at.vida, atk: at.atk, atkPerto: at.atkPerto, protecao: at.protecao, c, r, tam, alc, mov, agiu: false });
     this.todos.push(u);
-    return carregar(u, nivelDe(jogo.xp));
+    return carregar(u, u.heroi ? nivelDoHeroi(u.cls) : 0); // o nível só conta nas cargas do herói
   }
   inimigo(tex, c, r, tam, mov, vida = INIMIGOS[tex].vida) {
     const p = this.pe({ tam }, c, r), forca = forcaDosMonstros(), alt = tam === 2 ? INIMIGOS[tex].alt : INIMIGOS[tex].corpo ? INIMIGOS[tex].alt * 0.8 : 58;
@@ -136,14 +156,14 @@ export class Tatico extends Phaser.Scene {
   soltar() { this.fecharPocoes(); this.sel = null; this.moveu = false; this.passo = null; this.mira = null; this.alcance = new Map(); this.alvos = []; }
 
   // Sem alvo, habilidade, apoio nem poção para o herói selecionado.
-  semAcao(u) { return !this.alvos.length && !this.podeHab(u) && !u.apoios.some((a) => this.podeApoio(u, a)) && !temPocao(); }
+  semAcao(u) { return !this.alvos.length && !(u.runico && runicoPronto(u.carga)) && !this.podeHab(u) && !u.apoios.some((a) => this.podeApoio(u, a)) && !temPocao(); }
 
   // Tocar num monstro que não é alvo mostra até onde ele chega; o toque seguinte limpa. Não gasta nada.
   // Devolve true quando o toque era só para isso.
   verAmeaca(u) {
     const antes = this.ameaca?.de;
     this.ameaca = null;
-    if (!u || u.heroi || this.alvos.includes(u)) return false;
+    if (!u || u.heroi || u.estrutura || this.alvos.includes(u)) return false;
     if (u !== antes) this.ameaca = { de: u, casas: this.alcanceDoMonstro(u) };
     return true;
   }
@@ -193,18 +213,35 @@ export class Tatico extends Phaser.Scene {
   // Mostra só os botões que valem agora.
   botoes() {
     const u = this.ocupado || this.fim ? null : this.sel, area = !!u && !!this.mira?.area;
-    this.bHab.setVisible(!!u && !this.mira);
-    this.bApoio.forEach((b, i) => {
-      const a = u?.apoios[i];
-      b.setVisible(!!a && !this.mira);
-      if (a && !this.mira) b.rotular(`${a.nome} ${a.custo} MP`).ligar(this.podeApoio(u, a));
+    const lista = !!u && !!this.mira?.magias, magias = lista ? magiasDe(u) : [];
+    this.bMagias.setVisible(!!u && !this.mira);
+    const r = !this.mira && u?.runico;
+    this.bRunico.setVisible(!!r);
+    if (r) {
+      const pronto = runicoPronto(u.carga), rotulo = `${r.nome} ${u.carga}/${RUNICO.carga}`;
+      if (this.bRunico.list[1].text !== rotulo) this.bRunico.rotular(rotulo); // só na troca: isto roda a cada quadro
+      if (this.bRunico.pronto !== pronto) { this.bRunico.pronto = pronto; this.bRunico.marcar(pronto); }
+      this.bRunico.ligar(pronto);
+    }
+    this.bListaVoltar.setVisible(lista);
+    this.bLista.forEach((b, i) => {
+      const m = magias[i];
+      b.setVisible(!!m);
+      if (!m) return;
+      const [, t, im] = b.list, rotulo = `${m.nome} ${m.custo} MP`;
+      b.y = 680 - (magias.length - i) * 84;
+      if (t.text !== rotulo) { // só na troca: isto roda a cada quadro
+        t.setScale(1).setText(rotulo).setScale(Math.min(1, 160 / t.width));
+        porIcone(im, m.icone, -84, im.y, 38);
+        desenharCusto(b.custo.clear(), 70, 22, m.acoes);
+      }
+      b.ligar(this.podeMagia(u, m));
     });
     this.bPocoes.setVisible(!!u && !this.mira);
     this.bDesfazer.setVisible(!!u && !this.mira && !!this.passo);
     this.bOk.setVisible(area);
-    this.bVoltar.setVisible(!!u && !!this.mira).x = area ? 770 : this.frascos?.voltar ?? 640;
+    this.bVoltar.setVisible(!!u && !!this.mira && !lista).x = area ? 770 : this.frascos?.voltar ?? 640;
     if (u && !this.mira) this.bPocoes.ligar(temPocao());
-    if (u && !this.mira) this.bHab.rotular(`${HEROIS[u.cls].hab.nome} ${HEROIS[u.cls].hab.custo} MP`).ligar(this.podeHab(u));
     if (area) this.bOk.ligar(this.miraVale());
   }
   async mover(u, c, r) {
@@ -229,15 +266,40 @@ export class Tatico extends Phaser.Scene {
     if (dx) u.spr.setFlipX(dx < 0);
     const lista = ataquesDe(u.cls), encostado = dist(u, alvo) === 1, avanco = { dx: dx * 0.35, dy: dy * 0.35 };
     const golpe = lista.find((g) => !!g.perto === encostado) ?? lista[0];
-    const acertar = (a) => { const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe); return ferir(this, a, dano * rende(a.tex, HEROIS[u.cls].tipo), critico); };
+    this.adaga = !!golpe.perto; // só a flecha derruba o arqueiro da torre
+    if (u.runico) u.carga = carregarRunico(u.carga);
+    const acertar = (a) => {
+      const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe);
+      // o golpe secundário alcança os monstros encostados no alvo
+      const perto = () => this.vivos(false).filter((o) => o !== a && casas(o).some(([x, y]) => casas(a).some(([i, j]) => Math.abs(x - i) <= 1 && Math.abs(y - j) <= 1)));
+      const r = !golpe.perto && u.runas.length ? aplicarRunas(this, u, a, dano, perto(), { bater: (o, d) => ferir(this, o, d), atrasar: (o) => this.atrasar(o) }) : null;
+      return Promise.all([...(r?.feitos ?? []), ferir(this, a, (dano + (r?.bonus ?? 0)) * rende(a.tex, HEROIS[u.cls].tipo), critico)]);
+    };
     if (golpe.perto) await adagar(this, u, alvo, acertar, avanco);
     else await golpear(this, u, [alvo], acertar, aDistancia(u.cls) ? null : avanco);
     this.ocupado = false;
     if (!this.acabou()) this.usar(u);
   }
-  // Cada ação gasta uma carga. Com carga sobrando, o herói continua escolhido e ainda pode andar, se não andou.
-  usar(u) {
-    u.cargas -= 1;
+  atrasar(e) { e.atrasado = true; } // age por último na vez dos inimigos
+  // Golpe rúnico: os de um alvo só esperam o toque num monstro, a qualquer distância; os outros saem na hora.
+  mirarRunico() {
+    const u = this.sel;
+    if (this.ocupado || this.fim || !u?.runico || !runicoPronto(u.carga)) return;
+    if (DANO_RUNICO[u.runico.id].em !== 'um') { this.runico(u, null); return; }
+    this.alcance = new Map(); this.alvos = this.vivos(false);
+    this.mira = { runico: true };
+  }
+  async runico(u, alvo) {
+    this.ocupado = true; this.mira = null; this.alcance = new Map(); this.alvos = [];
+    u.carga = usarRunico();
+    await soltarRunico(this, u, alvo, { vivos: () => this.vivos(false), herois: () => this.vivos(true), bater: (o, d) => ferir(this, o, d), atrasar: (o) => this.atrasar(o) });
+    this.ocupado = false;
+    if (!this.acabou()) this.usar(u);
+  }
+  // Cada ação gasta as suas cargas (acoesDe). Com carga sobrando, o herói continua escolhido e ainda pode andar, se não andou.
+  usar(u, acoes = 1) {
+    u.cargas -= acoes;
+    this.adaga = false;
     if (u.cargas <= 0 || !u.vivo) { this.gastar(u); return; }
     this.passo = null; // quem agiu não desfaz mais o passo
     this.alcance = this.moveu ? new Map() : this.alcancar(u); this.alvos = this.noAlcance(u);
@@ -290,8 +352,12 @@ export class Tatico extends Phaser.Scene {
     this.aviso = '';
     await espera(this, 300);
     if (this.fogo) { await this.queimar(); if (this.acabou()) return; }
+    if (this.torre) { await this.arderTorre(); if (this.acabou()) return; }
     if (this.marca) { await this.cuspir(); if (this.acabou()) return; }
-    for (const e of this.vivos(false)) {
+    const ordem = this.vivos(false).sort((a, b) => !!a.atrasado - !!b.atrasado);
+    for (const e of ordem) {
+      e.atrasado = false;
+      if (!e.vivo || e.estrutura) continue; // a torre atira à parte, e a barricada não age
       const provocou = this.provocador(e), alvo = provocou ?? this.vivos(true).sort((a, b) => dist(e, a) - dist(e, b))[0];
       const mapa = this.alcancar(e), deLonge = e.alc > 1, foge = e === this.chefe && this.cfg.foge && this.vivos(true).some((h) => dist(e, h) === 1);
       const nota = (n) => {
@@ -312,11 +378,13 @@ export class Tatico extends Phaser.Scene {
         await espera(this, 120);
       }
     }
+    if (this.torre) { await this.tiroDaTorre(); if (this.acabou()) return; }
     if (this.vaiReforcar()) await this.reforcar();
-    if (this.chefe.vivo && this.rodada % 2) await this.marcar();
+    if (this.chefe.vivo && this.rodada % 2 && !this.caido) await this.marcar(); // sem o arqueiro, a torre não anuncia
+    if (this.torre) this.passarTorre();
     this.passarEfeitos();
     this.todos.forEach(recarregar);
-    this.vivos(true).forEach((h) => { h.agiu = false; h.spr.clearTint(); });
+    this.vivos(true).forEach((h) => { h.agiu = false; h.spr.clearTint(); pulsar(this, h); });
     this.ocupado = false; this.bFim.ligar(true);
   }
   vaiReforcar() { const { reforco } = this.cfg; return !!reforco && !this.reforcou && this.chefe.vivo && this.chefe.vida <= this.chefe.max * reforco.com; }
@@ -350,6 +418,7 @@ export class Tatico extends Phaser.Scene {
   }
   // Anuncia o próximo golpe: marca a área, que só acerta no turno seguinte, para dar tempo de sair. Chamar batedores age na hora.
   marcar() {
+    if (this.torre) return this.marcarTorre();
     const h = this.provocador(this.chefe) ?? Phaser.Utils.Array.GetRandom(this.vivos(true));
     const { marcas, golpes } = this.cfg, area = new Set(), por = (c, r) => { if (c >= 0 && r >= 0 && c < COLS && r < LINHAS) area.add(chave(c, r)); };
     let tipo = marcas[this.marcadas++ % marcas.length], passo = null;
@@ -380,6 +449,7 @@ export class Tatico extends Phaser.Scene {
   naMarca(c, r) { const k = chave(c, r); return !!(this.marca?.area.has(k) || this.fogo?.area.has(k)); }
   centroDe(c, r) { return { x: OX + (c + 0.5) * C, y: OY + (r + 0.5) * C }; }
   async cuspir() {
+    if (this.torre) return this.soltarTorre();
     const { tipo, area, passo } = this.marca, centro = (c, r) => this.centroDe(c, r), p = centro(this.marca.c, this.marca.r), s = this.chefe.spr, golpe = this.cfg.golpes[tipo];
     if (this.chefe.vivo) {
       if (tipo !== 'giro' && tipo !== 'investida') tocar(this, 'fogo', 0.8);
@@ -460,9 +530,10 @@ export class Tatico extends Phaser.Scene {
     if (!this.chefe.vivo) {
       this.fim = true; this.soltar(); this.marca = this.fogo = null; this.aviso = ''; this.bFim.setVisible(false);
       const derrotados = this.todos.filter((u) => !u.heroi && !u.vivo).map((u) => u.tex); // os que sobraram somem, sem dar moedas
-      this.vivos(false).forEach((e) => { e.vivo = false; e.respiro?.remove(); this.tweens.add({ targets: e.spr, alpha: 0, duration: 400 }); });
+      this.vivos(false).filter((e) => !e.estrutura).forEach((e) => { e.vivo = false; e.respiro?.remove(); this.tweens.add({ targets: e.spr, alpha: 0, duration: 400 }); });
       terminarLuta('vitoria');
-      const ganho = vencer(this.cfg, { herois: this.todos.filter((u) => u.heroi), derrotados });
+      // a torre paga só o prêmio dela, sem moedas pelos defensores
+      const ganho = vencer(this.cfg, { herois: this.todos.filter((u) => u.heroi), derrotados: this.torre ? [this.cfg.tex] : derrotados });
       this.time.delayedCall(900, () => trocarCena(this, 'Resultado', { ganho, lugar: this.etapa }));
     } else if (!this.vivos(true).length) { this.fim = true; this.soltar(); derrota(this); }
     return this.fim;
@@ -509,8 +580,8 @@ export class Tatico extends Phaser.Scene {
     this.barras.clear();
     for (const u of this.todos) if (u.vivo && u !== this.chefe) barraVida(this.barras, u.spr.x - 26, u.spr.y + 1, 52, 7, u.vida / u.max, u.heroi);
     for (const u of this.todos) if (u.heroi && u.vivo) barraMp(this.barras, u.spr.x - 26, u.spr.y + 12, 52, 4, u.mp / u.mpMax);
-    for (const u of this.todos) if (u.vivo && u !== this.chefe) desenharCargas(this.barras, u.spr.x, u.spr.y + (u.heroi ? 23 : 16), u, 4);
-    if (this.chefe.vivo) desenharCargas(this.barras, 870, 70, this.chefe, 7);
+    for (const u of this.todos) if (u.vivo && u !== this.chefe && !u.estrutura) desenharCargas(this.barras, u.spr.x, u.spr.y + (u.heroi ? 23 : 16), u, 4);
+    if (this.chefe.vivo && !this.torre) desenharCargas(this.barras, 870, 70, this.chefe, 7);
     this.desenharEfeitos(this.barras);
     for (const u of this.todos) if (u.heroi) iconesPocao(this, u, u.spr.x + 37, u.spr.y + 3, 22, 0, -21);
     barraVida(this.barras, 440, 62, 400, 16, this.chefe.vida / this.chefe.max, false);
@@ -527,4 +598,4 @@ export class Tatico extends Phaser.Scene {
   }
 }
 
-Object.assign(Tatico.prototype, habilidades);
+Object.assign(Tatico.prototype, habilidades, torre);

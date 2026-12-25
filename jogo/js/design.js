@@ -41,6 +41,8 @@ const ROUPAS = [
   ...conjunto('dwarf', 5, 'raro', { corpo: ['Cota de malha', 5], maos: ['Luvas de couro', 2], pernas: ['Calça escura', 1], pes: ['Botas de couro', 1] }),
   ...conjunto('dwarf', 10, 'epico', { corpo: ['Placas do clã', 8], maos: ['Manoplas do clã', 3], pernas: ['Joelheiras do clã', 3], pes: ['Grevas do clã', 3] }),
 ];
+// o catálogo mostra a mochila dos quatro da vila
+const DO_CATALOGO = CLASSES.filter((c) => ARMAS.some((a) => a.de === c));
 const nada = () => {};
 
 class Catalogo extends Phaser.Scene {
@@ -81,7 +83,7 @@ class Catalogo extends Phaser.Scene {
   itens() {
     painel(this, L / 2, 235, 1220, 290); painel(this, L / 2, 545, 1220, 310);
     this.secao(70, 125, 'Poções');
-    POCOES.forEach((k, i) => { caber(this.add.image(160 + i * 240, 240, k), 170); texto(this, 160 + i * 240, 348, ITENS[6 + i].nome, 26); });
+    POCOES.slice(0, 5).forEach((k, i) => { caber(this.add.image(160 + i * 240, 240, k), 170); texto(this, 160 + i * 240, 348, ITENS[6 + i].nome, 26); });
     this.secao(70, 425, 'Baús');
     BAUS.forEach((k, i) => { caber(this.add.image(160 + i * 390, 555, k), 170); caber(this.add.image(335 + i * 390, 555, `${k}-aberto`), 170); texto(this, 248 + i * 390, 668, ['Madeira', 'Ferro', 'Forja'][i], 26); });
   }
@@ -89,7 +91,7 @@ class Catalogo extends Phaser.Scene {
     painel(this, 285, 395, 510, 610); painel(this, 900, 395, 700, 610);
     contador(this, 1080, 42, 'moeda', 240); contador(this, 1190, 42, 'chave', 3);
     // todos começam só com a arma, na roupa de baixo; o resto fica na mochila
-    const veste = Object.fromEntries(CLASSES.map((c) => [c, { arma: ARMAS.find((a) => a.de === c), ...(c === 'rogue' && { apoio: ARMAS.find((a) => a.perto) }) }]));
+    const veste = Object.fromEntries(DO_CATALOGO.map((c) => [c, { arma: ARMAS.find((a) => a.de === c), ...(c === 'rogue' && { apoio: ARMAS.find((a) => a.perto) }) }]));
     let bolsa = [...ARMAS, ...ROUPAS].filter((i) => !Object.values(veste[i.de]).includes(i)).concat(ITENS.filter((i) => i.qtd));
     const s = this.estado = { cls: 'warrior', tipo: null, foco: null };
     const esq = this.add.container(), casas = this.add.container(), ficha = this.add.container();
@@ -137,7 +139,7 @@ class Catalogo extends Phaser.Scene {
     const desenhar = () => {
       esq.removeAll(true); casas.removeAll(true);
       const v = veste[s.cls];
-      CLASSES.forEach((c, i) => {
+      DO_CATALOGO.forEach((c, i) => {
         const h = casaItem(this, 105 + i * 120, 150, { lado: 88, img: `retrato-${c}`, cb: () => { s.cls = c; s.foco = null; desenhar(); } });
         esq.add(h.focar(c === s.cls));
       });

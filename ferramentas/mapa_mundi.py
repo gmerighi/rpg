@@ -83,7 +83,7 @@ def desenhar():
     for y, x, k in sorted(pes):
         if rng.random() < dens[k]: enfeite(*((lixo, ImageDraw.Draw(lixo)) if nova[y, x] else (im, d)), x, y, k)
     cx, cy = next(r['cidade'] for r in BASE if r['id'] == 'vulcao')
-    vulcao(d, cx, cy - 60)
+    relevo(im, cx, cy, 'vulcao', 520)
     return im
 
 
@@ -143,25 +143,27 @@ def grama(im, livre):
 
 def enfeite(im, d, x, y, k):
     s = rng.uniform(.8, 1.25)
-    def tri(w, h, cor, dy=0): d.polygon([(x - w * s, y - dy * s), (x, y - (h + dy) * s), (x + w * s, y - dy * s)], fill=cor, outline=TINTA, width=2)
     c = rng.random()
     if k == 'vila' or (k == 'ruinas' and c < .85) or (k == 'montanha' and c >= .5): plantar(im, x, y, k, s)
     elif k == 'ruinas': d.rectangle((x - 5 * s, y - 34 * s, x + 5 * s, y), fill=(168, 164, 148), outline=TINTA, width=2); d.rectangle((x - 9 * s, y - 6 * s, x + 9 * s, y), fill=(150, 146, 130), outline=TINTA, width=2)
-    elif k == 'mina': tri(30, 44, (146, 112, 78)); d.polygon([(x, y - 44 * s), (x + 30 * s, y), (x + 4 * s, y)], fill=(116, 86, 62))
-    elif k == 'montanha':
-        tri(34, 62, (138, 152, 170)); d.polygon([(x, y - 62 * s), (x - 15 * s, y - 34 * s), (x - 4 * s, y - 40 * s), (x + 5 * s, y - 32 * s), (x + 15 * s, y - 34 * s)], fill=(248, 250, 252), outline=TINTA)
-    elif k == 'arcana': d.polygon([(x, y - 42 * s), (x + 9 * s, y - 26 * s), (x + 6 * s, y), (x - 6 * s, y), (x - 9 * s, y - 26 * s)], fill=(174, 128, 232) if c < .6 else (112, 176, 226), outline=TINTA, width=2)
-    elif k == 'vulcao' and c < .7: tri(26, 38, (70, 50, 50))
-    elif k == 'vulcao': d.ellipse((x - 20 * s, y - 8 * s, x + 20 * s, y + 6 * s), fill=(242, 112, 34), outline=(60, 24, 20), width=3)
+    elif k in ('montanha', 'vulcao') and c * 797 % 1 < .32: return  # peça larga: com todas, o chão some
+    elif k == 'mina': relevo(im, x, y, f'mina-{1 + int(c * 4)}', 92 * s)
+    elif k == 'montanha': relevo(im, x, y, f'montanha-{1 + int(c * 8)}', 124 * s)
+    elif k == 'arcana': relevo(im, x, y, f'cristal-{1 + int(c * 3)}', 58 * s)
+    elif k == 'vulcao' and c < .7: relevo(im, x, y, f'lava-{1 + int(c / .7 * 3)}', 84 * s)
+    elif k == 'vulcao': relevo(im, x, y, 'poca', 72 * s)
 
 
-def vulcao(d, x, y):
-    d.polygon([(x - 250, y + 60), (x - 70, y - 210), (x + 70, y - 210), (x + 250, y + 60)], fill=(78, 54, 54), outline=TINTA, width=5)
-    d.polygon([(x + 70, y - 210), (x + 250, y + 60), (x + 60, y + 60), (x + 20, y - 190)], fill=(60, 42, 44))
-    d.ellipse((x - 72, y - 232, x + 72, y - 186), fill=(255, 158, 48), outline=TINTA, width=5)
-    for dx, y2 in ((-40, 30), (5, 58), (48, -20)):
-        p = [(x + dx * .7 + np.sin(t * 5 + dx) * 9 + dx * t, y - 200 + (y2 + 200) * t) for t in np.linspace(0, 1, 30)]
-        d.line(p, fill=(200, 60, 24), width=17, joint='curve'); d.line(p, fill=(255, 172, 60), width=8, joint='curve')
+def relevo(im, x, y, nome, larg):
+    """Uma peça pintada (recortar_relevo.py) com a base em (x, y). A variante sai do sorteio que já existia, para o resto do mapa não mudar."""
+    if nome not in RELEVO: RELEVO[nome] = Image.open(R / f'sprites/mapa/{nome}.png').convert('RGBA')
+    a = RELEVO[nome]; a = a.resize((round(larg), round(a.height * larg / a.width)), Image.LANCZOS)
+    sombra = Image.new('L', (a.width * 2, a.width)); ImageDraw.Draw(sombra).ellipse((a.width * .5, a.width * .36, a.width * 1.56, a.width * .62), fill=95)
+    im.paste((30, 26, 28), (round(x - a.width), round(y - a.width / 2 - a.height * .08)), sombra.filter(ImageFilter.GaussianBlur(3)))
+    im.paste(a, (round(x - a.width / 2), round(y - a.height + 5)), a)
+
+
+RELEVO = {}
 
 
 def nevoa(im):

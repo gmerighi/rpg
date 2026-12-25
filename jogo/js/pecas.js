@@ -1,12 +1,12 @@
 // Peças da mochila e das recompensas: casas de item, abas, botão com ícone e baú. Catálogo: design.html.
 import { COR, RARIDADE } from './cores.js';
-import { CLASSES } from './dados.js';
+import { CLASSES, SEM_PECA } from './dados.js';
 import { texto, botao } from './interface.js';
 import { chapa } from './chapas.js';
 import { tocar } from './som.js';
 import { VERSAO } from './versao.js';
 
-export const POCOES = ['pocao-vida', 'pocao-forca', 'pocao-protecao', 'pocao-rapidez', 'pocao-mana'];
+export const POCOES = ['pocao-vida', 'pocao-forca', 'pocao-protecao', 'pocao-rapidez', 'pocao-mana', 'elixir-grupo', 'brasa-vida'];
 export const BAUS = ['bau-madeira', 'bau-ferro', 'bau-forja'];
 export const ICONES = ['mochila', 'grupo', 'mapa', 'inicio', 'moeda', 'chave'];
 // Casas em volta do boneco, [x, y, largura, altura] a partir do centro dele. `apoio` é a segunda mão: escudo, adaga, orbe ou livro.
@@ -102,7 +102,9 @@ const CAMADAS = ['forro-pernas', 'forro-corpo', 'pes', 'pernas', 'corpo', 'maos'
 const vestida = (cls, camada, n) => `${cls}-${camada}-${n}`;
 export function carregarRoupas(scene, roupas) {
   const pedir = (k) => scene.load.image(k, `img/vestir/${k}.webp`);
-  for (const cls of CLASSES) for (const c of CAMADAS) if (cls !== 'mage' || !['maos', 'pernas'].includes(c)) pedir(vestida(cls, c, 1)); // o manto cobre as mãos e as pernas do Mago
+  // da Sacerdotisa não há roupa de baixo à parte
+  const falta = (cls, c) => SEM_PECA[cls]?.includes(c) || (cls === 'priestess' && c.startsWith('forro-'));
+  for (const cls of CLASSES) for (const c of CAMADAS) if (!falta(cls, c)) pedir(vestida(cls, c, 1));
   for (const { de, lugar, n } of roupas) {
     pedir(vestida(de, lugar, n)); pedir(`icone-${vestida(de, lugar, n)}`);
     if (lugar === 'pernas') pedir(vestida(de, 'forro-pernas', n));
@@ -178,12 +180,12 @@ function texturasFumaca(scene) {
 }
 
 // Fumaça contínua na cor da raridade: quanto mais raro, mais densa. `larg`: largura de onde ela sai.
-export function fumaca(scene, x, y, raridade, larg = 80, k = 1) {
+export function fumaca(scene, x, y, raridade, larg = 80, k = 1, cor) {
   texturasFumaca(scene);
   const r = RARIDADE[raridade];
   return scene.add.particles(x, y, 'fx-fumaca', {
     x: { min: -larg / 2, max: larg / 2 }, speedY: { min: -72 * k, max: -34 * k }, speedX: { min: -9, max: 9 }, rotate: { min: 0, max: 360 },
-    scale: { start: 0.35 * k, end: (0.9 + r.marcas * 0.1) * k }, alpha: { start: 0.3 + r.marcas * 0.14, end: 0 }, tint: r.fumaca, lifespan: 1900, frequency: 260 - r.marcas * 50, advance: 1900,
+    scale: { start: 0.35 * k, end: (0.9 + r.marcas * 0.1) * k }, alpha: { start: 0.3 + r.marcas * 0.14, end: 0 }, tint: cor ?? r.fumaca, lifespan: 1900, frequency: 260 - r.marcas * 50, advance: 1900,
   });
 }
 
@@ -203,7 +205,10 @@ export function bau(scene, x, y, tipo, alt, { raridade = 'comum', aoAbrir } = {}
   });
   ct.add([raios, atras, im, frente, estouro, fagulhas]);
   const espera = scene.tweens.add({ targets: im, scaleY: esc * 1.035, scaleX: esc * 0.985, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-  im.once('pointerup', () => {
+  ct.fechado = true;
+  ct.abrir = () => {
+    if (!ct.fechado) return;
+    ct.fechado = false;
     im.disableInteractive();
     espera.remove(); im.setScale(esc);
     frente.setFrequency(45);
@@ -227,6 +232,7 @@ export function bau(scene, x, y, tipo, alt, { raridade = 'comum', aoAbrir } = {}
       aoAbrir?.();
     };
     tremer(0);
-  });
+  };
+  im.once('pointerup', ct.abrir);
   return ct;
 }

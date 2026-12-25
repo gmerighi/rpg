@@ -3,6 +3,7 @@ import { CLASSES, INIMIGOS, LUGARES } from '../dados.js';
 import { L, A, COR } from '../cores.js';
 import { POSES, EFEITO_DE, PROJETEIS } from '../combate.js';
 import { ITENS, ROUPAS } from '../itens.js';
+import { RUNAS, GOLPES_RUNICOS } from '../runas.js';
 import { carregarPecas, carregarRoupas } from '../pecas.js';
 import { carregarIcones } from '../icones.js';
 import { carregarVestido, prepararVestido } from '../vestido.js';
@@ -12,6 +13,10 @@ import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
 import { guardarParaOffline } from '../aparelho.js';
 import { MORADORES } from '../falas.js';
+
+// cada desenho uma vez só: dois heróis podem usar o mesmo efeito, e um tiro pode reaproveitar o de outro
+const EFEITOS = () => [...new Set(Object.values(EFEITO_DE).map((e) => e.nome))];
+const TIROS = () => Object.keys(PROJETEIS).filter((p) => !PROJETEIS[p].arte);
 
 export class Carga extends Phaser.Scene {
   constructor() { super('Carga'); }
@@ -28,17 +33,21 @@ export class Carga extends Phaser.Scene {
     // a versão no endereço faz a arte nova aparecer na hora: o servidor manda guardar imagem por 7 dias
     const img = (pasta, ...chaves) => chaves.forEach((k) => this.load.image(k, `img/${pasta}/${k}.webp?v=${VERSAO}`));
     const serie = (nome, n) => Array.from({ length: n }, (_, i) => `${nome}-${i + 1}`);
-    img('cenarios', 'batalha-1', 'oficina', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6', 'vila', 'vila-forja-apagada', 'cidade-ruinas', 'cidade-ruinas-forja-acesa', 'floresta', 'floresta-2', 'floresta-3', 'ruinas', 'ruinas-2', 'ruinas-3', 'templo', 'templo-2', 'templo-3');
+    img('cenarios', 'batalha-1', 'oficina', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6', 'vila', 'vila-forja-apagada', 'cidade-ruinas', 'cidade-ruinas-forja-acesa', 'floresta', 'floresta-2', 'floresta-3', 'ruinas', 'ruinas-2', 'ruinas-3', 'templo', 'templo-2', 'templo-3', 'ponte');
     img('npcs', ...Object.keys(MORADORES).flatMap((q) => [q, `retrato-${q}`]), 'retrato-goblin-mage', 'retrato-skeleton-mage');
     img('mapa', 'mapa', 'veu-floresta', 'veu-ruinas', ...LUGARES.map((l, i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...(POSES_MONSTROS[m] ?? []).map((p) => `${m}-${p}`)]));
+    img('inimigos', 'arqueiro-torre', 'arqueiro-torre-atirar', 'arqueiro-torre-caido');
+    img('efeitos', 'flecha-torre', 'chuva-flechas', 'flechas-chao', 'torre-fogo');
     img('itens', 'vela', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas').map((i) => i.img)));
+    img('itens', ...Object.keys(RUNAS).map((r) => `runa-${r}`));
+    img('efeitos', ...Object.keys(GOLPES_RUNICOS).map((g) => `runico-${g}`));
     carregarVestido(this);
     carregarPecas(this);
     carregarIcones(this);
     carregarRoupas(this, ROUPAS);
-    for (const e of Object.values(EFEITO_DE)) img('efeitos', ...serie(`fx-${e.nome}`, 5));
-    for (const p of [...Object.keys(PROJETEIS), ...Object.keys(FX_MONSTROS)]) img('efeitos', ...serie(`fx-${p}`, 4));
+    for (const e of EFEITOS()) img('efeitos', ...serie(`fx-${e}`, 5));
+    for (const p of [...TIROS(), ...Object.keys(FX_MONSTROS)]) img('efeitos', ...serie(`fx-${p}`, 4));
   }
   create() {
     const vestidos = prepararVestido(this);
@@ -47,8 +56,8 @@ export class Carga extends Phaser.Scene {
     for (const c of CLASSES) for (const [p, n] of Object.entries(POSES)) {
       this.anims.create({ key: `${c}-${p}`, frames: p === 'idle' ? quadrosParado(`${c}-idle-1`) : quadros(`${c}-${p}`, n), frameRate: taxa[p], repeat: p === 'idle' || p === 'walk' ? -1 : 0 });
     }
-    for (const e of Object.values(EFEITO_DE)) this.anims.create({ key: `fx-${e.nome}`, frames: quadros(`fx-${e.nome}`, 5), frameRate: 16 });
-    for (const p of Object.keys(PROJETEIS)) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
+    for (const e of EFEITOS()) this.anims.create({ key: `fx-${e}`, frames: quadros(`fx-${e}`, 5), frameRate: 16 });
+    for (const p of TIROS()) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
     for (const [n, taxaFx] of Object.entries(FX_MONSTROS)) this.anims.create({ key: `fx-${n}`, frames: quadros(`fx-${n}`, 4), frameRate: taxaFx });
     // o texto do jogo é desenhado uma vez: a fonte precisa ter chegado antes. Se falhar, segue com a do aparelho.
     Promise.all([vestidos, Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })])]).then(() => { this.scene.start('Titulo'); if (!window.catalogo) guardarParaOffline(); });

@@ -4,19 +4,36 @@ import { jogo as salvo, salvar } from './progresso.js';
 
 // No iPhone as barras do Safari ficam por cima da página: a altura vem do que está visível de fato, e não da janela.
 // `estilo.css` já limita a 100svh (a tela com todas as barras) e desconta a borda de baixo; aqui só encolhe mais, se preciso.
+// Ao voltar para o app, o iPhone às vezes informa altura zero, e não avisa quando ela volta: medida assim não vale.
+const MINIMO = 150;
 export function caberNaTela(jogo) {
   const caixa = document.getElementById('jogo'), v = window.visualViewport;
+  const altura = () => {
+    const h = [v?.height, window.innerHeight, document.documentElement.clientHeight].find((n) => n >= MINIMO);
+    if (h) return Math.floor(h);
+    const { width: a, height: b } = window.screen; // no iPhone, a medida da tela não muda ao virar
+    return caixa.clientWidth > Math.min(a, b) ? Math.min(a, b) : Math.max(a, b);
+  };
   const ajustar = () => {
-    if (v && v.scale > 1.01) return; // página ampliada com os dedos: não é a tela que mudou
-    caixa.style.maxHeight = v ? `${Math.floor(v.height)}px` : '';
+    if (document.hidden || (v && v.scale > 1.01)) return; // escondida, ou ampliada com os dedos: não é a tela que mudou
+    const h = altura();
+    caixa.style.maxHeight = v ? `${h}px` : '';
+    caixa.style.height = '';
+    if (caixa.clientHeight < MINIMO) caixa.style.height = `${h}px`; // o svh do estilo.css também pode vir zerado
     window.scrollTo(0, 0);
     jogo.scale.getParentBounds(); // sem isto o Phaser usaria a medida antiga
     jogo.scale.refresh();
   };
+  const jaJa = () => [0, 100, 400, 1000, 2500].forEach((ms) => setTimeout(ajustar, ms)); // a medida certa chega um pouco depois
+  // fora do lugar: a caixa sem altura, ou o desenho saindo por cima
+  const torta = () => caixa.clientHeight < MINIMO || jogo.canvas.getBoundingClientRect().top < -2;
   v?.addEventListener('resize', ajustar);
-  // ao virar, o iPhone só informa a medida certa um pouco depois
-  window.addEventListener('orientationchange', () => { [100, 400, 1000].forEach((ms) => setTimeout(ajustar, ms)); });
+  window.addEventListener('orientationchange', jaJa);
+  window.addEventListener('pageshow', jaJa);
+  window.addEventListener('focus', jaJa);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) jaJa(); });
   document.addEventListener('fullscreenchange', () => setTimeout(ajustar, 300));
+  setInterval(() => { if (!document.hidden && torta()) ajustar(); }, 1500);
   ajustar();
 }
 

@@ -3,6 +3,7 @@
 import { espera, tween } from './interface.js';
 import { tocar } from './som.js';
 import { INIMIGOS } from './dados.js';
+import { ELITES, baseDe } from './elites.js';
 import { pular, efeito, numero, projetil, respirar, pararRespiro, posar } from './combate.js';
 
 export const POSES_MONSTROS = {
@@ -16,7 +17,11 @@ export const POSES_MONSTROS = {
   'temple-guard': ['dano', 'armar', 'bater', 'caido'],
   'two-handed-skeleton': ['dano', 'armar', 'bater', 'caido'],
   'skeleton-mage': ['dano', 'erguer', 'atirar', 'caido'],
+  'torre-arco': ['rachada', 'caida'],
+  barricada: ['rachada', 'caida'],
 };
+// Os elites têm as mesmas poses do monstro base, com os mesmos sufixos (ferramentas/recortar_poses_elites.py).
+for (const [id, { base }] of Object.entries(ELITES)) POSES_MONSTROS[id] = POSES_MONSTROS[base];
 // As cores do fogo de quem atira: o laranja de sempre, ou o azul do Esqueleto Mago (ferramentas/recortar_goblins.py).
 const LARANJA = { bola: 'bola-de-fogo', estouro: 'mage', chama: 'chama', brasa: 'brasa' };
 export const fogoDe = (tex) => (tex === 'skeleton-mage' ? { bola: 'bola-azul', estouro: 'alma', chama: 'chama-azul', brasa: 'brasa-azul' } : LARANJA);
@@ -78,7 +83,7 @@ function esticar(c, u, p, k = 1) {
   c.setPosition(x, y).setScale(lado * sx * k, sy * (0.5 + 0.5 * k)).setRotation(lado * giro);
 }
 export async function chicotear(scene, u, alvo, aoAcertar, arrasto = 80) {
-  const nome = u.tex === 'green-slime' ? 'chicote-verde' : 'chicote-azul', b = peito(alvo), verde = u.tex === 'green-slime';
+  const nome = baseDe(u.tex) === 'green-slime' ? 'chicote-verde' : 'chicote-azul', b = peito(alvo), verde = baseDe(u.tex) === 'green-slime';
   virar(u, b.x);
   await encher(scene, u, verde ? 'armar' : 'dano', 260);
   await espera(scene, 90);

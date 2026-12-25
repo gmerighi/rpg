@@ -8,7 +8,7 @@ const slime = (t) => !INIMIGOS[t].goblin && !INIMIGOS[t].osso;
 const contra = (v, f) => v.solta && v.inimigos.length > 0 && v.inimigos.every(f);
 const quantos = (v, tex) => v.inimigos.filter((t) => t === tex).length;
 
-// `brasas`: a partir de quantas a pessoa pede. `passos`: com quem falar, na ordem, antes de voltar.
+// `brasas`: a partir de quantas a pessoa pede. `passos`: com quem falar, na ordem, antes de voltar. `traz`: quem entra na história na entrega.
 export const MISSOES = {
   horta: {
     quem: 'campones', nome: 'Horta de gosma', brasas: 0, xp: 30, moedas: 25, alvos: { lutas: 2 },
@@ -39,6 +39,17 @@ export const MISSOES = {
     pede: [['menina', 'A Pipoca chocou! O pintinho se chama Brasa.'], ['menina', 'O Brasa sumiu! Ele é pequeno e gosta de coisa quente.']],
     passos: [['campones', [['campones', 'Pintinho? Passou aqui. Foi na direção do calor.']]], ['aprendiz', [['aprendiz', 'Está dormindo no balde de carvão. Não tive coragem.']]]],
     entrega: [['menina', 'Ele está preto!'], ['menina', 'Agora ele é Carvão. Até tomar banho.']],
+  },
+  cova: {
+    quem: 'priestess', nome: 'Uma cova para o mestre', brasas: 2, xp: 30, moedas: 20, traz: 'priestess', alvos: { passo: 2 }, conta: () => ({}),
+    pede: [['priestess', 'Vocês que desceram ao templo? Deixaram a porta aberta.'], ['warrior', 'Tinha um sacerdote lá embaixo.'],
+      ['priestess', 'Tinha. Me ensinou tudo. Menos a deixar alguém ir embora.'], ['priestess', 'Quero enterrá-lo direito. Falem com a Coveira. Comigo ela só fala de preço.']],
+    // o que ela diz, em cada passo, a quem volta antes da hora
+    repete: ['Quero enterrá-lo direito. Falem com a Coveira. Comigo ela só fala de preço.', 'Tinha. Me ensinou tudo. Menos a deixar alguém ir embora.'],
+    passos: [['coveira', [['coveira', 'Cova de sacerdote eu faço. Uma vez. Se ele levantar, cobro dobrado.'], ['coveira', 'E lavem os ossos antes. Água, só a da fonte.']]],
+      ['boticaria', [['boticaria', 'Água da fonte é de graça. O balde eu cobro. Hoje, não.']]]],
+    entrega: [['priestess', 'Fechei eu mesma. É a primeira vez que ele fica onde eu deixo.'], ['rogue', 'Fez bem.'],
+      ['priestess', 'Não sobrou templo para varrer. E vocês têm cara de quem apanha.'], ['dwarf', 'Todo dia. Pegue suas coisas.']],
   },
 };
 

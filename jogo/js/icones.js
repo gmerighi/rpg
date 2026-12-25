@@ -5,13 +5,14 @@ import { VERSAO } from './versao.js';
 
 const DA_ARTE = ['corte', 'impacto', 'perfuracao', 'fogo', 'acido', 'chicote', 'chicote-azul', 'martelo', 'engolir', 'fusao', 'facada', 'duplo', 'salto', 'adaga', 'espadada', 'escudo', 'montante', 'varrida', 'levantar', 'barreira'];
 const DESENHADOS = ['roubo', 'atordoado', 'alvo', 'defender', 'voltar', 'muralha', 'provocar'];
-const COM_PARTES = Object.keys(INIMIGOS).filter((m) => INIMIGOS[m].fracos); // só quem luta em turnos mostra as partes
+const COM_PARTES = Object.keys(INIMIGOS).filter((m) => INIMIGOS[m].fracos && !INIMIGOS[m].base); // só quem luta em turnos mostra as partes
 export function carregarIcones(scene) {
   const pedir = (id, arq) => scene.load.image(`luta-${id}`, `img/${arq}.webp?v=${VERSAO}`);
   for (const id of [...DA_ARTE, ...COM_PARTES.flatMap((m) => Object.keys(PARTES).map((p) => `${p}-${m}`))]) pedir(id, `icones/${id}`);
   for (const id of DESENHADOS) pedir(id, `pecas/icone-${id}`);
 }
-const textura = (id) => (id === 'pocao' ? 'pocao-vida' : `luta-${id}`);
+// `pocao-*`: a arte da própria poção (itens), usada também pelas magias de cura e de MP
+export const textura = (id) => (id === 'pocao' ? 'pocao-vida' : id.startsWith('pocao-') || id.startsWith('runa-') ? id : `luta-${id}`);
 
 // Muda a arte e o lugar de uma imagem; `lado`: quanto o maior lado dela ocupa.
 export function porIcone(im, id, x, y, lado) {

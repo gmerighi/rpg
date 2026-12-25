@@ -12,7 +12,7 @@ FOLHA, COLUNAS, CELULA = (2688, 1512), 5, (537, 504)
 QUADROS = ['idle-1', 'idle-2', 'walk-1', 'walk-2', 'walk-3', *(f'golpe-{i}' for i in range(1, 7)), 'defend-1', 'defend-2']
 # altura do corpo em px nos arquivos de sprites/, a mesma usada em combate.js
 CORPO = {'warrior': (265, 492), 'mage': (266, 559), 'rogue': (255, 512), 'dwarf': (225, 453)}
-ALTO = {'warrior': 330, 'mage': 330, 'rogue': 330, 'dwarf': 310}
+ALTO = {'warrior': 330, 'mage': 330, 'rogue': 330, 'dwarf': 310, 'priestess': 330}
 
 
 def lugar(i):

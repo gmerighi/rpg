@@ -1,9 +1,10 @@
 // Mochila: o boneco com o que cada herói veste, os itens guardados e as poções.
-import { jogo, equipar, desequipar, podeEquipar, podeTirar, diferenca, usarPocao, condicao } from '../progresso.js';
-import { ITENS, POCAO, LUGARES_EM_USO, DUAS_ARMAS, fixo, valorDe, nomeDe } from '../itens.js';
+import { jogo, equipar, desequipar, podeEquipar, podeTirar, diferenca, usarPocao, condicao, nivelDoHeroi, feridos } from '../progresso.js';
+import { ITENS, POCAO, LUGARES_EM_USO, DUAS_ARMAS, fixo, valorDe, nomeDe, efeitoDe } from '../itens.js';
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar } from '../interface.js';
-import { lugarDaEtapa, atributos, nivelDe, exclusivoDe } from '../dados.js';
+import { RUNAS, efeitoDaRuna } from '../runas.js';
+import { lugarDaEtapa, atributos, exclusivoDe } from '../dados.js';
 import { casaItem, boneco, abas, fumaca, contador, caber, ponto } from '../pecas.js';
 import { ehMelhor, temMelhor, equiparMelhor } from '../melhor.js';
 import { tocar } from '../som.js';
@@ -22,7 +23,7 @@ export class Mochila extends Phaser.Scene {
     this.bMelhor = botao(this, 180, 42, 270, 60, 'Equipar melhor', () => this.equiparMelhor(), { tam: 26 });
     painel(this, 285, 395, 510, 610); painel(this, 900, 395, 700, 610);
     // `foco`: o próprio item salvo (da bolsa ou vestido) ou o id de uma poção
-    this.estado = { cls: jogo.grupo.includes(cls) ? cls : jogo.grupo[0], tipo: null, foco: null, pagina: 0 };
+    this.estado = { cls: jogo.liberados.includes(cls) ? cls : jogo.grupo[0], tipo: null, foco: null, pagina: 0 };
     this.esq = this.add.container(); this.casas = this.add.container(); this.ficha = this.add.container();
     abas(this, 572, 145, ['Tudo', 'Armas', 'Roupas', 'Poções'], (i) => { Object.assign(this.estado, { tipo: TIPOS[i], foco: null, pagina: 0 }); this.desenhar(); }, { larg: 156, alt: 60 });
     this.desenhar();
@@ -33,14 +34,18 @@ export class Mochila extends Phaser.Scene {
     const itens = jogo.bolsa.filter((i) => ITENS[i.id].de === cls && (!tipo || ITENS[i.id].tipo === tipo))
       .map((i) => ({ chave: i, img: ITENS[i.id].img, raridade: i.r }));
     const pocoes = !tipo || tipo === 'Poções' ? Object.keys(POCAO).filter((k) => jogo.pocoes[k] > 0).map((k) => ({ chave: k, img: k, qtd: jogo.pocoes[k] })) : [];
-    return itens.concat(pocoes);
+    // as pedras são de todos: aparecem em Tudo e em Armas, depois do resto
+    const runas = !tipo || tipo === 'Armas' ? Object.keys(RUNAS).filter((k) => jogo.runas[k] > 0).map((k) => ({ chave: `runa-${k}`, img: `runa-${k}`, qtd: jogo.runas[k] })) : [];
+    return itens.concat(pocoes, runas);
   }
   desenhar() {
     const s = this.estado, veste = jogo.veste[s.cls];
     this.esq.removeAll(true); this.casas.removeAll(true);
-    jogo.grupo.forEach((c, i) => {
-      const h = casaItem(this, 105 + i * 120, 150, { lado: 88, img: `retrato-${c}`, cb: () => { Object.assign(s, { cls: c, foco: null, pagina: 0 }); this.desenhar(); } });
-      if (temMelhor(c)) h.add(ponto(this, 36, -36));
+    // todos, inclusive quem está fora do grupo; com mais de quatro, as casas encolhem para caber no painel
+    const passo = Math.min(120, 390 / Math.max(1, jogo.liberados.length - 1)), lado = Math.min(88, passo - 4);
+    jogo.liberados.forEach((c, i) => {
+      const h = casaItem(this, 105 + i * passo, 150, { lado, img: `retrato-${c}`, cb: () => { Object.assign(s, { cls: c, foco: null, pagina: 0 }); this.desenhar(); } });
+      if (temMelhor(c)) h.add(ponto(this, lado / 2 - 8, 8 - lado / 2));
       this.esq.add(h.focar(c === s.cls));
     });
     const equipado = Object.fromEntries(Object.entries(veste).map(([l, i]) => [l, item(i)]));
@@ -49,7 +54,7 @@ export class Mochila extends Phaser.Scene {
     const tocado = (l) => { const i = veste[l] ?? (l === 'apoio' && duas ? veste.arma : null); if (i) { s.foco = i; this.desenhar(); } };
     this.boneco = boneco(this, 285, 418, { cls: s.cls, equipado, lugares: LUGARES_EM_USO, cb: tocado });
     this.esq.add(this.boneco);
-    const at = atributos(s.cls, nivelDe(jogo.xp), veste);
+    const at = atributos(s.cls, nivelDoHeroi(s.cls), veste);
     const agora = condicao(s.cls);
     // o Ladino tem um ataque para o arco e outro para a adaga
     const ataque = at.atkPerto === undefined ? [['Ataque', at.atk, 100, 678], ['Armadura', at.armadura, 320, 678]]
@@ -93,13 +98,21 @@ export class Mochila extends Phaser.Scene {
     ficha.removeAll(true);
     if (!foco) return;
     const linha = (dy, str, tam, extra, x = 712) => { const t = texto(this, x, y + dy, str, tam, extra).setOrigin(0, 0.5); ficha.add(t); return t; };
+    if (typeof foco === 'string' && foco.startsWith('runa-')) {
+      const id = foco.slice(5);
+      ficha.add(casaItem(this, 640, y, { lado: 108, img: foco, qtd: jogo.runas[id] }));
+      linha(-24, RUNAS[id].nome, 29, { titulo: true, color: COR.ouro });
+      linha(20, efeitoDaRuna(id), 27);
+      return;
+    }
     if (typeof foco === 'string') { // poção: aqui só as de vida e de mana se usam
       ficha.add(casaItem(this, 640, y, { lado: 108, img: foco, qtd: jogo.pocoes[foco] }));
       linha(-24, POCAO[foco].nome, 29, { titulo: true, color: COR.ouro });
-      linha(20, POCAO[foco].dado, 27);
+      linha(20, efeitoDe(foco), 27);
+      if (POCAO[foco].grupo) { ficha.add(botao(this, 1130, y, 190, 80, 'Usar', () => this.usar(foco), { principal: true, tam: 30 }).ligar(feridos().length > 0)); return; }
       const campo = POCAO[foco].cura ? 'vida' : POCAO[foco].mp ? 'mp' : null;
       if (!campo) return;
-      const max = atributos(s.cls, nivelDe(jogo.xp), jogo.veste[s.cls])[campo];
+      const max = atributos(s.cls, nivelDoHeroi(s.cls), jogo.veste[s.cls])[campo];
       ficha.add(botao(this, 1130, y, 190, 80, 'Usar', () => this.usar(foco), { principal: true, tam: 30 }).ligar(condicao(s.cls)[campo] < max));
       return;
     }

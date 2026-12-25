@@ -14,7 +14,7 @@ from scipy import ndimage
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 SO = sys.argv[1:]
 sys.argv = [sys.argv[0], str(Path(__file__).resolve().parent.parent)]  # recortar.py lê a raiz daqui
-from folha_roupas import CELULA, FOLHA, lugar  # noqa: E402
+from folha_roupas import ALTO, CELULA, FOLHA, lugar  # noqa: E402
 from recortar import chroma_magenta  # noqa: E402
 
 R = Path(__file__).resolve().parent.parent
@@ -30,7 +30,22 @@ CONJUNTOS = {
     'rogue': {**TODOS, 'cabeca': [1, 5, 10]},
     'dwarf': TODOS,
     'mage': {'cabeca': [1, 5, 10], 'corpo': [1, 5, 10], 'pes': [1], 'arma': [5]},  # o manto cobre mãos e pernas
+    'priestess': {'cabeca': [1, 10], 'corpo': [1, 5, 10], 'maos': [1, 5, 10], 'pes': [1, 5, 10], 'arma': [1]},  # a túnica cobre as pernas
 }
+BARRA = 27  # px da barra da túnica dela até o chão
+# A luz dourada dela sai salmão, porque o fundo magenta vaza no brilho. Onde há luz na folha: x0, y0, x1, y1
+LUZES = {'priestess': [(1325, 590, 1480, 740), (1910, 640, 2080, 800), (2425, 690, 2600, 800), (270, 1130, 350, 1230), (870, 1180, 960, 1340), (1375, 1140, 1500, 1480)]}
+
+
+def dourar(cls, cor):
+    for caixa in LUZES.get(cls, []):
+        x0, y0, x1, y1 = (round(v * K) for v in caixa)
+        c = cor[y0:y1, x0:x1]
+        r, g, b = c[..., 0].copy(), c[..., 1], c[..., 2]
+        m = (r > 185) & (r - b > 15)
+        c[..., 1] = np.where(m, np.maximum(g, r * 0.84), g)
+        c[..., 2] = np.where(m, np.minimum(b, c[..., 1] * 0.86), b)
+    return cor
 
 
 def partes(cls):
@@ -43,6 +58,12 @@ def partes(cls):
         rot[m if c == ARMA else ndimage.binary_opening(m, iterations=2)] = c
     if cls == 'mage':
         rot[np.isin(rot, (MAOS, PERNAS))] = CORPO
+    elif cls == 'priestess':
+        rot[rot == PERNAS] = CORPO
+        for i in range(13):  # o mapa desenhou as canelas por cima da saia: bota é só o que fica abaixo da barra
+            x, y = (round(v * K) for v in lugar(i))
+            cel = rot[max(0, y - 160):y - BARRA, max(0, x - 161):x + 161]
+            cel[cel == PES] = CORPO
     else:  # antebraço que ficou da cor do tronco, separado dele pela manga: é das mãos
         for i in range(13):
             x, y = (round(v * K) for v in lugar(i))
@@ -76,6 +97,7 @@ def cortar(cls):
         lugares = [c for c, nome in NOMES.items() if n in CONJUNTOS[cls].get(nome, [])]
         img = Image.open(R / f'artes/roupas/pronta-{cls}-{n}.jpeg').convert('RGB').resize(TAM, Image.LANCZOS)
         cor, alfa = chroma_magenta(np.asarray(img).astype(float))
+        cor = dourar(cls, cor)
         grupos, q = ndimage.label(alfa > 0.05)  # poeira do fundo
         areas = np.bincount(grupos.ravel(), minlength=q + 1)
         alfa = np.where((areas[grupos] > 40) & (grupos > 0), alfa, 0)
@@ -92,7 +114,40 @@ def cortar(cls):
             print(sai.name, sai.stat().st_size // 1024, 'KB')
 
 
+def manequim(cls, pose=2, alto=272):
+    """O boneco da mochila e os ícones das roupas (jogo/img/vestir), da pose parada sem arma. Para quem não tem folha em sprites/armaduras."""
+    global K, TAM, BARRA
+    from vestir import H, W, juntar
+    antes = K, TAM, BARRA
+    K = alto / ALTO[cls]
+    TAM, BARRA = (round(FOLHA[0] * K), round(FOLHA[1] * K)), round(BARRA * K / antes[0])
+    rot = partes(cls)
+    x, y = (round(v * K) for v in lugar(pose))
+    caixa = (x - W // 2, y - H + 6, x - W // 2 + W, y + 6)
+    for n in (1, 5, 10):
+        img = Image.open(R / f'artes/roupas/pronta-{cls}-{n}.jpeg').convert('RGB').resize(TAM, Image.LANCZOS)
+        cor, alfa = chroma_magenta(np.asarray(img).astype(float))
+        for c, nome in NOMES.items():
+            if c == ARMA or n not in CONJUNTOS[cls].get(nome, []):
+                continue
+            m = ndimage.binary_dilation(rot == c, iterations=1)
+            px = np.dstack([cor, alfa * m * 255]).clip(0, 255).astype('uint8')[caixa[1]:caixa[3], caixa[0]:caixa[2]].copy()
+            g, q = ndimage.label(px[..., 3] > 12)
+            areas = np.bincount(g.ravel(), minlength=q + 1)
+            px[(areas[g] < 60) | (g == 0)] = 0
+            grosso = ndimage.binary_dilation(ndimage.binary_opening(px[..., 3] > 12, iterations=2), iterations=3)
+            solta = px.copy()  # no ícone, sem os fiapos do contorno da mão vizinha
+            solta[~grosso] = 0
+            peca = Image.fromarray(px)
+            peca.save(R / f'jogo/img/vestir/{cls}-{nome}-{n}.webp', quality=90, method=6)
+            if n > 1:
+                juntar(Image.fromarray(solta)).save(R / f'jogo/img/vestir/icone-{cls}-{nome}-{n}.webp', quality=90, method=6)
+    K, TAM, BARRA = antes
+
+
 if __name__ == '__main__':
     (R / 'jogo/img/vestido').mkdir(exist_ok=True)
     for cls in SO or CONJUNTOS:
         cortar(cls)
+        if cls == 'priestess':
+            manequim(cls)

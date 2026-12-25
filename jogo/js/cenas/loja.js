@@ -1,12 +1,13 @@
 // As lojas das cidades. Quem atende aparece à esquerda; o que cada uma faz está em LOJAS (cidades.js) e as regras do negócio, em progresso.js.
-import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, diferenca, acenderVela, quadro, aceitar, desistir, receber } from '../progresso.js';
-import { ITENS, POCAO, PRECO, MAX_MELHORIA, ARMAS_DE_LOJA, valorDe, nomeDe } from '../itens.js';
+import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, diferenca, acenderVela, quadro, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
+import { ITENS, POCAO, PRECO, MAX_MELHORIA, ARMAS_DE_LOJA, valorDe, nomeDe, efeitoDe, maxDe } from '../itens.js';
 import { LISTA, feitoDe, totalDe, cumprida } from '../missoes.js';
 import { CIDADES, LOJAS } from '../cidades.js';
-import { HEROIS, lugarDaEtapa, atributos, nivelDe, exclusivoDe } from '../dados.js';
+import { HEROIS, lugarDaEtapa, atributos, exclusivoDe, NO_CAMPO } from '../dados.js';
 import { MORADORES, falaDe } from '../falas.js';
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp } from '../interface.js';
+import { RUNAS, MAX_ENCAIXES, PRECO_TIRAR, encaixesDe, precoDoEncaixe, golpeRunico, efeitoDaRuna } from '../runas.js';
 import { casaItem, abas, fumaca, contador, caber, POCOES } from '../pecas.js';
 import { clima, tocar } from '../som.js';
 
@@ -18,11 +19,11 @@ export class Loja extends Phaser.Scene {
     entrar(this);
     this.quem = quem;
     const { cidade, titulo, tipo } = LOJAS[quem];
-    Object.assign(this, { cidade, tipo, lista: false });
+    Object.assign(this, { cidade, tipo, lista: false, escolhendo: false, folha: 0 }); // `folha`: a página de heróis ou de poções
     clima(this, jogo.brasas >= CIDADES[cidade].forja.brasa ? 'forja' : cidade === 'vila' ? 'misterio' : cidade);
     fundo(this, lugarDaEtapa(jogo.etapa).fundo, 0x39426b);
     this.titulo = texto(this, L / 2, 42, titulo, 44, { titulo: true, color: COR.ouro });
-    botao(this, 1170, 42, 160, 60, 'Voltar', () => { if (this.lista) this.verLista(false); else trocarCena(this, 'Cidade', { n: quem, cidade }); }, { principal: true });
+    botao(this, 1170, 42, 160, 60, 'Voltar', () => { if (this.escolhendo) this.verGrupo(false); else if (this.lista) this.verLista(false); else trocarCena(this, 'Cidade', { n: quem, cidade }); }, { principal: true });
     painel(this, 215, 395, 370, 610); painel(this, 835, 395, 830, 610);
     const rosto = this.add.image(215, 255, `retrato-${quem}`);
     rosto.setScale(270 / rosto.height);
@@ -31,7 +32,11 @@ export class Loja extends Phaser.Scene {
     this.saldo = null; this.conteudo = this.add.container();
     if (tipo === 'armas') {
       this.estado = { melhorando: false };
-      abas(this, 443, 140, ['Comprar', 'Melhorar'], (i) => { this.estado = { melhorando: i === 1 }; this.desenhar(); }, { larg: 180, alt: 60 });
+      abas(this, 443, 140, ['Comprar', 'Melhorar', 'Runas'], (i) => { this.estado = { melhorando: i === 1, runas: i === 2 && {} }; this.desenhar(); }, { larg: 180, alt: 60 });
+    }
+    if (tipo === 'melhorar') { // no alto, à esquerda do título, para as linhas do ferreiro ficarem onde estavam
+      this.estado = {};
+      abas(this, 30, 42, ['Melhorar', 'Runas'], (i) => { this.estado = { runas: i === 1 && {} }; this.desenhar(); }, { larg: 170, alt: 60 });
     }
     if (tipo === 'banca') {
       abrirBanca(cidade);
@@ -44,13 +49,13 @@ export class Loja extends Phaser.Scene {
     this.saldo?.destroy();
     this.saldo = contador(this, 940, 42, 'moeda', jogo.moedas);
     this.conteudo.removeAll(true);
-    ({ descanso: this.lista ? this.missoes : this.taverna, pocoes: this.tenda, banca: this.mercado, melhorar: this.ferreiro, armas: this.armas, vela: this.capela })[this.tipo].call(this);
+    ({ descanso: this.escolhendo ? this.escolher : this.lista ? this.missoes : this.taverna, pocoes: this.tenda, banca: this.mercado, melhorar: this.ferreiro, armas: this.armas, vela: this.capela })[this.tipo].call(this);
   }
   por(o) { this.conteudo.add(o); return o; }
   linha(x, y, str, tam = 27, extra) { return this.por(texto(this, x, y, str, tam, extra).setOrigin(0, 0.5)); }
   // Botão com o preço ao lado do nome. Desligado quando não dá para fazer: falta moeda ou não há o que comprar.
-  pago(x, y, w, rotulo, preco, pode, cb, custo = preco) { // `custo`: o que sai do bolso; na venda, nada
-    const b = botao(this, x, y, w, 84, rotulo, cb, { principal: true, tam: 30 });
+  pago(x, y, w, rotulo, preco, pode, cb, custo = preco, tam = 30) { // `custo`: o que sai do bolso; na venda, nada
+    const b = botao(this, x, y, w, 84, rotulo, cb, { principal: true, tam });
     const nome = b.list[1], icone = caber(this.add.image(0, 0, 'icone-moeda'), 32), valor = texto(this, 0, 0, String(preco), 30, { color: COR.ouro });
     const ini = -(nome.width + 56 + valor.width) / 2;
     nome.setX(ini + nome.width / 2); icone.setX(ini + nome.width + 30); valor.setX(ini + nome.width + 56 + valor.width / 2);
@@ -64,10 +69,22 @@ export class Loja extends Phaser.Scene {
     this.desenhar();
   }
 
+  // Os heróis da vez, quatro por página; com mais, as setas na altura `y`.
+  pagina(y) {
+    const paginas = Math.ceil(jogo.liberados.length / NO_CAMPO);
+    if (paginas > 1) {
+      const virar = (d) => { this.folha += d; this.desenhar(); };
+      this.por(botao(this, 725, y, 110, 44, '‹', () => virar(-1), { tam: 32 }).ligar(this.folha > 0));
+      this.por(texto(this, 835, y, `${this.folha + 1}/${paginas}`, 26));
+      this.por(botao(this, 945, y, 110, 44, '›', () => virar(1), { tam: 32 }).ligar(this.folha < paginas - 1));
+    }
+    return jogo.liberados.slice(this.folha * NO_CAMPO, (this.folha + 1) * NO_CAMPO);
+  }
+
   taverna() {
     const g = this.por(this.add.graphics());
-    jogo.grupo.forEach((c, i) => {
-      const y = 158 + i * 108, at = atributos(c, nivelDe(jogo.xp), jogo.veste[c]), u = condicao(c);
+    this.pagina(555).forEach((c, i) => {
+      const y = 158 + i * 108, at = atributos(c, nivelDoHeroi(c), jogo.veste[c]), u = condicao(c);
       this.por(casaItem(this, 505, y, { lado: 88, img: `retrato-${c}` }));
       this.linha(575, y - 30, HEROIS[c].nome, 27, { titulo: true, color: COR.ouro });
       this.linha(575, y + 4, 'Vida', 24);
@@ -78,8 +95,25 @@ export class Loja extends Phaser.Scene {
       this.linha(1090, y + 34, `${u.mp}/${at.mp}`, 24, { color: COR.ouro });
     });
     const comLista = LOJAS[this.quem].missoes;
-    this.pago(comLista ? 640 : 835, 625, 320, 'Descansar', PRECO.descanso, cansado(), () => this.feito(descansar()));
-    if (comLista) this.por(botao(this, 1030, 625, 360, 84, 'Lista de Missões', () => this.verLista(true), { principal: true, tam: 30 }));
+    this.pago(comLista ? 590 : 835, 625, comLista ? 270 : 320, 'Descansar', PRECO.descanso, cansado(), () => this.feito(descansar()));
+    this.por(botao(this, comLista ? 805 : 1100, 625, comLista ? 140 : 180, 84, 'Grupo', () => this.verGrupo(true), { principal: true, tam: 30 }));
+    if (comLista) this.por(botao(this, 1060, 625, 350, 84, 'Lista de Missões', () => this.verLista(true), { principal: true, tam: 30 }));
+  }
+  verGrupo(v) {
+    this.escolhendo = v;
+    this.titulo.setText(v ? 'Grupo' : LOJAS[this.quem].titulo);
+    this.desenhar();
+  }
+  // Toca no retrato para pôr ou tirar do grupo: aceso está em campo, apagado espera na taverna.
+  escolher() {
+    this.por(texto(this, 835, 145, `${jogo.grupo.length}/${NO_CAMPO}`, 36, { color: COR.ouro }));
+    jogo.liberados.forEach((c, i) => {
+      const x = 545 + (i % 4) * 193, y = 270 + Math.floor(i / 4) * 230, dentro = jogo.grupo.includes(c);
+      const casa = this.por(casaItem(this, x, y, { lado: 150, img: `retrato-${c}`, cb: () => this.feito(alternarNoGrupo(c), 'toque') })).focar(dentro);
+      const nome = this.por(texto(this, x, y + 101, HEROIS[c].nome, 25, { titulo: true, color: COR.ouro }));
+      const nivel = this.por(texto(this, x, y + 130, `Nível ${nivelDoHeroi(c)}`, 23));
+      if (!dentro) [casa, nome, nivel].forEach((o) => o.setAlpha(0.45));
+    });
   }
   verLista(v) {
     this.lista = v;
@@ -103,14 +137,28 @@ export class Loja extends Phaser.Scene {
     });
   }
 
+  // Cinco por folha; o resto na seguinte, com as setas.
   tenda() {
-    POCOES.forEach((id, i) => {
-      const y = 160 + i * 112;
+    // a maga vende também os lugares a mais, sempre na última linha
+    const lugar = this.quem === 'maga' ? proximoLugar() : null, linhas = [...POCOES, ...(lugar ? [null] : [])], folhas = Math.ceil(linhas.length / 5);
+    this.folha = Math.min(this.folha, folhas - 1); // comprado o último lugar, a folha dele pode sumir
+    linhas.slice(this.folha * 5, this.folha * 5 + 5).forEach((id, i) => {
+      const y = 160 + i * 108;
+      if (!id) {
+        this.linha(575, y, `${lugar.n}º lugar`, 32, { titulo: true, color: COR.ouro });
+        this.pago(1110, y, 240, 'Comprar', lugar.preco, true, () => this.feito(comprarLugar()));
+        return;
+      }
       this.por(casaItem(this, 505, y, { lado: 88, img: id }));
-      this.linha(575, y, POCAO[id].nome, 29, { titulo: true, color: COR.ouro });
-      this.linha(910, y, `×${jogo.pocoes[id]}`, 30);
-      this.pago(1110, y, 240, 'Comprar', PRECO.pocao[id], jogo.pocoes[id] < 99, () => this.feito(comprarPocao(id)));
+      this.linha(575, y - 19, POCAO[id].nome, 29, { titulo: true, color: COR.ouro });
+      this.linha(575, y + 21, efeitoDe(id), 25);
+      this.linha(955, y, `×${jogo.pocoes[id]}`, 30);
+      this.pago(1110, y, 240, 'Comprar', PRECO.pocao[id], jogo.pocoes[id] < maxDe(id), () => this.feito(comprarPocao(id)));
     });
+    const virar = (d) => { this.folha += d; this.desenhar(); };
+    this.por(botao(this, 725, 665, 110, 44, '‹', () => virar(-1), { tam: 32 }).ligar(this.folha > 0));
+    this.por(texto(this, 835, 665, `${this.folha + 1}/${folhas}`, 26));
+    this.por(botao(this, 945, 665, 110, 44, '›', () => virar(1), { tam: 32 }).ligar(this.folha < folhas - 1));
   }
 
   mercado() {
@@ -145,7 +193,8 @@ export class Loja extends Phaser.Scene {
   }
 
   ferreiro() {
-    jogo.grupo.forEach((c, i) => {
+    if (this.estado.runas) { this.encaixes(); return; }
+    this.pagina(655).forEach((c, i) => {
       const y = 165 + i * 135, a = jogo.veste[c].arma, it = ITENS[a.id];
       this.por(casaItem(this, 500, y, { lado: 80, img: `retrato-${c}` }));
       this.por(casaItem(this, 600, y, { lado: 98, img: it.img, raridade: a.r }));
@@ -155,10 +204,44 @@ export class Loja extends Phaser.Scene {
     });
   }
 
+  // Runas: escolhe a arma pelo retrato, vê os encaixes dela e as pedras guardadas.
+  encaixes() {
+    const s = this.estado.runas, todos = jogo.liberados;
+    s.cls ??= todos[0];
+    const tem = Object.keys(RUNAS).filter((k) => jogo.runas[k] > 0);
+    if (!tem.includes(s.runa)) s.runa = tem[0] ?? null;
+    const passo = Math.min(150, 700 / Math.max(1, todos.length - 1)), lado = Math.min(92, passo - 8);
+    todos.forEach((c, i) => {
+      const x = 835 + (i - (todos.length - 1) / 2) * passo, a = jogo.veste[c].arma;
+      this.por(casaItem(this, x, 224, { lado, img: ITENS[a.id].img, raridade: a.r, cb: () => { s.cls = c; this.desenhar(); } })).focar(c === s.cls);
+      this.por(caber(this.add.image(x - lado * 0.3, 224 - lado * 0.3, `retrato-${c}`), lado * 0.5));
+    });
+    const arma = jogo.veste[s.cls].arma, pedras = arma.runas ?? [], abertos = encaixesDe(arma);
+    this.por(texto(this, 835, 296, nomeDe(arma), 29, { titulo: true, color: RARIDADE[arma.r].cor }));
+    for (let i = 0; i < MAX_ENCAIXES; i++) {
+      const x = 835 + (i - 1) * 260, id = pedras[i];
+      if (i > abertos) continue; // só o próximo a abrir aparece
+      if (i === abertos) { this.pago(x, 462, 250, 'Abrir encaixe', precoDoEncaixe(arma), true, () => this.feito(abrirEncaixe(s.cls), 'martelo'), undefined, 24); continue; }
+      this.por(casaItem(this, x, 364, { lado: 92, img: id && `runa-${id}` }));
+      this.por(texto(this, x, 425, id ? RUNAS[id].nome : 'Encaixe vazio', 25, { color: id ? COR.ouro : COR.osso }));
+      if (id) this.pago(x, 478, 210, 'Tirar', PRECO_TIRAR, true, () => this.feito(tirarRuna(s.cls, i), 'martelo'));
+    }
+    const efeitos = Object.keys(RUNAS).filter((k) => pedras.includes(k)).map((k) => efeitoDaRuna(k, pedras.filter((p) => p === k).length));
+    const golpe = golpeRunico(pedras);
+    [...efeitos, ...(golpe ? [golpe.nome] : [])].forEach((t, i) => this.por(texto(this, 835, 532 + i * 24, t, 22, golpe && i === efeitos.length ? { color: COR.ouro, titulo: true } : {})));
+    if (!s.runa) return;
+    tem.forEach((k, i) => this.por(casaItem(this, 495 + i * 90, 652, { lado: 74, img: `runa-${k}`, qtd: jogo.runas[k], cb: () => { s.runa = k; this.desenhar(); } })).focar(k === s.runa));
+    this.linha(938, 630, RUNAS[s.runa].nome, 25, { titulo: true, color: COR.ouro });
+    this.linha(938, 665, efeitoDaRuna(s.runa), 19, { wordWrap: { width: 160 } });
+    const b = this.por(botao(this, 1170, 652, 130, 70, 'Encaixar', () => this.feito(encaixar(s.cls, s.runa), 'martelo'), { principal: true, tam: 27 }));
+    b.ligar(pedras.length < abertos);
+  }
+
   // Armas que só esta cidade vende, uma por herói.
   armas() {
-    if (this.estado.melhorando) { this.ferreiro(); return; }
-    ARMAS_DE_LOJA.forEach((id, i) => {
+    if (this.estado.melhorando || this.estado.runas) { this.ferreiro(); return; }
+    // só as de quem já entrou, na mesma ordem e página dos heróis
+    this.pagina(665).map((c) => ARMAS_DE_LOJA.find((id) => ITENS[id].de === c)).filter(Boolean).forEach((id, i) => {
       const y = 228 + i * 122, it = ITENS[id], item = { id, r: 'comum' }, dif = diferenca(item);
       this.por(casaItem(this, 500, y, { lado: 80, img: `retrato-${it.de}` }));
       this.por(casaItem(this, 600, y, { lado: 98, img: it.img, raridade: 'comum' }));

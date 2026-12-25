@@ -1,6 +1,6 @@
 // Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
 import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, INIMIGOS } from '../dados.js';
-import { jogo, salvar, fimPendente, lugarAtual, FINS, aOuvir, ouvir } from '../progresso.js';
+import { jogo, salvar, fimPendente, lugarAtual, FINS, aOuvir, ouvir, liberar, turmaCompleta } from '../progresso.js';
 import { REVELAM } from '../falas.js';
 import { ponto } from '../pecas.js';
 import { L, A, COR } from '../cores.js';
@@ -30,12 +30,12 @@ export class Vila extends Phaser.Scene {
     fundo(this, lugar.fundo, n < ETAPA_FLORESTA && jogo.etapa >= ETAPA_FLORESTA ? AMANHECER.tom : lugar.tom);
     const chao = new Phaser.Geom.Polygon(lugar.chao.flat());
     this.passeio = new Caminhada(this, ...lugar.inicio, {
-      alt: 125, fila: 62, vel: 0.24, livre: (x, y) => x > 60 && x < L - 60 && y > 150 && y < A - 20 && chao.contains(x, y),
+      alt: 125, fila: 62, vel: 0.24, quem: jogo.grupo[0], livre: (x, y) => x > 60 && x < L - 60 && y > 150 && y < A - 20 && chao.contains(x, y),
     });
-    this.pontos = Object.entries(LUGARES[0].pessoas).filter(([cls]) => !jogo.grupo.includes(cls)).map(([cls, [x, y]]) => {
+    this.pontos = Object.entries(LUGARES[0].pessoas).filter(([cls]) => !jogo.liberados.includes(cls)).map(([cls, [x, y]]) => {
       const u = criarHeroi(this, cls, x, y, this.passeio.altura(cls));
       u.spr.setFlipX(x > lugar.inicio[0]);
-      return { x, y, u, alt: u.alt, spr: u.spr, falta: () => !jogo.grupo.includes(cls), agir: () => this.chamar(cls) };
+      return { x, y, u, alt: u.alt, spr: u.spr, falta: () => !jogo.liberados.includes(cls), agir: () => this.chamar(cls) };
     });
     jogo.grupo.slice(1).forEach((cls) => this.passeio.juntar(cls));
 
@@ -65,7 +65,7 @@ export class Vila extends Phaser.Scene {
 
   // Com o grupo completo, abre o mapa e os inimigos da etapa esperam na saída.
   porInimigos() {
-    const completo = jogo.grupo.length === 4;
+    const completo = turmaCompleta();
     this.bMapa.setVisible(completo);
     this.bVila.setVisible(completo && jogo.etapa === 0);
     const etapa = ETAPAS[jogo.etapa];
@@ -98,9 +98,10 @@ export class Vila extends Phaser.Scene {
   }
   async chamar(cls) {
     await this.falar(cls);
-    if (jogo.grupo.includes(cls)) return;
-    jogo.grupo.push(cls); salvar();
-    this.passeio.juntar(cls, this.pontos.find((p) => p.u?.cls === cls).u);
+    if (jogo.liberados.includes(cls)) return;
+    const { u } = this.pontos.find((p) => p.u?.cls === cls);
+    if (liberar(cls)) this.passeio.juntar(cls, u);
+    else u.spr.destroy(); // grupo cheio: vai esperar na taverna
     this.porInimigos();
   }
   async lutar() {

@@ -1,12 +1,12 @@
 // As cidades: andar entre os moradores, conversar, pegar missão e entrar nas lojas. Chão e posições em CIDADES (cidades.js).
-import { INIMIGOS } from '../dados.js';
-import { CIDADES, lojaAberta } from '../cidades.js';
-import { jogo, aOuvir, ouvir, missaoCom, tratar, emCurso } from '../progresso.js';
+import { INIMIGOS, lutaSolta } from '../dados.js';
+import { CIDADES, LOJAS, lojaAberta } from '../cidades.js';
+import { jogo, aOuvir, ouvir, missaoCom, tratar, emCurso, bandosEm, repeteDe } from '../progresso.js';
 import { REVELAM, falaDe, revelaDe } from '../falas.js';
 import { L, A, COR } from '../cores.js';
 import { botao, conversar, trocarCena, entrar, texto, espera } from '../interface.js';
 import { contador, ponto, acompanhar } from '../pecas.js';
-import { criarInimigo, pular } from '../combate.js';
+import { criarHeroi, criarInimigo, pular } from '../combate.js';
 import { Caminhada } from '../andar.js';
 import { fixar } from './mapa.js';
 import { clima, tocar, botaoSom } from '../som.js';
@@ -14,6 +14,15 @@ import { explorar } from '../partidas.js';
 
 const PERTO = 95, CASA = 20; // PERTO: distância para falar; CASA: lado da grade em que se procura o caminho
 const ALTURA = 288; // altura do adulto na arte dos moradores
+const ENCOSTA = 55, FOLGA = 5000, LARGADA = 120; // px até o bando pegar; ms sem pegar depois da fuga; px para se afastar de quem já estava perto ao entrar
+const MEMBROS = [[0, 0], [-34, -16], [32, -12]]; // onde fica cada um em volta do primeiro do bando
+const fugidos = new Map(); // `cidade:n` -> quando se fugiu do bando
+
+// A luta contra o bando `n` da cidade, com o grupo em `onde` (o título a remonta para retomar).
+export const lutaDoBando = (cidade, n, onde) => ({
+  solta: { ...lutaSolta(CIDADES[cidade].bandos[n].grupo), bando: { cidade, n } }, n, cidade, onde,
+  aoFugir: () => fugidos.set(`${cidade}:${n}`, Date.now()),
+});
 
 export class Cidade extends Phaser.Scene {
   constructor() { super('Cidade'); }
@@ -38,23 +47,29 @@ export class Cidade extends Phaser.Scene {
     this.pontos = Object.entries(cfg.moradores).map(([quem, [mx, my]]) => {
       const x = mx * k, y = my * k, spr = this.add.image(x, y, quem).setOrigin(0.5, 1).setDepth(y);
       spr.setScale(cfg.alt / ALTURA * (quem === 'menina' ? 0.8 : 1));
-      const p = { quem, x, y, spr, alt: spr.displayHeight };
-      this.add.zone(x, y - p.alt / 2, 110, p.alt + 30).setInteractive({ useHandCursor: true }).setDepth(y)
-        .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.alvo = p; this.ir(p.x, p.y); });
-      return p;
+      return this.tocavel({ quem, x, y, spr, alt: spr.displayHeight });
     });
-    this.sinalizar();
-    if (!acesa && cfg.mortos) this.anoitecer(larg, alt);
+    if (!acesa && cfg.bandos) this.anoitecer(larg, alt);
+    this.bandos = bandosEm(cidade).map((b) => this.porBando(b));
 
     const morador = this.pontos.find((p) => p.quem === n);
     const onde = morador ? this.junto(morador) : Array.isArray(n) && this.livre(...n) ? n : cfg.inicio.map((v) => v * k);
-    this.passeio = new Caminhada(this, ...onde, { alt: cfg.alt, fila: cfg.alt / 2, vel: 0.24, livre: this.livre });
+    this.passeio = new Caminhada(this, ...onde, { alt: cfg.alt, fila: cfg.alt / 2, vel: 0.24, livre: this.livre, quem: jogo.grupo[0] });
     this.enfileirar();
+    if (acesa && cfg.chega && !jogo.liberados.includes(cfg.chega.quem)) {
+      const { quem, em } = cfg.chega, [x, y] = em.map((v) => v * k), u = criarHeroi(this, quem, x, y, this.passeio.altura(quem));
+      u.spr.setDepth(y);
+      this.pontos.push(this.tocavel({ quem, x, y, u, spr: u.spr, alt: this.passeio.altura(quem) }));
+    }
+    this.sinalizar();
     jogo.grupo.slice(1).forEach((c) => this.passeio.juntar(c));
     // com a fila à direita, todos entram olhando para a esquerda, e não uns para os outros
     if (this.passeio.rastro[0].x > onde[0]) [this.passeio.lider, ...this.passeio.seguindo].forEach((u) => u.spr.setFlipX(true));
     this.cameras.main.setBounds(0, 0, larg, alt).startFollow(this.passeio.lider.spr, true, 0.12, 0.12);
     this.cameras.main.centerOn(...onde);
+    // quem já está encostado ao abrir a cidade não dispara: é preciso sair de perto primeiro
+    this.trava = this.bandos.filter((b) => this.passeio.dist(b) < LARGADA);
+    this.cacado = null; // o bando tocado
 
     const de = () => ({ de: 'Cidade', n: [Math.round(this.passeio.x), Math.round(this.passeio.y)] });
     [botao(this, 90, 50, 140, 60, 'Grupo', () => trocarCena(this, 'Grupo', de()), { tam: 26 }),
@@ -64,10 +79,21 @@ export class Cidade extends Phaser.Scene {
       this.saldo = contador(this, 370, 50, 'moeda', jogo.moedas).setDepth(7000)].forEach(fixar);
     this.curso = acompanhar(this, emCurso());
 
-    this.input.on('pointerdown', () => { this.segurando = true; this.alvo = null; this.ir(...this.tocado()); });
+    this.input.on('pointerdown', () => {
+      const [x, y] = this.tocado();
+      this.segurando = true; this.alvo = null;
+      this.cacado = this.bandos.find((b) => Math.abs(x - b.x) < 65 && y > b.y - 90 && y < b.y + 20) ?? null;
+      this.ir(...(this.cacado ? [this.cacado.x, this.cacado.y] : [x, y]));
+    });
     this.input.on('pointerup', () => { this.segurando = false; });
   }
 
+  // Tocar em quem está na cidade leva o grupo até lá e abre a conversa.
+  tocavel(p) {
+    p.zona = this.add.zone(p.x, p.y - p.alt / 2, 110, p.alt + 30).setInteractive({ useHandCursor: true }).setDepth(p.y)
+      .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.alvo = p; this.ir(p.x, p.y); });
+    return p;
+  }
   // Ponto dourado em quem tem o que contar, pedir ou receber.
   sinalizar() {
     for (const p of this.pontos) {
@@ -76,21 +102,28 @@ export class Cidade extends Phaser.Scene {
       else if (!tem && p.sinal) { p.sinal.destroy(); p.sinal = null; }
     }
   }
-  // De noite, os esqueletos vagam pela praça; não atacam.
+  // Cidade tomada é noite até a forja acender.
   anoitecer(larg, alt) {
     this.add.rectangle(0, 0, larg, alt, 0x5f72cc).setOrigin(0).setDepth(5500).setBlendMode(Phaser.BlendModes.MULTIPLY);
-    for (const [x, y] of this.cfg.mortos) {
-      const casa = { x: x * this.cfg.escala, y: y * this.cfg.escala }, u = criarInimigo(this, 'skeleton-warrior', casa.x, casa.y, this.cfg.alt * INIMIGOS['skeleton-warrior'].alt / 120);
-      u.spr.setDepth(casa.y);
-      this.vagar(u, casa);
-    }
   }
-  vagar(u, casa) {
+  porBando({ em: [ax, ay], grupo, i }) {
+    const casa = { x: ax * this.cfg.escala, y: ay * this.cfg.escala };
+    const membros = grupo.map((t, k) => {
+      const [dx, dy] = MEMBROS[k], u = criarInimigo(this, t, casa.x + dx, casa.y + dy, this.cfg.alt * INIMIGOS[t].alt / 120);
+      u.spr.setDepth(casa.y + dy);
+      return u;
+    });
+    const s = { i, casa, membros, get x() { return membros[0].spr.x; }, get y() { return membros[0].spr.y; } };
+    this.rondar(s);
+    return s;
+  }
+  // De tempos em tempos, o bando anda junto para outro ponto em volta do dele.
+  rondar(s) {
     this.time.delayedCall(700 + Math.random() * 2600, async () => {
-      const ang = Math.random() * Math.PI * 2, x = casa.x + Math.cos(ang) * 110, y = casa.y + Math.sin(ang) * 60;
+      const ang = Math.random() * Math.PI * 2, x = s.casa.x + Math.cos(ang) * 60, y = s.casa.y + Math.sin(ang) * 35;
       if (this.saindo) return;
-      if (this.livre(x, y)) await pular(this, u, x, y, 6, 900, true);
-      this.vagar(u, casa);
+      if (this.livre(x, y)) await Promise.all(s.membros.map((u, k) => pular(this, u, x + MEMBROS[k][0], y + MEMBROS[k][1], 6, 900, true)));
+      this.rondar(s);
     });
   }
 
@@ -151,22 +184,30 @@ export class Cidade extends Phaser.Scene {
     this.rumo = this.caminho(x, y);
     this.passeio.destino = this.rumo.shift() ?? null;
   }
-  parar() { this.alvo = null; this.rumo = []; this.segurando = false; this.passeio.parar(); }
+  parar() { this.alvo = this.cacado = null; this.rumo = []; this.segurando = false; this.passeio.parar(); }
 
   // Um assunto por vez: primeiro o que revela a história, depois a missão, depois a fala de sempre. Quem tem loja a abre em seguida.
   async agir(p) {
-    const { quem } = p, loja = lojaAberta(quem, jogo.brasas), revela = revelaDe(quem, jogo.brasas), nova = aOuvir(revela), missao = nova ? null : missaoCom(quem);
+    const { quem } = p, fechada = bandosEm(this.qual).length > 0 && LOJAS[quem]?.tipo !== 'descanso'; // cidade tomada: só a estalagem atende
+    const loja = !fechada && lojaAberta(quem, jogo.brasas), revela = revelaDe(quem, jogo.brasas), nova = aOuvir(revela), missao = nova ? null : missaoCom(quem);
     if (loja && !nova && !missao) { trocarCena(this, 'Loja', { quem }); return; }
     this.falando = true;
-    await conversar(this, nova ? REVELAM[revela] : missao?.falas ?? [[quem, falaDe(quem, jogo.brasas)]]);
+    await conversar(this, nova ? REVELAM[revela] : missao?.falas ?? [[quem, p.u ? repeteDe(quem) : falaDe(quem, jogo.brasas)]]);
     if (nova) ouvir(revela);
     const premio = missao && tratar(missao);
     this.sinalizar();
     this.curso.forEach((t) => t.destroy());
     this.curso = acompanhar(this, emCurso());
     if (premio) await this.premiar(p, premio);
+    if (premio && p.u) this.entra(p);
     if (loja) { trocarCena(this, 'Loja', { quem }); return; }
     this.falando = false;
+  }
+  // O herói da praça, com a missão entregue: entra na fila ou, com o grupo cheio, vai esperar na taverna.
+  entra(p) {
+    this.pontos = this.pontos.filter((o) => o !== p);
+    p.sinal?.destroy(); p.zona.destroy();
+    if (jogo.grupo.includes(p.quem)) this.passeio.juntar(p.quem, p.u); else p.u.spr.destroy();
   }
   async premiar(p, { xp, moedas }) {
     tocar(this, 'item', 0.5);
@@ -183,7 +224,7 @@ export class Cidade extends Phaser.Scene {
     eu.acompanhar(dt);
     const acao = eu.acao();
     if (this.falando || this.saindo) return;
-    if (eu.direcao()) { this.alvo = null; this.rumo = []; }
+    if (eu.direcao()) { this.alvo = this.cacado = null; this.rumo = []; }
     const perto = this.alvo ?? (acao ? this.pontos.filter((p) => eu.dist(p) < PERTO + 25).sort((a, b) => eu.dist(a) - eu.dist(b))[0] : null);
     if (perto && eu.dist(perto) < PERTO + (acao ? 25 : 0)) {
       this.parar();
@@ -191,6 +232,15 @@ export class Cidade extends Phaser.Scene {
       this.agir(perto);
       return;
     }
+    const bando = this.bandos.find((b) => eu.dist(b) < ENCOSTA && (b === this.cacado || !this.trava.includes(b))
+      && !(Date.now() - fugidos.get(`${this.qual}:${b.i}`) < FOLGA));
+    if (bando) {
+      const onde = [Math.round(eu.x), Math.round(eu.y)];
+      this.parar();
+      trocarCena(this, 'Turnos', lutaDoBando(this.qual, bando.i, onde));
+      return;
+    }
+    this.trava = this.trava.filter((b) => eu.dist(b) < LARGADA);
     // dedo arrastando: o grupo segue atrás dele
     const p = this.input.activePointer;
     if (this.segurando && p.isDown && p.getDistance() > 12) this.ir(...this.tocado());

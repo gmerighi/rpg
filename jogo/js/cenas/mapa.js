@@ -2,7 +2,7 @@
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_FIM, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, salvar, abrirBau, fimPendente, apagarLuta, emCurso } from '../progresso.js';
+import { jogo, salvar, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { casaItem, bau, fumaca, contador, ponto, acompanhar } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
@@ -14,6 +14,7 @@ import { explorar } from '../partidas.js';
 import { caminho } from '../rota.js';
 import { temMelhor } from '../melhor.js';
 
+const TORRE = { x: 680, y: 548, alt: 110 }; // na ponte entre a floresta e as Ruínas
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
 const BORDA = { x: 44, cima: 130, baixo: 44 }; // até onde a seta chega; em cima ficam os botões
@@ -34,12 +35,14 @@ export class Mapa extends Phaser.Scene {
     apagarLuta(); // no mapa não há luta em curso, seja como for que se tenha saído dela
     const m = this.cache.json.get('mapa');
     this.add.image(0, 0, 'mapa').setOrigin(0).setDisplaySize(m.largura, m.altura).setDepth(-10);
-    const chegou = (r) => !r.etapa || jogo.etapa >= r.etapa;
+    const barrada = jogo.torre === 'de-pe'; // com a torre de pé, a ponte para as Ruínas fica fechada
+    const chegou = (r) => !r.etapa || (jogo.etapa >= r.etapa && !(barrada && r.etapa >= ETAPA_RUINAS));
+    const fechado = (i) => barrada && i >= ETAPA_RUINAS;
     const abertas = m.regioes.filter((r) => r.aberta && chegou(r)).map((r) => new Phaser.Geom.Polygon(r.terra.flat()));
     const livre = (x, y) => abertas.some((p) => p.contains(x, y));
     this.livre = livre;
     this.comMusica = m.regioes.filter((r) => r.aberta && chegou(r) && temMusica(r.id)).map((r) => ({ id: r.id, terra: new Phaser.Geom.Polygon(r.terra.flat()) }));
-    this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa }));
+    this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa && !fechado(i) }));
     for (const r of m.regioes) {
       // a estrada que a história ainda não abriu fica sob a névoa; a imagem sai de ferramentas/mapa_mundi.py
       if (!chegou(r)) this.add.image(r.veu[0], r.veu[1], `veu-${r.id}`).setOrigin(0).setDepth(-5);
@@ -53,7 +56,7 @@ export class Mapa extends Phaser.Scene {
     }
     for (const p of this.lugares) {
       // os lugares de uma região ainda fechada não aparecem
-      if ([ETAPA_FLORESTA, ETAPA_RUINAS].some((e) => p.i >= e && jogo.etapa < e)) continue;
+      if ([ETAPA_FLORESTA, ETAPA_RUINAS].some((e) => p.i >= e && jogo.etapa < e) || fechado(p.i)) continue;
       const im = this.add.image(p.x, p.y, `lugar-mapa-${p.i}`).setScale(p.i ? 0.62 : 0.9).setDepth(0);
       if (!p.aberto) im.setTint(0x5a5a6a);
       else im.setInteractive({ useHandCursor: true }).on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
@@ -66,9 +69,10 @@ export class Mapa extends Phaser.Scene {
         .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: c.x, y: c.y }; this.rumo = c; });
     }
     this.paradas = [...this.lugares, ...cidades]; // onde se entra
+    this.porTorre();
 
     const guardado = jogo.mapa && livre(...jogo.mapa) ? jogo.mapa : m.lugares[0];
-    this.passeio = new Caminhada(this, ...guardado, { alt: 66, fila: 34, vel: 0.21, livre });
+    this.passeio = new Caminhada(this, ...guardado, { alt: 66, fila: 34, vel: 0.21, livre, quem: jogo.grupo[0] });
     jogo.grupo.slice(1).forEach((c) => this.passeio.juntar(c));
     this.musica = null;
     this.trocarMusica();
@@ -93,13 +97,32 @@ export class Mapa extends Phaser.Scene {
       botao(this, 250, 50, 160, 60, 'Mochila', () => this.sair('Mochila', { de: 'Mapa' }), { tam: 26 }),
       botao(this, L - 90, 50, 140, 60, 'Início', () => this.sair('Titulo'), { tam: 26 }), botaoSom(this, L - 205, 50),
       contador(this, 370, 50, 'moeda', jogo.moedas).setDepth(7000)];
-    if (jogo.grupo.some(temMelhor)) fixos.push(ponto(this, 322, 26).setDepth(7001));
+    if (jogo.liberados.some(temMelhor)) fixos.push(ponto(this, 322, 26).setDepth(7001));
     fixos.forEach(fixar);
     acompanhar(this, emCurso());
 
     this.segurando = false;
     this.input.on('pointerdown', () => { if (this.camada) return; this.segurando = true; this.rumo = null; });
     this.input.on('pointerup', () => { this.segurando = false; });
+  }
+
+  // A torre da ponte, onde o chão já está aberto: de pé, toca-se ou encosta-se para lutar; caída, só o resto dela.
+  porTorre() {
+    const { x, y } = TORRE, caida = jogo.torre === 'caida';
+    this.torre = null;
+    if (!this.livre(x, y)) return;
+    const im = this.add.image(x, y + 14, caida ? 'torre-arco-caida' : 'torre-arco').setOrigin(0.5, 1).setDepth(y);
+    im.setScale(TORRE.alt / im.height);
+    if (caida) return;
+    this.torre = { x, y, torre: true, aberto: true };
+    this.paradas.push(this.torre);
+    this.add.zone(x, y - TORRE.alt / 2, 100, TORRE.alt + 20).setInteractive({ useHandCursor: true })
+      .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x, y }; this.rumo = this.torre; });
+  }
+  // Para onde a seta manda: o lugar da próxima luta, ou a torre, se é ela que fecha o caminho.
+  objetivo() {
+    if (jogo.etapa >= ETAPA_FIM) return null;
+    return jogo.torre === 'de-pe' && jogo.etapa >= ETAPA_RUINAS ? this.torre : this.lugares[jogo.etapa];
   }
 
   soltar({ em: [x, y], grupo }, i) {
@@ -183,7 +206,7 @@ export class Mapa extends Phaser.Scene {
     this.toqueSeta.setPosition(px, py);
   }
   irAoObjetivo(p) {
-    const alvo = this.lugares[jogo.etapa], eu = this.passeio;
+    const alvo = this.objetivo(), eu = this.passeio;
     this.rumo = alvo;
     this.rota = { alvo, toque: p.downTime, pontos: caminho(this.estradas, [eu.x, eu.y], [alvo.x, alvo.y], this.livre) };
   }
@@ -209,8 +232,9 @@ export class Mapa extends Phaser.Scene {
   }
 
   update(tempo, dt) {
-    const eu = this.passeio, prox = jogo.etapa < ETAPA_FIM ? this.lugares[jogo.etapa] : null;
+    const eu = this.passeio, prox = this.objetivo();
     this.apontar(prox, tempo);
+    passarNoMapa(dt); // as magias que sobraram da luta contam com o mapa aberto
     eu.acompanhar(dt);
     if (this.saindo) return;
     if (this.camada) { eu.acao(); return; } // baú aberto na tela: o grupo não anda e slime não ataca
@@ -233,8 +257,9 @@ export class Mapa extends Phaser.Scene {
     if (l && (acao || this.rumo === l || !this.trava.includes(l))) {
       // a vila de dia, depois da primeira luta; no fim da fase 1, só depois da conversa final, que é na outra
       const falta = fimPendente() === 'fim';
-      if (l.cidade) this.sair('Cidade', { cidade: l.cidade });
-      else if (l.i === 0 && jogo.grupo.length === 4 && jogo.etapa > 0 && !falta) this.sair('Cidade', { cidade: 'vila' });
+      if (l.torre) this.sair('Tatico', { chefe: 'torre-arco' });
+      else if (l.cidade) this.sair('Cidade', { cidade: l.cidade });
+      else if (l.i === 0 && turmaCompleta() && jogo.etapa > 0 && !falta) this.sair('Cidade', { cidade: 'vila' });
       else this.sair('Vila', { n: falta && l.i === 0 ? 'fim' : l.i });
     }
   }
