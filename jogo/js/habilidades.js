@@ -6,25 +6,27 @@ import { casaItem, caber } from './pecas.js';
 import { espera, tween } from './interface.js';
 import { tocar } from './som.js';
 import { ferir, golpear, efeito, numero, aDistancia } from './combate.js';
-import { COLS, LINHAS, C, OX, OY, casas } from './grade.js';
+import { COLS, LINHAS, C, OX, OY, casas, dist } from './grade.js';
 
 // ---- poções: valem nos dois modos; o efeito fica em `u.pocao[id]` e não passa para a próxima luta ----
 export const temPocao = () => Object.keys(POCAO).some((id) => jogo.pocoes[id] > 0);
 export const atkDe = (u, golpe) => (golpe?.perto && u.atkPerto !== undefined ? u.atkPerto : u.atk) * (u.pocao?.['pocao-forca']?.atk ?? 1);
 export const rapido = (u) => (u.pocao?.['pocao-rapidez'] ? 1 : 0);
-// Beber vale para quem bebe. `nova`: a vez gasta bebendo não conta na duração; beber de novo renova, sem acumular.
-export async function beber(scene, u, id) {
+// Se a poção faz efeito nele agora: a de vida e a de mana não servem para quem está cheio.
+export const serve = (id, u) => (POCAO[id].cura ? u.vida < u.max : POCAO[id].mp ? u.mp < u.mpMax : true);
+// `u` bebe ou dá de beber a `alvo`. `nova`: a vez gasta bebendo não conta na duração; beber de novo renova, sem acumular.
+export async function beber(scene, u, id, alvo = u) {
   const e = gastarPocao(id);
   if (!e) return;
   if (e.mp) {
-    const ganho = Math.min(u.mpMax - u.mp, Math.round(u.mpMax * e.mp));
-    u.mp += ganho;
-    numero(scene, u.spr.x, u.spr.y - u.alt - 10, ganho, true, false, '#7fc4ff');
+    const ganho = Math.min(alvo.mpMax - alvo.mp, Math.round(alvo.mpMax * e.mp));
+    alvo.mp += ganho;
+    numero(scene, alvo.spr.x, alvo.spr.y - alvo.alt - 10, ganho, true, false, '#7fc4ff');
   } else if (e.cura) {
-    const ganho = Math.min(u.max - u.vida, Math.round(u.max * e.cura));
-    u.vida += ganho;
-    numero(scene, u.spr.x, u.spr.y - u.alt - 10, ganho, true, false, '#8ee07a');
-  } else u.pocao[id] = { ...e, nova: true };
+    const ganho = Math.min(alvo.max - alvo.vida, Math.round(alvo.max * e.cura));
+    alvo.vida += ganho;
+    numero(scene, alvo.spr.x, alvo.spr.y - alvo.alt - 10, ganho, true, false, '#8ee07a');
+  } else alvo.pocao[id] = { ...e, nova: alvo === u };
   tocar(scene, 'item', 0.6);
   u.spr.play(`${u.cls}-defend`);
   await espera(scene, 500);
@@ -38,9 +40,10 @@ export function passarPocoes(u) {
   }
 }
 // As poções que há, lado a lado e centradas junto com o "Voltar"; `voltar` é o x onde a cena põe o botão dela.
-export function fileiraPocoes(scene, y, lado, cb) {
+// `pode`: as que não servem para ninguém ficam apagadas.
+export function fileiraPocoes(scene, y, lado, cb, pode) {
   const tem = Object.keys(POCAO).filter((id) => jogo.pocoes[id] > 0), total = tem.length * 110 + 260, x0 = 640 - total / 2 + 55; // com as cinco, o Voltar ainda fica fora do Fim do turno
-  const casas = tem.map((id, i) => casaItem(scene, x0 + i * 110, y, { lado, img: id, qtd: jogo.pocoes[id], cb: () => cb(id) }).setDepth(7000));
+  const casas = tem.map((id, i) => casaItem(scene, x0 + i * 110, y, { lado, img: id, qtd: jogo.pocoes[id], cb: pode(id) ? () => cb(id) : null }).setAlpha(pode(id) ? 1 : 0.4).setDepth(7000));
   return { casas, voltar: 640 + total / 2 - 135 };
 }
 // Um ícone por efeito ativo, a partir de (x, y), andando (dx, dy) a cada um.
@@ -58,20 +61,30 @@ export const habilidades = {
     if (this.ocupado || this.fim || !this.sel || !temPocao()) return;
     this.alcance = new Map(); this.alvos = [];
     this.mira = { pocoes: true };
-    this.frascos = fileiraPocoes(this, 672, 84, (id) => this.beberPocao(id));
+    this.frascos = fileiraPocoes(this, 672, 84, (id) => this.darPocao(id), (id) => this.amigosPara(id).length > 0);
   },
   fecharPocoes() {
     this.frascos?.casas.forEach((c) => c.destroy());
     this.frascos = null;
   },
-  async beberPocao(id) {
+  // Quem pode receber a poção: o próprio herói ou um amigo na casa ao lado.
+  amigosPara(id) { return this.vivos(true).filter((o) => (o === this.sel || dist(this.sel, o) === 1) && serve(id, o)); },
+  // Com um só para receber, bebe direto; com mais, espera o toque em quem vai receber.
+  darPocao(id) {
+    if (this.ocupado || this.fim || !this.sel) return;
+    const amigos = this.amigosPara(id);
+    if (amigos.length < 2) { if (amigos[0]) this.beberPocao(id, amigos[0]); return; }
+    this.fecharPocoes();
+    this.mira = { frasco: id, amigos };
+  },
+  async beberPocao(id, alvo = this.sel) {
     const u = this.sel;
     if (this.ocupado || this.fim || !u) return;
     this.fecharPocoes();
     this.ocupado = true; this.mira = null;
-    await beber(this, u, id);
+    await beber(this, u, id, alvo);
     this.ocupado = false;
-    this.gastar(u);
+    this.usar(u);
   },
 
   // Casas onde a habilidade em área pode ser centrada.
@@ -109,6 +122,7 @@ export const habilidades = {
   tocarMira(c, r, u) {
     const m = this.mira;
     if (m.pocoes) return; // fileira aberta: o tabuleiro não anda nem ataca
+    if (m.frasco) { if (m.amigos.includes(u)) this.beberPocao(m.frasco, u); return; }
     if (m.apoio) { if (u && this.alvosApoio(m.apoio).includes(u)) this.confirmar(); return; }
     if (!m.area) { if (this.alvos.includes(u)) this.usarHab([u]); return; }
     if (m.centro && m.centro[0] === c && m.centro[1] === r) { this.confirmar(); return; } // segundo toque na mesma casa
@@ -143,7 +157,7 @@ export const habilidades = {
     await espera(this, 420);
     u.spr.setScale(u.esc).play(`${u.cls}-idle`);
     this.ocupado = false;
-    this.gastar(u);
+    this.usar(u);
   },
   provocador(e) { return e.provocado?.por.vivo ? e.provocado.por : null; },
   // Fim da vez dos inimigos: cada efeito perde um turno e some no zero.
@@ -192,11 +206,12 @@ export const habilidades = {
       }
     }
     this.ocupado = false;
-    if (!this.acabou()) this.gastar(u);
+    if (!this.acabou()) this.usar(u);
   },
 
   // Casas onde dá para centrar, a área escolhida e quem está nela.
   desenharMira(casa, pulso) {
+    for (const o of this.mira?.amigos ?? []) casa(o.c, o.r, 0x57c25a, pulso + 0.1);
     if (!this.mira?.area) return;
     if (this.mira.apoio) {
       const a = this.mira.apoio;

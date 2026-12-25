@@ -15,6 +15,7 @@ import { icone } from '../icones.js';
 import { derrota } from './turnos.js';
 import { controleDeRitmo } from '../ritmo.js';
 import { prepararAparo, armarAparo } from '../aparo.js';
+import { carregar, recarregar, desenharCargas } from '../cargas.js';
 
 export class Tatico extends Phaser.Scene {
   constructor() { super('Tatico'); }
@@ -79,7 +80,7 @@ export class Tatico extends Phaser.Scene {
   por(u, at, c, r, tam, alc, mov) {
     Object.assign(u, { pocao: {}, vida: at.vida, max: at.vida, atk: at.atk, atkPerto: at.atkPerto, protecao: at.protecao, c, r, tam, alc, mov, agiu: false });
     this.todos.push(u);
-    return u;
+    return carregar(u, nivelDe(jogo.xp));
   }
   inimigo(tex, c, r, tam, mov, vida = INIMIGOS[tex].vida) {
     const p = this.pe({ tam }, c, r), forca = forcaDosMonstros(), alt = tam === 2 ? INIMIGOS[tex].alt : INIMIGOS[tex].corpo ? INIMIGOS[tex].alt * 0.8 : 58;
@@ -232,10 +233,19 @@ export class Tatico extends Phaser.Scene {
     if (golpe.perto) await adagar(this, u, alvo, acertar, avanco);
     else await golpear(this, u, [alvo], acertar, aDistancia(u.cls) ? null : avanco);
     this.ocupado = false;
-    if (!this.acabou()) this.gastar(u);
+    if (!this.acabou()) this.usar(u);
   }
+  // Cada ação gasta uma carga. Com carga sobrando, o herói continua escolhido e ainda pode andar, se não andou.
+  usar(u) {
+    u.cargas -= 1;
+    if (u.cargas <= 0 || !u.vivo) { this.gastar(u); return; }
+    this.passo = null; // quem agiu não desfaz mais o passo
+    this.alcance = this.moveu ? new Map() : this.alcancar(u); this.alvos = this.noAlcance(u);
+    if (this.moveu && this.semAcao(u)) this.gastar(u);
+  }
+  // Encerra a vez do herói; a carga que sobrou se perde.
   gastar(u) {
-    u.agiu = true; u.spr.setTint(0x8a8a9a);
+    u.agiu = true; u.cargas = 0; u.spr.setTint(0x8a8a9a);
     passarPocoes(u);
     this.soltar();
     if (this.vivos(true).every((h) => h.agiu)) this.vezDosInimigos();
@@ -292,17 +302,26 @@ export class Tatico extends Phaser.Scene {
       };
       const melhor = [...mapa.values()].reduce((a, b) => (nota(b) > nota(a) ? b : a));
       await this.andar(e, mapa, melhor.c, melhor.r);
-      const perto = this.noAlcance(e).sort((a, b) => a.vida - b.vida), vitima = perto.includes(provocou) ? provocou : perto[0]; // sem chegar em quem provocou, bate em quem alcançar
-      if (vitima) { await this.bater(e, vitima); if (this.acabou()) return; }
-      await espera(this, 120);
+      if (e === this.chefe) e.cargas -= this.reservadas();
+      while (e.vivo && e.cargas > 0) {
+        const perto = this.noAlcance(e).sort((a, b) => a.vida - b.vida), quem = this.provocador(e), vitima = perto.includes(quem) ? quem : perto[0]; // sem chegar em quem provocou, bate em quem alcançar
+        if (!vitima) break;
+        e.cargas -= 1;
+        await this.bater(e, vitima);
+        if (this.acabou()) return;
+        await espera(this, 120);
+      }
     }
-    const { reforco } = this.cfg;
-    if (reforco && !this.reforcou && this.chefe.vivo && this.chefe.vida <= this.chefe.max * reforco.com) await this.reforcar();
+    if (this.vaiReforcar()) await this.reforcar();
     if (this.chefe.vivo && this.rodada % 2) await this.marcar();
     this.passarEfeitos();
+    this.todos.forEach(recarregar);
     this.vivos(true).forEach((h) => { h.agiu = false; h.spr.clearTint(); });
     this.ocupado = false; this.bFim.ligar(true);
   }
+  vaiReforcar() { const { reforco } = this.cfg; return !!reforco && !this.reforcou && this.chefe.vivo && this.chefe.vida <= this.chefe.max * reforco.com; }
+  // Cargas do chefe que não viram pancada nesta vez: anunciar o próximo golpe gasta uma, e chamar reforço, outra.
+  reservadas() { return (this.rodada % 2) + this.vaiReforcar(); }
   // Golpe de um alvo só: dá para aparar (aparo.js).
   async bater(e, alvo) {
     const { basico } = this.cfg, aparo = armarAparo(this, e, alvo);
@@ -490,6 +509,8 @@ export class Tatico extends Phaser.Scene {
     this.barras.clear();
     for (const u of this.todos) if (u.vivo && u !== this.chefe) barraVida(this.barras, u.spr.x - 26, u.spr.y + 1, 52, 7, u.vida / u.max, u.heroi);
     for (const u of this.todos) if (u.heroi && u.vivo) barraMp(this.barras, u.spr.x - 26, u.spr.y + 12, 52, 4, u.mp / u.mpMax);
+    for (const u of this.todos) if (u.vivo && u !== this.chefe) desenharCargas(this.barras, u.spr.x, u.spr.y + (u.heroi ? 23 : 16), u, 4);
+    if (this.chefe.vivo) desenharCargas(this.barras, 870, 70, this.chefe, 7);
     this.desenharEfeitos(this.barras);
     for (const u of this.todos) if (u.heroi) iconesPocao(this, u, u.spr.x + 37, u.spr.y + 3, 22, 0, -21);
     barraVida(this.barras, 440, 62, 400, 16, this.chefe.vida / this.chefe.max, false);

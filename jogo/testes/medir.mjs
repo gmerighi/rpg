@@ -83,14 +83,14 @@ async function turnos(atento, apoio, solta = null) {
   const s = new Turnos();
   let vezes = 0;
   s.menu = () => {
-    vezes += 1;
     const v = s.vivos(false).sort((a, b) => a.vida - b.vida), u = s.ativo;
+    if (u.cargas === u.cargasMax) vezes += 1;
     const lista = ataquesDe(u.cls), tem = u.mp >= HEROIS[u.cls].hab.custo;
     if (atento) {
       const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((['martelo', 'montante'].includes(e.golpe?.id) && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
       const armado = v.find((e) => aberta(e, 'base') && e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme), urgente = nucleo ?? armado;
       const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'montante', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
-      if (!urgente && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
+      if (!urgente && u.cargas === 1 && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
       if (!urgente && apoio && u.apoios.length) { // Muralha com três golpes à vista; Provocar quando um amigo fraco está na mira e o Guerreiro aguenta
         const [muralha, provocar] = u.apoios, mirados = v.filter((e) => e.golpe?.alvo && e.golpe.alvo !== u);
         const a = provocar && u.mp >= provocar.custo && u.vida > u.max * 0.6 && mirados.some((e) => e.golpe.alvo.vida < e.golpe.alvo.max * 0.4) ? provocar : u.mp >= muralha.custo && !u.armadura && v.length > 1 ? muralha : null;

@@ -2,6 +2,12 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.9.0 (25/12/2026)
+
+- Duas ações por vez para cada herói, e três a partir do nível 10
+- Os monstros também agem duas vezes, e os dois golpes aparecem antes
+- Dê uma poção para um amigo durante a luta
+
 ## 0.8.0 (24/12/2026)
 
 - Cidade das Ruínas, com cinco moradores e forja própria

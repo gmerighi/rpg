@@ -26,22 +26,25 @@ export const HEROIS = {
 };
 export const MP_POR_NIVEL = 4;
 export const MP_DEFENDER = 3; // defender, na luta por turnos, devolve isto
+// Ações por vez: `base`, mais uma a cada `niveis` níveis, até `max`. Os monstros têm `base`, ou o `cargas` deles em INIMIGOS.
+export const CARGAS = { base: 2, niveis: 10, max: 5 };
+export const cargasDe = (nivel) => Math.min(CARGAS.max, CARGAS.base + Math.floor(nivel / CARGAS.niveis));
 // Fração da vida máxima com que volta quem caiu numa vitória, e com que o grupo acorda na vila depois de perder.
 export const VIDA_CAIDO = 0.25, VIDA_DERROTA = 0.5;
 
 export const INIMIGOS = {
   'green-slime': { nome: 'Slime Verde', xp: 8, moedas: 3, vida: 44, atk: 9, vel: 7, alt: 90, golpes: ['acido', 'chicote'], fracos: ['nucleo', 'fogo', 'perfuracao'], forte: 'impacto' },
   'blue-slime': { nome: 'Slime Azul', xp: 14, moedas: 5, vida: 72, atk: 12, vel: 9, alt: 100, golpes: ['martelo', 'engolir'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'fogo' },
-  'red-slime': { nome: 'Slime Vermelho', moedas: 40, vida: 310, atk: 17, vel: 7, alt: 150, chefe: true, forte: 'fogo' },
+  'red-slime': { nome: 'Slime Vermelho', moedas: 40, vida: 400, atk: 17, vel: 7, alt: 150, chefe: true, forte: 'fogo' },
   // `corpo` (goblins e esqueletos): cai em vez de achatar, tem peito e pernas no lugar do núcleo e da base, e não se funde nem engole
   'goblin-scout': { nome: 'Goblin Batedor', xp: 18, moedas: 6, vida: 60, atk: 13, vel: 10, alt: 108, golpes: ['facada', 'roubo'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'perfuracao', goblin: true, corpo: true },
   'hopper-goblin': { nome: 'Goblin Saltador', xp: 22, moedas: 8, vida: 52, atk: 15, vel: 11, alt: 100, golpes: ['duplo', 'salto'], fracos: ['base', 'perfuracao', 'fogo'], forte: 'corte', goblin: true, corpo: true },
-  'goblin-mage': { nome: 'Goblin Mago', moedas: 60, vida: 540, atk: 18, vel: 8, alt: 150, chefe: true, forte: 'fogo', goblin: true, corpo: true },
+  'goblin-mage': { nome: 'Goblin Mago', moedas: 60, vida: 760, atk: 18, vel: 8, alt: 150, chefe: true, forte: 'fogo', goblin: true, corpo: true },
   // `osso`: cai em pedaços; tem peito e pernas como o goblin, e se levanta uma vez (GOLPES.levantar)
   'skeleton-warrior': { nome: 'Esqueleto Guerreiro', xp: 30, moedas: 10, vida: 78, atk: 16, vel: 9, alt: 120, golpes: ['espadada', 'escudo'], fracos: ['base', 'impacto', 'fogo'], forte: 'perfuracao', osso: true, corpo: true },
   'temple-guard': { nome: 'Guarda do Templo', xp: 38, moedas: 13, vida: 96, atk: 18, vel: 7, alt: 132, golpes: ['montante', 'varrida'], fracos: ['nucleo', 'impacto', 'corte'], forte: 'perfuracao', osso: true, corpo: true },
-  'two-handed-skeleton': { nome: 'Esqueleto de Duas Mãos', moedas: 80, vida: 700, atk: 22, vel: 7, alt: 185, chefe: true, forte: 'perfuracao', osso: true, corpo: true },
-  'skeleton-mage': { nome: 'Esqueleto Mago', moedas: 100, vida: 630, atk: 22, vel: 8, alt: 155, chefe: true, forte: 'fogo', osso: true, corpo: true },
+  'two-handed-skeleton': { nome: 'Esqueleto de Duas Mãos', moedas: 80, vida: 910, atk: 26, vel: 7, alt: 185, chefe: true, forte: 'perfuracao', osso: true, corpo: true },
+  'skeleton-mage': { nome: 'Esqueleto Mago', moedas: 100, vida: 950, atk: 24, vel: 8, alt: 155, chefe: true, forte: 'fogo', osso: true, corpo: true },
 };
 
 // Golpes dos monstros na luta por turnos. Todo golpe é anunciado uma vez antes de sair.
@@ -92,13 +95,13 @@ export const LUTAS = [
   { inimigos: ['blue-slime', 'green-slime', 'blue-slime'], xp: 60, item: 'espada-aco', vida: 1.5, atk: 1.8 },
   { inimigos: ['goblin-scout', 'goblin-scout'], xp: 100, vida: 2.65, atk: 3.2 },
   { inimigos: ['goblin-scout', 'hopper-goblin', 'goblin-scout'], xp: 120, vida: 1.6, atk: 2.35 },
-  { inimigos: ['hopper-goblin', 'goblin-scout', 'hopper-goblin'], xp: 150, vida: 1.6, atk: 2.45 },
-  { inimigos: ['skeleton-warrior', 'skeleton-warrior'], xp: 180, vida: 2.4, atk: 4 },
+  { inimigos: ['hopper-goblin', 'goblin-scout', 'hopper-goblin'], xp: 150, vida: 1.6, atk: 2.25 },
+  { inimigos: ['skeleton-warrior', 'skeleton-warrior'], xp: 180, vida: 2.4, atk: 3.8 },
   { inimigos: ['skeleton-warrior', 'skeleton-warrior', 'skeleton-warrior'], xp: 200, vida: 1.5, atk: 2.9 },
   { inimigos: ['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], xp: 230, vida: 1.4, atk: 3.2 },
   { inimigos: ['temple-guard', 'temple-guard'], xp: 280, vida: 3.4, atk: 3.4 },
-  { inimigos: ['temple-guard', 'skeleton-warrior', 'temple-guard'], xp: 310, vida: 2.4, atk: 2.9 },
-  { inimigos: ['temple-guard', 'temple-guard', 'temple-guard'], xp: 350, vida: 2.1, atk: 3 },
+  { inimigos: ['temple-guard', 'skeleton-warrior', 'temple-guard'], xp: 310, vida: 2.6, atk: 3 },
+  { inimigos: ['temple-guard', 'temple-guard', 'temple-guard'], xp: 350, vida: 2.1, atk: 3.2 },
 ];
 
 // O campo das lutas táticas, em casas [coluna, linha], e onde cada herói começa.

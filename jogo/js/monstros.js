@@ -33,3 +33,21 @@ export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
   const id = tem('martelo') && (!tem('chicote') || sorte(0.5)) ? 'martelo' : 'chicote';
   return { id, alvo: quase(herois, (h) => fraco(h) + (h.acido ? 0.6 : 0) + (focados.includes(h) ? 0.4 : 0)) };
 }
+
+// Golpes que tomam a vez inteira: sobra tempo de interromper quem ergueu, agachou ou vai engolir. Depois de erguido, bater gasta uma carga só.
+export const PESADOS = ['martelo', 'montante', 'salto', 'fusao', 'engolir'];
+export const tomaVez = (g) => PESADOS.includes(g.id) && !g.erguido;
+// Os golpes leves que completam a vez, depois de `e.golpe`: um por carga que sobra.
+export function completar(e, { herois, moedas = 0 }) {
+  const lista = [e.golpe], tem = (id) => e.golpes.includes(id), ja = (id) => lista.some((g) => g.id === id);
+  while (lista.length < e.cargasMax) {
+    const alvo = quase(herois, fraco), secos = herois.filter((h) => !h.acido);
+    if (tem('facada')) lista.push({ id: moedas > 0 && !e.saco && !ja('roubo') && sorte(0.4) ? 'roubo' : 'facada', alvo });
+    else if (tem('salto')) lista.push({ id: 'duplo', alvo });
+    else if (tem('escudo')) lista.push(!e.escudo && !ja('escudo') && sorte(0.35) ? { id: 'escudo' } : { id: 'espadada', alvo });
+    else if (tem('montante')) lista.push({ id: 'varrida', alvo });
+    else if (tem('acido') && !ja('acido') && secos.length && sorte(0.55)) lista.push({ id: 'acido', alvo: quase(secos, fraco) });
+    else lista.push({ id: 'chicote', alvo });
+  }
+  return lista.slice(1);
+}
