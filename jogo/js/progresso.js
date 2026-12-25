@@ -145,7 +145,7 @@ export function ouvir(nome) {
   salvar();
 }
 
-// Moedas levadas na luta saem na hora e ficam salvas; `recuperar` devolve. Sair no meio não cria nem dobra moeda.
+// Moedas levadas na luta saem na hora e ficam salvas; `recuperar` devolve. Fechar o jogo no meio volta às da foto (retomarLuta), sem criar nem dobrar.
 export function furtar(max) {
   const n = Math.min(max, jogo.moedas);
   jogo.moedas -= n;
@@ -175,9 +175,9 @@ export function fugir(herois) {
 }
 
 // ---- foto de antes da luta ----
-// `luta`: { solta: null (a da história) ou { n, grupo }, vida, mp, pocoes }. Existe só enquanto a luta não termina.
+// `luta`: { solta: null (a da história) ou { n, grupo }, vida, mp, pocoes, moedas }. Existe só enquanto a luta não termina.
 export function fotografarLuta(solta) {
-  jogo.luta = { solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes } };
+  jogo.luta = { solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas };
   salvar();
 }
 export function apagarLuta() {
@@ -185,11 +185,11 @@ export function apagarLuta() {
   delete jogo.luta;
   salvar();
 }
-// Jogo fechado no meio da luta: volta vida, MP e poções da foto e devolve a foto, para recomeçar; sem foto, null.
+// Jogo fechado no meio da luta: volta vida, MP, poções e moedas da foto e devolve a foto, para recomeçar; sem foto, null.
 export function retomarLuta() {
   const foto = jogo.luta;
   if (!foto) return null;
-  Object.assign(jogo, { vida: { ...foto.vida }, mp: { ...foto.mp }, pocoes: { ...foto.pocoes } });
+  Object.assign(jogo, { vida: { ...foto.vida }, mp: { ...foto.mp }, pocoes: { ...foto.pocoes }, moedas: foto.moedas });
   salvar();
   return foto;
 }
@@ -206,7 +206,7 @@ function conferirLuta(d, p) {
     if (!Number.isInteger(n) || n < 0 || n >= 100 || !Array.isArray(grupo) || !grupo.length || grupo.length > 3 || !grupo.every((t) => Object.hasOwn(INIMIGOS, t))) return null;
     solta = { n, grupo: [...grupo] };
   } else if (!ETAPAS[p.etapa]) return null;
-  const foto = { solta, vida: {}, mp: {}, pocoes: {} };
+  const foto = { solta, vida: {}, mp: {}, pocoes: {}, moedas: Number.isInteger(d.moedas) && d.moedas >= 0 ? Math.min(999999, d.moedas) : p.moedas }; // foto de antes da 0.7.0 não tem moedas
   for (const c of CLASSES) {
     const at = atributos(c, nivelDe(p.xp), p.veste[c]), vida = d.vida?.[c], mp = d.mp?.[c];
     if (Number.isInteger(vida) && vida > 0) foto.vida[c] = Math.min(at.vida, vida);

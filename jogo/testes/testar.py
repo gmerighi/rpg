@@ -2612,11 +2612,21 @@ def a_retomar(p, pasta):
     pocoes = lambda: t.dados()['pocoes']['pocao-mana']
     t.ir('Turnos')
     antes = t.pg.evaluate(NA_LUTA)
-    assert antes[:2] == [40, 6] and t.dados()['luta'] == {'solta': None, 'vida': {'warrior': 40}, 'mp': {'mage': 6}, 'pocoes': t.dados()['pocoes']}, t.dados()
+    assert antes[:2] == [40, 6] and t.dados()['luta'] == {'solta': None, 'vida': {'warrior': 40}, 'mp': {'mage': 6}, 'pocoes': t.dados()['pocoes'], 'moedas': t.dados()['moedas']}, t.dados()
     t.pg.evaluate(GASTAR)
     t.pg.wait_for_function(f"() => JSON.parse(localStorage.getItem('{SALVO}')).pocoes['pocao-mana'] === 1", timeout=3000)
     reabrir('Turnos')
     assert t.pg.evaluate(NA_LUTA) == antes and pocoes() == 2, (t.pg.evaluate(NA_LUTA), pocoes())
+    # moeda roubada volta ao recomeçar, uma vez só; foto antiga, sem moedas, deixa as de agora
+    moedas = lambda: t.dados()['moedas']
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.moedas = 12; m.fotografarLuta(null); m.furtar(5); })")
+    assert moedas() == 7, moedas()
+    for _ in range(2):
+        reabrir('Turnos')
+        assert moedas() == 12, moedas()
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.furtar(5); delete m.jogo.luta.moedas; m.salvar(); })")
+    reabrir('Turnos')
+    assert moedas() == 7, moedas()
     # a vitória apaga a foto
     t.pg.evaluate("(() => { const s = cena('Turnos'); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vivo = false; }); s.esconder(); acelerar(4); s.encerrar(); })()")
     t.cena('Resultado')
@@ -2860,7 +2870,7 @@ def uni_mao(p, pasta):
     """Arma de uma mão com a outra vazia: o ponto avisa e "Equipar melhor" põe o melhor item de segunda mão; a de duas mãos continua."""
     veste = {'warrior': {'arma': it('espada-aco')}, 'mage': {'arma': it('varinha-cristal')}, 'rogue': {'arma': it('arco-simples'), 'apoio': it('adaga-gasta')},
              'dwarf': {'arma': it('martelo-guerra')}}
-    bolsa = [it('warrior-escudo-5'), it('warrior-escudo-10'), it('orbe'), it('mage-escudo-5'), it('dwarf-escudo-10', 'lendario')]
+    bolsa = [it('warrior-escudo-5'), it('warrior-escudo-10'), it('orbe'), it('mage-escudo-5'), it('livro-magia', 'lendario'), it('dwarf-escudo-10', 'lendario')]
     t = Tela(p, pasta, salvo(versao=4, etapa=1, veste=veste, bolsa=bolsa))
     t.ir('Mochila')
     t.pg.wait_for_timeout(450)
