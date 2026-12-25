@@ -1976,6 +1976,11 @@ def mago_fim(p, pasta):
     t.pg.wait_for_timeout(600)
     t.foto('m9-forja-acesa')
     assert not t.pg.evaluate("cena('Cidade').children.list.some((o) => o.texture?.key === 'vila-forja-apagada')")
+    # primeiro a conversa que revela a história; depois dela, a fala de sempre
+    t.pg.evaluate("(() => { const s = cena('Cidade'); s.agir(s.pontos.find((q) => q.quem === 'anciao')); })()")
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=5000)
+    t.pg.wait_for_function("() => cena('Dialogo').corpo.text.startsWith('Meu avô falava')", timeout=5000)
+    t.conversa()
     t.pg.evaluate("(() => { const s = cena('Cidade'); s.agir(s.pontos.find((q) => q.quem === 'anciao')); })()")
     t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=5000)
     t.pg.wait_for_function("() => cena('Dialogo').corpo.text.startsWith('A forja acordou')", timeout=5000)
