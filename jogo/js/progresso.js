@@ -5,7 +5,7 @@ import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHO
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
 import { MISSOES, LISTA, NO_QUADRO, cumprida, somar, progressoValido, feitoDe, totalDe, cidadeDaLista } from './missoes.js';
-import { CIDADES } from './cidades.js';
+import { CIDADES, LOJAS } from './cidades.js';
 import { RUNAS, PRECO_TIRAR, encaixesDe, precoDoEncaixe, runasValidas } from './runas.js';
 import { regiaoDe, conferirContagem, sortearElite, contarVitoria, lutaComElite, quedaDaPedra, baseDe } from './elites.js';
 
@@ -693,12 +693,14 @@ export function tratar({ id, tipo }) {
   salvar();
   return tipo === 'entrega' ? { xp: m.xp, moedas: m.moedas } : null;
 }
-// As que estão em curso: [{ nome, feito, total }], as das listas primeiro. Com `cidade`, as dela vêm antes das outras.
+// As que estão em curso: [{ nome, feito, total, quem, de }], as das listas primeiro. `quem` pediu e a cidade `de` onde está; a da lista é de quem cuida dela.
+// Com `cidade`, as dela vêm antes das outras.
 export function emCurso(cidade) {
-  const ver = (m, p, de) => ({ nome: m.nome, feito: feitoDe(m, p), total: totalDe(m), de });
-  const todas = [...listas().flatMap(({ ativa: a }) => (a ? [ver(LISTA[a.id], a.p, cidadeDaLista(a.id))] : [])),
+  const ver = (m, p, de, quem = m.quem) => ({ nome: m.nome, feito: feitoDe(m, p), total: totalDe(m), quem, de });
+  const daLista = (c) => Object.keys(LOJAS).find((q) => LOJAS[q].missoes && LOJAS[q].cidade === c);
+  const todas = [...listas().flatMap(({ ativa: a }) => (a ? [ver(LISTA[a.id], a.p, cidadeDaLista(a.id), daLista(cidadeDaLista(a.id)))] : [])),
     ...Object.entries(jogo.missoes.pessoas).filter(([, s]) => !s.feita).map(([id, s]) => ver(MISSOES[id], s.p, cidadeDe(MISSOES[id].quem) ?? 'ruinas'))]; // sem casa: a heroína da praça
-  return (cidade ? todas.sort((a, b) => (b.de === cidade) - (a.de === cidade)) : todas).map(({ de, ...m }) => m);
+  return cidade ? todas.sort((a, b) => (b.de === cidade) - (a.de === cidade)) : todas;
 }
 function contarMissoes(v) {
   for (const { ativa: a } of listas()) if (a) a.p = somar(LISTA[a.id], a.p, LISTA[a.id].conta(v));

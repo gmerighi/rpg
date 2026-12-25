@@ -1,9 +1,10 @@
 // Peças da mochila e das recompensas: casas de item, abas, botão com ícone e baú. Catálogo: design.html.
 import { COR, RARIDADE } from './cores.js';
-import { CLASSES, SEM_PECA } from './dados.js';
+import { CLASSES, HEROIS, SEM_PECA } from './dados.js';
 import { texto, botao } from './interface.js';
 import { chapa } from './chapas.js';
 import { tocar } from './som.js';
+import { MORADORES } from './falas.js';
 import { VERSAO } from './versao.js';
 
 export const POCOES = ['pocao-vida', 'pocao-forca', 'pocao-protecao', 'pocao-rapidez', 'pocao-mana', 'elixir-grupo', 'brasa-vida'];
@@ -189,11 +190,17 @@ export function contador(scene, x, y, icone, n) {
 }
 
 const LINHAS = 5; // mais que isso cobre o jogo no celular; do resto fica só a quantidade
-// As missões em curso, uma por linha: nome e quanto já se fez; em dourado, e na frente, a que é só entregar. Fica presa na tela.
+// As missões em curso, uma por linha: nome, quanto já se fez e, menor, quem pediu e a cidade; em dourado, e na frente, a que é só entregar. Fica presa na tela.
 export function acompanhar(scene, lista, y = 108) {
-  const pronta = (m) => m.feito >= m.total, linhas = [...lista].sort((a, b) => pronta(b) - pronta(a)).map((m) => [`${m.nome} ${m.feito}/${m.total}`, pronta(m)]);
+  const pronta = (m) => m.feito >= m.total, { regioes } = scene.cache.json.get('mapa');
+  const quem = (m) => `${(MORADORES[m.quem] ?? HEROIS[m.quem]).nome}, ${regioes.find((r) => r.id === m.de).nome}`; // sem ser morador, é herói que chega depois
+  const linhas = [...lista].sort((a, b) => pronta(b) - pronta(a)).map((m) => [`${m.nome} ${m.feito}/${m.total}`, pronta(m), quem(m)]);
   if (linhas.length > LINHAS) linhas.splice(LINHAS - 1, linhas.length, [`+${linhas.length - LINHAS + 1}`, false]);
-  return linhas.map(([t, ouro], i) => texto(scene, 24, y + i * 30, t, 23, { color: ouro ? COR.ouro : COR.osso, strokeThickness: 5 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(7000));
+  const por = (x, i, t, tam, color) => texto(scene, x, y + i * 30, t, tam, { color, strokeThickness: 5 }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(7000);
+  return linhas.flatMap(([t, ouro, dono], i) => {
+    const nome = por(24, i, t, 23, ouro ? COR.ouro : COR.osso);
+    return dono ? [nome, por(36 + nome.width, i, dono, 20, '#ddd0bf')] : [nome];
+  });
 }
 
 // Texturas da fumaça, da fagulha e dos raios de luz, desenhadas uma vez.
