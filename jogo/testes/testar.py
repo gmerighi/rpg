@@ -6096,12 +6096,99 @@ def lojas_cidades_salvo(p, pasta):
     j = prog(t, "return JSON.parse(JSON.stringify(m.jogo));")
     assert j['bancaMina'] == {'itens': [{'id': 'mage-escudo-10', 'r': 'raro'}], 'resta': 0} and j['bancaMontanha'] == j['bancaArcana'] == {'itens': [], 'resta': 0}, j
     assert j['missoes']['pessoas'] == {'subida': {'p': {'bandos': [1, 2, 3]}, 'feita': False}, 'chamada': {'p': {'passo': 5}, 'feita': False}}, j['missoes']
+
+
+# ---- as quatro cidades no mapa, abertas depois da segunda brasa ----
+# nome: onde fica o desenho no mapa e onde o grupo espera, por perto
+QUATRO = {'mina': ((1711, 330), (1600, 345)), 'montanha': ((2987, 420), (2860, 400)), 'arcana': ((3045, 1050), (2930, 1060)), 'vulcao': ((1812, 960), (1800, 830))}
+
+
+def salvo_cidades(etapa=16, **k):
+    return salvo(**{'versao': 5, 'etapa': etapa, 'brasas': 2 if etapa >= 16 else 1, 'xp': todos(3000), 'torre': 'aberta', 'mapaLargo': True, 'mapa': None,
+                    'fim2Contado': True, 'fim3Contado': etapa >= 12, 'fim4Contado': etapa >= 16, **k})
+
+
+def mapa_cidades_fechadas(p, pasta):
+    """Na etapa 15 a Mina, a Montanha, a Cidade Arcana e o Vulcão seguem cobertos: não se entra nem se anda lá."""
+    t = Tela(p, pasta, salvo_cidades(15, mapa=[1000, 400]))
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(500)
+    d = t.pg.evaluate("""(q) => { const m = cena('Mapa'); return { livre: q.map(([x, y]) => m.livre(x, y)), paradas: m.paradas.filter((o) => o.cidade).map((o) => o.cidade),
+      veus: m.children.list.map((o) => o.texture?.key).filter((k) => k?.startsWith('veu-')).sort(),
+      tom: ['mina', 'montanha', 'arcana', 'vulcao'].map((r) => m.children.list.find((o) => o.texture?.key === `cidade-mapa-${r}`).tintTopLeft) }; }""", [c for c, _ in QUATRO.values()])
+    assert d == {'livre': [False] * 4, 'paradas': ['ruinas'], 'veus': ['veu-arcana', 'veu-mina', 'veu-montanha', 'veu-vulcao'], 'tom': [0x77748a] * 4}, d
+    t.foto('m0-fechado')
+    # nem mandando andar para lá se entra: o grupo para na divisa, e tocar no desenho apagado não abre nada
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; m.baus = []; acelerar(4); m.passeio.destino = { x: 1711, y: 330 }; })()")
+    t.pg.wait_for_timeout(2000)
+    assert t.pg.evaluate("[cena('Mapa').passeio.x < 1150, ativa('Cidade')]") == [True, False]
+    t.fechar()
+
+
+def mapa_cidades_caminho(p, pasta):
+    """Na etapa 16 há caminho a pé da Vila até cada uma das quatro cidades, todo em chão livre."""
+    t = Tela(p, pasta, salvo_cidades(mapa=[392, 1150]))
+    t.ir('Mapa')
+    d = t.pg.evaluate("""(q) => import('/js/rota.js').then(({ caminho }) => { const m = cena('Mapa'); return q.map((ate) => {
+      const de = [392, 1150], pontos = [{ x: de[0], y: de[1] }, ...caminho(m.estradas, de, ate, m.livre)], fora = [];
+      for (let i = 1; i < pontos.length; i++) { const a = pontos[i - 1], b = pontos[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 3) || 1;
+        for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, y = a.y + (b.y - a.y) * k / n; if (!m.livre(x, y)) fora.push([Math.round(x), Math.round(y)]); } }
+      return [pontos.length > 3, fora.slice(0, 3)]; }); })""", [list(c) for c, _ in QUATRO.values()])
+    assert d == [[True, []]] * 4, d
+    assert t.pg.evaluate("[cena('Mapa').objetivo(), cena('Mapa').seta.visible]") == [None, False]
+    t.fechar()
+
+
+def mapa_cidades_toque(p, pasta, nome):
+    """Tocar no desenho da cidade, com o grupo por perto, entra nela; o botão Mapa devolve para junto do desenho."""
+    (x, y), perto = QUATRO[nome]
+    t = Tela(p, pasta, salvo_cidades(mapa=list(perto)))
+    t.ir('Mapa')
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; acelerar(2); })()")
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate("r => cena('Mapa').children.list.find((o) => o.texture?.key === `cidade-mapa-${r}`).tintTopLeft", nome) == 0xffffff
+    t.foto(f'm1-{nome}')
+    t.clicar(*t.pg.evaluate("([x, y]) => { const c = cena('Mapa').cameras.main.worldView; return [x - c.x, y - c.y]; }", [x, y]), 30)
+    t.cena('Cidade', 6000)
+    assert t.pg.evaluate("cena('Cidade').qual") == nome
+    t.pg.evaluate("acelerar(1)")
+    t.pg.wait_for_timeout(400)
+    t.clicar(960, 50)
+    t.cena('Mapa')
+    t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate("([x, y]) => [Math.hypot(cena('Mapa').passeio.x - x, cena('Mapa').passeio.y - y) < 60, ativa('Mapa')]", [x, y]) == [True, True], nome
+    t.fechar()
+
+
+def mapa_cidades_salvo(p, pasta, versao):
+    """Salvo de antes desta versão, já na etapa 16: abre o mapa sem erro, onde o grupo estava, com as quatro abertas."""
+    t = Tela(p, pasta, salvo_cidades(versao=versao, mapa=[566, 520]))
+    continuar_no_titulo(t, 'Mapa')
+    assert t.pg.evaluate("[cena('Mapa').passeio.x, cena('Mapa').passeio.y, cena('Mapa').paradas.filter((o) => o.cidade).map((o) => o.cidade)]") == [566, 520, ['ruinas', *QUATRO]]
+    t.fechar()
+
+
+def mapa_cidades_fotos(p, pasta, linha):
+    """Fotos do mapa aberto em pedaços, sem os botões: os nomes, os desenhos das cidades e as divisas."""
+    t = Tela(p, pasta, salvo_cidades(mapa=[1000, 400]))
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(900)  # o clarear da entrada
+    t.pg.evaluate("""(() => { const m = cena('Mapa'); m.soltos.forEach((s) => s.u.spr.setVisible(false)); m.children.list.filter((o) => o.scrollFactorX === 0).forEach((o) => o.setVisible(false));
+      m.scene.pause(); m.cameras.main.stopFollow(); m.cameras.main.setZoom(0.68); })()""")
+    for col, x in enumerate((941, 1856, 2771)):
+        t.pg.evaluate("([x, y]) => { cena('Mapa').cameras.main.centerOn(x, y); }", [x, (530, 910)[linha]])
+        t.pg.wait_for_timeout(250)
+        t.foto(f'm2-mapa-{linha}{col}')
     t.fechar()
 
 
 PARTES = {
     'missoes-cidades-conta': missoes_cidades_conta, 'missoes-cidades-textos': missoes_cidades_textos, 'missoes-cidades-conversa': missoes_cidades_conversa, 'missoes-cidades-celular': missoes_cidades_celular,
     'lojas-cidades': lojas_cidades, 'lojas-cidades-salvo': lojas_cidades_salvo,
+    'mapa-cidades-fechadas': mapa_cidades_fechadas, 'mapa-cidades-caminho': mapa_cidades_caminho,
+    **{f'mapa-cidades-toque-{n}': partial(mapa_cidades_toque, nome=n) for n in QUATRO},
+    **{f'mapa-cidades-salvo-{v}': partial(mapa_cidades_salvo, versao=v) for v in (4, 5)},
+    'mapa-cidades-fotos': partial(mapa_cidades_fotos, linha=0), 'mapa-cidades-fotos-2': partial(mapa_cidades_fotos, linha=1),
     'cova': cova, 'cova-cheio': partial(cova, cheio=True),
     **{f'torre-{f.__name__[6:]}': f for f in (torre_mapa, torre_flechas, torre_protecao, torre_arqueiro, torre_fogo, torre_anao, torre_vitoria, torre_salvo, torre_nossa, torre_retomar, torre_celular)},
     'elite-sorteio': elite_sorteio, 'elite-luta': elite_luta, 'elite-poses': partial(elite_poses, grupo=['slime-geada', 'slime-glacial', 'goblin-tormenta']),

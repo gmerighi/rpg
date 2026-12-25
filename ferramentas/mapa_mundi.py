@@ -2,7 +2,7 @@
 
 Se artes/mapa-mundi.jpeg existir, ela é a base; senão o mapa é desenhado aqui, provisório, a partir de jogo/dados/mapa.json.
 Nos dois casos a névoa cobre as regiões com "aberta": false. Abriu uma região nova? Mude o JSON e rode de novo.
-Região com "etapa" abre com a história (a floresta, depois as Ruínas): o mapa sai já sem a névoa dela, e a névoa tirada vira
+Região com "etapa" abre com a história (a floresta, as Ruínas e, no fim, as outras quatro): o mapa sai já sem a névoa dela, e a névoa tirada vira
 veu-<id>.webp, no retângulo "veu" [x0, y0, x1, y1], que o jogo põe por cima até a história chegar lá. A que não tem "nome"
 (a floresta) sai de dentro de outra e não entra no desenho; a de onde saiu guarda em "desenho" o contorno antigo.
 Estradas e lugares novos entram no fim das listas do JSON e são desenhados sem mexer no sorteio do resto do mapa.
