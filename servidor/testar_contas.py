@@ -337,7 +337,9 @@ k_senha, k_apagar = link('esqueci', 'bia@exemplo.com'), link('pedir-exclusao', '
 assert caixa[-2][1] == 'senha' and caixa[-1][1] == 'apagar' and k_senha not in str(sql('SELECT * FROM links'))
 assert usa('nova-senha', k_apagar, senha=OUTRA) == 410 and usa('confirmar-exclusao', k_senha) == 410 and usa('confirmar', k_senha, senha=SENHA) == 410
 assert usa('nova-senha', k_senha, senha='bia@exemplo.com') == 422  # senha recusada não gasta o link
-assert usa('nova-senha', k_senha, senha=OUTRA) == 200 and usa('nova-senha', k_senha, senha=SENHA) == 410
+dona = cliente()
+assert post(dona, 'conta/nova-senha', {'chave': k_senha, 'senha': OUTRA}).status_code == 200 and usa('nova-senha', k_senha, senha=SENHA) == 410
+assert dona.get('/api/conta').json()['email'] == 'bia@exemplo.com'  # já entra, com o login segurado ou não
 assert b.get('/api/conta').status_code == 401  # todas as sessões caíram
 assert entra('bia@exemplo.com', SENHA).status_code == 401 and entra('bia@exemplo.com', OUTRA).status_code == 200
 zerar_limites()
@@ -386,12 +388,21 @@ assert len(caixa) == n_antes + 3
 for v in ('v.a@gmail.com', 'va+1@gmail.com', 'va@googlemail.com', 'v.a+2@gmail.com'):
     assert criar(cliente(), v, 'Varias' + str(len(v))).status_code == 200
 assert len(caixa) == n_antes + 6
-contas.CONTAS_POR_DIA = 3
+teto = dict(contas.TETO)
+contas.TETO['criar'] = 3
 assert criar(cliente(), 'mais@exemplo.com', 'Mais').status_code == 503
-contas.TETO_EMAILS = 6
-igual(post(cliente(), 'conta/esqueci', {'email': 'ana@exemplo.com'}), post(cliente(), 'conta/esqueci', {'email': 'ninguem@exemplo.com'}))
-assert post(cliente(), 'conta/esqueci', {'email': 'x@exemplo.com'}).status_code == 503 and len(caixa) == n_antes + 6
-contas.TETO_EMAILS, contas.CONTAS_POR_DIA = 200, 100
+# a cota de criar e a de senha do endereço acabaram; a de apagar não
+assert post(cliente(), 'conta/pedir-exclusao', {'email': 'ana@exemplo.com'}).status_code == 200 and len(caixa) == n_antes + 7
+# pedidos para quem não tem conta não gastam o teto de senha
+contas.TETO['senha'] = 4
+for n in range(10):
+    assert post(cliente(), 'conta/esqueci', {'email': f'n{n}@exemplo.com'}).json() == {'ok': True}
+assert len(caixa) == n_antes + 7
+assert post(cliente(), 'conta/esqueci', {'email': 'bia@exemplo.com'}).json() == {'ok': True} and len(caixa) == n_antes + 8
+# no teto, a resposta não diz quem tem conta, e nada sai
+igual(post(cliente(), 'conta/esqueci', {'email': 'bia@exemplo.com'}), post(cliente(), 'conta/esqueci', {'email': 'ninguem@exemplo.com'}))
+assert len(caixa) == n_antes + 8
+contas.TETO.update(teto)
 del os.environ['SMTP_PASS']
 assert criar(cliente(), 'mais@exemplo.com', 'Mais').status_code == 503 and post(cliente(), 'conta/esqueci', {'email': 'ana@exemplo.com'}).status_code == 503
 os.environ['SMTP_PASS'] = ligado['SMTP_PASS']

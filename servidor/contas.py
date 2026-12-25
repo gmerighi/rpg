@@ -5,6 +5,7 @@ nunca nome, idade nem IP, porque crianças jogam. O e-mail só aparece para o pr
 """
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -41,9 +42,8 @@ SESSOES = 10  # por conta
 PENDENTE = 2 * DIA  # cadastro sem confirmar: validade do link e do apelido segurado
 LINK = 3600  # trocar a senha e apagar a conta
 ERROS, JANELA, BLOQUEIO = 10, 900, 900
-POR_ENDERECO = 3  # e-mails por dia para o mesmo endereço
-TETO_EMAILS = 200  # por dia no total
-CONTAS_POR_DIA = 100  # pedidos de conta nova por dia
+POR_ENDERECO = 3  # e-mails de cada tipo por dia para o mesmo endereço
+TETO = {'criar': 100, 'senha': 60, 'apagar': 40}  # e-mails por dia: uma cota não gasta a da outra
 CORPO = 4096
 TAMANHO_SALVO = 256 * 1024
 FUNDO = 32  # níveis de aninhamento aceitos no salvo
@@ -63,6 +63,7 @@ COMUNS = frozenset(('12345678', '123456789', '1234567890', '123123123', '1111111
                     'password1', 'senha123', 'senha1234', 'senhasenha', 'mudar123', 'qwerty123', 'qwertyuiop', 'asdfghjkl', '1q2w3e4r',
                     'abcd1234', 'abc12345', 'minecraft', 'roblox123', 'iloveyou', 'brasil123', 'flamengo', 'corinthians', 'forja123', 'aultimaforja'))
 
+log = logging.getLogger('uvicorn.error')
 relogio = time.time  # o teste troca, para não esperar
 vagas = threading.BoundedSemaphore(FILA)
 # só estas duas linhas de execução calculam senhas: limita o processador e a memória que o alocador retém
@@ -97,7 +98,7 @@ def abrir():
         CREATE TABLE IF NOT EXISTS salvos (conta INTEGER PRIMARY KEY REFERENCES contas ON DELETE CASCADE, revisao INTEGER NOT NULL, gravado_em INTEGER NOT NULL,
             dados TEXT NOT NULL, xp INTEGER NOT NULL, nivel INTEGER NOT NULL, brasas INTEGER NOT NULL,
             antes_dados TEXT, antes_revisao INTEGER, antes_gravado_em INTEGER);
-        CREATE TABLE IF NOT EXISTS envios (quem TEXT NOT NULL, tipo TEXT NOT NULL, em INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS envios (quem TEXT NOT NULL, tipo TEXT NOT NULL, em INTEGER NOT NULL, saiu INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS erros (quem TEXT NOT NULL, em INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS bloqueios (quem TEXT PRIMARY KEY, ate INTEGER NOT NULL);
     """)
@@ -191,16 +192,19 @@ def soltar(con, chave_quem):
     con.execute('DELETE FROM bloqueios WHERE quem = ?', (chave_quem,))
 
 
-def contar_envio(con, quem, tipo):
-    """Conta o pedido de e-mail, exista ou não a conta. Devolve se ainda cabe um para este endereço."""
+def contar_envio(con, quem, tipo, sai=True):
+    """Conta o pedido de e-mail e devolve se cabe mais um deste tipo para o endereço. `sai`: se há conta para receber; só o que sai gasta o teto do dia."""
     t = agora()
     con.execute('DELETE FROM envios WHERE em <= ?', (t - DIA,))
-    total, dele, novas = con.execute("SELECT count(*), coalesce(sum(quem = ?), 0), coalesce(sum(tipo = 'criar'), 0) FROM envios", (quem,)).fetchone()
-    if total >= TETO_EMAILS or (tipo == 'criar' and novas >= CONTAS_POR_DIA):
-        raise HTTPException(503, 'Muitos pedidos hoje')
+    total, dele = con.execute('SELECT coalesce(sum(saiu), 0), coalesce(sum(quem = ?), 0) FROM envios WHERE tipo = ?', (quem, tipo)).fetchone()
+    if total >= TETO[tipo]:
+        if tipo == 'criar':  # sai e-mail para todo endereço: recusar não diz quem tem conta
+            raise HTTPException(503, 'Muitos pedidos hoje')
+        log.error('teto de e-mails do dia: %s', tipo)
+        return False
     if dele >= POR_ENDERECO:
         return False
-    con.execute('INSERT INTO envios VALUES (?, ?, ?)', (quem, tipo, t))
+    con.execute('INSERT INTO envios VALUES (?, ?, ?, ?)', (quem, tipo, t, sai))
     return True
 
 
@@ -490,8 +494,8 @@ def montar_contas(app, enviar, caixa_de, email_valido):
         email, token = endereco(email), secrets.token_urlsafe(32)
         with banco() as con:
             con.execute('DELETE FROM links WHERE vence_em <= ?', (agora(),))
-            manda = contar_envio(con, resumo(caixa_de(email)), tipo)
             conta = con.execute('SELECT id FROM contas WHERE email = ?', (email,)).fetchone()
+            manda = contar_envio(con, resumo(caixa_de(email)), tipo, bool(conta))
             if manda:  # sem conta grava um link de ninguém, que não vale: o trabalho é o mesmo
                 con.execute('INSERT INTO links VALUES (?,?,?,?)', (resumo(token), conta[0] if conta else None, tipo, agora() + LINK))
         if manda and conta:
@@ -514,7 +518,8 @@ def montar_contas(app, enviar, caixa_de, email_valido):
         return conta
 
     @post('/api/conta/nova-senha', NovaSenha)
-    def nova_senha(p, resposta, **_):
+    def nova_senha(p, req, resposta, **_):
+        """Troca a senha e já entra: mesmo com o login segurado pelos erros de outra pessoa, o dono do e-mail passa."""
         with banco(gravar=False) as con:
             _, email, apelido = do_link(con, p.chave, 'senha')
         senha_nova(p.senha, email, apelido)  # recusada, o link continua valendo
@@ -527,7 +532,7 @@ def montar_contas(app, enviar, caixa_de, email_valido):
             con.execute('DELETE FROM sessoes WHERE conta = ?', (conta,))
             soltar(con, 'senha:' + resumo(email))
             soltar(con, f'dentro:{conta}')
-        tirar_cookie(resposta)
+            nova_sessao(con, conta, req, resposta)
         return {'ok': True}
 
     def conferir_dentro(eu, senha, calcular):
