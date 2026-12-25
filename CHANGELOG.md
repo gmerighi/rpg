@@ -9,6 +9,8 @@ O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o
 - Esqueleto de Duas Mãos e Esqueleto Mago, com a segunda brasa
 - Moradores contam mais da história, e a Coveira espera nas Ruínas
 - Três músicas novas nas Ruínas, sorteadas
+- Moeda roubada volta se o jogo fechar no meio da luta
+- Equipar melhor escolhe o escudo quando a segunda mão está vazia
 
 ## 0.6.2 (24/12/2026)
 
