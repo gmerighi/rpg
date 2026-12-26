@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
@@ -79,6 +79,7 @@ const novo = () => ({
   itemContado: false, fimContado: false, fim2Contado: false, fim3Contado: false, fim4Contado: false, fim5Contado: false, fim6Contado: false,
   mapa: null, // onde o grupo parou no mapa-múndi, [x, y]
   mapaLargo: true, // a posição já é a do mapa de 3712 px; até a 0.7.0 ele tinha 2560 (ALARGOU)
+  infesta: '', // a Infestação: '' não começou, 'ligada', 'vencida' (teve e acabou) ou 'acabada' (passou da Mina sem ela)
 });
 
 // Até a 0.2.0 o registro era uma lista de armas e a escolhida de cada herói: viram itens comuns.
@@ -193,6 +194,8 @@ function conferir(d) {
   p.itemContado = d.itemContado === true;
   for (const { marca } of FINS) p[marca] = d[marca] === true;
   if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapaLargo === true ? d.mapa : [Math.round(d.mapa[0] * ALARGOU), d.mapa[1]];
+  if (p.etapa >= ETAPA_FIM) p.infesta = d.infesta === 'vencida' ? 'vencida' : 'acabada';
+  else if (d.infesta === 'ligada' && p.etapa >= ETAPA_MINA) p.infesta = 'ligada';
   const luta = conferirLuta(d.luta, p);
   if (luta) p.luta = luta;
   return p;
@@ -377,7 +380,10 @@ export function marcar(que) { feitos[que] = (feitos[que] ?? 0) + 1; }
 export function fotografarLuta(solta, torre = false) {
   feitos = {};
   semLuta = 0; // depois de qualquer luta, a emboscada espera a folga de novo
-  jogo.luta = { solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }) };
+  // o chefe da Mina leva os níveis com que começou; a luta solta já os traz nela
+  const antes = jogo.luta && !jogo.luta.solta && !jogo.luta.torre ? jogo.luta : null;
+  const mais = solta || torre ? 0 : antes ? antes.mais ?? 0 : maisDoChefe();
+  jogo.luta = { ...(mais && { mais }), solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }) };
   salvar();
 }
 export function apagarLuta() {
@@ -409,6 +415,11 @@ function conferirLuta(d, p) {
     if ((!daVez && (!Number.isInteger(n) || n < 0 || n >= 100)) || !Array.isArray(grupo) || !grupo.length || grupo.length > (daVez ? EMBOSCADA.max : 3) || !grupo.every((t) => Object.hasOwn(INIMIGOS, t))) return null;
     solta = daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
     if (typeof regiao === 'string' && nivelDoLugar(regiao)) solta.regiao = regiao; // foto sem região (de antes) recomeça sem o nível do lugar
+    const { mais, visita } = d.solta;
+    if (mais === INFESTACAO.resto || mais === INFESTACAO.mina) {
+      solta.mais = mais;
+      if (Number.isInteger(visita?.i) && visita.i >= 0 && visita.i < grupo.length && REGIOES.some((r) => r.monstros.includes(visita.era))) solta.visita = { i: visita.i, era: visita.era };
+    }
     if (cidade !== undefined) { // bando de uma cidade: tem de ser um dos declarados nela
       if (!Object.hasOwn(CIDADES, cidade) || CIDADES[cidade].bandos?.[n]?.grupo.join() !== grupo.join()) return null;
       solta.cidade = cidade;
@@ -417,6 +428,7 @@ function conferirLuta(d, p) {
   } else if (d.torre === true ? ['caida', 'nossa'].includes(p.torre) : !ETAPAS[p.etapa]) return null;
   const foto = { solta, vida: {}, mp: {}, pocoes: {}, moedas: Number.isInteger(d.moedas) && d.moedas >= 0 ? Math.min(999999, d.moedas) : p.moedas, vela: d.vela === true }; // foto de antes da 0.7.0 não tem moedas
   if (d.torre === true && !solta) foto.torre = true;
+  else if (!solta && d.mais === INFESTACAO.chefe) foto.mais = d.mais;
   for (const c of CLASSES) {
     const at = atributos(c, nivelDe(p.xp[c]), p.veste[c]), vida = d.vida?.[c], mp = d.mp?.[c];
     if (Number.isInteger(vida) && vida > 0) foto.vida[c] = Math.min(at.vida, vida);
@@ -670,14 +682,40 @@ export function abrirEncaixe(cls) {
 }
 
 // ---- elites: só na luta solta do mapa ----
-export const sorteio = { elite: sorte, pedra: sorte, emboscada: sorte, bando: sorte }; // o teste troca, para repetir
+export const sorteio = { elite: sorte, pedra: sorte, emboscada: sorte, bando: sorte, mistura: sorte }; // o teste troca, para repetir
 // Ao começar a luta: pela contagem da região, um dos monstros vira o elite dela. Recomeço de luta fica como estava.
 export function talvezElite(luta) {
   if (jogo.luta) return luta;
   const { surge, contagem } = sortearElite(jogo.elites, regiaoDe(luta.inimigos), sorteio.elite);
   jogo.elites = contagem;
-  return surge ? lutaComElite(luta, sorteio.elite) : luta;
+  return misturar(surge ? lutaComElite(luta, sorteio.elite) : luta);
 }
+
+// ---- Infestação (dados.js) ----
+// O jogo e o servidor calculam o começo por aqui; o fim é em `vencer`.
+export const podeInfestar = () => !jogo.infesta && jogo.etapa >= ETAPA_MINA && jogo.etapa < ETAPA_FIM && mediaEmCampo() >= INFESTACAO.nivel;
+export function infestar() {
+  if (!podeInfestar()) return false;
+  jogo.infesta = 'ligada';
+  salvar();
+  feito('infestar');
+  return true;
+}
+// A luta solta, o bando ou a emboscada na região `regiao`, como começaria agora.
+export const lutaDaqui = (inimigos, regiao) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0 });
+// Na Infestação, um monstro do grupo (o elite não; o primeiro, que dá o cenário, só se não houver outro) vira um comum de outra região.
+export function misturar(luta, acaso = sorteio.mistura) {
+  if (!luta.mais || luta.visita) return luta;
+  let vagas = luta.inimigos.map((t, i) => i).filter((i) => !INIMIGOS[luta.inimigos[i]].elite);
+  if (vagas.some((i) => i > 0)) vagas = vagas.filter((i) => i > 0);
+  if (!vagas.length) return luta;
+  const um = (lista) => lista[Math.min(lista.length - 1, Math.floor(acaso() * lista.length))];
+  const i = um(vagas), casa = regiaoDe(luta.inimigos);
+  const novo = um(REGIOES.flatMap((r, n) => (n === casa ? [] : r.monstros)));
+  const { regiao, mais } = luta, visita = { i, era: luta.inimigos[i] };
+  return { ...luta, ...lutaSolta(luta.inimigos.map((t, n) => (n === i ? novo : t)), regiao, { mais, visita }) };
+}
+const maisDoChefe = () => (jogo.infesta === 'ligada' && INFESTACAO.chefes.includes(ETAPAS[jogo.etapa]?.chefe?.tex) ? INFESTACAO.chefe : 0);
 
 // ---- emboscada: conta só o tempo andando no mapa, e não vai para o salvo ----
 let semLuta = 0; // ms andados desde a última luta, ou desde que o jogo abriu
@@ -824,7 +862,8 @@ function contarAbates(inimigos = []) {
 // Aplica a vitória e devolve o que mostrar na tela de resultado. Tudo o que caiu já está guardado.
 // Luta solta não avança a história e sorteia item, poção e baú; a da história dá o `item` marcado nela.
 // `herois`: como terminaram a luta; `derrotados`: os monstros que caíram, para as moedas (no chefe, não vêm da luta).
-export function vencer({ xp, item, solta, inimigos, brasa, bando, torre }, { herois = [], derrotados = inimigos ?? [] } = {}) {
+export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita }, { herois = [], derrotados = inimigos ?? [] } = {}) {
+  if (!solta && !torre && jogo.luta?.mais) xp = Math.round(xp * fatorDoChefe(ETAPAS[jogo.etapa].chefe.tex, jogo.luta.mais)); // chefe da Mina na Infestação
   const ganho = { item: null, pocao: null, bau: null }; // bau: { tipo, item }
   const maior = nivelDoGrupo(herois.length ? herois.map((u) => u.cls) : jogo.grupo); // o de antes da luta: quem está abaixo dele ganha em dobro
   ganho.moedas = derrotados.reduce((n, m) => n + INIMIGOS[m].moedas, 0);
@@ -838,7 +877,8 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre }, { her
       if (pedra) { ganho.runa = pedra; jogo.runas[pedra] = Math.min(99, jogo.runas[pedra] + 1); }
     }
   }
-  contarMissoes({ solta: !!solta, n: bando ? undefined : jogo.luta?.solta?.n, inimigos: bases ?? [], elites: (inimigos ?? []).filter((t) => INIMIGOS[t].elite), dePe: herois.length > 0 && herois.every((u) => u.vivo), feitos });
+  // para as missões, o visitante da Infestação é o monstro que ele substituiu: com o grupo misturado, a da primeira folha não fecharia
+  contarMissoes({ solta: !!solta, n: bando ? undefined : jogo.luta?.solta?.n, inimigos: bases?.map((t, i) => (visita?.i === i ? visita.era : t)) ?? [], elites: (inimigos ?? []).filter((t) => INIMIGOS[t].elite), dePe: herois.length > 0 && herois.every((u) => u.vivo), feitos });
   // cada um de pé ganha a experiência inteira; quem está caído, nada. Quem sobe de nível fica cheio.
   const lutadores = herois.map((u) => {
     const antes = jogo.xp[u.cls], mais = u.vivo ? xp * (nivelDe(antes) < maior ? 2 : 1) : 0;
@@ -863,6 +903,7 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre }, { her
     ganho.bau = { tipo: 'bau-ferro', item: sortearItem(BAU['bau-ferro'].minimo, jogo.grupo) };
   } else {
     jogo.etapa += 1;
+    if (jogo.etapa >= ETAPA_FIM && jogo.infesta !== 'vencida') jogo.infesta = jogo.infesta === 'ligada' ? 'vencida' : 'acabada';
     if (brasa) jogo.brasas = Math.max(jogo.brasas, brasa);
     if (item) ganho.item = { id: item, r: 'comum' };
   }

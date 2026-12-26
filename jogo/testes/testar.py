@@ -8262,6 +8262,203 @@ PARTES.update({'necro-missao': necro_missao, 'necro-missao-cheio': partial(necro
                'necro-844x390': necro_telas, 'necro-844x340': partial(necro_telas, alto=340), 'necro-salvo': necro_salvo})
 
 
+# ---- Infestação (prefixo infesta-) ----
+NIVEL_13, NIVEL_14 = 8249, 8250
+ABRIR_SOLTA = """async (n) => { const M = await import('/js/cenas/mapa.js'), s = cena('Mapa'), g = s.cache.json.get('mapa').slimes[n];
+  const r = s.abertas.find((x) => x.terra.contains(...g.em)).id; s.sair('Turnos', M.lutaDoMapa(n, g.grupo, r)); }"""
+LUTA_VISTA = """(() => { const s = cena('Turnos'); return { grupo: s.luta.inimigos, mais: s.luta.mais ?? 0, visita: s.luta.visita ?? null, xp: s.luta.xp,
+  nv: s.inimigos.map((u) => u.nv?.text ?? ''), vida: s.inimigos.map((u) => u.max), atk: s.inimigos.map((u) => u.atk) }; })()"""
+
+
+def salvo_infesta(etapa=19, xp=NIVEL_14, **k):
+    return salvo_fases(etapa, **{'xp': todos(xp), **k})
+
+
+def entrar_cidade(t, cidade):
+    t.pg.evaluate("c => { jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: c }), 80); }", cidade)
+    t.pg.wait_for_timeout(150)
+    t.cena('Cidade')
+    t.pg.wait_for_timeout(200)
+
+
+def solta_na_tela(t, n):
+    t.ir('Mapa')
+    t.pg.evaluate("cena('Mapa').soltos = []")
+    t.pg.evaluate(ABRIR_SOLTA, n)
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(250)
+    return t.pg.evaluate(LUTA_VISTA)
+
+
+def infesta_comeco(p, pasta):
+    """Começa ao entrar na cidade da Montanha com a média em 14, e não no mapa, em outra cidade, com 13 ou depois da etapa 24."""
+    t = Tela(p, pasta, salvo_infesta())
+    assert t.dados().get('infesta', '') == ''
+    t.ir('Mapa')
+    entrar_cidade(t, 'mina')
+    assert prog(t, "return m.jogo.infesta;") == ''
+    entrar_cidade(t, 'montanha')
+    assert t.dados()['infesta'] == 'ligada'
+    t.pg.reload()
+    t.preparar()
+    assert prog(t, "return m.jogo.infesta;") == 'ligada'  # fechar e abrir não perde
+    prog(t, "m.comecarNovo(); return 0;")
+    assert t.dados()['infesta'] == ''
+    t.fechar()
+    # 13 de média (um herói no 14 não basta); a etapa 24 sem a marca abre como passada
+    for k, quer in ((dict(xp=NIVEL_13), ''), (dict(xp=NIVEL_14, etapa=24, brasas=3), 'acabada')):
+        t = Tela(p, pasta, salvo_infesta(**k))
+        if 'etapa' not in k:
+            prog(t, "m.jogo.xp.warrior = 9950; return 0;")
+        entrar_cidade(t, 'montanha')
+        assert prog(t, "return m.jogo.infesta;") == quer, (k, t.dados()['infesta'])
+        t.fechar()
+
+
+def infesta_fim(p, pasta):
+    """Cai o primeiro chefe e ela continua; cai o segundo (etapa 24) e acaba, a luta solta volta ao normal e ela não recomeça."""
+    t = Tela(p, pasta, salvo_infesta(19, infesta='ligada'))
+    vence = """(etapa) => import('/js/progresso.js').then(async (m) => { const { ETAPAS } = await import('/js/dados.js'); m.jogo.etapa = etapa; m.fotografarLuta(null);
+      const mais = m.jogo.luta.mais ?? 0, g = m.vencer(ETAPAS[etapa].chefe, { herois: m.jogo.grupo.map((cls) => ({ cls, vivo: true, vida: 10, max: 60, mp: 5 })) });
+      return [mais, g.xp, m.jogo.etapa, m.jogo.infesta]; })"""
+    assert t.pg.evaluate(vence, 19) == [1, 740, 20, 'ligada']  # 700 de XP no Golem, um nível acima
+    assert t.pg.evaluate(vence, 23) == [1, 949, 24, 'vencida']  # 900 no Xamã
+    entrar_cidade(t, 'montanha')
+    assert prog(t, "return [m.jogo.infesta, m.lutaDaqui(['stone-golem'], 'mina').mais ?? 0];") == ['vencida', 0]
+    t.ir('Mapa')
+    assert t.pg.evaluate("!cena('Mapa').neve")
+    t.fechar()
+
+
+def infesta_mistura(p, pasta):
+    """Em cada grupo, um comum de outra região, no nível do lugar; +10, e +5 na Mina; o elite, o chefe e as lutas da história ficam como estão."""
+    t = Tela(p, pasta, salvo_infesta(infesta='ligada'))
+    r = t.pg.evaluate("""Promise.all([import('/js/progresso.js'), import('/js/dados.js'), import('/js/elites.js')]).then(([m, d, e]) => {
+      const casos = [['vila', ['green-slime', 'blue-slime', 'green-slime']], ['floresta', ['goblin-scout', 'hopper-goblin']], ['ruinas', ['skeleton-warrior', 'temple-guard']],
+        ['montanha', ['temple-guard', 'skeleton-warrior']], ['mina', ['stone-golem', 'moss-golem', 'stone-golem']], ['vila', ['green-slime']]];
+      const erros = [], vistos = new Set();
+      for (const [regiao, grupo] of casos) for (let k = 0; k < 40; k++) {
+        const base = m.lutaDaqui(grupo, regiao), l = m.misturar(base), mais = regiao === 'mina' ? 5 : 10, { i, era } = l.visita, novo = l.inimigos[i];
+        const lugar = d.nivelDoLugar(regiao), casa = d.REGIOES.find((x) => x.monstros.includes(grupo[0])).monstros;
+        const certo = l.mais === mais && era === grupo[i] && (grupo.length === 1 || i > 0) && !casa.includes(novo) && d.REGIOES.some((x) => x.monstros.includes(novo))
+          && !d.INIMIGOS[novo].elite && !d.INIMIGOS[novo].chefe && l.inimigos.filter((x, n) => x !== grupo[n]).length === 1
+          && l.inimigos.every((x, n) => d.nivelNaLuta(l, n) === Math.max(d.INIMIGOS[grupo[n]].nivel, lugar) + mais)
+          && l.xp === l.inimigos.reduce((a, x, n) => a + Math.round(d.INIMIGOS[x].xp * d.fatorNaLuta(l, n)), 0) && m.misturar(l) === l;
+        if (!certo) erros.push([regiao, grupo, l]);
+        vistos.add(novo);
+      }
+      const comElite = e.lutaComElite(m.lutaDaqui(['skeleton-warrior', 'temple-guard'], 'ruinas'), () => 0.9), misto = m.misturar(comElite);
+      return { erros: erros.slice(0, 2), vistos: vistos.size, elite: [comElite.inimigos[1], misto.inimigos[1], misto.visita.i], semEla: (m.jogo.infesta = '', m.misturar(m.lutaDaqui(['green-slime'], 'vila'))) };
+    })""")
+    assert not r['erros'] and r['vistos'] >= 8, (r['erros'], r['vistos'])
+    assert r['elite'] == ['guarda-sangrento', 'guarda-sangrento', 0], r['elite']
+    assert r['semEla'] == {'inimigos': ['green-slime'], 'solta': True, 'xp': 8}, r['semEla']
+    t.fechar()
+
+
+def infesta_luta(p, pasta):
+    """A luta solta na tela mostra o Nv novo; guardada no meio, volta com o nível e o grupo com que começou, mesmo que a Infestação acabe."""
+    t = Tela(p, pasta, salvo_infesta(infesta='ligada'), **ctx_mina('844'))
+    a = solta_na_tela(t, 15)
+    assert a['mais'] == 5 and a['visita']['i'] > 0 and a['visita']['era'] == 'moss-golem' and a['grupo'][a['visita']['i']] not in ('stone-golem', 'moss-golem'), a
+    assert a['nv'] == ['Nv 17', 'Nv 16'], a
+    t.foto('infesta-luta-mina-844')
+    prog(t, "m.jogo.infesta = ''; m.salvar(); return 0;")
+    t.pg.reload()
+    t.preparar()
+    t.pg.evaluate("cena('Titulo').scene.stop(); 0")
+    t.pg.evaluate("import('/js/progresso.js').then(async (m) => { const f = m.retomarLuta(), M = await import('/js/cenas/mapa.js'); jogo.scene.start('Turnos', M.lutaDoMapa(f.solta.n, f.solta.grupo, f.solta.regiao, f.solta)); })")
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(250)
+    assert t.pg.evaluate(LUTA_VISTA) == a
+    t.fechar()
+
+
+def infesta_continuar(p, pasta):
+    """Ligar a Infestação não muda a luta que já estava em andamento: "Continuar" volta à mesma, sem o nível a mais; a seguinte já sobe."""
+    t = Tela(p, pasta, salvo_infesta())
+    a = solta_na_tela(t, 0)
+    assert a['mais'] == 0 and a['nv'] == ['', ''][:len(a['nv'])], a
+    prog(t, "m.jogo.infesta = 'ligada'; m.salvar(); return 0;")
+    t.pg.reload()
+    t.preparar()
+    t.clicar(640, 440)  # Continuar
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(250)
+    assert t.pg.evaluate(LUTA_VISTA) == a
+    prog(t, "m.apagarLuta(); return 0;")
+    b = solta_na_tela(t, 0)
+    assert b['mais'] == 10 and b['nv'] == ['Nv 11'] and b['vida'][0] > a['vida'][0], b
+    t.fechar()
+
+
+def infesta_chefe(p, pasta):
+    """O Golem de Ferro e o Orc Xamã entram um nível acima, o clã chamado também; retomado, o chefe mantém o nível."""
+    t = Tela(p, pasta, salvo_infesta(19))
+    ver = """(() => { const s = cena('Tatico'); return [s.chefe.max, Math.round(s.chefe.atk * 100) / 100, s.nomeChefe.text]; })()"""
+    def abre():
+        t.ir('Tatico')
+        t.pg.wait_for_timeout(200)
+        return t.pg.evaluate(ver)
+    sem = abre()
+    prog(t, "m.apagarLuta(); m.jogo.infesta = 'ligada'; return 0;")
+    com = abre()
+    assert com[0] in (round(sem[0] * 3.34 / 3.16) + d for d in (-1, 0, 1)) and abs(com[1] / sem[1] - 3.34 / 3.16) < 0.01, (sem, com)
+    assert sem[2] == 'Golem de Ferro' and com[2] == 'Golem de Ferro  Nv 14', (sem, com)
+    t.foto('infesta-golem')
+    prog(t, "m.jogo.infesta = ''; m.retomarLuta(); return 0;")
+    assert abre() == com
+    prog(t, "m.apagarLuta(); Object.assign(m.jogo, { infesta: 'ligada', etapa: 23 }); return 0;")
+    abre()
+    clan = t.pg.evaluate("(() => { const s = cena('Tatico'), u = s.inimigo('orc-warrior', 0, 0, 1, 3); return [u.max, s.chefe.alc]; })()")[0]
+    assert clan == round(150 * (1 + 0.18 * 11) / (1 + 0.18 * 10)), clan
+    t.fechar()
+
+
+def infesta_falas(p, pasta):
+    """O Guarda: com ela ligada, só a fala dela; no fim, a do fim na frente da terceira; quem nunca a teve ouve a de sempre."""
+    ligada = 'O vento da serra desceu. Bicho que eu nunca vi quer entrar pelo portão.'
+    fim = 'O vento parou de descer. Os bichos voltaram a ter medo de mim. Alguns.'
+    terceira = 'O povo da mina voltou para casa. Deixou uma panela e um primo.'
+    t = Tela(p, pasta, salvo_infesta(infesta='ligada'))
+    assert falar(t, 'vila', 'guarda') == [ligada]
+    t.fechar()
+    for marca, quer in (('vencida', [fim, terceira]), ('acabada', [terceira])):
+        t = Tela(p, pasta, salvo_infesta(24, brasas=3, infesta=marca, fim5Contado=True, fim6Contado=True))
+        frases = falar(t, 'vila', 'guarda')
+        assert frases == quer, (marca, frases)
+        t.fechar()
+
+
+def infesta_neve(p, pasta, tam='844'):
+    """Neve no mapa do celular enquanto dura, sem perder quadro; com "reduzir movimento" ou depois do fim, não neva."""
+    t = Tela(p, pasta, salvo_infesta(), **ctx_mina(tam))
+    quadros = "new Promise((ok) => { let n = 0; const t0 = performance.now(), f = () => { n++; performance.now() - t0 < 2000 ? requestAnimationFrame(f) : ok([n / 2, jogo.loop.actualFps]); }; requestAnimationFrame(f); })"
+    t.ir('Mapa')
+    t.pg.evaluate("cena('Mapa').soltos = []")
+    t.pg.wait_for_timeout(1200)
+    assert t.pg.evaluate("!cena('Mapa').neve")
+    sem = t.pg.evaluate(quadros)
+    prog(t, "m.jogo.infesta = 'ligada'; return 0;")
+    t.ir('Mapa')
+    t.pg.evaluate("cena('Mapa').soltos = []")
+    t.pg.wait_for_timeout(1200)
+    flocos = t.pg.evaluate("cena('Mapa').neve.getAliveParticleCount()")
+    com = t.pg.evaluate(quadros)
+    t.foto(f'infesta-neve-{tam}')
+    assert 30 <= flocos <= 70, flocos
+    assert com[0] >= sem[0] * 0.9, (sem, com)
+    t.pg.emulate_media(reduced_motion='reduce')
+    t.ir('Mapa')
+    assert t.pg.evaluate("!cena('Mapa').neve")
+    t.fechar()
+    return f'{flocos} flocos, {sem[0]:.0f} quadros/s sem neve e {com[0]:.0f} com'
+
+
+PARTES.update({'infesta-comeco': infesta_comeco, 'infesta-fim': infesta_fim, 'infesta-mistura': infesta_mistura, 'infesta-luta': infesta_luta,
+               'infesta-continuar': infesta_continuar, 'infesta-chefe': infesta_chefe, 'infesta-falas': infesta_falas, 'infesta-neve': infesta_neve})
+
+
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 

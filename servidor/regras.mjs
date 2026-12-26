@@ -33,7 +33,7 @@ globalThis.Date = class extends DataReal {
 const modulo = (m) => import(`${JOGO}js/${m}.js`);
 const P = await modulo('progresso');
 const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, CHEFES, REGIOES, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
-  atributos, lutaSolta, apoiosDe, nivelDe } = await modulo('dados');
+  atributos, apoiosDe, nivelDe } = await modulo('dados');
 const { ITENS, POCAO, LUGARES_EM_USO } = await modulo('itens');
 const { RUNAS } = await modulo('runas');
 const { CIDADES, LOJAS, lojaAberta } = await modulo('cidades');
@@ -121,17 +121,17 @@ function montar(ref) {
   if (ref.tipo === 'bando') {
     exigir(cidadeAberta(ref.cidade) && P.bandosEm(ref.cidade).some((b) => b.i === ref.n), 'monstro');
     const { grupo } = CIDADES[ref.cidade].bandos[ref.n], bando = { cidade: ref.cidade, n: ref.n };
-    return { tipo: 'bando', n: ref.n, cidade: ref.cidade, luta: { ...lutaSolta(grupo), bando }, foto: { n: ref.n, cidade: ref.cidade, onde: ref.onde } };
+    return { tipo: 'bando', n: ref.n, cidade: ref.cidade, luta: { ...P.lutaDaqui(grupo, ref.cidade), bando }, foto: { n: ref.n, cidade: ref.cidade, onde: ref.onde } };
   }
   if (ref.tipo === 'solta') {
     const s = exigir(mapa.slimes[ref.n], 'monstro'), r = exigir(regiaoEm(...s.em), 'etapa');
-    return { tipo: 'solta', n: ref.n, luta: lutaSolta(s.grupo, r.id), foto: { n: ref.n } };
+    return { tipo: 'solta', n: ref.n, luta: P.lutaDaqui(s.grupo, r.id), foto: { n: ref.n } };
   }
   const r = exigir(mapa.regioes.find((x) => x.id === ref.regiao && aberta(x)), 'etapa');
   exigir(j.etapa || Object.keys(j.abates).length, 'etapa');
   const { monstros } = REGIOES[EMBOSCADA.regiao[r.id] ?? 0], max = EMBOSCADA.max - (P.mediaEmCampo() < EMBOSCADA.cheio);
   exigir(Array.isArray(ref.monstros) && ref.monstros.length >= EMBOSCADA.min && ref.monstros.length <= max && ref.monstros.every(um(monstros)), 'monstro');
-  return { tipo: 'emboscada', luta: { ...lutaSolta([...ref.monstros], r.id), emboscada: true }, foto: { emboscada: true } };
+  return { tipo: 'emboscada', luta: { ...P.lutaDaqui([...ref.monstros], r.id), emboscada: true }, foto: { emboscada: true } };
 }
 const solto = (f) => ['solta', 'emboscada', 'bando'].includes(f.tipo);
 const tabela = (f) => (f.luta ? f.luta : f.tipo === 'torre' ? CHEFES['torre-arco'] : f.tipo === 'chefe' ? ETAPAS[f.etapa].chefe : ETAPAS[f.etapa].luta);
@@ -164,16 +164,23 @@ function contarFeitos(feitos, f) {
   for (const [que, n] of Object.entries(feitos)) for (let k = 0; k < n; k++) P.marcar(que);
 }
 
-// O sorteio do elite do jogo, guardando o número que escolhe qual monstro, para aplicar a mesma sorte a outra luta.
+// O sorteio do elite do jogo (e o do visitante da Infestação), guardando os números que escolhem, para aplicar a mesma sorte a outra luta.
 function sortearDe(base, chave) {
-  const acaso = P.sorteio.elite, vistos = [];
-  P.sorteio.elite = () => vistos[vistos.push(acaso()) - 1];
+  const { elite, mistura } = P.sorteio, vistos = [], misturas = [];
+  P.sorteio.elite = () => vistos[vistos.push(elite()) - 1];
+  P.sorteio.mistura = () => misturas[misturas.push(mistura()) - 1];
   try {
     const luta = P.talvezElite(base);
-    return { chave, luta, surge: !!luta.elite, qual: vistos[1] ?? 0 };
+    return { chave, surge: !!luta.elite, qual: vistos[1] ?? 0, mistura: misturas };
   } finally {
-    P.sorteio.elite = acaso;
+    Object.assign(P.sorteio, { elite, mistura });
   }
+}
+// A luta com a sorte guardada, refeita sobre a de agora: a Infestação pode ter começado ou acabado desde o sorteio.
+function lutaDoSorteio(base, g) {
+  let k = 0;
+  g.mistura ??= [];
+  return P.misturar(g.surge ? lutaComElite(base, () => g.qual) : base, () => (g.mistura[k++] ??= P.sorteio.mistura()));
 }
 
 // ---- os atos, em lista fixa: `(dados, aux, ctx) => resultado` ----
@@ -189,11 +196,8 @@ export const ATOS = {
     const base = montar(ref).luta, regiao = regiaoDe(base.inimigos), chave = chaveDaLuta(ref);
     // Um sorteio por região, que vale até uma vitória solta nela: chamar de novo, trocar de luta, fugir, perder ou largar não sorteia outro.
     const guardado = ((aux.sorteios ??= {})[regiao] ??= sortearDe(base, chave));
-    if (guardado.chave !== chave) { // outra luta da região: a mesma sorte, nos monstros dela
-      guardado.chave = chave;
-      guardado.luta = guardado.surge ? lutaComElite(base, () => guardado.qual) : base;
-    }
-    return guardado.luta;
+    guardado.chave = chave; // outra luta da região: a mesma sorte, nos monstros dela
+    return lutaDoSorteio(base, guardado);
   },
   fotografarLuta(d, aux, ctx) {
     const ref = referencia(campos(d, { luta: objeto }).luta);
@@ -204,12 +208,14 @@ export const ATOS = {
     } else {
       f = montar(ref);
       if (f.tipo === 'solta' || f.tipo === 'emboscada') {
-        const guardado = aux.sorteios?.[regiaoDe(f.luta.inimigos)];
+        f.sorteio = regiaoDe(f.luta.inimigos); // a da luta sem o visitante, que é a do sorteio
+        const guardado = aux.sorteios?.[f.sorteio];
         exigir(guardado?.chave === chaveDaLuta(ref), 'sem_sorteio');
-        f.luta = guardado.luta;
+        f.luta = lutaDoSorteio(f.luta, guardado);
       }
     }
-    const solta = f.luta ? { ...f.foto, grupo: [...f.luta.inimigos], ...(f.luta.regiao && { regiao: f.luta.regiao }) } : null;
+    const solta = f.luta ? { ...f.foto, grupo: [...f.luta.inimigos], ...(f.luta.regiao && { regiao: f.luta.regiao }),
+      ...(f.luta.mais && { mais: f.luta.mais }), ...(f.luta.visita && { visita: f.luta.visita }) } : null;
     if (solta && solta.onde === undefined) delete solta.onde;
     P.fotografarLuta(solta, f.torre);
     const campo = P.emCampo({ historia: !solta, chefe: f.tipo === 'chefe' || f.tipo === 'torre' });
@@ -267,7 +273,7 @@ export const ATOS = {
     // no chefe as moedas não vêm da luta: ele e os que chamou (tatico.js)
     const derrotados = f.tipo === 'torre' ? [cfg.tex] : chefe ? [cfg.tex, ...Array(d.invocados ?? 0).fill((cfg.reforco ?? cfg.golpes.chamar)?.tex)] : undefined;
     const ganho = P.vencer(cfg, { herois: fim, derrotados });
-    if (f.tipo === 'solta' || f.tipo === 'emboscada') delete aux.sorteios?.[regiaoDe(f.luta.inimigos)]; // a próxima luta da região sorteia de novo
+    if (f.tipo === 'solta' || f.tipo === 'emboscada') delete aux.sorteios?.[f.sorteio ?? regiaoDe(f.luta.inimigos)]; // a próxima luta da região sorteia de novo
     aux.luta = null;
     return ganho;
   },
@@ -313,6 +319,7 @@ export const ATOS = {
     return P.liberar(d.cls);
   },
   alternarNoGrupo(d) { campos(d, { cls: classe }); exigir(P.alternarNoGrupo(d.cls)); },
+  infestar(d) { campos(d, {}); exigir(cidadeAberta('montanha') && P.infestar()); },
   erguerTorre(d) { campos(d, {}); exigir(P.jogo.etapa >= ETAPA_FLORESTA && P.erguerTorre()); },
   recolherTorre(d) { campos(d, {}); return exigir(P.recolherTorre()); },
   quadro(d) { campos(d, { cidade: qualCidade }); listaAberta(d.cidade); return P.quadro(d.cidade); },
@@ -363,7 +370,7 @@ export const ATOS = {
 // As funções de progresso.js que não são ato: só leem, ou o servidor as usa por dentro. Função nova entra numa das duas listas (testar_atos.py).
 export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
   'nivelDoHeroi', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
-  'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'hoje', 'rendeTorre', 'emboscar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria'];
+  'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'hoje', 'rendeTorre', 'emboscar', 'podeInfestar', 'lutaDaqui', 'misturar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria'];
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
   'mover', 'mudarDificuldade', 'comecarNovo'];

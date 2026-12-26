@@ -734,6 +734,52 @@ def montar(T):
         assert m.premios() == 1 and m.salvo()['torre'] == 'caida' and a.meu()['torre'] == 'caida' and a.meu()['xp'] == m.salvo()['xp']
         m.fechar()
 
+    MONTANHA = "() => { jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: 'montanha' }), 80); }"
+
+    def na_infestacao(p, pasta):
+        return com_conta(p, pasta, forte(etapa=19, brasas=2, torre='aberta', xp=T.todos(9950), bandos={'ruinas': [0, 1, 2]}, fim4Contado=True, mapa=None, mapaLargo=True))
+
+    def comecos(m):
+        return m.um("SELECT count(*) FROM atos WHERE ato = 'infestar'")
+
+    def infesta(p, pasta):
+        """A Infestação com a conta: começa uma vez só, mesmo com a resposta perdida; o servidor monta a luta; a rede cai no prêmio."""
+        m, a = na_infestacao(p, pasta)
+        m.falhar('perder', '/api/jogo/atos', vezes=1, ato='infestar')
+        a.pg.evaluate(MONTANHA)
+        a.cena('Cidade')
+        a.quieto(20000)
+        assert m.salvo()['infesta'] == 'ligada' == a.meu()['infesta'] and comecos(m) == 1
+        a.mapa()
+        a.pg.evaluate("""async () => { const M = await import('/jogar/js/cenas/mapa.js'), s = cena('Mapa'), g = s.cache.json.get('mapa').slimes[15];
+            s.soltos = []; s.sair('Turnos', M.lutaDoMapa(15, g.grupo, 'mina')); }""")
+        a.cena('Turnos')
+        a.quieto()
+        luta = m.salvo()['luta']['solta']
+        assert luta['mais'] == 5 and luta['visita']['i'] > 0 and a.pg.evaluate("cena('Turnos').luta.inimigos") == luta['grupo'], luta
+        m.falhar('cair', '/api/jogo/atos', vezes=2, ato='vencer')
+        a.pg.evaluate("() => { acelerar(8); autoTurnos(); const s = cena('Turnos'); s.inimigos.forEach((u) => { u.vida = 1; }); }")
+        a.resultado(20000)
+        a.quieto(20000)
+        assert m.premios() == 1 and m.vencidas() == 1 and 'luta' not in m.salvo() and m.salvo()['infesta'] == 'ligada'
+        m.fechar()
+
+    def infesta_outro(p, pasta):
+        """O outro aparelho recebe a Infestação começada e entrar na Montanha nele não a começa de novo."""
+        m, a = na_infestacao(p, pasta)
+        a.pg.evaluate(MONTANHA)
+        a.cena('Cidade')
+        a.quieto()
+        b = m.aparelho()
+        b.entrar()
+        b.entrou()
+        assert b.meu()['infesta'] == 'ligada' == m.salvo()['infesta'] and b.meu()['xp'] == m.salvo()['xp']
+        b.pg.evaluate(MONTANHA)
+        b.cena('Cidade')
+        b.quieto()
+        assert comecos(m) == 1
+        m.fechar()
+
     def abrir_historia(p, pasta):
         m, a = com_conta(p, pasta)
         a.ir('Vila')
@@ -1513,7 +1559,8 @@ def montar(T):
               'conta-saida-do-aviso': saida_do_aviso, 'conta-aparelho-cheio': aparelho_cheio,
               'conta-links': links, 'conta-trocar-senha': trocar_senha, 'conta-termos': termos_novos, 'conta-termos-na-luta': termos_na_luta,
               'conta-sair-sem-rede': sair_sem_rede, 'conta-sair-rede-muda': sair_rede_muda, 'conta-sair-sem-rede-outra': sair_sem_rede_outra, 'conta-sair-atrasado': sair_atrasado,
-              'conta-sair-reabrir': sair_e_reabrir, 'conta-trava-retomada': trava_retomada, 'conta-apagada-a-mao': apagada_a_mao}
+              'conta-sair-reabrir': sair_e_reabrir, 'conta-trava-retomada': trava_retomada, 'conta-apagada-a-mao': apagada_a_mao,
+              'conta-infesta': infesta, 'conta-infesta-outro': infesta_outro}
     for w, h in ((667, 375), (844, 390), (1024, 768), (1280, 720)):
         partes[f'conta-telas-{w}'] = partial(telas, largura=w, altura=h)
         partes[f'conta-telas-novas-{w}'] = partial(telas_novas, largura=w, altura=h)

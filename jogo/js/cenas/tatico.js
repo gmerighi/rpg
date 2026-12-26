@@ -2,7 +2,7 @@
 // o Goblin Mago ocupa uma casa, atira de longe, se afasta, deixa fogo no chão e chama batedores.
 // O Esqueleto de Duas Mãos ocupa 2x2, gira a espada e investe; o Esqueleto Mago atira fogo azul e tem barreira enquanto os mortos dele estiverem de pé.
 // O Golem de Ferro ocupa 2x2 e persegue quem leva as brasas (brasas.js); o Orc Xamã atira fogo verde, chama o clã e faz a fogueira que cura os orcs.
-import { HEROIS, INIMIGOS, CAMPO, CHEFES, ETAPAS, lugarDaEtapa, textoMestre, mestres, alcanceDe, apoiosDe, atributos, rolar, rolarGolpe, ataquesDe, vidaDoChefe, ETAPA_RUINAS } from '../dados.js';
+import { HEROIS, INIMIGOS, CAMPO, CHEFES, ETAPAS, lugarDaEtapa, textoMestre, mestres, alcanceDe, apoiosDe, atributos, rolar, rolarGolpe, ataquesDe, vidaDoChefe, ETAPA_RUINAS, fatorDoChefe, fatorDoNivel } from '../dados.js';
 import { jogo, gancho, vencer, condicao, rende, forcaDosMonstros, fotografarLuta, nivelDoHeroi, nivelDoGrupo, emCampo, efeitosDe } from '../progresso.js';
 import { vencerNaConta } from '../conta.js';
 import { L, A, COR } from '../cores.js';
@@ -41,6 +41,7 @@ export class Tatico extends Phaser.Scene {
     fundo(this, arte, tomLuta).setOrigin(0.5, 1).setPosition(L / 2, A).setDisplaySize(L * z, A * z);
     comecarLuta(cfg.modo);
     fotografarLuta(null, this.torre);
+    this.mais = jogo.luta.mais ?? 0; // chefe da Mina na Infestação: ele e os que chama
     clima(this, 'chefe');
     botaoSom(this);
     this.ritmo = controleDeRitmo(this);
@@ -81,7 +82,7 @@ export class Tatico extends Phaser.Scene {
       if (this.fim || this.ocupado) return;
       this.tocar(Math.floor((p.x - OX) / C), Math.floor((p.y - OY) / C));
     });
-    this.nomeChefe = texto(this, 640, 34, this.chefe.nome, 34, { titulo: true, color: COR.ouro }).setDepth(5001);
+    this.nomeChefe = texto(this, 640, 34, this.mais ? `${this.chefe.nome}  Nv ${cfg.nivelBase + this.mais}` : this.chefe.nome, 34, { titulo: true, color: COR.ouro }).setDepth(5001);
     this.nomeMarca = texto(this, 640, 102, '', 25, { color: COR.ouro }).setDepth(5001);
     const m = mestres(jogo.abates);
     if (m) texto(this, 40, 34, `Dano Mestre ${textoMestre(m)}`, 25, { color: COR.ouro }).setOrigin(0, 0.5).setDepth(5001);
@@ -126,7 +127,8 @@ export class Tatico extends Phaser.Scene {
   }
   inimigo(tex, c, r, tam, mov, vida = INIMIGOS[tex].vida) {
     const p = this.pe({ tam }, c, r), forca = forcaDosMonstros(), alt = tam === 2 ? INIMIGOS[tex].alt : INIMIGOS[tex].corpo ? INIMIGOS[tex].alt * 0.8 : 58;
-    return this.por(criarInimigo(this, tex, p.x, p.y, alt), { ...INIMIGOS[tex], vida: Math.round(vida * forca.vida), atk: INIMIGOS[tex].atk * forca.atk }, c, r, tam, 1, mov);
+    const k = !this.mais ? 1 : tex === this.cfg.tex ? fatorDoChefe(tex, this.mais) : fatorDoNivel(tex, null, this.mais);
+    return this.por(criarInimigo(this, tex, p.x, p.y, alt), { ...INIMIGOS[tex], vida: Math.round(vida * k * forca.vida), atk: INIMIGOS[tex].atk * k * forca.atk }, c, r, tam, 1, mov);
   }
   vivos(heroi) { return this.todos.filter((u) => u.vivo && u.heroi === heroi); }
   em(c, r) { return this.todos.find((u) => u.vivo && casas(u).some(([x, y]) => x === c && y === r)); }
