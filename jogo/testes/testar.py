@@ -6998,6 +6998,26 @@ def niveis_salvo(p, pasta):
     t.fechar()
 
 
+# Pontos em que o herói travava numa quina, recalculando o mesmo caminho a cada quadro: anda pelo update da cena, com vários tempos de quadro.
+def cidade_quina(p, pasta):
+    t = Tela(p, pasta, salvo(versao=3, etapa=1, xp=70, brasas=1, mapa=[400, 1210], ouvidas=list(REVELADO)))
+    for cidade, casos in {'vila': [['menina', 1589.0598733667093, 712.1948823296046], ['maga', 1512.4, 951], ['guarda', 1311.5, 749.2]],
+                          'ruinas': [['boticaria', 448.1, 1187.3], ['ferreira', 2205.9, 1216.4], ['coveira', 2303.1, 889.7]]}.items():
+        t.pg.evaluate("c => { jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: c }), 80); }", cidade)
+        t.pg.wait_for_function("c => ativa('Cidade') && cena('Cidade').qual === c && cena('Cidade').passeio", arg=cidade, timeout=20000)
+        presos = t.pg.evaluate("""casos => { const s = cena('Cidade'), e = s.passeio, ruins = []; s.scene.pause();
+          let chegou; s.vida.passar = () => {}; s.bandos = []; s.agir = () => { chegou = true; }; // o resto é o update da cena
+          for (const [quem, x, y] of casos) for (const dt of [8, 16.7, 25, 33.4, 50]) {
+            const [mx, my] = s.cfg.moradores[quem].map((v) => v * s.cfg.escala), [ax, ay] = quem === 'menina' ? [-60, -25] : [0, 0], b = { x: mx + ax, y: my + ay }; // ela anda até 70 px de casa
+            e.parar(); e.x = x; e.y = y; e.rastro = [{ x, y }]; chegou = false; s.alvo = b; s.ir(b.x, b.y);
+            let fora = !s.livre(x, y) || !s.livre(b.x, b.y) || e.dist(b) < 95;
+            for (let q = 0; q < 1500 && !chegou; q++) { s.update(0, dt); fora ||= !s.livre(e.x, e.y); if (q === 60 && e.x === x && e.y === y) break; }
+            if (fora || !chegou) ruins.push([quem, dt, Math.round(e.x), Math.round(e.y), fora]); }
+          return ruins; }""", casos)
+        assert not presos, (cidade, presos)
+    t.fechar()
+
+
 PARTES = {
     **{f'niveis-{f.__name__[7:]}': f for f in (niveis_regras, niveis_iguais, niveis_mapa, niveis_emboscada, niveis_elite, niveis_salvo)},
     'niveis-fotos': partial(emboscada_fotos, nome='nivel', regiao='vulcao'), 'niveis-celular': partial(emboscada_fotos, nome='nivel-celular', regiao='vulcao', **CELULAR),
@@ -7049,7 +7069,7 @@ PARTES = {
     'a-desfazer': a_desfazer, 'a-fim': a_fim, 'a-alcance': a_alcance, 'a-retomar': a_retomar, 'a-tentar': a_tentar,
     'c-progresso': c_progresso, 'c-seta': c_seta, 'c-melhor': c_melhor, 'c-instalar': c_instalar, 'c-volumes': c_volumes,
     'cidade': cidade, 'cidade-2': partial(cidade, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
-    'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
+    'cidade-quina': cidade_quina, 'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     **{f'cidade-chao-{c}': partial(cidade_chao, cidade=c) for c in FORA_DO_CHAO},
     'cidade-vida': cidade_vida, 'cidade-vida-ruinas': partial(cidade_vida, cidade='ruinas'), 'cidade-vida-toque': cidade_vida_toque,
     'cidade-entradas': cidade_entradas, 'cidade-celular': cidade_celular, 'lojas': lojas, 'pocao-fora': pocao_fora,

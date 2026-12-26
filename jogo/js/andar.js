@@ -40,7 +40,16 @@ export class Caminhada {
     const dx = (t.D.isDown || t.RIGHT.isDown) - (t.A.isDown || t.LEFT.isDown), dy = (t.S.isDown || t.DOWN.isDown) - (t.W.isDown || t.UP.isDown);
     return dx || dy ? [dx, dy] : null;
   }
-  passo(dt) {
+  // Quina que fecha o passo: o passo para o lado que abre o caminho à frente, a até 20 px (a casa da grade do caminho), ou null.
+  desvio(fx, fy, p) {
+    for (let d = 1; d <= 20; d++) for (const l of [d, -d]) {
+      const x = this.x - fy * l, y = this.y + fx * l, v = Math.min(p, d) / d, q = { x: this.x + (x - this.x) * v, y: this.y + (y - this.y) * v };
+      if (this.livre(x, y) && this.livre(x + fx * p, y + fy * p) && this.livre(q.x, q.y)) return q;
+    }
+    return null;
+  }
+  // contorna: o destino veio de um caminho já conferido, então quina se desvia em vez de parar.
+  passo(dt, contorna = false) {
     let [dx, dy] = this.direcao() ?? [0, 0];
     if (dx || dy) this.destino = null;
     else if (this.destino) {
@@ -53,6 +62,7 @@ export class Caminhada {
     let { x, y } = this;
     // na borda do chão, desliza pelo eixo que ainda estiver livre
     if (this.livre(x + px, y + py)) { x += px; y += py; } else if (Math.abs(px) > 0.2 && this.livre(x + px, y)) x += px; else if (Math.abs(py) > 0.2 && this.livre(x, y + py)) y += py;
+    if (contorna && this.destino && x === this.x && y === this.y) ({ x, y } = this.desvio(dx / m, dy / m, p) ?? this);
     if (x === this.x && y === this.y) { this.parar(); return; }
     this.x = x; this.y = y;
     const { spr } = this.lider, u = this.rastro.at(-1), d = Math.hypot(x - u.x, y - u.y);

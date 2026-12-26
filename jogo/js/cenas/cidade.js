@@ -159,7 +159,7 @@ export class Cidade extends Phaser.Scene {
     const eu = { x: this.passeio.x, y: this.passeio.y }, meta = { x, y };
     if (this.livre(x, y) && this.reto(eu, meta)) return [meta];
     const colunas = Math.ceil(L * this.cfg.escala / CASA), centro = (i) => ({ x: (i % colunas + 0.5) * CASA, y: (Math.floor(i / colunas) + 0.5) * CASA });
-    const inicio = Math.floor(eu.y / CASA) * colunas + Math.floor(eu.x / CASA), veio = new Map([[inicio, null]]), fila = [inicio];
+    const inicio = Math.floor(eu.y / CASA) * colunas + Math.floor(eu.x / CASA), veio = new Map([[inicio, null]]), fila = [inicio], ocultas = [];
     let melhor = inicio, menor = Infinity;
     for (let f = 0; f < fila.length; f++) {
       const i = fila[f], c = centro(i), d = Math.hypot(c.x - x, c.y - y);
@@ -167,8 +167,11 @@ export class Cidade extends Phaser.Scene {
       for (const j of [i - 1, i + 1, i - colunas, i + colunas, i - colunas - 1, i - colunas + 1, i + colunas - 1, i + colunas + 1]) {
         if (veio.has(j) || j < 0 || Math.abs(j % colunas - i % colunas) > 1) continue;
         const q = centro(j);
-        if (this.livre(q.x, q.y)) { veio.set(j, i); fila.push(j); }
+        if (!this.livre(q.x, q.y)) continue;
+        if (i === inicio && !this.reto(eu, q)) ocultas.push(j); else { veio.set(j, i); fila.push(j); }
       }
+      // sair por uma casa que não está à vista, atrás de uma quina, só para onde não se chega pelas outras
+      if (f === fila.length - 1) for (const j of ocultas.splice(0)) if (!veio.has(j)) { veio.set(j, inicio); fila.push(j); }
     }
     const pontos = this.livre(x, y) && this.reto(centro(melhor), meta) ? [meta] : [];
     for (let i = melhor; i !== null && i !== inicio; i = veio.get(i)) pontos.unshift(centro(i));
@@ -249,7 +252,7 @@ export class Cidade extends Phaser.Scene {
     if (this.segurando && p.isDown && p.getDistance() > 12) this.ir(...this.tocado());
     // troca de trecho antes de chegar, para o passo não parar em cada quina
     if (eu.destino && this.rumo.length && eu.dist(eu.destino) < 7) eu.destino = this.rumo.shift();
-    eu.passo(dt);
+    eu.passo(dt, true);
     // raspou numa quina e parou no meio do caminho: procura de novo de onde está
     if (!eu.destino && this.rumo.length) this.ir(...this.meta);
   }
