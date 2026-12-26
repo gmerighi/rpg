@@ -5,7 +5,9 @@ Sai em jogo/img/npcs/<quem>.webp e retrato-<quem>.webp. Todos saem na mesma esca
 A Coveira vem à parte (artes/npc-coveira.jpeg, uma figura só) e sai com a mesma altura em pixels dos moradores.
 Os das Ruínas vêm numa fileira só (artes/npcs-ruinas.jpeg), e a vela da Coveira, em artes/item-vela.jpeg, sai em jogo/img/itens.
 Mina, Montanha, Cidade Arcana e Vulcão também: artes/npcs-<cidade>.jpeg.
+`orcs [folha]` recorta só o Orc do fole, o Filhote e a tenda deles.
 """
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +34,35 @@ FILEIRAS = {
     'arcana': (292, {'padeiro': (0.134, 0.075, 0.32), 'anfitria': (0.382, 0.07, 0.30), 'alquimista': (0.637, 0.075, 0.30), 'cuteleiro': (0.88, 0.055, 0.30)}),
     'vulcao': (292, {'porteiro': (0.377, 0.045, 0.30), 'cozinheira': (0.649, 0.145, 0.30)}),
 }
+
+
+# os orcs que ficam na Mina (artes/npcs-orcs.jpeg): o do fole, o filhote e a tenda, na mesma folha
+ALTURA_ORC = 310  # o do fole passa dos moradores; o filhote sai na mesma escala, menor que os heróis
+ORCS = {'orc-fole': (0.182, 0.115, 0.26), 'filhote': (0.493, 0.495, 0.22)}
+
+
+def sem_rosa(im, de=0.7):
+    """A sombra do chão da tenda veio pintada por cima do magenta e sobra rosada. Terra tem menos azul que verde: nas linhas de baixo,
+    o quente com azul demais volta a ser marrom."""
+    px = np.asarray(im).astype(float)
+    baixo = px[int(im.height * de):]
+    r, g, b = baixo[..., 0], baixo[..., 1], baixo[..., 2]
+    rosa = (r - g > 18) & (b > g * 0.82)
+    baixo[..., 2] = np.where(rosa, g * 0.72, b)
+    baixo[..., 0] = np.where(rosa, np.minimum(r, g * 1.4), r)
+    return Image.fromarray(px.astype(np.uint8), 'RGBA')
+
+
+def orcs(arte):
+    folha = sem_magenta(Image.open(arte))
+    corpos = figuras(folha)
+    assert len(corpos) == 3, len(corpos)
+    fator = ALTURA_ORC / corpos[0].height
+    for corpo, (quem, (cx, topo, lado)) in zip(corpos, ORCS.items()):
+        guardar(corpo, quem, fator)
+        meio, l = cx * folha.width, lado * folha.height
+        guardar(folha.crop((round(meio - l / 2), round(topo * folha.height), round(meio + l / 2), round(topo * folha.height + l))), f'retrato-{quem}', 280 / l)
+    guardar(sem_rosa(corpos[2]), 'tenda-orc', 300 / corpos[2].height)
 
 
 def sem_magenta(im):
@@ -61,6 +92,10 @@ def figuras(folha):
 
 if __name__ == '__main__':
     SAIDA.mkdir(parents=True, exist_ok=True)
+    if sys.argv[1:2] == ['orcs']:  # só eles; o segundo argumento é a folha, quando ela não está na cópia
+        orcs(Path(sys.argv[2]) if sys.argv[2:] else R / 'artes/npcs-orcs.jpeg')
+        sys.exit()
+    orcs(R / 'artes/npcs-orcs.jpeg')
     folha = sem_magenta(Image.open(R / 'artes/npcs-vila.jpeg'))
     w, h = folha.width // 4, folha.height // 2
     for i, quem in enumerate(QUEM):

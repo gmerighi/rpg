@@ -137,9 +137,9 @@ export const FECHADA = 0.5; // com as três fechadas ainda dá para bater, com m
 export const ABATES = 10, POR_FRAQUEZA = 0.1, CORTE_FORTE = 0.7, DANO_MESTRE = 0.05;
 // Região do mapa: com todas as fraquezas dos seus monstros reveladas, o grupo ganha o Dano Mestre dela, que soma com os das outras.
 export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }, { monstros: ['goblin-scout', 'hopper-goblin'] }, { monstros: ['skeleton-warrior', 'temple-guard'] },
-  { monstros: ['orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem'], semMestre: true }]; // a Mina não tem elite nem Dano Mestre
+  { monstros: ['orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem'] }]; // a Mina
 export const reveladas = (abates, tex) => (INIMIGOS[tex].fracos ?? []).slice(0, Math.floor((abates[INIMIGOS[tex].base ?? tex] ?? 0) / ABATES)); // o elite conta como o base
-export const mestres = (abates) => REGIOES.filter((r) => !r.semMestre && r.monstros.every((m) => reveladas(abates, m).length === INIMIGOS[m].fracos.length)).length;
+export const mestres = (abates) => REGIOES.filter((r) => r.monstros.every((m) => reveladas(abates, m).length === INIMIGOS[m].fracos.length)).length;
 export const textoMestre = (regioes) => `+${Math.round(regioes * DANO_MESTRE * 100)}%`; // arredonda: 3 x 0,05 dá 0,15000000000000002
 // Quanto o golpe rende: o ponto forte corta; a fraqueza já revelada soma, se o golpe acertar nela; o Dano Mestre vale contra chefe.
 export function rendimento(abates, tex, tipo, parte) {
@@ -386,19 +386,21 @@ const COVAS = [
   [[996, 508], [1092, 508], [1092, 566], [996, 566]], [[766, 604], [868, 604], [868, 668], [766, 668]],
 ];
 const CHAO_RUINAS = PRACA, CHAO_TEMPLO = furar(PRACA, COVAS);
-// A Mina (fases 5 e 6): o calçamento da arte batalha-3, sem as cercas, os pilares e os muretes. Os recortes são os das Ruínas.
-const CHAO_MINA = [[300, 395], [370, 370], [465, 372], [545, 340], [620, 335], [665, 300], [680, 260], [745, 268], [720, 330], [800, 350], [870, 350],
-  [925, 330], [990, 345], [975, 410], [1010, 440], [950, 470], [925, 520], [960, 545], [900, 570], [800, 580], [700, 600], [640, 620], [540, 605], [450, 590], [360, 565],
-  [285, 520], [270, 455], [315, 440]];
 // os recortes `-2` e `-3` (espelhado): 960x540 da arte, como em ferramentas/preparar_jogo.py
 const ruina = (fundo, chao, tom, tomLuta) => ({ fundo, inicio: [560, 360], saida: [930, 330], chao, tom, tomLuta, zoomLuta: 1.25 });
 const ruina2 = (fundo, chao, x0, tom, tomLuta) => ({ fundo, inicio: [560, 340], saida: [950, 270], chao: chao.map(recortar(x0, 150, false, 4 / 3)), tom, tomLuta, zoomLuta: 1.25 });
 const ruina3 = (fundo, chao, tom, tomLuta) => ({ fundo, inicio: [530, 265], saida: [950, 255], chao: chao.map(recortar(320, 150, true, 4 / 3)), tom, tomLuta, zoomLuta: 1.25 });
-// Na Mina o chão é outro: o grupo entra pela esquerda e os inimigos esperam à direita, nos mesmos pontos da arte inteira e dos recortes.
-const naMina = (lugar, inicio, saida) => ({ ...lugar, inicio, saida });
-const mina1 = (fundo, tom, tomLuta) => naMina(ruina(fundo, CHAO_MINA, tom, tomLuta), [470, 450], [880, 430]);
-const mina2 = (fundo, tom, tomLuta) => naMina(ruina2(fundo, CHAO_MINA, 0, tom, tomLuta), [480, 400], [1010, 380]);
-const mina3 = (fundo, tom, tomLuta) => naMina(ruina3(fundo, CHAO_MINA, tom, tomLuta), [430, 380], [900, 370]);
+// A Mina: o túnel (fase 5) e a forja do clã (fase 6). O chão é medido na arte inteira (1280x720), sem trilhos, carros, tendas, bigornas, buracos e neve.
+const CHAO_TUNEL = [[328, 318], [378, 303], [547, 293], [616, 271], [720, 271], [775, 313], [855, 348], [944, 348], [979, 378], [974, 417], [1014, 442],
+  [1014, 455], [974, 467], [974, 547], [994, 564], [919, 561], [845, 571], [795, 591], [730, 621], [586, 614], [447, 626], [388, 641],
+  [348, 646], [383, 601], [393, 566], [378, 522], [328, 484], [268, 472], [278, 442], [308, 412], [333, 373], [333, 343]];
+const CHAO_FORJA = [[338, 358], [412, 345], [517, 330], [586, 298], [711, 298], [758, 348], [825, 345], [894, 338], [969, 353], [966, 388], [944, 422],
+  [974, 442], [959, 477], [944, 527], [989, 552], [989, 566], [919, 561], [845, 576], [795, 596], [730, 629], [596, 621], [447, 621],
+  [388, 631], [363, 641], [385, 586], [378, 547], [348, 517], [298, 492], [271, 467], [278, 437], [308, 407], [330, 373]];
+// Todo lugar da Mina é um recorte da arte: [esquerda, topo, largura], os mesmos de ferramentas/preparar_jogo.py. Escolhidos para os
+// lugares fixos da luta (cenas/turnos.js) e o tabuleiro do chefe (CAMPO) caírem em chão limpo. O grupo entra pela esquerda.
+const mina = (fundo, chao, [x0, y0, larg], espelhar, inicio, saida, tom, tomLuta) =>
+  ({ fundo, inicio, saida, chao: chao.map(recortar(x0, y0, espelhar, 1280 / larg)), tom, tomLuta, zoomLuta: 1.25 });
 export const LUGARES = [
   { ...vila, tom: 0x7d8cc4, tomLuta: 0xa9b2dc },
   { fundo: 'lugar-2', inicio: [200, 540], saida: [870, 270], chao: CHAO.map(recortar(480, 80, false)), tom: 0x929ad2, tomLuta: 0xb4b9e2 },
@@ -417,15 +419,15 @@ export const LUGARES = [
   ruina2('templo-2', CHAO_TEMPLO, 160, 0xccd8fc, 0xdae4ff),
   ruina3('templo-3', CHAO_TEMPLO, 0xbcc6ee, 0xccd6f8),
   ruina('templo', CHAO_TEMPLO, 0xacb4e4, 0xc0c8f0),
-  // Mina: os golens (fase 5), à luz das lanternas, e os orcs (fase 6), mais quente e mais fundo. As duas usam por enquanto a mesma arte.
-  mina1('mina', 0xfff4e6, 0xfff6ea),
-  mina2('mina-2', 0xf2e6d8, 0xf6eade),
-  mina3('mina-3', 0xe0e4f8, 0xe8ecfa),
-  mina1('mina', 0xccd0ec, 0xdadef2),
-  mina1('mina-orcs', 0xf4d8c4, 0xf8e2d0),
-  mina2('mina-orcs-2', 0xecc8b4, 0xf0d4c2),
-  mina3('mina-orcs-3', 0xe4b8a8, 0xeac8ba),
-  mina1('mina-orcs', 0xd8a8a0, 0xe0bab2),
+  // Mina: os golens (fase 5), à luz das lanternas, e os orcs (fase 6), mais quente e mais fundo. O túnel dos carros e a forja do clã.
+  mina('mina', CHAO_TUNEL, [190, 110, 900], false, [370, 512], [939, 441], 0xfff4e6, 0xfff6ea),
+  mina('mina-2', CHAO_TUNEL, [140, 40, 1000], false, [397, 550], [909, 486], 0xf2e6d8, 0xf6eade),
+  mina('mina-3', CHAO_TUNEL, [210, 90, 1000], true, [474, 486], [922, 422], 0xe0e4f8, 0xe8ecfa),
+  mina('mina', CHAO_TUNEL, [190, 110, 900], false, [370, 512], [939, 441], 0xccd0ec, 0xdadef2),
+  mina('mina-orcs', CHAO_FORJA, [180, 120, 900], false, [384, 498], [953, 427], 0xf4d8c4, 0xf8e2d0),
+  mina('mina-orcs-2', CHAO_FORJA, [140, 50, 1020], false, [389, 527], [891, 464], 0xecc8b4, 0xf0d4c2),
+  mina('mina-orcs-3', CHAO_FORJA, [200, 80, 980], true, [444, 509], [901, 444], 0xe4b8a8, 0xeac8ba),
+  mina('mina-orcs', CHAO_FORJA, [180, 120, 900], false, [384, 498], [953, 427], 0xd8a8a0, 0xe0bab2),
 ];
 // Os de sempre: a história só abre o mapa depois que todos eles entram.
 export const TURMA = ['warrior', ...Object.keys(vila.pessoas)];

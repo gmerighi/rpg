@@ -18,7 +18,7 @@ import { controleDeRitmo } from '../ritmo.js';
 import { caber } from '../pecas.js';
 import { controlesDaSolta, jogarSozinho } from '../solta.js';
 import { DANO_RUNICO, RUNICO, golpeRunico, carregarRunico, runicoPronto, usarRunico } from '../runas.js';
-import { runaDoGolpe } from '../elites.js';
+import { runaDoGolpe, baseDe } from '../elites.js';
 import { aplicarRunas, soltarRunico, faisca, curar } from '../runico.js';
 import { ATE_ONDE_CABE, mostrarPrevisto, mostrarSeguintes } from '../previsto.js';
 
@@ -49,7 +49,7 @@ export class Turnos extends Phaser.Scene {
     const emboscada = this.emboscada = !!solta?.emboscada;
     // grupo solto luta no cenário da região: esqueletos nas Ruínas, goblins na floresta, slimes no último lugar da vila a que o grupo chegou
     // golens e orcs, no primeiro lugar da fase deles na Mina
-    const primeiro = solta?.inimigos[0];
+    const primeiro = baseDe(solta?.inimigos[0]); // o elite luta no cenário do monstro base
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : /golem/.test(primeiro) ? ETAPA_MINA : /^orc-/.test(primeiro) ? ETAPA_ORCS
       : INIMIGOS[primeiro].goblin ? ETAPA_FLORESTA : INIMIGOS[primeiro].corpo ? ETAPA_RUINAS : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
@@ -305,6 +305,7 @@ export class Turnos extends Phaser.Scene {
   async runaDoElite(e, h, dano) {
     const r = runaDoGolpe(e.tex, dano, h, this.livres());
     if (r.cura) { faisca(this, e, 'sangue'); curar(this, e, r.cura); }
+    if (r.espalha.length) await Promise.all(r.espalha.map((s) => { faisca(this, s.alvo, 'fogo'); return ferir(this, s.alvo, s.dano); }));
     if (r.atrasa && h.vivo) { faisca(this, h, 'gelo'); this.atrasar(h); }
     if (r.salto) { faisca(this, r.salto.alvo, 'raio', h); await ferir(this, r.salto.alvo, r.salto.dano); }
   }

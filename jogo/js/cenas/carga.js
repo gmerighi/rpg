@@ -35,7 +35,7 @@ export class Carga extends Phaser.Scene {
     const img = (pasta, ...chaves) => chaves.forEach((k) => this.load.image(k, `img/${pasta}/${k}.webp?v=${VERSAO}`));
     const serie = (nome, n) => Array.from({ length: n }, (_, i) => `${nome}-${i + 1}`);
     img('cenarios', 'batalha-1', 'oficina', 'lugar-2', 'lugar-3', 'lugar-4', 'cidade-3', 'cidade-4', 'cidade-6', 'vila', 'vila-forja-apagada', 'cidade-ruinas', 'cidade-ruinas-forja-acesa', 'cidade-mina', 'cidade-montanha', 'cidade-arcana', 'cidade-vulcao', 'cidade-mina-forja-apagada', 'cidade-montanha-forja-apagada', 'cidade-arcana-forja-apagada', 'cidade-vulcao-forja-apagada', 'floresta', 'floresta-2', 'floresta-3', 'ruinas', 'ruinas-2', 'ruinas-3', 'templo', 'templo-2', 'templo-3', 'mina', 'mina-2', 'mina-3', 'mina-orcs', 'mina-orcs-2', 'mina-orcs-3', 'ponte');
-    img('npcs', ...Object.keys(MORADORES).flatMap((q) => [q, `retrato-${q}`]), 'retrato-goblin-mage', 'retrato-skeleton-mage', 'retrato-orc-shaman', 'retrato-iron-golem', 'retrato-voz');
+    img('npcs', ...Object.keys(MORADORES).flatMap((q) => [q, `retrato-${q}`]), 'retrato-goblin-mage', 'retrato-skeleton-mage', 'retrato-orc-shaman', 'retrato-iron-golem', 'retrato-voz', 'tenda-orc');
     img('bichos', ...CIDADES.vila.bichos.lista.map(([nome]) => nome));
     img('mapa', 'mapa', 'torre-nossa', ...['floresta', 'ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `veu-${r}`), ...LUGARES.map((l, i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...(POSES_MONSTROS[m] ?? []).map((p) => `${m}-${p}`)]));
