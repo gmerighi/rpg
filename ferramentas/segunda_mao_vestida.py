@@ -82,6 +82,14 @@ POSES = {
               mao(-60, -86, -30), mao(-48, -90, -108), mao(-38, -88, -112), mao(-38, -88, -112), mao(-38, -88, -112), mao(-63, -80, -30),
               None, None],  # na defesa valem as duas adagas pintadas
 }
+# Nos golpes as duas mãos estão na arma: o escudo fica preso no antebraço que a segura junto, e não nas costas.
+# pose -> (meio do escudo, inclinação em graus). Só o escudo: orbe, livro e a segunda arma continuam nas costas.
+NO_BRACO = {
+    'warrior': {5: (30, -108, -18), 6: (-42, -125, 30), 7: (-40, -120, 30), 8: (36, -108, -18), 9: (31, -108, -18), 10: (15, -104, -8)},
+    'dwarf': {5: (38, -100, -15), 6: (0, -108, 25), 7: (44, -168, -20), 8: (46, -96, -20), 9: (-10, -86, 15), 10: (42, -96, -15)},
+    'mage': {7: (8, -134, -25), 8: (14, -124, -25), 9: (20, -122, -20)},
+}
+NO_GOLPE = {'warrior': 62, 'dwarf': 66, 'mage': 54}
 # tamanho do maior lado, em px da folha: escudo de cada um; arma na outra mão; orbe e livro
 ESCUDO = {'warrior': (78, 92), 'dwarf': (82, 96), 'mage': (68, 72)}  # parado, defendendo
 COMPRIDO = {'warrior': 88, 'dwarf': 76, 'adaga': 66, 'orbe': 34, 'livro': 42}
@@ -224,7 +232,10 @@ def folha_de(cls, item, corpo, maos):
         cel = Image.new('RGBA', TAM)
         x, y = pes(i)
         mx, my = x + p['x'], y + p['y']
-        if tipo == 'escudo':
+        braco = NO_BRACO.get(cls, {}).get(i) if tipo == 'escudo' else None
+        if braco:
+            por(cel, arte, (x + braco[0], y + braco[1]), NO_GOLPE[cls], giro=braco[2])
+        elif tipo == 'escudo':
             ex, ey = p['esc']
             por(cel, arte, (x + ex, y + ey), ESCUDO[cls][i > 10], giro=-4)
         elif tipo == 'orbe':
@@ -234,7 +245,12 @@ def folha_de(cls, item, corpo, maos):
         else:
             por(cel, arte, (mx, my), COMPRIDO[tipo], PUNHO[tipo], p['a'] - 45)
         px = np.array(cel)
-        if p['atras']:
+        if braco:  # os dedos que seguram a arma passam na frente
+            from arma_vestida import MAOS, z  # os pontos das mãos em cada pose
+            for h in MAOS[cls][i]:
+                hx, hy = z(i, h)
+                px[maos & ((xx - hx) ** 2 + (yy - hy) ** 2 < 11 ** 2)] = 0
+        elif p['atras']:
             px[corpo] = 0
         elif tipo not in ('escudo', 'orbe'):  # os dedos passam por cima do cabo
             px[maos & ((xx - mx) ** 2 + (yy - my) ** 2 < 10 ** 2)] = 0
