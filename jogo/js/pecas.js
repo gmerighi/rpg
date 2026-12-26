@@ -213,7 +213,7 @@ export function acompanhar(scene, lista, y = 108) {
 }
 
 // Texturas da fumaça, da fagulha e dos raios de luz, desenhadas uma vez.
-function texturasFumaca(scene) {
+export function texturasFumaca(scene) {
   const nova = (k, w, h, f) => { if (scene.textures.exists(k)) return; const t = scene.textures.createCanvas(k, w, h); f(t.getContext()); t.refresh(); };
   const bola = (g, x, y, r, a) => { const d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, `rgba(255,255,255,${a})`); d.addColorStop(0.55, `rgba(255,255,255,${a * 0.6})`); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 96, 96); };
   nova('fx-fumaca', 96, 96, (g) => { for (const [x, y, r] of [[48, 52, 38], [30, 44, 24], [64, 40, 27], [46, 28, 21], [68, 60, 20]]) bola(g, x, y, r, 0.55); });

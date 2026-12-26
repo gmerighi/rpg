@@ -19,6 +19,7 @@ import { caber } from '../pecas.js';
 import { controlesDaSolta, jogarSozinho } from '../solta.js';
 import { DANO_RUNICO, RUNICO, golpeRunico, carregarRunico, runicoPronto, usarRunico } from '../runas.js';
 import { runaDoGolpe, baseDe } from '../elites.js';
+import { enfeitar } from '../capitao.js';
 import { aplicarRunas, soltarRunico, faisca, curar } from '../runico.js';
 import { ATE_ONDE_CABE, mostrarPrevisto, mostrarSeguintes } from '../previsto.js';
 
@@ -53,7 +54,9 @@ export class Turnos extends Phaser.Scene {
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : /golem/.test(primeiro) ? ETAPA_MINA : /^orc-/.test(primeiro) ? ETAPA_ORCS
       : INIMIGOS[primeiro].goblin ? ETAPA_FLORESTA : INIMIGOS[primeiro].corpo ? ETAPA_RUINAS : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
-    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.piso && { piso: this.luta.piso }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
+    // o capitão de emboscada não é grupo do mapa: sem `n`
+    const { capitao } = this.luta, qual = capitao ? { capitao, ...(capitao.n !== undefined && { n: capitao.n }) } : emboscada ? { emboscada } : { n };
+    fotografarLuta(solta && { ...qual, grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.piso && { piso: this.luta.piso }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
     this.vela = this.luta.inimigos.some((t) => INIMIGOS[t].osso) && gastarVela(); // com a vela da Coveira, esqueleto que cai não se levanta
     clima(this, 'luta');
     this.palco = prepararPalco(this);
@@ -87,6 +90,13 @@ export class Turnos extends Phaser.Scene {
       const nivel = fatorNaLuta(this.luta, i);
       const u = this.completar(criarInimigo(this, t, lugares[i][0], lugares[i][1] + (reforco && i === 2 ? DESCE_COM_TRES : 0)), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * nivel * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * nivel * (this.luta.atk ?? 1) * forca.atk });
       u.acima = lugares === LUGAR_QUATRO;
+      if (this.luta.capitao) {
+        const { elite, pedra } = INIMIGOS[t];
+        // entre os pés e a barra: uma segunda linha no nome cairia em cima do golpe anunciado de quem está embaixo
+        u.titulo = texto(this, u.casa.x, u.casa.y - 4, elite ? 'Elite Superior' : 'Capitão', 18, { color: COR.ouro }).setDepth(5001);
+        // no monstro do meio a coroa desce para a cabeça, abaixo do golpe anunciado do de cima
+        u.enfeite = enfeitar(this, u, { v: this.luta.capitao.v, elite: elite ? pedra : null, topo: u.acima ? 0.73 : i === 1 ? 0.64 : 0.9 });
+      }
       // o nível, só onde o lugar, o grupo ou a Infestação o fizeram subir: ao lado das cargas, porque junto do nome a linha cobre o menu e o vizinho
       if (this.luta.regiao || this.luta.piso || this.luta.mais) u.nv = texto(this, u.casa.x - 34, u.casa.y + 28, `Nv ${nivelNaLuta(this.luta, i)}`, 19).setOrigin(1, 0.5).setDepth(5001);
       if (reforco) u.cargas = u.cargasMax = Math.max(u.cargasMax, CARGAS.reforco.cargas);
@@ -681,6 +691,7 @@ export class Turnos extends Phaser.Scene {
       const some = !u.heroi && (!u.vivo || (this.alvo && this.alvo !== u)); // escolhendo a parte, só o alvo mostra a vida
       u.rotulo.setVisible(!some);
       u.nv?.setVisible(!some);
+      u.titulo?.setVisible(!some);
       if (some) continue;
       iconesPocao(this, u, u.casa.x + 72, u.casa.y + 10, 27, 25, 0);
       barraVida(this.barras, u.casa.x - 55, u.casa.y + 8, 110, 10, u.vida / u.max, u.heroi);

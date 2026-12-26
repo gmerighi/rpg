@@ -1,7 +1,7 @@
 // Telas fora do mapa e das lutas: título, introdução, diálogo e grupo.
 import { VERSAO } from '../versao.js';
 import { ITENS, nomeDe } from '../itens.js';
-import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, ETAPAS, XP_NIVEL, alcanceDe, atributos, NO_CAMPO } from '../dados.js';
+import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, ETAPAS, XP_NIVEL, lutaSolta, alcanceDe, atributos, NO_CAMPO } from '../dados.js';
 import { INTRO, CONVERSAS, MORADORES } from '../falas.js';
 import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, gancho, condicao, fimPendente, trazer, retomarLuta, nivelDoHeroi, turmaCompleta } from '../progresso.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
@@ -10,7 +10,7 @@ import { chapa } from '../chapas.js';
 import { abas } from '../pecas.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { parar } from '../partidas.js';
-import { lutaDoMapa, lutaDaEmboscada } from './mapa.js';
+import { lutaDoMapa, lutaDaEmboscada, lutaDeRevanche } from './mapa.js';
 import { lutaDoBando } from './cidade.js';
 import { versaoNoAr, podeInstalar } from '../aparelho.js';
 import { guardarCopia, escolherCopia } from '../copia.js';
@@ -26,6 +26,7 @@ function continuarDeOndeParou(scene) {
   const foto = retomarLuta();
   if (!foto) trocarCena(scene, aposLuta());
   else if (foto.solta?.cidade) trocarCena(scene, 'Turnos', lutaDoBando(foto.solta.cidade, foto.solta.n, foto.solta.onde, foto.solta));
+  else if (foto.solta?.capitao) trocarCena(scene, 'Turnos', lutaDeRevanche(lutaSolta(foto.solta.grupo, foto.solta.regiao, foto.solta)));
   else if (foto.solta?.emboscada) trocarCena(scene, 'Turnos', lutaDaEmboscada(foto.solta.grupo, foto.solta.regiao, foto.solta));
   else if (foto.solta) trocarCena(scene, 'Turnos', lutaDoMapa(foto.solta.n, foto.solta.grupo, foto.solta.regiao, foto.solta));
   else if (foto.torre) trocarCena(scene, 'Tatico', { chefe: 'torre-arco' });

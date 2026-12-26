@@ -1,8 +1,8 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
-import { INIMIGOS, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_FIM, TORRE_NOSSA, lutaSolta, exclusivoDe } from '../dados.js';
+import { INIMIGOS, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_FIM, TORRE_NOSSA, TORRE_NO_MAPA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, entregue, faltaMissao, lutaDaqui } from '../progresso.js';
+import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, entregue, faltaMissao, lutaDaqui, capitaoDe, lutaDoCapitao } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { MISSOES, cumprida } from '../missoes.js';
 import { pedir } from '../conta.js';
@@ -15,8 +15,9 @@ import { clima, tocar, temMusica, botaoSom } from '../som.js';
 import { explorar } from '../partidas.js';
 import { caminho } from '../rota.js';
 import { temMelhor } from '../melhor.js';
+import { enfeitar } from '../capitao.js';
 
-const TORRE = { x: 680, y: 548, alt: 110 }; // na ponte entre a floresta e as Ruínas
+const TORRE = { x: TORRE_NO_MAPA[0], y: TORRE_NO_MAPA[1], alt: 110 }; // na ponte entre a floresta e as Ruínas
 // O que o mapa em duas partes mostra na Mina: a porta da frente da forja do clã, riscada, e a boca do túnel de serviço.
 const PORTA = { x: 1575, y: 235 }, TUNEL = { x: 2185, y: 228 };
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
@@ -31,6 +32,11 @@ const daqui = (grupo, regiao, guardada) => (guardada ? lutaSolta(grupo, regiao, 
 export const lutaDoMapa = (n, grupo, regiao, guardada) => ({ solta: daqui(grupo, regiao, guardada), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
 // A emboscada não é grupo do mapa: sem `n`, não conta como bando para as missões.
 export const lutaDaEmboscada = (grupo, regiao, guardada) => ({ solta: { ...daqui(grupo, regiao, guardada), emboscada: true, doMapa: regiao } }); // `doMapa`: a região, para o servidor
+// A revanche contra um capitão. O do grupo do mapa leva `n`: vencido, o grupo normal volta depois dos 45 s de sempre.
+export const lutaDeRevanche = (solta) => {
+  const { n, id } = solta.capitao;
+  return { solta, ...(n !== undefined && { n, aoVencer: () => vencidos.set(n, Date.now()) }), aoFugir: () => fugidos.set(n ?? `c${id}`, Date.now()) };
+};
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
 export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
@@ -96,7 +102,11 @@ export class Mapa extends Phaser.Scene {
 
     const agora = Date.now();
     this.soltos = [];
-    m.slimes.forEach((s, i) => { if (livre(...s.em) && agora - (vencidos.get(i) ?? 0) > VOLTA) this.soltar(s, i); });
+    m.slimes.forEach((s, i) => { if (livre(...s.em) && !capitaoDe({ n: i }) && agora - (vencidos.get(i) ?? 0) > VOLTA) this.soltar(s, i); });
+    for (const c of jogo.capitaes) { // à vista, sem os 45 s de volta
+      const em = c.n === undefined ? c.em : m.slimes[c.n]?.em;
+      if (em && livre(...em)) this.soltar({ em, grupo: c.grupo }, c.n ?? `c${c.id}`, c);
+    }
     this.camada = null; // o que cobre a tela enquanto um baú é aberto
     this.baus = m.baus.flatMap(({ em: [x, y], tipo }, n) => (livre(x, y) ? [this.porBau(n, tipo, x, y)] : [])); // `n`, a posição na lista, é o que fica salvo: baú novo entra no fim
     // quem já está encostado ao abrir o mapa não dispara: é preciso sair de perto primeiro
@@ -210,13 +220,16 @@ export class Mapa extends Phaser.Scene {
     return jogo.torre === 'de-pe' && jogo.etapa >= ETAPA_RUINAS ? this.torre : this.lugares[jogo.etapa];
   }
 
-  soltar({ em: [x, y], grupo }, i) {
-    const maior = grupo.reduce((a, b) => (INIMIGOS[b].vida > INIMIGOS[a].vida ? b : a));
-    const u = criarInimigo(this, maior, x, y, (INIMIGOS[maior].corpo ? 54 : 40) + grupo.length * 7);
+  // O capitão é 25% maior, não anda e mostra o elite do grupo, se houver.
+  soltar({ em: [x, y], grupo }, i, capitao = null) {
+    const elite = capitao && grupo.find((t) => INIMIGOS[t].elite);
+    const maior = elite || grupo.reduce((a, b) => (INIMIGOS[b].vida > INIMIGOS[a].vida ? b : a));
+    const u = criarInimigo(this, maior, x, y, ((INIMIGOS[maior].corpo ? 54 : 40) + grupo.length * 7) * (capitao ? 1.25 : 1));
     const regiao = this.abertas.find((r) => r.terra.contains(x, y))?.id; // a do ponto dele, mesmo que a ronda passe da divisa
-    const s = { u, i, grupo, regiao, casa: { x, y }, get x() { return u.spr.x; }, get y() { return u.spr.y; } };
+    const s = { u, i, grupo, regiao, capitao, casa: { x, y }, get x() { return u.spr.x; }, get y() { return u.spr.y; } };
     this.soltos.push(s);
-    this.rondar(s);
+    if (capitao) s.enfeite = enfeitar(this, u, { v: capitao.v, elite: elite ? INIMIGOS[elite].pedra : null, mapa: true });
+    else this.rondar(s);
   }
   // De tempos em tempos, o slime dá um pulo para outro ponto em volta da casa dele.
   rondar(s) {
@@ -348,7 +361,7 @@ export class Mapa extends Phaser.Scene {
 
     this.trava = this.trava.filter((q) => eu.dist(q) < 120);
     const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q) && !(Date.now() - fugidos.get(q.i) < FOLGA));
-    if (s) { this.sair('Turnos', lutaDoMapa(s.i, s.grupo, s.regiao)); return; }
+    if (s) { this.sair('Turnos', s.capitao ? lutaDeRevanche(lutaDoCapitao(s.capitao, s.regiao)) : lutaDoMapa(s.i, s.grupo, s.regiao)); return; }
     const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
     if (b) { this.abrir(b); return; }
     const acao = eu.acao();

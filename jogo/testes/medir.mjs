@@ -3,6 +3,7 @@
 // GRUPO=warrior,mage muda quem está em campo (sem isto, os primeiros da lista de classes).
 // ELITE=1 troca um monstro de cada luta por turnos pelo elite dele; ELITE=0 mede sem, com os mesmos casos (inclui as "Solta").
 // RUNAS=gelo,gelo,gelo põe essas pedras na arma de todos.
+// CAPITAO=1|2|3 põe toda luta solta contra um capitão com essas vitórias. ROUPA=inicial|c5|c5r troca a roupa dos casos "Inf" (sem ela, a rara).
 // INFESTA=n mede só a Infestação (casos "Inf") com n níveis a mais em tudo, a Mina incluída; 0 é sem ela.
 // POCOES=pocao-vida:10,brasa-vida:2 dá essas poções a cada luta contra chefe; o atento as usa. MODOS=atento,distraído escolhe os jogadores.
 import { registerHooks } from 'node:module';
@@ -52,6 +53,7 @@ registerHooks({ resolve(alvo, ctx, prox) {
   if (alvo.endsWith('/pecas.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const casaItem = q, caber = q;', shortCircuit: true };
   if (/\/(interface|combate)\.js$/.test(alvo)) return { url: `data:text/javascript,${encodeURIComponent(VISUAL)}`, shortCircuit: true };
   if (alvo.endsWith('/comando.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const prepararPalco = q, comando = q, emLeque = q, ordemDaLuta = q, anelDoGolpe = q;', shortCircuit: true };
+  if (alvo.endsWith('/capitao.js')) return { url: 'data:text/javascript,export const enfeitar = globalThis.qualquer;', shortCircuit: true };
   if (alvo.endsWith('/golpes.js')) return { url: `data:text/javascript,${encodeURIComponent(GOLPES)}`, shortCircuit: true };
   // quem leva as brasas: PORTADOR=warrior|mage|rogue|dwarf; sem isto, o primeiro em campo
   if (alvo.endsWith('/brasas.js')) return { url: 'data:text/javascript,export const escolherPortador = async (s, g) => (g.includes(process.env.PORTADOR) ? process.env.PORTADOR : g[0]);', shortCircuit: true };
@@ -157,6 +159,7 @@ async function turnos(atento, apoio, solta = null) {
   // com elite, a luta da história é trocada só enquanto a cena é montada
   const etapa = ETAPAS[jogo.etapa], luta = etapa?.luta; // depois da história não há etapa
   if (elites) { if (solta) solta = elites.lutaComElite(solta); else etapa.luta = elites.lutaComElite(luta); }
+  if (solta && process.env.CAPITAO) solta = lutaSolta(solta.inimigos, solta.regiao, { ...solta, capitao: { v: +process.env.CAPITAO, id: 1 } });
   s.create({ solta });
   while (!s.fim) await respiro();
   return [s, vezes / s.herois.length];
@@ -268,8 +271,9 @@ const fases = [['Fase5', 16, [11, 12, 13]], ['Fase6', 20, [13, 14, 15]]].flatMap
 const TIPICAS = [['vila', ['green-slime', 'blue-slime', 'green-slime']], ['floresta', ['goblin-scout', 'hopper-goblin', 'goblin-scout']],
   ...['ruinas', 'montanha', 'arcana', 'vulcao'].map((r) => [r, ['skeleton-warrior', 'temple-guard', 'skeleton-warrior']]),
   ['mina golens', ['stone-golem', 'moss-golem', 'stone-golem']], ['mina orcs 2', ['orc-warrior', 'orc-berserker']], ['mina orcs 3', ['orc-warrior', 'orc-berserker', 'orc-warrior']]];
+const roupaInf = { inicial: undefined, c5: C5, c5r: C5R }, vestir = process.env.ROUPA ? roupaInf[process.env.ROUPA] : RARO;
 const infesta = INFESTA === null ? [] : (process.env.NIVEIS?.split(',').map(Number) ?? [14, 16]).flatMap((nv) => [['Golem', 19], ['Xama', 23]].map(([quem, etapa]) => [`Inf ${quem} nv${nv}`, tatico, etapa, NV(nv), false, RARO])
-  .concat(TIPICAS.map(([onde, g]) => [`Inf ${onde} nv${nv}`, (a, b) => turnos(a, b, lutaDaqui(g, onde.split(' ')[0])), 16, NV(nv), false, RARO])));
+  .concat(TIPICAS.map(([onde, g]) => [`Inf ${onde} nv${nv}`, (a, b) => turnos(a, b, lutaDaqui(g, onde.split(' ')[0])), 16, NV(nv), false, vestir])));
 for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...soltas, ...soltasMina, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],

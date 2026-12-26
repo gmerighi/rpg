@@ -627,9 +627,10 @@ async function prepararLuta(cena, dados) {
   if (cena === 'Tatico') luta = { tipo: dados.chefe ? 'torre' : 'historia' };
   else if (!s) luta = { tipo: 'historia' };
   else if (s.bando) luta = { tipo: 'bando', cidade: dados.cidade, n: dados.n, ...(dados.onde && { onde: dados.onde }) };
+  else if (s.capitao) luta = { tipo: 'capitao', ...(s.capitao.n !== undefined ? { n: s.capitao.n } : { id: s.capitao.id }) };
   else if (s.emboscada) luta = retomada ? { tipo: 'emboscada' } : { tipo: 'emboscada', regiao: s.doMapa, monstros: s.inimigos };
   else luta = { tipo: 'solta', n: dados.n };
-  if (!s || s.bando) {
+  if (!s || s.bando || s.capitao) { // sem sorteio: o capitão é o que o servidor já tem
     await pedir(['fotografarLuta', { luta }]);
     return dados;
   }

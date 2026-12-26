@@ -8431,7 +8431,7 @@ def infesta_luta(p, pasta):
     t = Tela(p, pasta, salvo_infesta(infesta='ligada'), **ctx_mina('844'))
     a = solta_na_tela(t, 15)
     assert a['mais'] == 5 and a['visita']['i'] > 0 and a['visita']['era'] == 'moss-golem' and a['grupo'][a['visita']['i']] not in ('stone-golem', 'moss-golem'), a
-    assert a['nv'] == ['Nv 17', 'Nv 16'], a
+    assert a['nv'] == ['Nv 19', 'Nv 19'], a  # média 14: os da Mina entram no 14, e a Infestação soma 5
     t.foto('infesta-luta-mina-844')
     prog(t, "m.jogo.infesta = ''; m.salvar(); return 0;")
     t.pg.reload()
@@ -8533,6 +8533,261 @@ def infesta_neve(p, pasta, tam='844'):
 
 PARTES.update({'infesta-comeco': infesta_comeco, 'infesta-fim': infesta_fim, 'infesta-mistura': infesta_mistura, 'infesta-luta': infesta_luta,
                'infesta-continuar': infesta_continuar, 'infesta-chefe': infesta_chefe, 'infesta-falas': infesta_falas, 'infesta-neve': infesta_neve})
+
+
+# ---- capitães e Elite Superior (prefixo capitao-) ----
+IMPORTAR = "Promise.all([import('/js/progresso.js'), import('/js/dados.js'), import('/js/elites.js')])"
+GRUPO_3 = ['green-slime', 'green-slime']  # o grupo 1 do mapa
+
+
+def com_modulos(t, corpo):
+    return t.pg.evaluate(f"{IMPORTAR}.then(([P, D, E]) => {{ {corpo} }})")
+
+
+def tela_capitao(p, pasta, tam=None, **k):
+    return Tela(p, pasta, salvo(**{'versao': 5, 'etapa': 4, 'xp': todos(600), 'brasas': 1, 'torre': 'aberta', 'mapa': [500, 1100], 'mapaLargo': True, 'fimContado': True, **k}),
+                **(ctx_mina(tam) if tam else {}))
+
+
+def capitao_regras(p, pasta):
+    """Quem cria, quem não cria, quanto soma, quanto paga, a pedra certa, o teto de cinco e o ponto onde esperam."""
+    t = tela_capitao(p, pasta)
+    r = com_modulos(t, """
+      const g = ['green-slime', 'blue-slime'], out = {}, lista = () => structuredClone(P.jogo.capitaes);
+      const perde = (solta, torre) => { P.fotografarLuta(solta, torre); P.perder(); };
+      perde(null); perde(null, true); perde({ n: 0, grupo: ['skeleton-warrior'], cidade: 'ruinas' }); out.fora = lista();
+      perde({ n: 1, grupo: g }); out.um = lista();
+      out.vitorias = [2, 3, 4].map(() => { perde({ n: 1, grupo: g, capitao: { n: 1, v: P.jogo.capitaes[0].v } }); return P.jogo.capitaes[0].v; });
+      P.fotografarLuta({ n: 1, grupo: g, capitao: { n: 1, v: 3 } }); P.fugir([]); out.fuga = lista();
+      const base = D.lutaSolta(g), forte = P.lutaDoCapitao(P.jogo.capitaes[0], 'vila');
+      out.xp = [base.xp, forte.xp, g.map((x) => Math.round(D.INIMIGOS[x].xp * 2.5)).reduce((a, b) => a + b)];
+      out.elite = P.talvezElite(forte) === forte;
+      const antes = P.jogo.moedas; P.fotografarLuta({ n: 1, grupo: g, capitao: forte.capitao });
+      const ganho = P.vencer(forte, { herois: [] });
+      out.moedas = [ganho.moedas, P.jogo.moedas - antes, g.map((x) => Math.round(D.INIMIGOS[x].moedas * 2.5)).reduce((a, b) => a + b)]; out.depois = lista(); out.runa = ganho.runa ?? null;
+      // o Elite Superior solta a pedra com certeza, mesmo com o acaso contra; o elite comum, não
+      P.sorteio.pedra = () => 0.99;
+      perde({ n: 2, grupo: ['slime-glacial'] });
+      const el = P.lutaDoCapitao(P.jogo.capitaes[0], 'vila'); P.fotografarLuta({ n: 2, grupo: el.inimigos, capitao: el.capitao });
+      out.pedras = [P.vencer(el, { herois: [] }).runa ?? null, P.vencer({ inimigos: ['slime-glacial'], xp: 1, solta: true }).runa ?? null];
+      // Infestação: o nível é o de uma luta de hoje, e o visitante continua o mesmo
+      P.jogo.infesta = 'ligada';
+      const v = P.lutaDoCapitao({ n: 3, v: 2, grupo: ['green-slime', 'skeleton-warrior'], visita: { i: 1, era: 'blue-slime' } }, 'vila');
+      out.infesta = [v.mais, v.visita, v.inimigos, D.nivelNaLuta(v, 0)]; P.jogo.infesta = '';
+      // emboscada: seis derrotas no mesmo lugar (a entrada da vila) deixam cinco, sem o primeiro, em pontos que não tapam nada
+      for (let k = 0; k < 6; k++) { P.jogo.mapa = [392, 1150]; perde({ emboscada: true, grupo: g }); }
+      out.emboscadas = lista();
+      P.comecarNovo(); out.novo = lista();
+      return out;""")
+    assert r['fora'] == [] and r['um'] == [{'n': 1, 'grupo': ['green-slime', 'blue-slime'], 'v': 1}], r
+    assert r['vitorias'] == [2, 3, 3] and r['fuga'][0]['v'] == 3, r
+    assert r['xp'][1] == r['xp'][2] > r['xp'][0] and r['elite'] and r['moedas'][0] == r['moedas'][1] == r['moedas'][2] and r['depois'] == [] and r['runa'] is None, r
+    assert r['pedras'] == ['gelo', None], r['pedras']
+    assert r['infesta'][0] == 10 and r['infesta'][1] == {'i': 1, 'era': 'blue-slime'} and r['infesta'][2] == ['green-slime', 'skeleton-warrior'] and r['infesta'][3] == 11, r['infesta']
+    lidos, m = r['emboscadas'], json.loads((JOGO / 'dados/mapa.json').read_text())
+    assert [c['id'] for c in lidos] == [2, 3, 4, 5, 6] and r['novo'] == [], lidos
+    coisas = m['lugares'] + [b['em'] for b in m['baus']] + [g['cidade'] for g in m['regioes'] if g.get('cidade')] + [[680, 548]] + [s['em'] for s in m['slimes']]
+    for i, c in enumerate(lidos):
+        outros = coisas + [o['em'] for j, o in enumerate(lidos) if j != i]
+        assert all((c['em'][0] - x) ** 2 + (c['em'][1] - y) ** 2 > 120 ** 2 for x, y in outros), c
+    t.fechar()
+
+
+def capitao_salvo(p, pasta):
+    """Salvo antigo abre sem capitão; o adulterado não quebra, não cria chefe, não passa de 3 nem dá força a mais na luta guardada."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=4, xp=600))
+    bom = {'n': 3, 'grupo': ['green-slime'], 'v': 2}
+    ruins = [{'n': 0, 'grupo': ['red-slime'], 'v': 1}, {'n': 1, 'grupo': ['orc-shaman', 'green-slime'], 'v': 1}, {'n': 2, 'grupo': ['green-slime'], 'v': 4},
+             {'n': 4, 'grupo': ['green-slime'], 'v': '3'}, {'n': 5, 'grupo': [], 'v': 1}, {'n': 6, 'grupo': ['toString'], 'v': 1}, {'n': -1, 'grupo': ['green-slime'], 'v': 1},
+             {'n': 7, 'grupo': ['slime-geada', 'slime-glacial'], 'v': 1}, {'id': 1, 'em': [99999, 5], 'grupo': ['green-slime'], 'v': 1},
+             {'id': 2, 'em': None, 'grupo': ['green-slime'], 'v': 1}, None, 'x', 3]
+    muitos = [{'id': i, 'em': [500, 1100], 'grupo': ['green-slime'], 'v': 1} for i in range(1, 5001)]
+    r = t.pg.evaluate("""([ruins, bom, muitos]) => import('/js/progresso.js').then((P) => {
+      const ler = (d) => P.lerArquivo(JSON.stringify({ versao: 5, etapa: 4, ...d }));
+      const foto = (capitao, extra) => ler({ capitaes: [bom], luta: { solta: { n: 3, grupo: ['orc-warrior', 'orc-warrior', 'orc-warrior'], capitao, ...extra }, vida: {}, mp: {}, pocoes: {} } }).luta?.solta ?? null;
+      return { antigo: P.jogo.capitaes, ruins: ler({ capitaes: [...ruins, bom, bom] }).capitaes, muitos: ler({ capitaes: muitos }).capitaes.length,
+        texto: [ler({ capitaes: 'x' }).capitaes, ler({ capitaes: { length: 9 } }).capitaes], fotos: [foto({ n: 3, v: 3 }), foto({ n: 8, v: 3 }), foto(null), foto({ id: 3 })] }; })""", [ruins, bom, muitos])
+    assert r['antigo'] == [] and r['ruins'] == [bom] and r['muitos'] == 5 and r['texto'] == [[], []], r
+    assert r['fotos'] == [{'n': 3, 'grupo': ['green-slime'], 'capitao': {'v': 2, 'n': 3}}, None, None, None], r['fotos']
+    t.fechar()
+
+
+# o time cai na luta aberta, pela regra da própria cena
+CAIR = "(() => { const s = cena('Turnos'); s.proximo = () => {}; s.herois.forEach((h) => { h.vivo = false; h.vida = 0; }); s.esconder(); acelerar(4); s.encerrar(); })()"
+VENCER = "(() => { const s = cena('Turnos'); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vivo = false; }); s.esconder(); acelerar(4); s.encerrar(); })()"
+VISTA_CAP = """(() => { const s = cena('Turnos'); return { grupo: s.luta.inimigos, capitao: s.luta.capitao ?? null, emboscada: s.emboscada, vida: s.inimigos.map((u) => u.max),
+  nomes: s.inimigos.map((u) => u.titulo?.text ?? u.rotulo.text), coroas: s.inimigos.filter((u) => u.enfeite).length }; })()"""
+NO_MAPA = "cena('Mapa').soltos.filter((s) => s.capitao).map((s) => [s.capitao.n ?? null, s.capitao.v, Math.round(s.x), Math.round(s.y)])"
+
+
+def perder_na_tela(t):
+    t.pg.evaluate(CAIR)
+    t.pg.wait_for_timeout(700)
+    t.pg.evaluate("acelerar(1); delete cena('Turnos').proximo; 0")  # a cena é reaproveitada: a próxima luta tem de andar
+    t.clicar(640, 430)  # "Continuar"
+    t.cena('Cidade')
+
+
+def encostar_capitao(t, chave):
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate("(k) => { const m = cena('Mapa'), s = m.soltos.find((q) => q.i === k); m.trava = []; Object.assign(m.passeio, { x: s.x, y: s.y }); }", chave)
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(250)
+
+
+def capitao_jogo(p, pasta):
+    """Do mapa: perde para um grupo, acha o capitão na volta (e depois de fechar), perde de novo, larga no meio, continua e vence."""
+    t = tela_capitao(p, pasta)
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos.find((q) => q.i === 1); m.trava = []; Object.assign(m.passeio, { x: s.x, y: s.y }); })()")
+    t.cena('Turnos')
+    normal = t.pg.evaluate(VISTA_CAP)
+    assert normal['capitao'] is None and normal['coroas'] == 0, normal
+    perder_na_tela(t)
+    assert [c['v'] for c in t.dados()['capitaes']] == [1]
+    t.pg.reload()  # fechar no mapa
+    t.preparar()
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(1200)
+    achado = t.pg.evaluate(NO_MAPA)
+    assert [a[:2] for a in achado] == [[1, 1]] and t.pg.evaluate("cena('Mapa').soltos.filter((s) => s.i === 1).length") == 1, achado
+    t.foto('capitao-mapa-jogo')
+    encostar_capitao(t, 1)
+    um = t.pg.evaluate(VISTA_CAP)
+    assert um['capitao'] == {'v': 1, 'n': 1} and um['grupo'][:2] == normal['grupo'][:2] and um['coroas'] == len(um['grupo']), um
+    assert all(abs(f - v * 1.5) <= 1 for f, v in zip(um['vida'], normal['vida'])) and all(n in ('Capitão', 'Elite Superior') for n in um['nomes']), (um, normal)
+    t.pg.reload()  # fechar no meio da luta
+    t.preparar()
+    t.clicar(640, 440)  # "Continuar" no título
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(250)
+    assert t.pg.evaluate(VISTA_CAP) == um
+    perder_na_tela(t)
+    assert [c['v'] for c in t.dados()['capitaes']] == [2]
+    t.ir('Mapa')
+    encostar_capitao(t, 1)
+    dois = t.pg.evaluate(VISTA_CAP)
+    assert dois['capitao'] == {'v': 2, 'n': 1} and all(abs(f - v * 2) <= 1 for f, v in zip(dois['vida'], normal['vida'])), dois
+    t.pg.evaluate(VENCER)
+    t.cena('Resultado')
+    d = t.dados()
+    assert d['capitaes'] == [] and 'luta' not in d, d
+    t.ir('Mapa')  # o grupo normal só volta depois dos 45 s
+    assert t.pg.evaluate("cena('Mapa').soltos.filter((s) => s.i === 1).length") == 0
+    t.fechar()
+
+
+def capitao_emboscada(p, pasta):
+    """A emboscada que vence espera no mapa; a revanche não é emboscada, fugir não muda nada, e o time que acorda na vila não fica preso."""
+    t = tela_capitao(p, pasta, mapa=[392, 1150], xp=todos(6750))  # fortes: o time acorda com pouca vida
+    emboscada(t, ['green-slime', 'blue-slime', 'green-slime', 'blue-slime'])
+    perder_na_tela(t)
+    c = t.dados()['capitaes']
+    assert len(c) == 1 and c[0]['v'] == 1 and c[0]['id'] == 1 and t.dados()['mapa'] is None, c
+    t.ir('Mapa')  # acorda na vila e volta: o mapa não abre já em luta
+    t.pg.wait_for_timeout(1500)
+    assert t.pg.evaluate("ativa('Mapa') && !cena('Mapa').saindo"), 'preso ao acordar'
+    encostar_capitao(t, 'c1')
+    v = t.pg.evaluate(VISTA_CAP)
+    assert v['capitao'] == {'v': 1, 'id': 1} and v['emboscada'] is False and len(v['grupo']) == 4 and v['coroas'] == 4, v
+    t.pg.wait_for_function(MENU, timeout=15000)
+    t.clicar(*B_FUGIR, 100)
+    t.cena('Mapa')
+    t.pg.wait_for_timeout(5500)  # passada a folga da fuga, parado em cima dele ainda não pega: é preciso sair de perto
+    assert t.pg.evaluate("ativa('Mapa') && !cena('Mapa').saindo"), 'preso depois de fugir'
+    assert t.dados()['capitaes'] == c and 'luta' not in t.dados(), t.dados()['capitaes']
+    encostar_capitao(t, 'c1')
+    t.pg.evaluate(VENCER)
+    t.cena('Resultado')
+    assert t.dados()['capitaes'] == []
+    t.fechar()
+
+
+ELITES_4 = ['slime-glacial', 'goblin-tormenta', 'guarda-sangrento', 'golem-incandescente']  # gelo, raio, sangue e fogo
+# coroa em cima de nome, nível, anúncio do golpe ou botão
+COBERTOS = """(() => { const s = cena('Turnos'), out = [];
+  const textos = [...s.todos.flatMap((u) => [u.rotulo, u.titulo, u.nv, u.aviso, u.rosto]), ...s.children.list.filter((o) => o.input && o.type === 'Container')].filter((o) => o?.visible);
+  for (const u of s.inimigos) for (const c of (u.enfeite ?? []).filter((o) => o.texture?.key.startsWith('coroa-'))) {
+    const a = c.getBounds();
+    for (const o of textos) { const b = o.getBounds(); if (a.x < b.right - 4 && b.x + 4 < a.right && a.y < b.bottom - 6 && b.y + 6 < a.bottom) out.push([u.tex, o.text ?? o.texture?.key]); }
+  }
+  return out; })()"""
+# "Capitão" ou "Elite Superior" em cima de outro texto, ou fora da tela
+TITULOS_RUINS = """(() => { const s = cena('Turnos'), v = s.cameras.main.worldView, out = [];
+  const textos = s.todos.flatMap((u) => [u.rotulo, u.titulo, u.nv, u.aviso]).filter((o) => o?.visible);
+  for (const u of s.inimigos.filter((q) => q.titulo?.visible)) {
+    const a = u.titulo.getBounds();
+    if (a.x < v.x || a.right > v.right) out.push([u.tex, 'fora']);
+    for (const o of textos) { const b = o.getBounds(); if (o !== u.titulo && a.x < b.right - 4 && b.x + 4 < a.right && a.y < b.bottom - 6 && b.y + 6 < a.bottom) out.push([u.tex, o.text]); }
+  }
+  return out; })()"""
+# capitães no mapa, para as fotos: os de 1, 2 e 3 vitórias nos grupos do mapa, e um Elite Superior de cada pedra
+NO_MAPA_FOTOS = [{'n': 0, 'grupo': ['green-slime'], 'v': 1}, {'n': 2, 'grupo': ['blue-slime'], 'v': 2}, {'n': 3, 'grupo': ['green-slime', 'blue-slime'], 'v': 3},
+                 *[{'id': i + 1, 'em': em, 'grupo': [e], 'v': 1} for i, (e, em) in enumerate(zip(ELITES_4, [[330, 1070], [480, 1190], [600, 960], [860, 1100]]))]]
+
+
+def luta_capitao(t, grupo, v):
+    t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+    t.pg.wait_for_timeout(80)
+    t.pg.evaluate("async ([g, v]) => { const d = await import('/js/dados.js'); jogo.scene.start('Turnos', { solta: d.lutaSolta(g, undefined, { capitao: { v, id: 99 } }) }); }", [grupo, v])
+    t.cena('Turnos')
+    t.pg.wait_for_function(MENU, timeout=12000)
+    t.pg.wait_for_timeout(500)
+
+
+def capitao_fotos(p, pasta, tam, lutas=('1', '2', '3', 'elites')):
+    """As fotos: o mapa com todos e as lutas; a coroa não cobre nome, nível, anúncio nem botão."""
+    t = tela_capitao(p, pasta, tam, capitaes=NO_MAPA_FOTOS, mapa=[590, 1110])
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(1300)
+    assert len(t.pg.evaluate(NO_MAPA)) == 7, t.pg.evaluate(NO_MAPA)
+    t.foto(f'capitao-mapa-{tam}')
+    grupos = {'1': (['green-slime', 'blue-slime', 'green-slime'], 1), '2': (['goblin-scout', 'hopper-goblin', 'goblin-scout'], 2),
+              '3': (['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], 3), 'elites': (ELITES_4, 3),
+              'elite-3': (['golem-cinzas', 'stone-golem', 'moss-golem'], 2)}
+    for nome in lutas:
+        luta_capitao(t, *grupos[nome])
+        t.foto(f'capitao-luta-{nome}-{tam}')
+        r = [t.pg.evaluate(x) for x in (COBERTOS, NOMES_RUINS, TITULOS_RUINS)]
+        assert r == [[], [], []], (nome, r)
+    t.fechar()
+
+
+QUADROS = "new Promise((ok) => { let n = 0; const t0 = performance.now(), f = () => { n++; performance.now() - t0 < 2000 ? requestAnimationFrame(f) : ok(Math.round(n / 2)); }; requestAnimationFrame(f); })"
+
+
+def capitao_quadros(p, pasta):
+    """Quadros por segundo no celular, com e sem aura; com "reduzir movimento" não há fagulhas e nada se mexe."""
+    t = tela_capitao(p, pasta, '844', mapa=[590, 1110])
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(800)
+    sem = [t.pg.evaluate(QUADROS)]
+    t.pg.evaluate("(c) => import('/js/progresso.js').then((m) => { m.jogo.capitaes = c; })", NO_MAPA_FOTOS)
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(800)
+    com = [t.pg.evaluate(QUADROS)]
+    for v in (0, 3):
+        luta_capitao(t, ELITES_4, v) if v else solta(t, ELITES_4)
+        (com if v else sem).append(t.pg.evaluate(QUADROS))
+    assert all(c >= s * 0.9 for c, s in zip(com, sem)), (sem, com)
+    t.pg.emulate_media(reduced_motion='reduce')
+    luta_capitao(t, ELITES_4, 3)
+    PARADO = "cena('Turnos').inimigos.flatMap((u) => u.enfeite.map((o) => [o.type, Math.round(o.x), Math.round(o.y), o.alpha]))"
+    a = t.pg.evaluate(PARADO)
+    t.pg.wait_for_timeout(500)
+    b = t.pg.evaluate(PARADO)
+    assert not [x for x in a if x[0] == 'ParticleEmitter'] and [x for x in a if x[1:3]] and [x[1] for x in a] == [x[1] for x in b], (a[:6], b[:6])
+    t.pg.evaluate("(() => { const s = cena('Turnos'), u = s.inimigos[0]; u.vivo = false; u.spr.setVisible(false); })()")
+    t.pg.wait_for_timeout(200)
+    assert not t.pg.evaluate("cena('Turnos').inimigos[0].enfeite.some((o) => o.visible)"), 'o enfeite ficou sem o monstro'
+    t.fechar()
+    return f'mapa {sem[0]} -> {com[0]}, luta de quatro {sem[1]} -> {com[1]} quadros/s (sem -> com)'
+
+
+PARTES.update({'capitao-regras': capitao_regras, 'capitao-salvo': capitao_salvo, 'capitao-jogo': capitao_jogo, 'capitao-emboscada': capitao_emboscada,
+               'capitao-fotos-1280': partial(capitao_fotos, tam='1280'), 'capitao-fotos-844': partial(capitao_fotos, tam='844'),
+               'capitao-fotos-340': partial(capitao_fotos, tam='844x340', lutas=('elites', 'elite-3')), 'capitao-quadros': capitao_quadros})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
