@@ -1,0 +1,660 @@
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite lista teto queda conta ranking igual]
+
+Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
+import json
+import os
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+pasta = tempfile.mkdtemp()
+os.environ['FORJA_BANCO'] = os.path.join(pasta, 'inscritos.db')
+BANCO = os.environ['FORJA_CONTAS'] = os.path.join(pasta, 'contas.db')
+SITE = os.environ['FORJA_SITE'] = 'https://forja.teste'
+os.environ.pop('FORJA_COOKIE_INSEGURO', None)
+os.environ.pop('FORJA_JOGO', None)
+sys.dont_write_bytecode = True
+from fastapi.testclient import TestClient  # noqa: E402
+
+import atos  # noqa: E402
+import contas  # noqa: E402
+import main  # noqa: E402
+
+# relógio do teste: começa ao meio-dia de Brasília, para nenhum passo virar o dia sem querer
+INICIO = datetime.now(timezone(timedelta(hours=-3))).replace(hour=12, minute=0, second=0, microsecond=0).timestamp()
+hora = [INICIO]
+contas.relogio = lambda: hora[0]
+passar = lambda s: hora.__setitem__(0, hora[0] + s)
+novo_id = iter(range(1, 10**9))
+
+
+def sql(q, *a):
+    with closing(sqlite3.connect(BANCO)) as con, con:
+        return con.execute(q, a).fetchall()
+
+
+class Jogador:
+    """Uma conta já dentro, criada direto no banco (o cadastro é assunto de testar_contas.py)."""
+
+    def __init__(self, apelido):
+        with contas.banco() as con:
+            self.id = con.execute('INSERT INTO contas (email, apelido, senha, termos_versao, aceite_em, maior_de_13, criada_em) VALUES (?,?,?,?,?,1,?)',
+                                  (f'{apelido.lower()}@exemplo.com', apelido, 'x', '1', 1, 1)).lastrowid
+            token = f'token-{apelido}'
+            con.execute('INSERT INTO sessoes VALUES (?,?,?,?)', (contas.resumo(token), self.id, contas.agora(), contas.agora() + 10**8))
+        self.c = TestClient(main.app, base_url=SITE)
+        self.c.cookies.set('__Host-forja', token)
+        self.n = 0
+
+    def post(self, rota, corpo, **k):
+        return self.c.post(f'/api/{rota}', json=corpo, headers={'origin': SITE}, **k)
+
+    def ops(self, *lista, de=None):
+        """Monta as operações a partir do próximo número, sem mandar."""
+        de = self.n + 1 if de is None else de
+        return [{'n': de + i, 'id': f'op-{next(novo_id):012d}', 'ato': ato, 'dados': dados} for i, (ato, dados) in enumerate(lista)]
+
+    def manda(self, ops):
+        r = self.post('jogo/atos', {'ops': ops})
+        if r.status_code == 200:
+            self.n = r.json()['n']
+        return r
+
+    def faz(self, *lista):
+        r = self.manda(self.ops(*lista))
+        assert r.status_code == 200, (lista, r.text)
+        return r.json()
+
+    def recusa(self, motivo, *lista):
+        antes = self.estado()
+        r = self.manda(self.ops(*lista))
+        assert r.status_code == 422 and r.json().get('motivo') == motivo, (motivo, lista, r.status_code, r.text)
+        assert self.estado() == antes, lista
+
+    def estado(self):
+        return (sql('SELECT revisao, n, dados, aux FROM salvos WHERE conta = ?', self.id), sql('SELECT xp_ranking FROM contas WHERE id = ?', self.id),
+                sql('SELECT count(*) FROM premios WHERE conta = ?', self.id), sql('SELECT count(*) FROM atos WHERE conta = ?', self.id))
+
+    def salvo(self):
+        return json.loads(sql('SELECT dados FROM salvos WHERE conta = ?', self.id)[0][0])
+
+    def campo(self, ref, sorteia=False):
+        """Abre a luta e devolve como os heróis dela terminam."""
+        ops = ([('talvezElite', {'luta': ref})] if sorteia else []) + [('fotografarLuta', {'luta': ref})]
+        quem = self.faz(*ops)['resultados'][-1]['resultado']['campo']
+        return [{'cls': c, 'vivo': True, 'vida': 1, 'mp': 0} for c in quem]
+
+    def turma(self):
+        self.faz(('liberar', {'cls': 'mage'}), ('liberar', {'cls': 'rogue'}), ('liberar', {'cls': 'dwarf'}))
+        return self
+
+    def historia(self, vezes=1):
+        for _ in range(vezes):
+            herois = self.campo({'tipo': 'historia'})
+            passar(5)
+            r = self.faz(('vencer', {'herois': herois}))
+        return r
+
+
+HIST, SOLTA = {'tipo': 'historia'}, {'tipo': 'solta', 'n': 0}
+
+
+def pagamento():
+    a = Jogador('Ana').turma()
+    herois = a.campo(HIST)
+    passar(5)
+    lote = a.ops(('vencer', {'herois': herois}))
+    r = a.manda(lote)
+    assert r.status_code == 200 and r.json()['resumo']['etapa'] == 1 and r.json()['resumo']['xp'] == 120 and r.json()['salvo']['etapa'] == 1, r.text
+    assert r.headers['cache-control'] == 'no-store'
+    antes = a.estado()
+    assert antes[1] == [(120,)] and antes[2] == [(1,)]
+    for _ in range(3):  # lote repetido: responde o que respondeu, sem pagar de novo
+        de_novo = a.manda(lote)
+        assert de_novo.status_code == 200 and de_novo.json() == r.json() and a.estado() == antes
+    r = a.manda([{**lote[0], 'id': 'outro-aparelho-0001'}])
+    assert r.status_code == 409 and r.json()['n'] == a.n and a.estado() == antes, r.text
+    r = a.manda([{**lote[0], 'ato': 'perder', 'dados': {}}])  # mesmo n e id, outro ato
+    assert r.status_code == 409 and a.estado() == antes
+    r = a.manda(a.ops(('mover', {'mapa': [1, 1]}), de=a.n + 2))  # n pulado
+    assert r.status_code == 409 and r.json()['n'] == a.n and a.estado() == antes, r.text
+    assert a.manda([*a.ops(('mover', {'mapa': [1, 1]})), *a.ops(('mover', {'mapa': [2, 2]}), de=a.n + 3)]).status_code == 422  # buraco no meio do lote
+    # o que já entrou mais o que falta: só o que falta se aplica
+    meio = a.ops(('mover', {'mapa': [5, 5]}))
+    assert a.manda(meio).status_code == 200
+    r = a.manda([lote[0], *meio, *a.ops(('mover', {'mapa': [7, 7]}))])
+    assert r.status_code == 200 and len(r.json()['resultados']) == 3 and a.salvo()['mapa'] == [7, 7] and a.estado()[1] == [(120,)], r.text
+    # tudo ou nada: o ato bom antes do recusado também não entra
+    a.recusa('regra', ('mover', {'mapa': [9, 9]}), ('alternarNoGrupo', {'cls': 'priestess'}))
+    assert a.salvo()['mapa'] == [7, 7]
+    # o salvo de antes da última gravação
+    antes_de = a.salvo()
+    a.faz(('mover', {'mapa': [11, 11]}))
+    agora, velho = a.c.get('/api/salvo').json(), a.c.get('/api/salvo?anterior=true').json()
+    assert velho['salvo'] == antes_de and velho['de_revisao'] == agora['revisao'] - 1 == velho['revisao'] - 1 and agora['salvo']['mapa'] == [11, 11], (agora, velho)
+    assert velho['importacao_disponivel'] is False and Jogador('Nova').c.get('/api/salvo?anterior=true').json()['salvo'] is None
+    assert TestClient(main.app, base_url=SITE).get('/api/salvo?anterior=true').status_code == 401
+    a.faz(('mover', {'mapa': [7, 7]}))
+    # baú: abre uma vez só
+    a.faz(('abrirBau', {'n': 0}))
+    a.recusa('regra', ('abrirBau', {'n': 0}))
+    # missão de morador: só se entrega o que está cumprido
+    a.recusa('regra', ('tratar', {'quem': 'campones', 'id': 'horta', 'tipo': 'entrega'}))
+    a.faz(('tratar', {'quem': 'campones', 'id': 'horta', 'tipo': 'pede'}))
+    a.recusa('regra', ('tratar', {'quem': 'campones', 'id': 'horta', 'tipo': 'entrega'}))
+    a.recusa('regra', ('tratar', {'quem': 'campones', 'id': 'horta', 'tipo': 'pede'}))
+    # só as últimas respostas ficam guardadas
+    velho, atos.GUARDADOS = atos.GUARDADOS, 3
+    a.faz(*[('mover', {'mapa': [i, i]}) for i in range(5)])
+    assert sql('SELECT count(*) FROM atos WHERE conta = ?', a.id) == [(3,)] and a.manda(lote).status_code == 409
+    atos.GUARDADOS = velho
+    print('pagamento repetido: ok')
+
+
+def trapaca():
+    a = Jogador('Bia')
+    heroi = {'cls': 'warrior', 'vivo': True, 'vida': 1, 'mp': 0}
+    a.recusa('etapa', ('fotografarLuta', {'luta': HIST}))  # sem a turma, não há luta
+    a.turma()
+    a.recusa('sem_luta', ('vencer', {'herois': [heroi]}))  # sem luta aberta
+    herois = a.campo(HIST)
+    a.recusa('rapido', ('vencer', {'herois': herois}))  # rápida demais
+    passar(0.5)
+    a.recusa('rapido', ('vencer', {'herois': herois}))
+    passar(5)
+    for errado, motivo in (({'vida': 9999}, 'campos'), ({'mp': 9999}, 'campos'), ({'vida': 0}, 'vida'), ({'xp': 10**6}, 'campos'), ({'efeitos': {'cura': 99}}, 'efeito'),
+                           ({'efeitos': {'cura': 3}}, 'efeito')):  # sem a Sacerdotisa em campo não há cura
+        a.recusa(motivo, ('vencer', {'herois': [{**herois[0], **errado}, *herois[1:]]}))
+    a.recusa('herois', ('vencer', {'herois': herois[:2]}))
+    a.recusa('herois', ('vencer', {'herois': [herois[0]] * 4}))
+    # prêmio inventado não entra
+    for extra in ({'xp': 99999}, {'moedas': 99999}, {'item': 'espadao'}, {'brasa': 6}, {'derrotados': ['red-slime'] * 50}, {'invocados': 5}):
+        a.recusa('campos', ('vencer', {'herois': herois, **extra}))
+    a.recusa('campos', ('vencer', {'herois': herois, 'feitos': {'aparos': 10**6}}))
+    a.recusa('campos', ('vencer', {'herois': herois, 'feitos': {'pocoes': 1}}))
+    a.recusa('feitos', ('vencer', {'herois': herois, 'feitos': {'quebrados': 3}}))
+    r = a.post('jogo/atos', {'ops': [{**a.ops(('vencer', {'herois': herois}))[0], 'xp': 99999}]})
+    assert r.status_code == 422 and r.json() == {'detail': 'Pedido inválido'}
+    assert a.post('jogo/atos', {'ops': a.ops(('vencer', {'herois': herois})), 'moedas': 9}).status_code == 422
+    a.recusa('em_luta', ('comprarPocao', {'id': 'pocao-vida'}))  # comprar com a luta aberta e voltar à foto devolveria as moedas
+    a.recusa('em_luta', ('abrirBau', {'n': 0}))
+    a.recusa('sem_luta', ('fotografarLuta', {'luta': SOLTA}))  # outra luta por cima
+    a.recusa('monstro', ('furtar', {}))  # não há ladrão nesta luta
+    a.recusa('campos', ('recuperar', {'n': 5}))
+    a.faz(('vencer', {'herois': herois}))
+    passar(5)
+    a.recusa('sem_luta', ('vencer', {'herois': herois}))  # a mesma vitória outra vez, com outro número
+    # abrir e vencer no mesmo lote
+    a.recusa('rapido', ('fotografarLuta', {'luta': HIST}), ('vencer', {'herois': herois}))
+    # lugar, região e monstros
+    a.recusa('etapa', ('talvezElite', {'luta': {'tipo': 'solta', 'n': 7}}))  # a floresta está fechada
+    a.recusa('monstro', ('talvezElite', {'luta': {'tipo': 'solta', 'n': 99}}))
+    a.recusa('etapa', ('talvezElite', {'luta': {'tipo': 'emboscada', 'regiao': 'floresta', 'monstros': ['goblin-scout'] * 2}}))
+    a.recusa('monstro', ('talvezElite', {'luta': {'tipo': 'emboscada', 'regiao': 'vila', 'monstros': ['orc-warrior'] * 2}}))  # monstro de outra região
+    a.recusa('monstro', ('talvezElite', {'luta': {'tipo': 'emboscada', 'regiao': 'vila', 'monstros': ['green-slime'] * 4}}))  # quatro só a partir do nível 8
+    a.recusa('etapa', ('fotografarLuta', {'luta': {'tipo': 'torre'}}))
+    a.recusa('monstro', ('fotografarLuta', {'luta': {'tipo': 'bando', 'cidade': 'ruinas', 'n': 0}}))
+    a.recusa('sem_sorteio', ('fotografarLuta', {'luta': SOLTA}))  # sem o sorteio do elite
+    a.recusa('campos', ('talvezElite', {'luta': {**SOLTA, 'xp': 9999}}))
+    a.recusa('campos', ('talvezElite', {'luta': {**SOLTA, 'inimigos': ['red-slime']}}))
+    a.recusa('lugar', ('comprarArma', {'id': 'espada-ruinas'}))
+    a.recusa('lugar', ('melhorar', {'cls': 'warrior'}))  # a forja está apagada
+    a.recusa('lugar', ('abrirBanca', {'cidade': 'mina'}))
+    a.recusa('lugar', ('tratar', {'quem': 'porteiro', 'id': 'chamada', 'tipo': 'pede'}))
+    a.recusa('campos', ('liberar', {'cls': 'priestess'}))
+    a.recusa('etapa', ('contar', {'marca': 'fim4Contado'}))
+    a.recusa('sem_luta', ('perder', {}))  # perder sem luta seria cura de graça
+    a.recusa('sem_luta', ('repetirLuta', {'mapa': None}))
+    for nome in ('constructor', '__proto__', 'toString', 'trazer', 'vencerTudo'):
+        a.recusa('ato', (nome, {}))
+    a.recusa('campos', ('comprarPocao', {'id': '__proto__'}))
+    # o elite é do servidor, e o recomeço da luta não sorteia outro
+    r = a.faz(('talvezElite', {'luta': SOLTA}), ('fotografarLuta', {'luta': SOLTA}))
+    primeiro = r['resultados'][0]['resultado']
+    for _ in range(8):
+        r = a.faz(('retomarLuta', {}), ('talvezElite', {'luta': SOLTA}), ('fotografarLuta', {'luta': SOLTA}))
+        assert r['resultados'][1]['resultado'] == primeiro
+    a.faz(('apagarLuta', {}))
+    # número que não é finito: 422, nunca 500
+    def bruto(rota, texto):
+        return a.c.post(f'/api/{rota}', content=texto.encode(), headers={'origin': SITE, 'content-type': 'application/json'}).status_code
+    for ruim in ('1e999', '-1e999', 'NaN', 'Infinity', '9' * 400):
+        for ato, dados in (('passarNoMapa', '{"ms":%s}'), ('mover', '{"mapa":[%s,1]}'), ('fotografarLuta', '{"luta":{"tipo":"bando","cidade":"ruinas","n":0,"onde":[%s,1]}}')):
+            corpo = '{"ops":[{"n":%d,"id":"nao-finito-01","ato":"%s","dados":%s}]}' % (a.n + 1, ato, dados % ruim)
+            assert bruto('jogo/atos', corpo) == 422, (ruim, ato)
+        assert bruto('salvo', '{"salvo":{"versao":5,"moedas":%s}}' % ruim) == 422, ruim
+        assert bruto('ranking/entrar', '{"uf":%s}' % ruim) == 422
+    # limites do pedido
+    assert a.post('jogo/atos', {'ops': a.ops(*[('mover', {'mapa': None})] * 101)}).status_code == 422
+    assert a.post('jogo/atos', {'ops': []}).status_code == 422
+    assert a.post('jogo/atos', {'ops': a.ops(('mover', {'mapa': 'x' * 70000}))}).status_code == 413
+    assert a.c.post('/api/jogo/atos', json={'ops': a.ops(('mover', {'mapa': None}))}, headers={'origin': 'https://mal.example'}).status_code == 403
+    fora = TestClient(main.app, base_url=SITE)
+    assert fora.post('/api/jogo/atos', json={'ops': a.ops(('mover', {'mapa': None}))}, headers={'origin': SITE}).status_code == 401
+    assert fora.post('/api/jogo/abrir', json={}, headers={'origin': SITE}).status_code == 401
+    # a conta de outro: não há como dizer de quem é o pedido
+    b = Jogador('Caio')
+    antes = a.estado()
+    assert b.post('jogo/atos', {'ops': b.ops(('mover', {'mapa': None})), 'conta': a.id}).status_code == 422
+    b.faz(('mover', {'mapa': [3, 3]}))
+    assert a.estado() == antes and b.post('jogo/abrir', {}).json()['salvo']['liberados'] == ['warrior']
+    # limite de uso por conta
+    velho, atos.POR_MINUTO['atos'] = atos.POR_MINUTO['atos'], 2
+    atos.usos.clear()
+    b.faz(('mover', {'mapa': None}))
+    b.faz(('mover', {'mapa': None}))
+    r = b.manda(b.ops(('mover', {'mapa': None})))
+    assert r.status_code == 429 and r.headers['retry-after']
+    passar(61)
+    b.faz(('mover', {'mapa': None}))
+    atos.POR_MINUTO['atos'] = velho
+    print('trapaça: ok')
+
+
+def queda():
+    a = Jogador('Duda').turma()
+    # dois pedidos iguais ao mesmo tempo: os dois recebem a mesma resposta, e paga-se uma vez
+    for _ in range(4):
+        herois = a.campo(HIST)
+        passar(5)
+        lote, de = a.ops(('vencer', {'herois': herois})), sql('SELECT xp_ranking FROM contas WHERE id = ?', a.id)[0][0]
+        with ThreadPoolExecutor(2) as p:
+            r = list(p.map(lambda _: a.post('jogo/atos', {'ops': lote}), range(2)))
+        assert [x.status_code for x in r] == [200, 200] and r[0].json()['resultados'] == r[1].json()['resultados'], [x.text for x in r]
+        a.n = lote[-1]['n']
+        ganho = sql('SELECT xp FROM premios WHERE conta = ? AND n = ?', a.id, a.n)
+        assert len(ganho) == 1 and sql('SELECT xp_ranking FROM contas WHERE id = ?', a.id)[0][0] == de + ganho[0][0]
+    # o mesmo número de dois aparelhos: um entra, o outro recebe 409
+    um, dois = a.ops(('abrirBau', {'n': 0})), a.ops(('abrirBau', {'n': 1}))
+    with ThreadPoolExecutor(2) as p:
+        r = list(p.map(lambda o: a.post('jogo/atos', {'ops': o}).status_code, (um, dois)))
+    assert sorted(r) == [200, 409] and len(a.salvo()['baus']) == 1, r
+    a.n = um[-1]['n']
+    # o processo morre: o pedido seguinte sobe outro, sem perder nem repetir
+    herois = a.campo(HIST)
+    passar(5)
+    atos.motor.processo.kill()
+    lote = a.ops(('vencer', {'herois': herois}))
+    xp = a.salvo()['xp']['warrior']
+    assert a.manda(lote).status_code == 200 and a.salvo()['xp']['warrior'] > xp
+    depois = a.estado()
+    atos.motor.processo.kill()
+    assert a.manda(lote).status_code == 200 and a.estado() == depois  # repetido não precisa nem do Node
+    # morre no meio do pedido, ou não responde: 503, nada gravado, e o mesmo pedido entra depois
+    herois = a.campo(HIST)
+    passar(5)
+    lote, antes, certo = a.ops(('vencer', {'herois': herois})), a.estado(), atos.COMANDO
+    for ruim in ('process.stdin.once("data", () => process.exit(1))', 'process.stdin.resume()', 'process.stdin.once("data", () => console.log("lixo"))'):
+        atos.motor.desligar()
+        atos.COMANDO, t = [atos.NODE, '-e', ruim], time.time()
+        r = a.manda(lote)
+        assert r.status_code == 503 and r.headers['retry-after'] and time.time() - t < 8 and a.estado() == antes, (ruim, r.text)
+    atos.motor.desligar()
+    atos.COMANDO = certo
+    assert a.manda(lote).status_code == 200 and a.estado()[2][0][0] == antes[2][0][0] + 1
+    # o filho parado (não lê nem responde), com um pedido maior que o cano: 503 no prazo, e os outros voltam a ser atendidos
+    z, outro = Jogador('Zeca'), Jogador('Yara')
+    outro.faz(('mover', {'mapa': None}))
+    os.kill(atos.motor.processo.pid, signal.SIGSTOP)
+    preso = atos.motor.processo
+    t, solto = time.time(), []
+    fio = threading.Thread(target=lambda: solto.append(z.post('salvo', {'salvo': {'versao': 5, 'x': 'y' * 200000}})), daemon=True)
+    fio.start()
+    fio.join(10)
+    travou = fio.is_alive()
+    if travou:
+        preso.kill()
+        fio.join(10)
+    assert not travou and solto[0].status_code == 503 and solto[0].headers['retry-after'] and time.time() - t < 8, (travou, solto)
+    assert preso.poll() is not None and outro.faz(('mover', {'mapa': [2, 2]}))
+    print('corridas e queda do Node: ok')
+
+
+def conta():
+    # progresso adulterado na importação: entra só o que o próprio jogo aceita
+    a = Jogador('Eva')
+    sujo = {'versao': 5, 'xp': {'warrior': 10**30, 'mage': -5, 'x': 9}, 'moedas': 10**12, 'brasas': 99, 'etapa': 999, 'vagas': 50, 'admin': True,
+            'bolsa': [{'id': 'espada-do-mal', 'r': 'lendario'}, {'id': 'espadao', 'r': 'divino'}, {'id': 'espadao', 'r': 'raro', 'atk': 999, 'm': 99}],
+            'veste': {'warrior': {'arma': {'id': 'cajado-cristal', 'r': 'comum'}}}, 'pocoes': {'brasa-vida': 500}, 'runas': {'fogo': 500, 'caos': 3},
+            'vida': {'warrior': 10**9}, 'liberados': ['mage', 'deus'], 'grupo': ['deus'],
+            'luta': {'solta': None, 'moedas': 999999, 'vida': {}, 'mp': {}, 'pocoes': {'brasa-vida': 500}}}  # a foto é do aparelho: passa pelos mesmos tetos
+    assert a.post('jogo/abrir', {}).json() == {'salvo': None, 'n': 0, 'resumo': None, 'importacao_disponivel': True, 'ranking': {'ligado': False, 'uf': None}}
+    r = a.post('salvo', {'salvo': sujo})
+    assert r.status_code == 200, r.text
+    d = a.salvo()
+    assert d['xp']['warrior'] == 10**7 and d['xp']['mage'] == 0 and 'x' not in d['xp'] and 'admin' not in d and 'luta' not in d
+    assert d['brasas'] == 0 and d['etapa'] == 0 and d['vagas'] == 0 and d['moedas'] == 999999 and d['liberados'] == ['warrior', 'mage']
+    assert d['pocoes']['brasa-vida'] == 3 and d['runas']['fogo'] == 99, (d['pocoes'], d['runas'])
+    assert d['bolsa'] == [{'id': 'espadao', 'r': 'raro'}, {'id': 'cajado-cristal', 'r': 'comum'}], d['bolsa']
+    assert [(i['id'], i.get('m')) for i in d['bolsa']] == [('espadao', None), ('cajado-cristal', None)] and d['pocoes']['brasa-vida'] == 3 and d['runas']['fogo'] == 99
+    assert sql('SELECT xp_ranking FROM contas WHERE id = ?', a.id) == [(0,)] and sql('SELECT count(*) FROM premios WHERE conta = ?', a.id) == [(0,)]
+    assert a.post('salvo', {'salvo': {'versao': 5}}).status_code == 403 and a.post('jogo/abrir', {}).json()['importacao_disponivel'] is False
+    b = Jogador('Fred')
+    with ThreadPoolExecutor(2) as p:
+        r = list(p.map(lambda _: b.post('salvo', {'salvo': {'versao': 5, 'moedas': 10}}).status_code, range(2)))
+    assert sorted(r) == [200, 403] and sql('SELECT revisao FROM salvos WHERE conta = ?', b.id) == [(1,)], r
+    # jogo de versão antiga continua abrindo
+    c = Jogador('Gil')
+    assert c.post('salvo', {'salvo': {'versao': 2, 'xp': 200, 'armas': {}}}).status_code == 200 and c.salvo()['versao'] == 5 and c.salvo()['xp']['warrior'] == 200
+
+    # a torre rende pelo dia do servidor
+    t = Jogador('Hugo')
+    assert t.post('salvo', {'salvo': {'versao': 5, 'etapa': 8, 'torre': 'caida', 'moedas': 500, 'liberados': ['warrior', 'mage', 'rogue', 'dwarf'],
+                                        'grupo': ['warrior', 'mage', 'rogue', 'dwarf']}}).status_code == 200
+    t.faz(('erguerTorre', {}))
+    t.recusa('regra', ('recolherTorre', {}))
+    passar(86400)
+    assert t.faz(('recolherTorre', {}))['resultados'][0]['resultado'] == {'xp': 60, 'moedas': 30}
+    t.recusa('regra', ('recolherTorre', {}))
+    passar(30 * 86400)
+    assert t.faz(('recolherTorre', {}))['resultados'][0]['resultado']['xp'] == 180  # junta no máximo três dias
+    assert sql('SELECT xp_ranking FROM contas WHERE id = ?', t.id) == [(4 * 60 + 4 * 180,)], (sql('SELECT xp_ranking FROM contas WHERE id = ?', t.id), t.salvo()['xp'])
+
+    # banco como o de antes: migra, não perde nada e roda duas vezes
+    antigo = os.path.join(pasta, 'antigo.db')
+    with closing(sqlite3.connect(antigo)) as con, con:
+        con.executescript("""
+            CREATE TABLE contas (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, apelido TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                senha TEXT NOT NULL, termos_versao TEXT NOT NULL, aceite_em INTEGER NOT NULL, maior_de_13 INTEGER NOT NULL CHECK (maior_de_13 = 1),
+                criada_em INTEGER NOT NULL, importado_em INTEGER);
+            CREATE TABLE salvos (conta INTEGER PRIMARY KEY REFERENCES contas ON DELETE CASCADE, revisao INTEGER NOT NULL, gravado_em INTEGER NOT NULL,
+                dados TEXT NOT NULL, xp INTEGER NOT NULL, nivel INTEGER NOT NULL, brasas INTEGER NOT NULL,
+                antes_dados TEXT, antes_revisao INTEGER, antes_gravado_em INTEGER);
+            INSERT INTO contas VALUES (7, 'velha@exemplo.com', 'Velha', 'x', '1', 1, 1, 1, 100);
+            INSERT INTO salvos VALUES (7, 3, 100, '{"versao":5,"moedas":50,"estranho":1}', 0, 1, 0, NULL, NULL, NULL);""")
+    certo, contas.BANCO = contas.BANCO, antigo
+    for _ in range(2):
+        contas.abrir().close()
+    with ThreadPoolExecutor(8) as p:
+        list(p.map(lambda _: contas.abrir().close(), range(16)))
+    with contas.banco(gravar=False) as con:
+        assert con.execute('SELECT email, importado_em, xp_ranking, ranking_ligado, uf FROM contas').fetchall() == [('velha@exemplo.com', 100, 0, 0, None)]
+        assert con.execute('SELECT revisao, n, aux, heroi, dados FROM salvos').fetchone()[:4] == (3, 0, None, None)
+        assert con.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+    r = atos.aplicar(7, [atos.Operacao(n=1, id='migrada-000001', ato='mover', dados={'mapa': [1, 2]})])
+    assert r['n'] == 1 and r['resumo']['moedas'] == 50, r
+    contas.BANCO = certo
+    print('importação, torre e migração: ok')
+
+    # toda função de progresso.js tem ato ou está na lista das que só leem
+    saida = subprocess.run([atos.NODE, '--input-type=module', '-e', """const r = await import(process.argv[1]), P = await import(process.argv[2]);
+        console.log(JSON.stringify({ atos: Object.keys(r.ATOS), leem: r.SO_LEITURA, funcoes: Object.keys(P).filter((k) => typeof P[k] === 'function') }));""",
+                            (AQUI / 'regras.mjs').as_uri(), (AQUI.parent / 'jogo/js/progresso.js').as_uri()], capture_output=True, text=True, check=True, timeout=30)
+    x = json.loads(saida.stdout)
+    sobra = set(x['funcoes']) - set(x['atos']) - set(x['leem'])
+    assert not sobra, f'função de progresso.js sem ato: {sorted(sobra)}'
+    assert not set(x['leem']) - set(x['funcoes']) and not set(x['atos']) & set(x['leem'])
+    assert set(x['atos']) - set(x['funcoes']) == {'mover', 'contar'}, set(x['atos']) - set(x['funcoes'])  # o que as cenas mudam sem função
+    # o que as cenas mudam direto em `jogo` é só o que virou ato
+    import re
+    direto = set()
+    for f in (AQUI.parent / 'jogo/js').rglob('*.js'):
+        if f.name != 'progresso.js':
+            direto |= set(re.findall(r'\b(?:jogo|salvo)(\.\w+|\[\w+\])\s*(?:=(?!=)|\+=|-=|\+\+|--)', f.read_text()))
+    assert direto <= {'.mapa', '.intro', '[marca]'}, direto
+    print('lista de atos: ok')
+
+    # a cópia que vai para o servidor: os arquivos da lista e um package.json, no Node sem a detecção de módulo (como o 20 da VPS)
+    lista = json.loads(subprocess.run([atos.NODE, '--input-type=module', '-e', 'console.log(JSON.stringify((await import(process.argv[1])).ARQUIVOS))',
+                                       (AQUI / 'regras.mjs').as_uri()], capture_output=True, text=True, check=True, timeout=30).stdout)
+    copia = Path(pasta) / 'copia'
+    for nome in lista:
+        (copia / nome).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(AQUI.parent / 'jogo' / nome, copia / nome)
+    shutil.copy(AQUI / 'regras.mjs', Path(pasta) / 'regras.mjs')
+    pedido = json.dumps({'agora': INICIO, 'ops': [{'ato': 'liberar', 'dados': {'cls': 'mage'}}]}) + '\n'
+
+    def roda(pasta_jogo):
+        ambiente = {'PATH': os.environ['PATH'], 'FORJA_JOGO': str(pasta_jogo), 'NODE_OPTIONS': '--max-old-space-size=128'}
+        return subprocess.run([atos.NODE, '--no-experimental-detect-module', str(Path(pasta) / 'regras.mjs')], input=pedido, capture_output=True,
+                              text=True, env=ambiente, timeout=30)
+    assert roda(copia).returncode != 0  # sem o package.json o Node 20 não carrega
+    (copia / 'package.json').write_text('{"type": "module"}\n')
+    r = roda(copia)
+    assert r.returncode == 0 and json.loads(r.stdout)['salvo']['liberados'] == ['warrior', 'mage'], r.stderr
+    r = roda(Path(pasta) / 'nao-existe')
+    assert r.returncode == 1 and 'FORJA_JOGO' in r.stderr and 'js/progresso.js' in r.stderr, r.stderr
+    print('cópia do servidor: ok')
+
+
+def ranking():
+    pedir = lambda j: j.c.get('/api/ranking').json()
+    ninguem = TestClient(main.app, base_url=SITE)
+    a, b, c = Jogador('Iara').turma(), Jogador('Joao').turma(), Jogador('Kika')
+    assert c.post('salvo', {'salvo': {'versao': 5, 'xp': {'warrior': 50000}, 'brasas': 6}}).status_code == 200
+    a.historia()
+    passar(10)
+    b.historia()
+    assert ninguem.get('/api/ranking').json() == {'ranking': [], 'eu': None}  # começa desligado
+    assert pedir(a)['eu'] == {'ligado': False, 'uf': None, 'xp': 120, 'posicao': None}
+    for ruim in ({'uf': 'XX'}, {'uf': '<b>'}, {'uf': 5}):
+        assert a.post('ranking/entrar', ruim).status_code == 422
+    assert ninguem.post('/api/ranking/entrar', json={}, headers={'origin': SITE}).status_code == 401
+    assert a.post('ranking/entrar', {'uf': 'SP'}).status_code == 200 and b.post('ranking/entrar', {}).status_code == 200 and c.post('ranking/entrar', {}).status_code == 200
+    r = ninguem.get('/api/ranking')
+    assert r.headers['cache-control'] == 'no-store'
+    assert r.json()['ranking'] == [{'posicao': 1, 'apelido': 'Iara', 'uf': 'SP', 'heroi': 'warrior', 'nivel': 1, 'brasas': 0, 'xp': 120},
+                                   {'posicao': 2, 'apelido': 'Joao', 'uf': None, 'heroi': 'warrior', 'nivel': 1, 'brasas': 0, 'xp': 120}], r.text
+    assert 'exemplo.com' not in r.text and '"id"' not in r.text and 'conta' not in r.text  # empate: quem chegou antes; o importado não soma
+    assert pedir(b)['eu']['posicao'] == 2 and pedir(c)['eu'] == {'ligado': True, 'uf': None, 'xp': 0, 'posicao': None}
+    b.historia()
+    assert [x['apelido'] for x in pedir(a)['ranking']] == ['Joao', 'Iara'] and pedir(a)['eu']['posicao'] == 2
+    antes = pedir(b)['eu']['xp']
+    b.faz(('comecarNovo', {}))
+    assert b.salvo()['xp']['warrior'] == 0 and pedir(b)['eu']['xp'] == antes  # a coluna não desce
+    b.turma().historia()
+    assert pedir(b)['eu']['xp'] > antes
+    premios = sql('SELECT em, xp FROM premios WHERE conta = ? ORDER BY n', b.id)
+    assert len(premios) == 3 and all(em >= int(INICIO) and xp > 0 for em, xp in premios) and sum(x for _, x in premios) == pedir(b)['eu']['xp']
+    d = b.c.get('/api/conta/dados').json()
+    assert d['ranking']['xp'] == pedir(b)['eu']['xp'] and len(d['premios']) == 3 and d['atos']
+    assert a.post('ranking/sair', {}).status_code == 200
+    assert [x['apelido'] for x in pedir(a)['ranking']] == ['Joao'] and pedir(a)['eu'] == {'ligado': False, 'uf': None, 'xp': 120, 'posicao': None}
+    with contas.banco() as con:
+        con.execute('DELETE FROM contas WHERE id = ?', (b.id,))
+    assert [sql(f'SELECT count(*) FROM {t} WHERE conta = ?', b.id)[0][0] for t in ('salvos', 'atos', 'premios')] == [0, 0, 0] and pedir(a)['ranking'] == []
+    print('ranking: ok')
+
+
+def igual():
+    """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
+    atos.motor.desligar()
+    certo, semente = atos.COMANDO, 30  # semente em que os 1.000 atos passam por todos os tipos
+    atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
+    hora[0] = INICIO
+    atos.usos.clear()
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', str(semente), '1000', str(INICIO)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-2000:]
+    direto = json.loads(r.stdout)
+    feitos = [o['ato'] for o in direto['ops'] if o['ato'] != '_dia']
+    faltaram = set(atos_conhecidos()) - set(feitos)
+    a = Jogador('Lia')
+    lote = []
+
+    def manda():
+        if not lote:
+            return
+        passar(7)
+        r = a.manda(a.ops(*lote))
+        assert r.status_code == 200, (r.text, lote, a.n)
+        lote.clear()
+
+    for o in direto['ops']:
+        if o['ato'] == '_dia':
+            manda()
+            passar(86400)
+            continue
+        if o['ato'] == 'vencer' or len(lote) == 30:
+            manda()
+        anterior = lote[-1][0] if lote else None
+        if anterior in atos.SORTEIAM and not (anterior == 'talvezElite' and o['ato'] == 'fotografarLuta'):
+            manda()  # ato com sorteio fecha o lote
+        lote.append((o['ato'], o['dados']))
+        if len(lote) > 1 and lote[-2][0] == 'talvezElite':
+            manda()
+    manda()
+    servidor = a.salvo()
+    for d in (servidor, direto['salvo']):  # carregar o salvo põe os bandos vencidos em ordem: é o mesmo conjunto
+        d['bandos'] = {c: sorted(v) for c, v in d['bandos'].items()}
+    diferentes = [k for k in set(servidor) | set(direto['salvo']) if servidor.get(k) != direto['salvo'].get(k)]
+    assert not diferentes, {k: (direto['salvo'].get(k), servidor.get(k)) for k in diferentes}
+    assert a.n == len(feitos) >= 1000 and not faltaram, (a.n, faltaram)
+    atos.motor.desligar()
+    atos.COMANDO = certo
+    print(f'igual ao jogo: ok ({len(feitos)} atos de {len(set(feitos))} tipos, {feitos.count("vencer")} vitórias, etapa {servidor["etapa"]})')
+
+
+def atos_conhecidos():
+    r = subprocess.run([atos.NODE, '--input-type=module', '-e', 'console.log(JSON.stringify(Object.keys((await import(process.argv[1])).ATOS)))',
+                        (AQUI / 'regras.mjs').as_uri()], capture_output=True, text=True, check=True, timeout=30)
+    return json.loads(r.stdout)
+
+
+def sorteio():
+    """Nada do que foi sorteado se desfaz, nem se vê sem pagar."""
+    a = Jogador('Nina').turma()
+    luta = {'luta': SOLTA}
+    # ato com sorteio só no fim do lote: o palpite depois dele não desfaz nada, porque o lote nem chega a sortear
+    certo, chamadas = atos.motor.chamar, []
+    atos.motor.chamar = lambda p: chamadas.append(p) or certo(p)
+    for lote in ([('abrirBau', {'n': 0}), ('equipar', {'i': 0, 'id': 'espadao', 'r': 'raro'})], [('abrirBau', {'n': 0}), ('mover', {'mapa': None})],
+                 [('abrirBau', {'n': 0}), ('abrirBau', {'n': 1})], [('talvezElite', luta), ('mover', {'mapa': None})],
+                 [('talvezElite', luta), ('fotografarLuta', {'luta': HIST})], [('talvezElite', luta), ('fotografarLuta', luta), ('apagarLuta', {})],
+                 [('vencer', {'herois': []}), ('mover', {'mapa': None})], [('abrirBanca', {'cidade': 'vila'}), ('mover', {'mapa': None})],
+                 [('receber', {'cidade': 'vila'}), ('mover', {'mapa': None})]):
+        a.recusa('ordem', *lote)
+    atos.motor.chamar = certo
+    assert not chamadas and not a.salvo()['baus']
+
+    print('ato com sorteio no fim do lote: ok')
+
+
+def repetir():
+    """A gravação falha (ou o processo cai) depois de sortear: repetir dá o mesmo resultado."""
+    a = Jogador('Otto').turma()
+    certo, gravar, visto = atos.motor.chamar, atos.gravar, []
+
+    def guardar(pedido):
+        visto.append(certo(pedido))
+        return visto[-1]
+
+    def falha(*_):
+        raise atos.HTTPException(503, atos.OCUPADO)
+
+    atos.motor.chamar, atos.gravar = guardar, falha
+    lotes = [a.ops(('abrirBau', {'n': 0}))]
+    assert a.manda(lotes[0]).status_code == 503 and not a.salvo()['baus']
+    primeiro = visto[-1]['resultados'][0]['resultado']
+    atos.motor.desligar()
+    atos.gravar = gravar
+    r = a.manda(lotes[0])
+    assert r.status_code == 200 and r.json()['resultados'][0]['resultado'] == primeiro == visto[-1]['resultados'][0]['resultado'], (primeiro, r.text)
+    atos.motor.chamar = certo
+    for n in range(1, 8):  # e o mesmo vale para outros sorteios
+        lote = a.ops(('abrirBau', {'n': n}))
+        atos.motor.chamar, atos.gravar = guardar, falha
+        assert a.manda(lote).status_code in (503, 422)
+        atos.motor.chamar, atos.gravar = certo, gravar
+        r = a.manda(lote)
+        if r.status_code == 200:
+            assert r.json()['resultados'][0]['resultado'] == visto[-1]['resultados'][0]['resultado']
+    assert len(sql('SELECT semente FROM contas WHERE id = ?', a.id)[0][0]) == 64
+    assert 'semente' not in a.c.get('/api/conta/dados').text and sql('SELECT semente FROM contas WHERE id = ?', a.id)[0][0] not in a.c.get('/api/conta/dados').text
+
+    print('repetir depois de falha: ok')
+
+
+def elite():
+    """Um sorteio por região, que não se troca sem vencer."""
+    a = Jogador('Nilo').turma()
+
+    def pede(ref):
+        return a.faz(('talvezElite', {'luta': ref}))['resultados'][0]['resultado']
+
+    primeira, contagem = pede(SOLTA), a.salvo()['elites']
+    for _ in range(40):
+        assert pede(SOLTA) == primeira
+    outra = {'tipo': 'solta', 'n': 4}
+    for _ in range(10):  # trocar de luta não descarta o que saiu
+        assert ('elite' in pede(outra)) == ('elite' in primeira)
+        assert ('elite' in pede(SOLTA)) == ('elite' in primeira)
+    for largar in ('apagarLuta', 'fugir', 'perder') * 4:
+        herois = a.campo(SOLTA, sorteia=True)
+        a.faz((largar, {'herois': herois} if largar == 'fugir' else {}))
+        assert ('elite' in pede(SOLTA)) == ('elite' in primeira), largar
+    assert a.salvo()['elites'] == contagem
+    herois = a.campo(SOLTA, sorteia=True)
+    passar(5)
+    a.faz(('vencer', {'herois': herois}))
+    assert not json.loads(sql('SELECT aux FROM salvos WHERE conta = ?', a.id)[0][0])['sorteios']  # vencida a luta, a próxima sorteia
+
+    # o que se fez numa luta recomeçada não se soma
+    a.faz(('comecarNovo', {}))
+    p = Jogador('Pia')
+    assert p.post('salvo', {'salvo': {'versao': 5, 'liberados': ['warrior', 'mage', 'rogue', 'dwarf'], 'pocoes': {'pocao-vida': 1}}}).status_code == 200
+    p.campo(HIST)
+    p.faz(*[('gastarPocao', {'id': 'pocao-vida'}), ('retomarLuta', {})] * 20)
+    assert json.loads(sql('SELECT aux FROM salvos WHERE conta = ?', p.id)[0][0])['memoria']['feitos'] == {}
+
+    print('elite: ok')
+
+
+def lista():
+    """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '30', '1000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '30', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+                       capture_output=True, text=True, check=True, timeout=60)
+    medido = json.loads(r.stdout)
+    assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
+    assert set(medido['sorteiam']) == atos.SORTEIAM, (medido['sorteiam'], atos.SORTEIAM)
+    print('lista dos atos com sorteio: ok')
+
+
+def teto():
+    a = Jogador('Rui').turma()
+
+    def abrir():
+        return a.campo(SOLTA, sorteia=True)
+
+    ganhas, inicio = 0, hora[0]
+    atos.usos.clear()
+    while True:
+        herois = abrir()
+        passar(0.75)
+        lote = a.ops(('vencer', {'herois': herois}))
+        antes = a.estado()
+        r = a.manda(lote)
+        if r.status_code != 200:
+            break
+        ganhas += 1
+        atos.usos.clear()  # aqui se mede o teto de vitórias, não o de pedidos
+        assert ganhas < 100
+    cabem = 60 + (hora[0] - inicio) / 6
+    assert r.status_code == 429 and int(r.headers['retry-after']) >= 1 and 60 <= ganhas <= cabem, (ganhas, cabem, r.status_code, r.text)
+    assert a.estado() == antes and a.salvo()['luta']  # a luta segue aberta
+    atos.motor.desligar()
+    assert a.manda(lote).status_code == 429  # está no banco, não na memória
+    passar(int(r.headers['retry-after']))
+    assert a.manda(lote).status_code == 200  # o mesmo pedido entra
+    passar(3600)  # parado, a reserva volta até 60, e não passa disso
+    herois = abrir()
+    passar(1)
+    a.faz(('vencer', {'herois': herois}))
+    assert sql('SELECT vitorias_saldo FROM contas WHERE id = ?', a.id)[0][0] == 59
+    print(f'teto de vitórias: ok ({ganhas} seguidas)')
+
+
+PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, lista, teto, queda, conta, ranking, igual)}
+for nome in sys.argv[1:] or PARTES:
+    PARTES[nome]()
+atos.motor.desligar()

@@ -127,19 +127,19 @@ assert a.get('/api/conta').json() == DONA and a.get('/api/conta').headers['cache
 assert a.get('/api/salvo').json() == {'revisao': 0, 'de_revisao': 0, 'gravado_em': None, 'salvo': None, 'importacao_disponivel': True}
 r = post(a, 'salvo', {'revisao': 0, 'salvo': JOGO, 'importar': True})
 assert r.status_code == 200 and r.json()['revisao'] == 1 and r.json()['resumo'] == {'xp': 800, 'nivel': 5, 'brasas': 2}, r.text
-assert a.get('/api/salvo').json()['salvo'] == JOGO and a.get('/api/salvo').headers['content-type'] == 'application/json'
-r = post(a, 'salvo', {'revisao': 0, 'salvo': {**JOGO, 'brasas': 0}})
-assert r.status_code == 409 and r.json()['revisao'] == 1 and r.json()['resumo']['brasas'] == 2 and r.json()['gravado_em'] and a.get('/api/salvo').json()['salvo'] == JOGO
-assert post(a, 'salvo', {'revisao': 0, 'salvo': {**JOGO, 'brasas': 3}, 'forcar': True}).json()['revisao'] == 2
-antes = a.get('/api/salvo?anterior=true').json()
-assert antes['salvo'] == JOGO and antes['revisao'] == 2 and antes['de_revisao'] == 1
+guardado = a.get('/api/salvo').json()['salvo']
+assert a.get('/api/salvo').headers['content-type'] == 'application/json'
+assert guardado['xp']['warrior'] == 700 and guardado['brasas'] == 2 and guardado['bolsa'] == [] and 'apelido' not in guardado
+for extra in ({}, {'revisao': 1}, {'forcar': True}, {'importar': True}):
+    assert post(a, 'salvo', {'salvo': {**JOGO, 'brasas': 3}, **extra}).status_code == 403
+assert a.get('/api/salvo').json()['salvo'] == guardado
 print('criar, confirmar, entrar e salvar: ok')
 
 # uma conta não lê, grava nem apaga a de outra
 b = nova('bia@exemplo.com', 'Bia')
 assert b.get('/api/salvo').json()['salvo'] is None and b.get('/api/conta').json()['apelido'] == 'Bia'
 assert post(b, 'salvo', {'revisao': 0, 'salvo': {'versao': 5}, 'conta': 1, 'id': 1}).status_code == 200
-assert a.get('/api/salvo').json()['salvo']['brasas'] == 3
+assert a.get('/api/salvo').json()['salvo']['brasas'] == 2
 assert post(b, 'conta/apagar', {'senha': SENHA + 'x', 'id': 1}).status_code == 403
 
 # cookie ausente, adulterado, vencido e revogado
@@ -284,8 +284,10 @@ for ruim in (b'1e999', b'NaN', b'"\\ud800"', b'9' * 5000):
     assert post(a, 'salvo', content=b'{"revisao":2,"salvo":{"versao":5,"x":' + ruim + b'}}').status_code == 422, ruim[:10]
 for salvo in ([], 'x', {}, {'versao': '5'}, {'versao': True}):
     assert post(a, 'salvo', {'revisao': 2, 'salvo': salvo}).status_code == 422
-assert a.get('/api/salvo').json()['revisao'] == 2
-assert post(a, 'salvo', {'revisao': 2, 'salvo': {'versao': 5, 'xp': 'muito', 'brasas': 99}}).json()['resumo'] == {'xp': 0, 'nivel': 1, 'brasas': 0}
+assert a.get('/api/salvo').json()['revisao'] == 1
+z = nova('zed@exemplo.com', 'Zed')
+assert post(z, 'salvo', {'salvo': {'versao': 99}}).status_code == 422  # formato que o jogo não abre não gasta a importação
+assert post(z, 'salvo', {'salvo': {'versao': 5, 'xp': 'muito', 'brasas': 99}}).json()['resumo'] == {'xp': 0, 'nivel': 1, 'brasas': 0}
 print('tamanhos e formatos: ok')
 
 # duas criações do mesmo apelido e duas gravações com a mesma revisão, ao mesmo tempo
@@ -295,12 +297,12 @@ for i in range(5):
     with ThreadPoolExecutor(2) as p:
         r = list(p.map(lambda e: criar(cliente(), e, f'Gemeo{i}').status_code, ('g1@exemplo.com', 'g2@exemplo.com')))
     assert sorted(r) == [200, 409], r
-    rev = a.get('/api/salvo').json()['revisao']
+    par = nova(f'corrida{i}@exemplo.com', f'Corrida{i}')
     outro = cliente()
-    outro.cookies = a.cookies
+    outro.cookies = par.cookies
     with ThreadPoolExecutor(2) as p:
-        r = list(p.map(lambda c: post(c, 'salvo', {'revisao': rev, 'salvo': JOGO}).status_code, (a, outro)))
-    assert sorted(r) == [200, 409], r
+        r = list(p.map(lambda c: post(c, 'salvo', {'salvo': JOGO}).status_code, (par, outro)))
+    assert sorted(r) == [200, 403], r
 print('corridas: ok')
 
 # bloqueio por erros, igual para quem não existe, e liberação após 15 minutos
@@ -313,7 +315,7 @@ for email in ('bia@exemplo.com', 'ninguem@exemplo.com'):
 igual(entra('bia@exemplo.com', SENHA), entra('ninguem@exemplo.com', SENHA))
 r = entra(' BIA@exemplo.com', SENHA)
 assert r.status_code == 429 and 0 < int(r.headers['retry-after']) <= 900
-assert b.get('/api/salvo').status_code == 200 and post(b, 'salvo', {'revisao': 1, 'salvo': JOGO}).status_code == 200  # quem está dentro segue
+assert b.get('/api/salvo').status_code == 200 and post(b, 'salvo', {'salvo': JOGO}).status_code == 403  # quem está dentro segue: a rota responde, e já foi usada
 assert entra('ana@exemplo.com', SENHA).status_code == 200
 passar(890)
 assert entra('bia@exemplo.com', SENHA).status_code == 429
@@ -438,11 +440,11 @@ assert j.get('/api/salvo').json()['importacao_disponivel'] is False
 for extra in ({}, {'forcar': True}):
     r = post(j, 'salvo', {'revisao': 1, 'salvo': {'versao': 5, 'brasas': 6}, 'importar': True, **extra})
     assert r.status_code == 403, r.text
-assert post(j, 'salvo', {'revisao': 1, 'salvo': {'versao': 5}}).status_code == 200  # jogo novo: gravação comum
-assert post(j, 'salvo', {'revisao': 2, 'salvo': JOGO, 'importar': True, 'forcar': True}).status_code == 403
-assert j.get('/api/salvo').json()['revisao'] == 2 and j.get('/api/salvo').json()['salvo'] == {'versao': 5}
+r = post(j, 'jogo/atos', {'ops': [{'n': 1, 'id': 'a' * 16, 'ato': 'comecarNovo', 'dados': {}}]})  # jogo novo: é um ato
+assert r.status_code == 200, r.text
+assert j.get('/api/salvo').json()['revisao'] == 2 and j.get('/api/salvo').json()['salvo']['brasas'] == 0
 m = nova('mel@exemplo.com', 'Mel')
-assert post(m, 'salvo', {'revisao': 0, 'salvo': {'versao': 5}}).status_code == 200  # nasceu com jogo novo: a importação está gasta
+assert post(m, 'jogo/atos', {'ops': [{'n': 1, 'id': 'b' * 16, 'ato': 'comecarNovo', 'dados': {}}]}).status_code == 200  # começou a jogar: a importação está gasta
 assert m.get('/api/salvo').json()['importacao_disponivel'] is False
 assert post(m, 'salvo', {'revisao': 1, 'salvo': JOGO, 'importar': True}).status_code == 403
 print('importação: ok')
@@ -453,7 +455,8 @@ r = j.get('/api/conta/dados')
 d = r.json()
 assert r.headers['cache-control'] == 'no-store' and d['email'] == 'leo@exemplo.com' and d['apelido'] == 'Leo' and d['maior_de_13'] is True
 assert d['termos_versao'] == '2' and d['aceite_em'] and d['criada_em'] and d['importado_em'] and len(d['sessoes']) == 1
-assert d['salvo']['salvo'] == {'versao': 5} and d['salvo_anterior']['salvo'] == JOGO
+assert d['salvo']['salvo']['brasas'] == 0 and d['salvo_anterior']['salvo']['brasas'] == 2 and [x['ato'] for x in d['atos']] == ['comecarNovo']
+assert d['ranking'] == {'ligado': 0, 'uf': None, 'xp': 0, 'chegou_em': None} and d['premios'] == []
 assert not any(x in r.text for x in ('argon2', 'senha', 'chave', j.cookies['__Host-forja'], resumo_de(j.cookies['__Host-forja']), 'mel@exemplo.com'))
 print('meus dados: ok')
 

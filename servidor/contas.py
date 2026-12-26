@@ -5,6 +5,7 @@ nunca nome, idade nem IP, porque crianças jogam. O e-mail só aparece para o pr
 """
 import hashlib
 import json
+import math
 import logging
 import os
 import re
@@ -45,11 +46,6 @@ ERROS, JANELA, BLOQUEIO = 10, 900, 900
 POR_ENDERECO = 3  # e-mails de cada tipo por dia para o mesmo endereço
 TETO = {'criar': 100, 'senha': 60, 'apagar': 40}  # e-mails por dia: uma cota não gasta a da outra
 CORPO = 4096
-TAMANHO_SALVO = 256 * 1024
-FUNDO = 32  # níveis de aninhamento aceitos no salvo
-# cópia de XP_NIVEL (jogo/js/dados.js), só para a coluna de resumo
-XP_NIVEL = (0, 60, 130, 330, 600, 950, 1400, 1950, 2600, 3400, 4350, 5450, 6750, 8250, 9950, 11900, 14100, 16550, 19250, 22250,
-            25600, 29300, 33350, 37750, 42550, 47750, 53350, 59350, 65850, 72850)
 
 APELIDO = re.compile(r'[A-Za-z][A-Za-z0-9_-]{2,15}')
 RESERVADOS = ('admin', 'administrador', 'forja', 'aultimaforja', 'suporte', 'moderador', 'moderacao', 'mod', 'root', 'sistema', 'staff', 'equipe',
@@ -101,8 +97,35 @@ def abrir():
         CREATE TABLE IF NOT EXISTS envios (quem TEXT NOT NULL, tipo TEXT NOT NULL, em INTEGER NOT NULL, saiu INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS erros (quem TEXT NOT NULL, em INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS bloqueios (quem TEXT PRIMARY KEY, ate INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS atos (conta INTEGER NOT NULL REFERENCES contas ON DELETE CASCADE, n INTEGER NOT NULL, id TEXT NOT NULL,
+            ato TEXT NOT NULL, resultado TEXT NOT NULL, em INTEGER NOT NULL, PRIMARY KEY (conta, n));
+        CREATE TABLE IF NOT EXISTS premios (conta INTEGER NOT NULL REFERENCES contas ON DELETE CASCADE, n INTEGER NOT NULL, em INTEGER NOT NULL,
+            xp INTEGER NOT NULL, PRIMARY KEY (conta, n));
     """)
+    migrar(con)
     return con
+
+
+# colunas que entraram depois: (tabela, coluna, tipo). `n` é a última operação aceita; `aux`, o que as regras guardam fora do jogo salvo
+NOVAS = (('contas', 'xp_ranking', 'INTEGER NOT NULL DEFAULT 0'), ('contas', 'ranking_em', 'REAL'), ('contas', 'ranking_ligado', 'INTEGER NOT NULL DEFAULT 0'),
+         ('contas', 'uf', 'TEXT'), ('salvos', 'n', 'INTEGER NOT NULL DEFAULT 0'), ('salvos', 'aux', 'TEXT'), ('salvos', 'heroi', 'TEXT'),
+         ('contas', 'semente', 'TEXT'), ('contas', 'vitorias_saldo', 'REAL'), ('contas', 'vitorias_em', 'REAL'))
+
+
+def migrar(con):
+    def faltam():
+        # nome de tabela não vira parâmetro: os dois são fixos, escritos aqui
+        tem = {t: {c[1] for c in con.execute(f'PRAGMA table_info({t})')} for t in ('contas', 'salvos')}  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
+        return [x for x in NOVAS if x[1] not in tem[x[0]]]
+
+    if not faltam():
+        return
+    with con:
+        con.execute('BEGIN IMMEDIATE')  # dois pedidos ao mesmo tempo não acrescentam a mesma coluna
+        for tabela, coluna, tipo in faltam():
+            # seguro: tabela, coluna e tipo saem só da lista fixa NOVAS, acima; ALTER TABLE não aceita parâmetro
+            con.execute(f'ALTER TABLE {tabela} ADD COLUMN {coluna} {tipo}')  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
+        con.execute('CREATE INDEX IF NOT EXISTS contas_ranking ON contas (xp_ranking DESC, ranking_em) WHERE ranking_ligado = 1')
 
 
 @contextmanager
@@ -243,44 +266,6 @@ def conferir_termos(versao):
         raise HTTPException(422, 'Aceite os termos atuais')
 
 
-def medir(salvo):
-    """Colunas de resumo do salvo. O que vier fora do formato conta como zero."""
-    xp = salvo.get('xp')
-    cada = [x for x in (xp.values() if isinstance(xp, dict) and len(xp) <= 20 else ()) if type(x) is int and 0 <= x <= 10**7]
-    brasas = salvo.get('brasas')
-    return {'xp': sum(cada), 'nivel': sum(max(cada, default=0) >= x for x in XP_NIVEL), 'brasas': brasas if type(brasas) is int and 0 <= brasas <= 6 else 0}
-
-
-def fundo_demais(valor):
-    pilha = [(valor, 1)]
-    while pilha:
-        v, n = pilha.pop()
-        if n > FUNDO:
-            return True
-        pilha.extend((x, n + 1) for x in (v.values() if isinstance(v, dict) else v) if isinstance(x, (dict, list)))
-    return False
-
-
-def gravar_salvo(con, conta, salvo, dados, revisao, forcar, importar):
-    """O ÚNICO ponto que grava o progresso. A conferência do que mudou (prêmios calculados no servidor) entra aqui, dentro da transação.
-
-    A primeira gravação de uma conta é a importação do progresso do aparelho (mesmo que seja um jogo novo); `importar` depois dela é recusado.
-    Devolve (gravou, {revisao, gravado_em, resumo}); sem gravar, o resumo é o do que já está no servidor."""
-    if importar and con.execute('SELECT 1 FROM contas WHERE id = ? AND importado_em IS NOT NULL', (conta,)).fetchone():
-        raise HTTPException(403, 'A importação já foi usada')
-    atual = con.execute('SELECT revisao, gravado_em, xp, nivel, brasas FROM salvos WHERE conta = ?', (conta,)).fetchone()
-    tem = atual[0] if atual else 0
-    if revisao != tem and not forcar:
-        return False, {'revisao': tem, 'gravado_em': atual[1] if atual else None, 'resumo': dict(zip(('xp', 'nivel', 'brasas'), atual[2:])) if atual else None}
-    t, r = agora(), medir(salvo)
-    con.execute("""INSERT INTO salvos (conta, revisao, gravado_em, dados, xp, nivel, brasas) VALUES (?,?,?,?,?,?,?)
-        ON CONFLICT (conta) DO UPDATE SET antes_dados = dados, antes_revisao = revisao, antes_gravado_em = gravado_em,
-            revisao = excluded.revisao, gravado_em = excluded.gravado_em, dados = excluded.dados, xp = excluded.xp, nivel = excluded.nivel, brasas = excluded.brasas""",
-                (conta, tem + 1, t, dados, r['xp'], r['nivel'], r['brasas']))
-    con.execute('UPDATE contas SET importado_em = coalesce(importado_em, ?) WHERE id = ?', (t, conta))
-    return True, {'revisao': tem + 1, 'gravado_em': t, 'resumo': r}
-
-
 class SemGuardar:
     """`Cache-Control: no-store` em tudo o que for de conta, inclusive nos erros, sem tocar nas outras rotas."""
 
@@ -288,7 +273,7 @@ class SemGuardar:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope['type'] != 'http' or not scope['path'].startswith(('/api/conta', '/api/salvo')):
+        if scope['type'] != 'http' or not scope['path'].startswith(('/api/conta', '/api/salvo', '/api/jogo', '/api/ranking')):
             return await self.app(scope, receive, send)
 
         async def enviar_sem_guardar(m):
@@ -349,11 +334,45 @@ class Apagar(Corpo):
     senha: str = Field(min_length=1, max_length=128)
 
 
-class Salvo(Corpo):
-    revisao: int = Field(ge=0, le=10**12)
-    salvo: dict
-    forcar: bool = False
-    importar: bool = False
+def finito(texto):
+    """`1e999` (ou um inteiro que o Node leria como infinito) não é número: o pedido é recusado."""
+    numero = float(texto)
+    if not math.isfinite(numero):
+        raise ValueError
+    return numero
+
+
+def rota_post(app):
+    def post(caminho, modelo, limite=CORPO, logado=False):
+        """POST em JSON, só da própria origem, lido até o limite. O que veio nunca volta numa mensagem de erro."""
+        def registrar(fazer):
+            async def rota(req: Request, resposta: Response, depois: BackgroundTasks):
+                if req.headers.get('origin') != SITE:
+                    raise HTTPException(403, 'Origem não aceita')
+                if req.headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
+                    raise HTTPException(415, 'Envie JSON')
+                eu = await run_in_threadpool(dono, req, resposta) if logado else None  # antes de ler um corpo grande
+                corpo = bytearray()
+                async for pedaco in req.stream():  # para de ler assim que passa do limite
+                    corpo += pedaco
+                    if len(corpo) > limite:
+                        raise HTTPException(413, 'Envio grande demais')
+
+                def executar():
+                    try:
+                        pedido = modelo.model_validate(json.loads(bytes(corpo), parse_constant=lambda _: 1 / 0, parse_float=finito,
+                                                                  parse_int=lambda t: finito(t) and int(t) if len(t) > 300 else int(t)))
+                    except (ValueError, RecursionError, ZeroDivisionError, ValidationError):
+                        raise HTTPException(422, 'Pedido inválido') from None
+                    return fazer(pedido, req=req, resposta=resposta, depois=depois, eu=eu)
+
+                return await run_in_threadpool(executar)
+
+            app.add_api_route(caminho, rota, methods=['POST'])
+            return fazer
+        return registrar
+
+    return post
 
 
 def montar_contas(app, enviar, caixa_de, email_valido):
@@ -377,41 +396,14 @@ def montar_contas(app, enviar, caixa_de, email_valido):
                     (conta, conta, SESSOES))
         por_cookie(resposta, token)
 
-    def post(caminho, modelo, limite=CORPO, logado=False):
-        """POST em JSON, só da própria origem, lido até o limite. O que veio nunca volta numa mensagem de erro."""
-        def registrar(fazer):
-            async def rota(req: Request, resposta: Response, depois: BackgroundTasks):
-                if req.headers.get('origin') != SITE:
-                    raise HTTPException(403, 'Origem não aceita')
-                if req.headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
-                    raise HTTPException(415, 'Envie JSON')
-                eu = await run_in_threadpool(dono, req, resposta) if logado else None  # antes de ler um corpo grande
-                corpo = bytearray()
-                async for pedaco in req.stream():  # para de ler assim que passa do limite
-                    corpo += pedaco
-                    if len(corpo) > limite:
-                        raise HTTPException(413, 'Envio grande demais')
-
-                def executar():
-                    try:
-                        pedido = modelo.model_validate(json.loads(bytes(corpo), parse_constant=lambda _: 1 / 0))
-                    except (ValueError, RecursionError, ZeroDivisionError, ValidationError):
-                        raise HTTPException(422, 'Pedido inválido') from None
-                    return fazer(pedido, req=req, resposta=resposta, depois=depois, eu=eu)
-
-                return await run_in_threadpool(executar)
-
-            app.add_api_route(caminho, rota, methods=['POST'])
-            return fazer
-        return registrar
-
+    post = rota_post(app)
     app.add_middleware(SemGuardar)
 
     @post('/api/conta/criar', Criar)
     def criar(p, depois, **_):
         conferir_termos(p.termos)
         if not p.maior_de_13:
-            raise HTTPException(422, 'A conta é só para maiores de 13 anos')
+            raise HTTPException(422, 'A conta é só para quem tem 13 anos ou mais')
         envio_ligado()
         email, apelido = endereco(p.email), p.apelido
         if not apelido_permitido(apelido):
@@ -603,6 +595,9 @@ def montar_contas(app, enviar, caixa_de, email_valido):
             con.execute('BEGIN')  # as três consultas veem o mesmo momento
             conta = con.execute('SELECT email, apelido, criada_em, termos_versao, aceite_em, maior_de_13, importado_em FROM contas WHERE id = ?',
                                 (eu['id'],)).fetchone()
+            ranking = con.execute('SELECT ranking_ligado, uf, xp_ranking, ranking_em FROM contas WHERE id = ?', (eu['id'],)).fetchone()
+            premios = con.execute('SELECT n, em, xp FROM premios WHERE conta = ? ORDER BY n', (eu['id'],)).fetchall()
+            feitos = con.execute('SELECT n, ato, em FROM atos WHERE conta = ? ORDER BY n', (eu['id'],)).fetchall()
             salvo = con.execute("""SELECT revisao, gravado_em, dados, antes_revisao, antes_gravado_em, antes_dados, xp, nivel, brasas
                 FROM salvos WHERE conta = ?""", (eu['id'],)).fetchone()
             sessoes = con.execute('SELECT usada_em, vence_em FROM sessoes WHERE conta = ? ORDER BY rowid', (eu['id'],)).fetchall()
@@ -611,6 +606,9 @@ def montar_contas(app, enviar, caixa_de, email_valido):
         um = lambda r, em, dados: {'revisao': r, 'gravado_em': em, 'salvo': json.loads(dados)} if dados else None
         return {**dict(zip(('email', 'apelido', 'criada_em', 'termos_versao', 'aceite_em', 'maior_de_13', 'importado_em'), conta)),
                 'maior_de_13': bool(conta[5]),
+                'ranking': dict(zip(('ligado', 'uf', 'xp', 'chegou_em'), ranking)),
+                'premios': [dict(zip(('n', 'em', 'xp'), x)) for x in premios],
+                'atos': [dict(zip(('n', 'ato', 'em'), x)) for x in feitos],
                 'sessoes': [dict(zip(('usada_em', 'vence_em'), s)) for s in sessoes],
                 'salvo': um(*salvo[:3]) if salvo else None,
                 'salvo_anterior': um(*salvo[3:6]) if salvo else None,
@@ -626,21 +624,3 @@ def montar_contas(app, enviar, caixa_de, email_valido):
         revisao, em, dados = (linha[3:] if anterior else linha[:3]) if linha else (0, None, None)
         return {'revisao': linha[0] if linha else 0, 'de_revisao': revisao, 'gravado_em': em, 'salvo': json.loads(dados) if dados else None,
                 'importacao_disponivel': disponivel}
-
-    @post('/api/salvo', Salvo, limite=TAMANHO_SALVO + 1024, logado=True)
-    def salvar(p, eu, **_):
-        if fundo_demais(p.salvo) or type(p.salvo.get('versao')) is not int:
-            raise HTTPException(422, 'Jogo salvo inválido')
-        try:
-            dados = json.dumps(p.salvo, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
-            tamanho = len(dados.encode())
-        except (ValueError, RecursionError):
-            raise HTTPException(422, 'Jogo salvo inválido') from None
-        if tamanho > TAMANHO_SALVO:
-            raise HTTPException(413, 'Envio grande demais')
-        try:
-            with banco() as con:
-                gravou, info = gravar_salvo(con, eu['id'], p.salvo, dados, p.revisao, p.forcar, p.importar)
-        except sqlite3.IntegrityError:  # a conta foi apagada no meio do caminho
-            raise HTTPException(401, 'Entre na sua conta') from None
-        return info if gravou else JSONResponse({'detail': 'Há um progresso mais novo no servidor', **info}, 409)

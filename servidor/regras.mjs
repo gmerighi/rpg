@@ -1,0 +1,436 @@
+// As regras do jogo no servidor: o próprio jogo/js/progresso.js, num processo Node chamado por atos.py. Uma linha JSON entra, uma sai.
+// Não guarda nada entre um pedido e outro: o jogo salvo e o auxiliar da conta vêm no pedido e voltam na resposta, e por isso ele pode cair e subir.
+// O pedido diz o que o jogador fez, nunca quanto ganhou: cada ato tem os campos dele, e campo a mais é recusado.
+import { createHmac, randomInt } from 'node:crypto';
+import { createInterface } from 'node:readline';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// A pasta do jogo: a do repositório ou, na VPS, a cópia em FORJA_JOGO. A cópia leva estes arquivos e um package.json com {"type": "module"},
+// sem o qual o Node 20 não os carrega como módulo. testar_atos.py monta uma cópia assim e confere a lista.
+export const ARQUIVOS = ['js/cidades.js', 'js/dados.js', 'js/elites.js', 'js/falas.js', 'js/itens.js', 'js/missoes.js', 'js/progresso.js', 'js/runas.js',
+  'js/sorte.js', 'dados/mapa.json'];
+const PASTA = resolve(process.env.FORJA_JOGO || fileURLToPath(new URL('../jogo/', import.meta.url)));
+const faltam = ARQUIVOS.filter((a) => !existsSync(resolve(PASTA, a)));
+if (faltam.length) {
+  process.stderr.write(`regras.mjs: a pasta do jogo (FORJA_JOGO) está incompleta ou não existe: ${PASTA}. Faltam: ${faltam.join(', ')}\n`);
+  process.exit(1);
+}
+const JOGO = `${pathToFileURL(PASTA).href}/`;
+
+const guardado = new Map(); // o localStorage do jogo, esvaziado a cada pedido
+Object.defineProperty(globalThis, 'localStorage', { configurable: true,
+  value: { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, String(v)), removeItem: (k) => guardado.delete(k) } });
+// O relógio é o do pedido: a torre rende pelo dia do servidor.
+const DataReal = Date;
+let relogio = DataReal.now();
+globalThis.Date = class extends DataReal {
+  constructor(...a) { if (a.length) super(...a); else super(relogio); }
+  static now() { return relogio; }
+};
+
+const modulo = (m) => import(`${JOGO}js/${m}.js`);
+const P = await modulo('progresso');
+const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, CHEFES, REGIOES, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
+  atributos, lutaSolta, apoiosDe, nivelDe } = await modulo('dados');
+const { ITENS, POCAO, LUGARES_EM_USO } = await modulo('itens');
+const { RUNAS } = await modulo('runas');
+const { CIDADES, LOJAS, lojaAberta } = await modulo('cidades');
+const { LISTA, cidadeDaLista } = await modulo('missoes');
+const { REVELAM } = await modulo('falas');
+const { trocarSorte } = await modulo('sorte');
+const { lutaComElite, regiaoDe } = await modulo('elites');
+const mapa = JSON.parse(readFileSync(resolve(PASTA, 'dados/mapa.json'), 'utf8'));
+
+// Duração mínima, em segundos, entre abrir a luta e vencê-la, no relógio do servidor. A conta, pelas animações (turnos.js e combate.js):
+// 500 ms até a primeira vez + um golpe à distância (430 de quadros + 520 do acerto + 80) + 180 do fim = 1,7 s de jogo, 0,85 s em 2x;
+// a emboscada espera 1100 no lugar de 500 = 1,15 s; chefe e torre pedem várias ações. Arredondado para baixo, para não barrar quem joga.
+export const DURACAO = { historia: 0.7, solta: 0.7, emboscada: 1, bando: 0.7, chefe: 3, torre: 3 };
+// Teto, por luta, do que só o aparelho conta e serve às missões.
+const TETO_FEITOS = { nucleo: 30, aparos: 40, saltos: 10, quebrados: 12 };
+const INVOCADOS = 8; // monstros que um chefe chama e que, derrubados, deixam moedas
+const MARCAS = { intro: 0, itemContado: ETAPAS.findIndex((e) => e.item), ...Object.fromEntries(P.FINS.map((f) => [f.marca, f.etapa])) };
+
+class Recusado extends Error {
+  constructor(motivo) { super(motivo); this.motivo = motivo; }
+}
+const exigir = (certo, motivo = 'regra') => { if (!certo) throw new Recusado(motivo); return certo; };
+
+// ---- o formato de cada ato: só estes campos, com estes valores ----
+const inteiro = (min, max) => (v) => Number.isInteger(v) && v >= min && v <= max;
+const um = (lista) => (v) => lista.includes(v);
+const de = (objeto) => (v) => typeof v === 'string' && Object.hasOwn(objeto, v);
+const objeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const talvez = (ok) => (v) => v === undefined || ok(v);
+const posicao = (v) => Array.isArray(v) && v.length === 2 && inteiro(0, mapa.largura)(v[0]) && inteiro(0, mapa.altura)(v[1]);
+const ponto = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n) && Math.abs(n) <= 10000);
+function campos(dados, forma) {
+  exigir(objeto(dados) && Object.keys(dados).every((k) => Object.hasOwn(forma, k)) && Object.entries(forma).every(([k, ok]) => ok(dados[k])), 'campos');
+  return dados;
+}
+const classe = um(CLASSES), qualCidade = de(CIDADES), naBolsa = { i: inteiro(0, 999), id: de(ITENS), r: (v) => typeof v === 'string' };
+
+// ---- onde se está: o mesmo que o mapa e as cidades deixam fazer ----
+function contem(pontos, x, y) {
+  let dentro = false;
+  for (let i = 0, j = pontos.length - 1; i < pontos.length; j = i++) {
+    const [a, b] = pontos[i], [c, d] = pontos[j];
+    if ((b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a) dentro = !dentro;
+  }
+  return dentro;
+}
+const aberta = (r) => !!r && r.aberta && (!r.etapa || (P.jogo.etapa >= r.etapa && !(P.jogo.torre === 'de-pe' && r.etapa >= ETAPA_RUINAS)));
+const regiaoEm = (x, y) => mapa.regioes.find((r) => aberta(r) && contem(r.terra, x, y));
+const cidadeAberta = (c) => P.turmaCompleta() && aberta(mapa.regioes.find((r) => r.id === c));
+// Há uma loja destes tipos ao alcance? Com a cidade tomada, só o descanso atende.
+function loja(tipos, cidade = null) {
+  exigir(Object.entries(LOJAS).some(([quem, l]) => tipos.includes(l.tipo) && (!cidade || l.cidade === cidade) && cidadeAberta(l.cidade)
+    && lojaAberta(quem, P.jogo.brasas) && (l.tipo === 'descanso' || !P.bandosEm(l.cidade).length)), 'lugar');
+}
+const listaAberta = (cidade) => exigir(Object.values(LOJAS).some((l) => l.cidade === cidade && l.missoes) && cidadeAberta(cidade) && !P.bandosEm(cidade).length, 'lugar');
+const doBolso = (lista, { i, id, r }) => { const item = lista[i]; exigir(item && item.id === id && item.r === r, 'item'); return item; };
+const chaveDaBanca = (c) => (c === 'vila' ? 'banca' : `banca${c[0].toUpperCase()}${c.slice(1)}`);
+
+// ---- lutas: o aparelho diz qual é, o servidor monta com as tabelas do jogo ----
+const FORMA_DA_LUTA = {
+  historia: {}, torre: {}, solta: { n: inteiro(0, 99) },
+  emboscada: { regiao: talvez((v) => typeof v === 'string'), monstros: talvez((v) => Array.isArray(v) && v.length <= 8) },
+  bando: { cidade: qualCidade, n: inteiro(0, 99), onde: talvez(ponto) },
+};
+function referencia(ref) {
+  exigir(objeto(ref) && de(FORMA_DA_LUTA)(ref.tipo), 'campos');
+  campos(ref, { tipo: () => true, ...FORMA_DA_LUTA[ref.tipo] });
+  return ref;
+}
+// O que identifica a luta, para conferir o sorteio do elite e a retomada.
+const chaveDaLuta = (r) => JSON.stringify([r.tipo, r.n ?? null, r.cidade ?? null, r.regiao ?? null, r.monstros ?? null]);
+const mesmaLuta = (f, r) => !!f && (f.tipo === r.tipo || (f.tipo === 'chefe' && r.tipo === 'historia')) && (f.n ?? null) === (r.n ?? null) && (f.cidade ?? null) === (r.cidade ?? null);
+
+function montar(ref) {
+  const j = P.jogo;
+  exigir(P.turmaCompleta(), 'etapa');
+  if (ref.tipo === 'historia') {
+    exigir(j.etapa < ETAPA_FIM && !(j.torre === 'de-pe' && j.etapa >= ETAPA_RUINAS), 'etapa');
+    return { tipo: ETAPAS[j.etapa].chefe ? 'chefe' : 'historia', etapa: j.etapa, foto: null };
+  }
+  if (ref.tipo === 'torre') {
+    exigir(j.etapa >= ETAPA_FLORESTA && ['de-pe', 'aberta'].includes(j.torre), 'etapa');
+    return { tipo: 'torre', foto: null, torre: true };
+  }
+  if (ref.tipo === 'bando') {
+    exigir(cidadeAberta(ref.cidade) && P.bandosEm(ref.cidade).some((b) => b.i === ref.n), 'monstro');
+    const { grupo } = CIDADES[ref.cidade].bandos[ref.n], bando = { cidade: ref.cidade, n: ref.n };
+    return { tipo: 'bando', n: ref.n, cidade: ref.cidade, luta: { ...lutaSolta(grupo, ref.cidade), bando }, foto: { n: ref.n, cidade: ref.cidade, onde: ref.onde } };
+  }
+  if (ref.tipo === 'solta') {
+    const s = exigir(mapa.slimes[ref.n], 'monstro'), r = exigir(regiaoEm(...s.em), 'etapa');
+    return { tipo: 'solta', n: ref.n, luta: lutaSolta(s.grupo, r.id), foto: { n: ref.n } };
+  }
+  const r = exigir(mapa.regioes.find((x) => x.id === ref.regiao && aberta(x)), 'etapa');
+  exigir(j.etapa || Object.keys(j.abates).length, 'etapa');
+  const { monstros } = REGIOES[EMBOSCADA.regiao[r.id] ?? 0], max = EMBOSCADA.max - (P.mediaEmCampo() < EMBOSCADA.cheio);
+  exigir(Array.isArray(ref.monstros) && ref.monstros.length >= EMBOSCADA.min && ref.monstros.length <= max && ref.monstros.every(um(monstros)), 'monstro');
+  return { tipo: 'emboscada', luta: { ...lutaSolta([...ref.monstros], r.id), emboscada: true }, foto: { emboscada: true } };
+}
+const solto = (f) => ['solta', 'emboscada', 'bando'].includes(f.tipo);
+const tabela = (f) => (f.luta ? f.luta : f.tipo === 'torre' ? CHEFES['torre-arco'] : f.tipo === 'chefe' ? ETAPAS[f.etapa].chefe : ETAPAS[f.etapa].luta);
+const monstrosDe = (f) => tabela(f).inimigos ?? [tabela(f).tex];
+const emLuta = (aux) => exigir(P.jogo.luta && aux.luta, 'sem_luta');
+
+// Como os heróis terminaram a luta: os que entraram nela, sem passar do máximo que tinham.
+function herois(lista, f) {
+  exigir(Array.isArray(lista) && lista.length === f.campo.length, 'herois');
+  const conhecidas = new Set(f.campo.flatMap((c) => apoiosDe(c, P.nivelDoHeroi(c)).map((a) => a.id)));
+  return f.campo.map((cls) => {
+    const u = exigir(lista.find((x) => x?.cls === cls), 'herois'), max = f.max[cls];
+    campos(u, { cls: classe, vivo: (v) => typeof v === 'boolean', vida: inteiro(0, max.vida), mp: inteiro(0, max.mp), efeitos: talvez(objeto) });
+    exigir(!u.vivo || u.vida > 0, 'vida');
+    const efeitos = u.efeitos ?? {};
+    for (const [id, turnos] of Object.entries(efeitos)) {
+      exigir(de(MAGIAS)(id) && inteiro(1, MAGIAS[id].turnos ?? 0)(turnos), 'efeito');
+      exigir(!DURAM.includes(id) || conhecidas.has(id) || P.jogo.efeitos[cls]?.[id] >= turnos, 'efeito');
+    }
+    return { cls, vivo: u.vivo, vida: u.vida, mp: u.mp, max: max.vida, efeitos };
+  });
+}
+function contarFeitos(feitos, f) {
+  if (feitos === undefined) return;
+  campos(feitos, Object.fromEntries(Object.entries(TETO_FEITOS).map(([k, teto]) => [k, talvez(inteiro(0, teto))])));
+  const monstros = monstrosDe(f).map((t) => INIMIGOS[t]), invoca = tabela(f).golpes?.chamar ? INVOCADOS : 0;
+  exigir(!feitos.nucleo || monstros.some((m) => !m.corpo), 'feitos');
+  exigir(!feitos.saltos || monstros.some((m) => m.golpes?.includes('salto')), 'feitos');
+  exigir(!feitos.quebrados || feitos.quebrados <= monstros.filter((m) => m.osso).length + invoca, 'feitos');
+  for (const [que, n] of Object.entries(feitos)) for (let k = 0; k < n; k++) P.marcar(que);
+}
+
+// O sorteio do elite do jogo, guardando o número que escolhe qual monstro, para aplicar a mesma sorte a outra luta.
+function sortearDe(base, chave) {
+  const acaso = P.sorteio.elite, vistos = [];
+  P.sorteio.elite = () => vistos[vistos.push(acaso()) - 1];
+  try {
+    const luta = P.talvezElite(base);
+    return { chave, luta, surge: !!luta.elite, qual: vistos[1] ?? 0 };
+  } finally {
+    P.sorteio.elite = acaso;
+  }
+}
+
+// ---- os atos, em lista fixa: `(dados, aux, ctx) => resultado` ----
+function ferreiro(cls) {
+  loja(['armas', 'melhorar']);
+  exigir(P.jogo.liberados.includes(cls), 'heroi');
+}
+export const ATOS = {
+  talvezElite(d, aux) {
+    const ref = referencia(campos(d, { luta: objeto }).luta);
+    exigir(['solta', 'emboscada'].includes(ref.tipo), 'campos');
+    if (P.jogo.luta) { exigir(mesmaLuta(aux.luta, ref), 'sem_luta'); return aux.luta.luta; } // recomeço de luta fica como estava
+    const base = montar(ref).luta, regiao = regiaoDe(base.inimigos), chave = chaveDaLuta(ref);
+    // Um sorteio por região, que vale até uma vitória solta nela: chamar de novo, trocar de luta, fugir, perder ou largar não sorteia outro.
+    const guardado = ((aux.sorteios ??= {})[regiao] ??= sortearDe(base, chave));
+    if (guardado.chave !== chave) { // outra luta da região: a mesma sorte, nos monstros dela
+      guardado.chave = chave;
+      guardado.luta = guardado.surge ? lutaComElite(base, () => guardado.qual) : base;
+    }
+    return guardado.luta;
+  },
+  fotografarLuta(d, aux, ctx) {
+    const ref = referencia(campos(d, { luta: objeto }).luta);
+    let f;
+    if (P.jogo.luta) { // jogo fechado no meio: a mesma luta, com o elite que já tinha
+      exigir(mesmaLuta(aux.luta, ref), 'sem_luta');
+      f = aux.luta;
+    } else {
+      f = montar(ref);
+      if (f.tipo === 'solta' || f.tipo === 'emboscada') {
+        const guardado = aux.sorteios?.[regiaoDe(f.luta.inimigos)];
+        exigir(guardado?.chave === chaveDaLuta(ref), 'sem_sorteio');
+        f.luta = guardado.luta;
+      }
+    }
+    const solta = f.luta ? { ...f.foto, grupo: [...f.luta.inimigos] } : null;
+    if (solta && solta.onde === undefined) delete solta.onde;
+    P.fotografarLuta(solta, f.torre);
+    const campo = P.emCampo({ historia: !solta, chefe: f.tipo === 'chefe' || f.tipo === 'torre' });
+    const max = Object.fromEntries(campo.map((c) => { const { vida, mp } = atributos(c, P.nivelDoHeroi(c), P.jogo.veste[c]); return [c, { vida, mp }]; }));
+    Object.assign(aux, { luta: { ...f, campo, max, aberta_em: ctx.agora, levado: 0, devolvido: 0 }, derrota: null });
+    return { campo };
+  },
+  retomarLuta(d, aux) {
+    campos(d, {});
+    exigir(P.retomarLuta());
+    P.reporMemoria({ ...P.lerMemoria(), feitos: {} }); // a luta recomeça: o que foi feito nela também
+    if (aux.luta) Object.assign(aux.luta, { levado: 0, devolvido: 0 });
+  },
+  apagarLuta(d, aux) {
+    campos(d, {});
+    P.apagarLuta();
+    aux.luta = null;
+  },
+  gastarVela(d, aux) {
+    campos(d, {});
+    emLuta(aux);
+    exigir(monstrosDe(aux.luta).some((t) => INIMIGOS[t].osso) && P.gastarVela());
+  },
+  gastarPocao(d, aux) {
+    campos(d, { id: de(POCAO) });
+    emLuta(aux);
+    exigir(P.gastarPocao(d.id));
+  },
+  furtar(d, aux) {
+    campos(d, {});
+    emLuta(aux);
+    const f = aux.luta, ladroes = monstrosDe(f).filter((t) => INIMIGOS[t].golpes?.includes('roubo')).length;
+    exigir(f.levado - f.devolvido < ladroes * GOLPES.roubo.moedas, 'monstro');
+    const n = P.furtar(GOLPES.roubo.moedas);
+    f.levado += n;
+    return n;
+  },
+  recuperar(d, aux) {
+    emLuta(aux);
+    campos(d, { n: inteiro(1, aux.luta.levado - aux.luta.devolvido) }); // só volta o que foi levado nesta luta
+    P.recuperar(d.n);
+    aux.luta.devolvido += d.n;
+  },
+  vencer(d, aux, ctx) {
+    emLuta(aux);
+    const f = aux.luta, cfg = tabela(f), chefe = f.tipo === 'chefe';
+    const invoca = chefe ? (cfg.reforco ? cfg.reforco.em.length : cfg.golpes.chamar ? INVOCADOS : 0) : 0;
+    campos(d, { herois: Array.isArray, feitos: talvez(objeto), ...(chefe && { invocados: talvez(inteiro(0, invoca)) }) });
+    ctx.lutado += DURACAO[f.tipo];
+    exigir(ctx.agora - f.aberta_em >= DURACAO[f.tipo] && ctx.lutado <= ctx.agora - (aux.vencida_em ?? 0), 'rapido');
+    if (f.etapa !== undefined) exigir(P.jogo.etapa === f.etapa, 'etapa');
+    if (f.tipo === 'torre') exigir(['de-pe', 'aberta'].includes(P.jogo.torre), 'etapa');
+    const fim = herois(d.herois, f);
+    contarFeitos(d.feitos, f);
+    // no chefe as moedas não vêm da luta: ele e os que chamou (tatico.js)
+    const derrotados = f.tipo === 'torre' ? [cfg.tex] : chefe ? [cfg.tex, ...Array(d.invocados ?? 0).fill((cfg.reforco ?? cfg.golpes.chamar)?.tex)] : undefined;
+    const ganho = P.vencer(cfg, { herois: fim, derrotados });
+    if (f.tipo === 'solta' || f.tipo === 'emboscada') delete aux.sorteios?.[regiaoDe(f.luta.inimigos)]; // a próxima luta da região sorteia de novo
+    aux.luta = null;
+    return ganho;
+  },
+  perder(d, aux) {
+    campos(d, {});
+    emLuta(aux);
+    // só a luta da história se repete ("Tentar de novo"), com a vida e o MP que o servidor viu antes dela
+    aux.derrota = solto(aux.luta) ? null : { vida: { ...P.jogo.luta.vida }, mp: { ...P.jogo.luta.mp } };
+    P.perder(aux.luta.campo);
+    aux.luta = null;
+  },
+  repetirLuta(d, aux) {
+    campos(d, { mapa: (v) => v === null || posicao(v) });
+    exigir(aux.derrota, 'sem_luta');
+    P.repetirLuta(aux.derrota, d.mapa);
+    aux.derrota = null;
+  },
+  fugir(d, aux) {
+    campos(d, { herois: Array.isArray });
+    emLuta(aux);
+    exigir(solto(aux.luta));
+    P.fugir(herois(d.herois, aux.luta));
+    aux.luta = null;
+  },
+  passarNoMapa(d) { campos(d, { ms: inteiro(1, 60000) }); return P.passarNoMapa(d.ms); },
+  mover(d) { campos(d, { mapa: (v) => v === null || posicao(v) }); P.jogo.mapa = d.mapa && [...d.mapa]; P.salvar(); },
+  contar(d) {
+    campos(d, { marca: de(MARCAS) });
+    exigir(P.jogo.etapa >= MARCAS[d.marca], 'etapa');
+    P.jogo[d.marca] = true;
+    P.salvar();
+  },
+  abrirBau(d) {
+    campos(d, { n: inteiro(0, mapa.baus.length - 1) });
+    const b = mapa.baus[d.n];
+    exigir(P.turmaCompleta() && regiaoEm(...b.em), 'lugar');
+    return exigir(P.abrirBau(d.n, b.tipo));
+  },
+  ouvir(d) { campos(d, { nome: de(REVELAM) }); exigir(P.aOuvir(d.nome)); P.ouvir(d.nome); },
+  liberar(d) {
+    campos(d, { cls: um(TURMA) }); // quem chega depois entra por missão, em `tratar`
+    exigir(!P.jogo.liberados.includes(d.cls));
+    return P.liberar(d.cls);
+  },
+  alternarNoGrupo(d) { campos(d, { cls: classe }); exigir(P.alternarNoGrupo(d.cls)); },
+  erguerTorre(d) { campos(d, {}); exigir(P.jogo.etapa >= ETAPA_FLORESTA && P.erguerTorre()); },
+  recolherTorre(d) { campos(d, {}); return exigir(P.recolherTorre()); },
+  quadro(d) { campos(d, { cidade: qualCidade }); listaAberta(d.cidade); return P.quadro(d.cidade); },
+  aceitar(d) { campos(d, { id: de(LISTA) }); listaAberta(cidadeDaLista(d.id)); exigir(P.aceitar(d.id)); },
+  desistir(d) { campos(d, { cidade: qualCidade }); listaAberta(d.cidade); exigir(P.desistir(d.cidade)); },
+  receber(d) { campos(d, { cidade: qualCidade }); listaAberta(d.cidade); exigir(P.receber(d.cidade)); return P.listaDe(d.cidade).quadro; },
+  tratar(d) {
+    campos(d, { quem: (v) => typeof v === 'string', id: (v) => typeof v === 'string', tipo: um(['pede', 'passo', 'entrega']) });
+    const cidade = Object.keys(CIDADES).find((c) => Object.hasOwn(CIDADES[c].moradores, d.quem) || CIDADES[c].chega?.quem === d.quem);
+    exigir(cidade && cidadeAberta(cidade), 'lugar');
+    const m = P.missaoCom(d.quem); // o que este morador tem a tratar agora: nada além disso se entrega
+    exigir(m && m.id === d.id && m.tipo === d.tipo);
+    return P.tratar(m);
+  },
+  comprarPocao(d) { campos(d, { id: de(POCAO) }); loja(['pocoes']); exigir(P.comprarPocao(d.id)); },
+  abrirBanca(d) { campos(d, { cidade: qualCidade }); loja(['banca'], d.cidade); return P.abrirBanca(d.cidade); },
+  comprarPeca(d) {
+    campos(d, { cidade: qualCidade, ...naBolsa });
+    loja(['banca'], d.cidade);
+    exigir(P.comprarPeca(doBolso(P.jogo[chaveDaBanca(d.cidade)].itens, d), d.cidade));
+  },
+  comprarArma(d) {
+    campos(d, { id: de(ITENS) });
+    loja(['armas']);
+    exigir(P.jogo.liberados.includes(ITENS[d.id].de) && P.comprarArma(d.id));
+  },
+  acenderVela(d) { campos(d, {}); loja(['vela']); exigir(P.acenderVela()); },
+  vender(d) { campos(d, naBolsa); loja(['banca']); exigir(P.vender(doBolso(P.jogo.bolsa, d))); },
+  melhorar(d) { campos(d, { cls: classe }); ferreiro(d.cls); exigir(P.melhorar(d.cls)); },
+  encaixar(d) { campos(d, { cls: classe, runa: de(RUNAS) }); ferreiro(d.cls); exigir(P.encaixar(d.cls, d.runa)); },
+  tirarRuna(d) { campos(d, { cls: classe, pos: inteiro(0, 2) }); ferreiro(d.cls); exigir(P.tirarRuna(d.cls, d.pos)); },
+  abrirEncaixe(d) { campos(d, { cls: classe }); ferreiro(d.cls); exigir(P.abrirEncaixe(d.cls)); },
+  descansar(d) { campos(d, {}); loja(['descanso']); exigir(P.descansar()); },
+  comprarLugar(d) { campos(d, {}); loja(['pocoes'], 'vila'); exigir(P.comprarLugar()); }, // quem vende é a maga
+  equipar(d) {
+    campos(d, { ...naBolsa, mao: talvez(um(['apoio'])) });
+    exigir(P.equipar(doBolso(P.jogo.bolsa, d), d.mao));
+  },
+  desequipar(d) { campos(d, { cls: classe, lugar: um(LUGARES_EM_USO) }); exigir(P.desequipar(d.cls, d.lugar)); },
+  usarPocao(d) { campos(d, { cls: classe, id: de(POCAO) }); exigir(P.jogo.liberados.includes(d.cls) && P.usarPocao(d.cls, d.id)); },
+  mudarDificuldade(d) { campos(d, { dificuldade: de(DIFICULDADES) }); P.mudarDificuldade(d.dificuldade); },
+  comecarNovo(d, aux) {
+    campos(d, {});
+    P.comecarNovo();
+    Object.assign(aux, { luta: null, sorteios: {}, derrota: null });
+  },
+};
+// As funções de progresso.js que não são ato: só leem, ou o servidor as usa por dentro. Função nova entra numa das duas listas (testar_atos.py).
+export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
+  'nivelDoHeroi', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
+  'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'hoje', 'rendeTorre', 'emboscar', 'listaDe', 'missaoCom', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria'];
+// Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
+const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
+  'mover', 'mudarDificuldade', 'comecarNovo'];
+const PREMIO = ['vencer', 'receber', 'tratar', 'recolherTorre']; // os que dão experiência
+
+// ---- um pedido ----
+const somaXp = () => CLASSES.reduce((n, c) => n + P.jogo.xp[c], 0);
+function resumo() {
+  const heroi = CLASSES.reduce((a, b) => (P.jogo.xp[b] > P.jogo.xp[a] ? b : a));
+  const { brasas, moedas, etapa } = P.jogo;
+  return { xp: somaXp(), nivel: nivelDe(P.jogo.xp[heroi]), heroi, brasas, moedas, etapa };
+}
+// O jogo salvo passa sempre pela conferência do jogo, que também converte o de versão antiga. Sem salvo, é um jogo novo.
+function carregar(salvo) {
+  const d = exigir(P.lerArquivo(JSON.stringify(salvo ?? { versao: 5 })), 'salvo');
+  guardado.clear();
+  P.trazer(d);
+}
+
+// O acaso de cada operação sai da semente secreta da conta e do número dela: se a gravação falha ou o processo cai depois de sortear,
+// repetir dá o mesmo resultado. `fixo`: o teste manda no acaso.
+let fixo = false;
+function fluxo(semente, n) {
+  let k = 0;
+  return () => parseInt(createHmac('sha256', semente).update(`${n}:${k++}`).digest('hex').slice(0, 12), 16) / 2 ** 48;
+}
+
+export function responder({ agora, salvo = null, aux = null, ops = [], importar = null, semente = null }) {
+  relogio = agora * 1000;
+  if (importar) { // o progresso do aparelho: o que sobra da conferência do jogo, sem luta em aberto
+    try { carregar(importar); } catch (e) { if (e instanceof Recusado) return { recusado: 0, motivo: e.motivo }; throw e; }
+    if (P.jogo.luta) { P.retomarLuta(); P.apagarLuta(); }
+    for (const c of CLASSES) P.jogo.xp[c] = Math.min(10 ** 7, P.jogo.xp[c]);
+    P.salvar();
+    return { salvo: P.jogo, aux: {}, resumo: resumo() };
+  }
+  try { carregar(salvo); } catch (e) { if (e instanceof Recusado) return { recusado: 0, motivo: e.motivo }; throw e; }
+  const conta = { ...aux }, ctx = { agora, lutado: 0 };
+  P.reporMemoria(conta.memoria);
+  const resultados = [];
+  for (const [i, { ato, dados, n }] of ops.entries()) {
+    if (semente && !fixo) trocarSorte(fluxo(semente, n));
+    try {
+      exigir(Object.hasOwn(ATOS, ato), 'ato');
+      exigir(!P.jogo.luta || NA_LUTA.includes(ato), 'em_luta');
+      const antes = somaXp(), resultado = ATOS[ato](dados, conta, ctx) ?? null;
+      // a cópia é do momento deste ato: um ato seguinte ainda pode mexer no mesmo objeto
+      resultados.push({ resultado: structuredClone(resultado), ganhou: PREMIO.includes(ato) ? Math.max(0, somaXp() - antes) : 0 });
+    } catch (e) {
+      if (!(e instanceof Recusado)) throw e;
+      return { recusado: i, motivo: e.motivo };
+    }
+  }
+  if (ctx.lutado) conta.vencida_em = agora;
+  conta.memoria = P.lerMemoria();
+  return { salvo: P.jogo, aux: conta, resultados, resumo: resumo() };
+}
+
+export function servir(deTeste = null) {
+  fixo = !!deTeste;
+  trocarSorte(deTeste ?? (() => randomInt(0, 2 ** 48 - 1) / 2 ** 48));
+  createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', (linha) => {
+    let saida;
+    try { saida = responder(JSON.parse(linha)); } catch (e) { saida = { erro: e?.constructor?.name ?? 'Error' }; } // sem a mensagem: poderia levar dado do jogador para o log
+    process.stdout.write(`${JSON.stringify(saida)}\n`);
+  });
+}
+
+// chamado direto (e não importado por um teste)
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) servir();
