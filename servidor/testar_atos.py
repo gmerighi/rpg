@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite lista teto queda conta ranking igual]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -463,6 +463,21 @@ def ranking():
     with contas.banco() as con:
         con.execute('DELETE FROM contas WHERE id = ?', (b.id,))
     assert [sql(f'SELECT count(*) FROM {t} WHERE conta = ?', b.id)[0][0] for t in ('salvos', 'atos', 'premios')] == [0, 0, 0] and pedir(a)['ranking'] == []
+
+    # missão e torre que vieram prontas do aparelho rendem no jogo, e não no ranking; o que se faz depois da conta conta
+    f = Jogador('Lula')
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    forjado = {'versao': 5, 'liberados': turma, 'grupo': turma, 'etapa': 16, 'torre': 'nossa', 'guarda': 1,
+               'missoes': {'quadro': ['chao'], 'ativa': {'id': 'chao', 'p': {'lutas': 2}}, 'pessoas': {'horta': {'p': {'lutas': 2}, 'feita': False}}}}
+    assert f.post('salvo', {'salvo': forjado}).status_code == 200
+    pontos, xp = lambda: pedir(f)['eu']['xp'], lambda: sum(f.salvo()['xp'].values())
+    for ato in (('tratar', {'quem': 'campones', 'id': 'horta', 'tipo': 'entrega'}), ('receber', {'cidade': 'vila'}), ('recolherTorre', {})):
+        antes = xp()
+        f.faz(ato)
+        assert xp() > antes and pontos() == 0, (ato, pontos())
+    passar(86400)
+    f.faz(('recolherTorre', {}))
+    assert pontos() > 0
     print('ranking: ok')
 
 
@@ -609,6 +624,24 @@ def elite():
     print('elite: ok')
 
 
+def niveis():
+    """Na Montanha, a XP e a luta guardada levam o nível do lugar; nas Ruínas, nada muda."""
+    a = Jogador('Lia')
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    assert a.post('salvo', {'salvo': {'versao': 5, 'liberados': turma, 'grupo': turma, 'etapa': 16, 'brasas': 2, 'torre': 'aberta', 'xp': {c: 3400 for c in turma}}}).status_code == 200
+    for n, regiao, xp in ((12, None, 68), (20, 'montanha', 126)):  # um esqueleto e um guarda nos dois lugares
+        ref = {'tipo': 'solta', 'n': n}
+        herois = a.campo(ref, sorteia=True)
+        solta = a.salvo()['luta']['solta']
+        assert solta.get('regiao') == regiao and len(solta['grupo']) == 2, solta
+        com_elite = any(t not in ('skeleton-warrior', 'temple-guard') for t in solta['grupo'])
+        passar(5)
+        r = a.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
+        assert r['xp'] == xp if not com_elite else r['xp'] > xp, (n, r['xp'], solta)
+
+    print('nível do lugar: ok')
+
+
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
     r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '30', '1000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
@@ -654,7 +687,7 @@ def teto():
     print(f'teto de vitórias: ok ({ganhas} seguidas)')
 
 
-PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, lista, teto, queda, conta, ranking, igual)}
+PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

@@ -32,17 +32,17 @@ SITE = f'http://127.0.0.1:{porta}'
 os.environ.update(FORJA_BANCO=f'{pasta}/inscritos.db', FORJA_CONTAS=f'{pasta}/contas.db', FORJA_SITE=SITE, FORJA_COOKIE_INSEGURO='1')
 import contas  # noqa: E402
 
-SALVO = {'versao': 1, 'x': 'a' * 6000}  # 6 KB, como no estudo de 25/12/2026
+SALVO = {'versao': 5, 'x': 'a' * 6000}  # 6 KB, como no estudo de 25/12/2026
 with closing(contas.abrir()) as con, con:
     for i in range(1, CONTAS + 1):
-        con.execute('INSERT INTO contas VALUES (?,?,?,?,?,?,1,?,?)', (i, f'c{i}@exemplo.com', f'carga{i}', 'x', contas.TERMOS, 0, 0, 0))
+        con.execute('INSERT INTO contas (id, email, apelido, senha, termos_versao, aceite_em, maior_de_13, criada_em, importado_em) VALUES (?,?,?,?,?,?,1,?,?)', (i, f'c{i}@exemplo.com', f'carga{i}', 'x', contas.TERMOS, 0, 0, 0))
         con.execute('INSERT INTO salvos (conta, revisao, gravado_em, dados, xp, nivel, brasas) VALUES (?,1,0,?,0,1,0)', (i, json.dumps(SALVO)))
         con.execute('INSERT INTO sessoes VALUES (?,?,?,?)', (contas.resumo(f'carga-{i}'), i, 2**40, 2**40))
 
 
 def lote(n):
-    """Corpo de POST /api/jogo/atos. ACERTAR depois da junção: o contrato diz {n, id, ato, dados}, mas não o envelope nem os dados de cada ato."""
-    return {'ops': [{'n': n, 'id': secrets.token_hex(16), 'ato': 'descansar', 'dados': {}}]}
+    """Três atos seguidos a partir do número `n`, como a fila do aparelho manda."""
+    return {'ops': [{'n': n + i, 'id': secrets.token_hex(16), 'ato': 'mover', 'dados': {'mapa': None}} for i in range(3)]}
 
 
 # nome: (peso na mistura, pedido). Pesos: premissa não conferida (quase tudo atos; abrir e ranking, raros).
@@ -98,8 +98,8 @@ try:
                 try:
                     r = ROTAS[nome][1](c, n)
                     medidas.append((nome, time.perf_counter() - t, r.status_code))
-                    if nome == 'atos' and r.status_code == 200:
-                        n += 1
+                    if nome == 'atos' and r.status_code in (200, 409):  # 409: o número já foi (a sondagem usou o primeiro)
+                        n = r.json()['n'] + 1
                 except httpx.TransportError as e:
                     medidas.append((nome, time.perf_counter() - t, type(e).__name__))
                 time.sleep(PAUSA)

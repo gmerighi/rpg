@@ -161,7 +161,7 @@ def teste_copia_e_volta():
     with closing(contas.abrir()) as con, con:  # 1.000 contas com salvo de 6 KB
         hash_senha = contas.HASHER.hash(SENHA)
         for i in range(1000):
-            con.execute('INSERT INTO contas VALUES (?,?,?,?,?,?,1,?,?)', (i + 1, f'j{i}@exemplo.com', f'jogador{i}', hash_senha, contas.TERMOS, 0, 0, 0))
+            con.execute('INSERT INTO contas (id, email, apelido, senha, termos_versao, aceite_em, maior_de_13, criada_em, importado_em) VALUES (?,?,?,?,?,?,1,?,?)', (i + 1, f'j{i}@exemplo.com', f'jogador{i}', hash_senha, contas.TERMOS, 0, 0, 0))
             con.execute('INSERT INTO salvos (conta, revisao, gravado_em, dados, xp, nivel, brasas) VALUES (?,1,0,?,0,1,0)',
                         (i + 1, json.dumps({'versao': 1, 'x': 'a' * 6000, 'eu': i})))
             con.execute('INSERT INTO sessoes VALUES (?,?,0,?)', (contas.resumo(f'token-{i}'), i + 1, 2**40))
@@ -172,9 +172,10 @@ def teste_copia_e_volta():
     def gravar_sem_parar(n):
         i = 0
         while not parar.is_set():
+            conta, vez = n + 4 * (i % 200), i // 200 + 1  # contas em rodízio: cada uma tem o seu limite de pedidos por minuto
             i += 1
             r = c.post('/api/partida', json={'id': f'{n:02x}{i:030x}', 'visita': f'{n:032x}', 'modo': 'luta-1'})
-            r2 = c.post('/api/salvo', json={'revisao': 0, 'salvo': {'versao': 1, 'eu': n, 'i': i}, 'forcar': True}, headers={'cookie': f'forja=token-{n}'})
+            r2 = c.post('/api/jogo/atos', json={'ops': [{'n': vez, 'id': f'{i:012d}', 'ato': 'mover', 'dados': {'mapa': None}}]}, headers={'cookie': f'forja=token-{conta}'})
             ruins.extend((x.status_code, x.url.path) for x in (r, r2) if x.status_code >= 400)
             gravadas[0] += 2
 
@@ -366,7 +367,7 @@ def teste_8_contagem_suspeita():
     def por_contas(n):
         sql(banco, 'DELETE FROM contas')
         for i in range(n):
-            sql(banco, 'INSERT INTO contas VALUES (NULL,?,?,?,?,0,1,0,0)', f'{i}@exemplo.com', f'c{i}', 'x', '1')
+            sql(banco, 'INSERT INTO contas (id, email, apelido, senha, termos_versao, aceite_em, maior_de_13, criada_em, importado_em) VALUES (NULL,?,?,?,?,0,1,0,0)', f'{i}@exemplo.com', f'c{i}', 'x', '1')
 
     def suspeita(antes):
         r = m.copiar()

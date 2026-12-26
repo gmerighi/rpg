@@ -121,7 +121,7 @@ function montar(ref) {
   if (ref.tipo === 'bando') {
     exigir(cidadeAberta(ref.cidade) && P.bandosEm(ref.cidade).some((b) => b.i === ref.n), 'monstro');
     const { grupo } = CIDADES[ref.cidade].bandos[ref.n], bando = { cidade: ref.cidade, n: ref.n };
-    return { tipo: 'bando', n: ref.n, cidade: ref.cidade, luta: { ...lutaSolta(grupo, ref.cidade), bando }, foto: { n: ref.n, cidade: ref.cidade, onde: ref.onde } };
+    return { tipo: 'bando', n: ref.n, cidade: ref.cidade, luta: { ...lutaSolta(grupo), bando }, foto: { n: ref.n, cidade: ref.cidade, onde: ref.onde } };
   }
   if (ref.tipo === 'solta') {
     const s = exigir(mapa.slimes[ref.n], 'monstro'), r = exigir(regiaoEm(...s.em), 'etapa');
@@ -209,7 +209,7 @@ export const ATOS = {
         f.luta = guardado.luta;
       }
     }
-    const solta = f.luta ? { ...f.foto, grupo: [...f.luta.inimigos] } : null;
+    const solta = f.luta ? { ...f.foto, grupo: [...f.luta.inimigos], ...(f.luta.regiao && { regiao: f.luta.regiao }) } : null;
     if (solta && solta.onde === undefined) delete solta.onde;
     P.fotografarLuta(solta, f.torre);
     const campo = P.emCampo({ historia: !solta, chefe: f.tipo === 'chefe' || f.tipo === 'torre' });
@@ -357,7 +357,7 @@ export const ATOS = {
   comecarNovo(d, aux) {
     campos(d, {});
     P.comecarNovo();
-    Object.assign(aux, { luta: null, sorteios: {}, derrota: null });
+    Object.assign(aux, { luta: null, sorteios: {}, derrota: null, importado: null });
   },
 };
 // As funções de progresso.js que não são ato: só leem, ou o servidor as usa por dentro. Função nova entra numa das duas listas (testar_atos.py).
@@ -367,6 +367,22 @@ export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quando
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
   'mover', 'mudarDificuldade', 'comecarNovo'];
+// O que veio começado do aparelho (missão com progresso, a torre por recolher) rende no jogo, mas não no ranking: ninguém conferiu.
+function pendenteDeFora() {
+  const andou = (p) => Object.keys(p ?? {}).length > 0;
+  return { pessoas: Object.entries(P.jogo.missoes.pessoas).filter(([, s]) => !s.feita && andou(s.p)).map(([id]) => id),
+    listas: Object.keys(CIDADES).filter((c) => (c === 'vila' || P.jogo.missoes[c]) && andou(P.listaDe(c).ativa?.p)), torre: P.jogo.torre === 'nossa' };
+}
+// Este ato, já feito, encerra algo que veio do aparelho? Uma vez só: a marca sai.
+function eraDeFora(ato, dados, aux) {
+  const f = aux.importado;
+  if (!f) return false;
+  const tirar = (lista, x) => { const i = lista.indexOf(x); if (i >= 0) lista.splice(i, 1); return i >= 0; };
+  if (ato === 'tratar' && dados.tipo === 'entrega') return tirar(f.pessoas, dados.id);
+  if (ato === 'receber' || ato === 'desistir') return tirar(f.listas, dados.cidade);
+  if (ato === 'recolherTorre' && f.torre) { f.torre = false; return true; }
+  return false;
+}
 const PREMIO = ['vencer', 'receber', 'tratar', 'recolherTorre']; // os que dão experiência
 
 // ---- um pedido ----
@@ -398,7 +414,7 @@ export function responder({ agora, salvo = null, aux = null, ops = [], importar 
     if (P.jogo.luta) { P.retomarLuta(); P.apagarLuta(); }
     for (const c of CLASSES) P.jogo.xp[c] = Math.min(10 ** 7, P.jogo.xp[c]);
     P.salvar();
-    return { salvo: P.jogo, aux: {}, resumo: resumo() };
+    return { salvo: P.jogo, aux: { importado: pendenteDeFora() }, resumo: resumo() };
   }
   try { carregar(salvo); } catch (e) { if (e instanceof Recusado) return { recusado: 0, motivo: e.motivo }; throw e; }
   const conta = { ...aux }, ctx = { agora, lutado: 0 };
@@ -409,9 +425,9 @@ export function responder({ agora, salvo = null, aux = null, ops = [], importar 
     try {
       exigir(Object.hasOwn(ATOS, ato), 'ato');
       exigir(!P.jogo.luta || NA_LUTA.includes(ato), 'em_luta');
-      const antes = somaXp(), resultado = ATOS[ato](dados, conta, ctx) ?? null;
+      const antes = somaXp(), resultado = ATOS[ato](dados, conta, ctx) ?? null, deFora = eraDeFora(ato, dados, conta);
       // a cópia é do momento deste ato: um ato seguinte ainda pode mexer no mesmo objeto
-      resultados.push({ resultado: structuredClone(resultado), ganhou: PREMIO.includes(ato) ? Math.max(0, somaXp() - antes) : 0 });
+      resultados.push({ resultado: structuredClone(resultado), ganhou: PREMIO.includes(ato) && !deFora ? Math.max(0, somaXp() - antes) : 0 });
     } catch (e) {
       if (!(e instanceof Recusado)) throw e;
       return { recusado: i, motivo: e.motivo };
