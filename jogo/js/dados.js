@@ -84,6 +84,9 @@ export const INIMIGOS = {
   'orc-berserker': { nome: 'Orc Berserker', nivel: 12, xp: 52, moedas: 18, vida: 130, atk: 24, vel: 11, alt: 132, golpes: ['machados'], fracos: ['base', 'perfuracao'], corpo: true, furia: { ferido: 0.5, atk: 1.3 } },
   'stone-golem': { nome: 'Golem de Pedra', nivel: 12, xp: 54, moedas: 19, vida: 210, atk: 20, vel: 6, alt: 140, golpes: ['soco', 'tremor'], fracos: ['nucleo', 'impacto'], corpo: true },
   'moss-golem': { nome: 'Golem de Musgo', nivel: 11, xp: 50, moedas: 18, vida: 180, atk: 19, vel: 6, alt: 138, golpes: ['cipo', 'musgo'], fracos: ['nucleo', 'fogo'], corpo: true },
+  // os chefes da Mina
+  'iron-golem': { nome: 'Golem de Ferro', moedas: 140, vida: 2200, atk: 32, vel: 6, alt: 190, chefe: true, forte: 'corte', corpo: true },
+  'orc-shaman': { nome: 'Orc Xamã', moedas: 170, vida: 2000, atk: 32, vel: 8, alt: 165, chefe: true, forte: 'fogo', corpo: true },
   // a torre da ponte e as barricadas dela (torre.js): não são bichos. `dobra`: o tipo de dano que rende o dobro nelas
   'torre-arco': { nome: 'Torre de arco', moedas: 100, vida: 1000, atk: 26, vel: 0, alt: 336, chefe: true, dobra: 'impacto' },
   barricada: { nome: 'Barricada', moedas: 0, vida: 60, atk: 0, vel: 0, alt: 66, dobra: 'impacto' },
@@ -208,6 +211,27 @@ export const CHEFES = {
       chamar: { nome: 'Erguer os mortos', tex: 'skeleton-warrior', vivos: 2, em: [[11, 0], [11, 6], [6, 0], [6, 6]] },
       cruz: { nome: 'Cruz de chama azul', mult: 1.4, turnos: 2, resto: 0.6 }, // a linha e a coluna do alvo; o fogo fica, como a parede
       chuva: { nome: 'Chuva de almas', mult: 0.9, soltas: 6 },
+    },
+  },
+  // Persegue quem leva as brasas (`portador`: o quanto esse herói bate a mais); quem provoca vence.
+  'iron-golem': {
+    tex: 'iron-golem', modo: 'chefe-5', xp: 700, tam: 2, mov: 2, em: [8, 2], obst: [], nivelBase: 13, vidaPorNivel: 0.15, portador: 1.25,
+    marcas: ['punho', 'giro', 'chuva'],
+    golpes: {
+      punho: { nome: 'Punho de ferro', mult: 1.6 }, // faixa de duas casas, do chefe até a borda
+      giro: { nome: 'Pisão', mult: 1.5, raio: 2 },
+      chuva: { nome: 'Queda de pedras', mult: 0.9, soltas: 6 },
+    },
+  },
+  // Atira de longe e se afasta. `cura`: fração da vida máxima que cada orc parado na fogueira recupera por turno.
+  'orc-shaman': {
+    tex: 'orc-shaman', modo: 'chefe-6', xp: 900, brasa: 3, tam: 1, mov: 2, alc: 4, foge: true, em: [8, 3], obst: [], nivelBase: 14, vidaPorNivel: 0.15,
+    basico: { mult: 1.2 },
+    marcas: ['bola', 'chamar', 'fogueira'],
+    golpes: {
+      bola: { nome: 'Fogo verde', mult: 1.6, raio: 1 },
+      chamar: { nome: 'Chamar o clã', tex: 'orc-warrior', vivos: 2, em: [[11, 0], [11, 6], [6, 0], [6, 6]] },
+      fogueira: { nome: 'Fogueira do clã', mult: 1.2, raio: 1, turnos: 2, resto: 0.6, cura: 0.06 },
     },
   },
   // A torre de arco na ponte entre a floresta e as Ruínas (torre.js). Não anda; luta-se do mapa, fora das etapas.
