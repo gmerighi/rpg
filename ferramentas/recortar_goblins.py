@@ -38,6 +38,8 @@ FOLHAS = {
     'iron-golem': ('acoes-inimigos-golens.jpeg', 3, 5, 2, ['', 'dano', 'armar', 'bater', 'caido']),
     'orc-shaman': ('acoes-inimigos-orcs.jpeg', 2, 5, 1, ['', 'dano', 'erguer', 'atirar', 'caido']),
 }
+# Todo monstro olha para a esquerda, onde ficam os heróis. Estas poses vieram olhando para a direita na folha e saem espelhadas.
+VIRADAS = {'orc-warrior': ('', 'dano', 'armar')}
 # retrato dos magos e dos chefes da Mina, em fração da figura parada: esquerda, topo e lado (pela largura)
 BUSTOS = {'goblin-mage': (0.27, 0.07, 0.66), 'skeleton-mage': (0.25, 0.0, 0.66), 'orc-shaman': (0.3, 0.12, 0.64),
           'iron-golem': (0.07, 0.0, 0.72)}  # o do golem sai da imagem pronta, que já tem o A no peito
@@ -130,7 +132,9 @@ def marca_do_cla(tela, centro, r=27, lado=4):
     tela.alpha_composite(g.resize((n, n), Image.LANCZOS), (centro[0] - n // 2, centro[1] - n // 2))
 
 
-def guardar(im, k, nome, cor=pele, pintar=None, selo=None):
+def guardar(im, k, nome, cor=pele, pintar=None, selo=None, virar=False):
+    if virar:
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
     pronta = pintar(im) if pintar else im
     im, pronta = (i.resize((round(i.width * k), round(i.height * k)), Image.LANCZOS) for i in (im, pronta))
     m = meio(im, cor)  # pelo desenho original: recolorido, o osso já não se reconhece
@@ -237,7 +241,7 @@ if __name__ == '__main__':
         for i, (pose, f) in enumerate(zip(poses, figs)):
             if pose is not None:
                 guardar(f, k, f'{nome}-{pose}' if pose else nome, cor, (lambda im, olhos=OLHOS[i]: guarda(im, olhos)) if nome == 'temple-guard' else None,
-                        PEITO.get(i) if nome == 'iron-golem' else None)
+                        PEITO.get(i) if nome == 'iron-golem' else None, pose in VIRADAS.get(nome, ()))
         if nome == 'hopper-goblin':
             salto = list(figuras(*SALTO[:-1]))
             ks = k * figs[0].width / salto[0].width

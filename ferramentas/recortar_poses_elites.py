@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from recortar_goblins import ALTO, ARTES, figuras
+from recortar_goblins import ALTO, ARTES, VIRADAS, figuras
 from recortar_npcs import sem_magenta
 
 R = Path(__file__).resolve().parent.parent
@@ -26,6 +26,11 @@ MINA = {'orc-fornalha': 'orc-warrior', 'berserker-fogo': 'orc-berserker', 'golem
 LW, LH = 2400 / 3, 1350 / 2
 
 
+def virar(im, base, pose=''):
+    """As folhas dos elites têm as poses do lado em que vieram as do monstro base; aqui viram junto com as dele."""
+    return im.transpose(Image.FLIP_LEFT_RIGHT) if pose in VIRADAS.get(base, ()) else im
+
+
 def parados():
     ref, arte = (sem_magenta(Image.open(ARTES / f)) for f in ('base-elites-mina.png', 'elites-mina.jpeg'))
     w, h = arte.width // 2, arte.height // 2
@@ -35,14 +40,14 @@ def parados():
         solido = lambda im: im.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox()
         rb, ab = solido(r), solido(a)
         k = ALTO / (rb[3] - rb[1])
-        b = Image.open(D / f'{base}.webp').convert('RGBA')
+        b = virar(Image.open(D / f'{base}.webp').convert('RGBA'), base)  # de volta ao lado da montagem
         fig = a.crop(ab)
         fig = fig.resize((round(fig.width * k), round(fig.height * k)), Image.LANCZOS)
         esq = solido(b)[0] + (ab[0] - rb[0]) * k - b.width / 2  # do meio da tela do base até a esquerda da figura
         lado = max(b.width / 2, -esq, esq + fig.width)
         tela = Image.new('RGBA', (round(lado * 2), fig.height))
         tela.paste(fig, (round(lado + esq), 0))
-        tela.save(D / f'{elite}.webp', quality=90, method=6)
+        virar(tela, base).save(D / f'{elite}.webp', quality=90, method=6)
         print(elite, 'base', b.size, 'elite', tela.size)
 
 
@@ -78,5 +83,5 @@ if __name__ == '__main__':
             tela = Image.new('RGBA', (round(lado * 2), max(b.height, fig.height)))
             tela.paste(fig, (round(lado + esq), tela.height - fig.height))
             nome = f.stem.replace(base, elite)
-            tela.save(D / f'{nome}.webp', quality=90, method=6)
+            virar(tela, base, f.stem.removeprefix(f'{base}-')).save(D / f'{nome}.webp', quality=90, method=6)
             print(nome, 'base', b.size, 'elite', tela.size)

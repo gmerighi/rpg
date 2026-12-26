@@ -12,6 +12,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
+from recortar_goblins import VIRADAS
+
 R = Path(__file__).resolve().parent.parent
 SAIDA = R / 'jogo/img/icones'
 LADO = 128
@@ -43,6 +45,12 @@ GOLPES = {  # arte e recorte (esquerda, alto, direita, baixo), em fração da fi
     'levantar': ('inimigos/skeleton-warrior', (0.3, 0, 0.72, 0.4)), 'faca': ('inimigos/goblin-scout', (0, 0.18, 0.3, 0.61)),
 }
 OURO = np.array([255, 205, 96])
+
+
+def do_lado_da_folha(im, nome):
+    """As medidas dos ícones são da pose como veio na folha: a que o jogo usa espelhada volta ao lado dela."""
+    virada = any(nome == (f'{m}-{p}' if p else m) for m, poses in VIRADAS.items() for p in poses)
+    return im.transpose(Image.FLIP_LEFT_RIGHT) if virada else im
 
 
 def quadro(im):
@@ -200,7 +208,7 @@ if __name__ == '__main__':
     salvar(adagas(), 'adaga')
     recortes = {}
     for golpe, (arq, (a, b, c, d)) in GOLPES.items():
-        im = Image.open(R / f'jogo/img/{arq}.webp').convert('RGBA')
+        im = do_lado_da_folha(Image.open(R / f'jogo/img/{arq}.webp').convert('RGBA'), Path(arq).name)
         im = im.crop(im.getbbox())
         im = im.crop((round(a * im.width), round(b * im.height), round(c * im.width), round(d * im.height)))
         recortes[golpe] = quadro({'faca': sem_mao, 'martelo': sem_corte, 'escudo': redondo, 'grito': redondo, 'musgo': redondo}.get(golpe, lambda i: i)(im))
@@ -211,6 +219,6 @@ if __name__ == '__main__':
         salvar(contorno(seta_de_subir(im) if golpe == 'levantar' else im), golpe)
     salvar(barreira(), 'barreira')
     for nome, cfg in MONSTROS.items():
-        im = Image.open(R / f'jogo/img/inimigos/{nome}.webp').convert('RGBA')
+        im = do_lado_da_folha(Image.open(R / f'jogo/img/inimigos/{nome}.webp').convert('RGBA'), nome)
         for parte in ('cabeca', 'nucleo', 'base'):
             salvar(acender(im, parte, **cfg), f'{parte}-{nome}')
