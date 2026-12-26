@@ -11,12 +11,16 @@ export const ITENS = {
   'arco-simples': arma('rogue', 1, 'Arco simples', 0), 'arco-reforcado': arma('rogue', 5, 'Arco reforçado', 4),
   'martelo-pedra': arma('dwarf', 1, 'Martelo de pedra', 0), 'martelo-ferro': arma('dwarf', 5, 'Martelo de ferro', 4),
   'cetro-ferro': arma('priestess', 1, 'Cetro de ferro', 0, { duas: true }), 'cetro-bronze': arma('priestess', 5, 'Cetro de bronze', 5, { duas: true }),
+  'lanterna-mina': arma('necromancer', 1, 'Lanterna de mina', 0, { duas: true, deFrente: true }),
+  'lanterna-bronze': arma('necromancer', 5, 'Lanterna de bronze', 5, { duas: true, deFrente: true }),
   espadao: mao('warrior', 'arma', 'Espadão de aço', 8, 'warrior-duas', { duas: true }),
   'martelo-guerra': mao('dwarf', 'arma', 'Martelo de guerra', 6, 'dwarf-duas', { duas: true }),
   // `deLoja`: só na loja da cidade dela; não cai de monstro, não sai de baú nem entra na banca
   'espada-ruinas': arma('warrior', 10, 'Espada das ruínas', 8, { deLoja: true }), 'cajado-jade': arma('mage', 10, 'Cajado de jade', 9, { duas: true, deLoja: true }),
   'arco-negro': arma('rogue', 10, 'Arco de ferro negro', 7, { deLoja: true }), 'martelo-entalhado': arma('dwarf', 10, 'Martelo entalhado', 7, { deLoja: true }),
   'cetro-sol': arma('priestess', 10, 'Cetro do sol', 8, { duas: true, deLoja: true }),
+  // `so`: só a loja deste morador vende
+  'lanterna-prata': arma('necromancer', 10, 'Lanterna de prata', 8, { duas: true, deFrente: true, deLoja: true, so: 'fundidor' }),
   'varinha-galho': mao('mage', 'arma', 'Varinha de galho', 0, 'varinha-1'), 'varinha-cristal': mao('mage', 'arma', 'Varinha de cristal', 4, 'varinha-5'),
   orbe: mao('mage', 'apoio', 'Orbe', 3, 'orbe', { deFrente: true }),
   'livro-magia': mao('mage', 'apoio', 'Livro de magia', 10, 'livro', { dado: 'MP', deFrente: true }),
@@ -45,9 +49,11 @@ conjunto('dwarf', 5, { corpo: ['Cota de malha', 5], maos: ['Luvas de couro', 2],
 conjunto('dwarf', 10, { corpo: ['Placas do clã', 8], maos: ['Manoplas do clã', 3], pernas: ['Joelheiras do clã', 3], pes: ['Grevas do clã', 3] });
 conjunto('priestess', 5, { corpo: ['Sobreveste do templo', 3], maos: ['Luvas do templo', 1], pes: ['Botas de viagem', 1] });
 conjunto('priestess', 10, { cabeca: ['Tiara de ouro', 1], corpo: ['Vestes do sol', 5], maos: ['Manoplas douradas', 2], pes: ['Botas douradas', 2] });
+conjunto('necromancer', 5, { corpo: ['Casaco dos sinos', 3], pes: ['Botas de sineiro', 1] });
+conjunto('necromancer', 10, { corpo: ['Sobretudo de prata', 5], maos: ['Braçadeiras de prata', 2], pes: ['Grevas de prata', 2] });
 export const ROUPAS = Object.values(ITENS).filter((i) => i.tipo === 'Roupas');
 
-export const ARMA_INICIAL = { warrior: 'espada-gasta', mage: 'cajado-galho', rogue: 'arco-simples', dwarf: 'martelo-pedra', priestess: 'cetro-ferro' };
+export const ARMA_INICIAL = { warrior: 'espada-gasta', mage: 'cajado-galho', rogue: 'arco-simples', dwarf: 'martelo-pedra', priestess: 'cetro-ferro', necromancer: 'lanterna-mina' };
 // Lugares em que já existe item; os outros (amuleto e anel) esperam a arte e não aparecem na mochila. `apoio` é a segunda mão.
 export const LUGARES_EM_USO = ['cabeca', 'corpo', 'maos', 'pernas', 'pes', 'arma', 'apoio'];
 

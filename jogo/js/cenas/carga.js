@@ -41,7 +41,7 @@ export class Carga extends Phaser.Scene {
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...(POSES_MONSTROS[m] ?? []).map((p) => `${m}-${p}`)]));
     img('inimigos', 'arqueiro-torre', 'arqueiro-torre-atirar', 'arqueiro-torre-caido');
     img('efeitos', 'flecha-torre', 'chuva-flechas', 'flechas-chao', 'torre-fogo', 'aro');
-    img('itens', 'vela', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas').map((i) => i.img)));
+    img('itens', 'vela', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas').map((i) => i.img)), ...Object.values(ITENS).filter((i) => i.de === 'necromancer' && i.tipo === 'Armas').map((i) => `${i.img}-mao`));
     img('itens', ...Object.keys(RUNAS).map((r) => `runa-${r}`));
     img('efeitos', ...Object.keys(GOLPES_RUNICOS).map((g) => `runico-${g}`));
     carregarVestido(this);

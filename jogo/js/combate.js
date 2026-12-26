@@ -9,24 +9,25 @@ import { QUADROS, mexerParado } from './parado.js';
 
 export const POSES = { idle: 2, walk: 3, defend: 2 };
 // De onde sai o tiro no quadro 5 do golpe: x a partir do centro, y a partir dos pés (px da textura)
-const SAIDA = { priestess: { x: 76, y: 139 }, mage: { x: 76, y: 139 }, rogue: { x: 63, y: 135 } };
+const SAIDA = { necromancer: { x: 62, y: 135 }, priestess: { x: 76, y: 139 }, mage: { x: 76, y: 139 }, rogue: { x: 63, y: 135 } };
 export const EFEITO_DE = {
   warrior: { nome: 'corte', escala: 0.9 }, mage: { nome: 'explosao-fogo', escala: 1 },
   rogue: { nome: 'faisca-flecha', escala: 0.7 }, dwarf: { nome: 'impacto-chao', escala: 0.9, chao: true },
   priestess: { nome: 'faisca-flecha', escala: 0.9 },
+  necromancer: { nome: 'explosao-azul', escala: 1 },
   alma: { nome: 'explosao-azul', escala: 1 }, // o estouro do fogo azul do Esqueleto Mago
   clarao: { nome: 'explosao-verde', escala: 1 }, // e o do fogo verde do Orc Xamã
 };
 // Escalas para um herói de 122 px; o projétil acompanha a altura de quem atira. A flecha tem 58% da altura do Ladino, como na arte.
 export const PROJETEIS = { flecha: { escala: 0.27, vel: 1.3 }, 'bola-de-fogo': { escala: 0.34, vel: 0.8 }, 'bola-azul': { escala: 0.34, vel: 0.8 }, 'bola-verde': { escala: 0.34, vel: 0.8 },
   luz: { escala: 0.26, vel: 1, arte: 'bola-de-fogo', cor: 0xffe9a0 } }; // `arte`: reaproveita o desenho de outro, pintado de `cor`
-const PROJETIL_DE = { mage: 'bola-de-fogo', rogue: 'flecha', priestess: 'luz' };
+const PROJETIL_DE = { mage: 'bola-de-fogo', rogue: 'flecha', priestess: 'luz', necromancer: 'bola-azul' };
 export const aDistancia = (cls) => !!PROJETIL_DE[cls];
 
 // Unidade de luta: sprite e atributos. `alt` é a altura na tela.
 export function criarHeroi(scene, cls, x, y, alt = 120) {
   const spr = scene.add.sprite(x, y, `${cls}-idle-1`).setOrigin(0.5, 1).setDepth(y);
-  const esc = alt / spr.height;
+  const esc = alt / (HEROIS[cls].porte ?? spr.height);
   spr.play({ key: `${cls}-idle`, startFrame: Math.floor(Math.random() * QUADROS) }); // cada um respira no seu tempo
   spr.setScale(esc);
   return { cls, heroi: true, vivo: true, nome: HEROIS[cls].nome, spr, alt, esc };
@@ -118,7 +119,7 @@ export async function ferir(scene, u, dano, critico = false) {
   if (!u.heroi) posar(u, 'dano');
   if (u.vida <= 0) {
     u.vivo = false;
-    if (u.heroi) { u.spr.stop(); u.spr.setAlpha(0.45); } else {
+    if (u.heroi) { dispensar(u); u.spr.stop(); u.spr.setAlpha(0.45); } else {
       pararRespiro(u);
       if (corpo) { // cai e some, em vez de achatar como slime
         posar(u, 'caido');
@@ -132,6 +133,12 @@ export async function ferir(scene, u, dano, critico = false) {
   await espera(scene, 380);
 }
 
+// Acaba o Último favor: o esqueleto do Necromante some, se estiver em campo.
+export function dispensar(u) {
+  const spr = u.favor?.spr;
+  u.favor = null;
+  if (spr?.scene) spr.scene.tweens.add({ targets: spr, alpha: 0, duration: 300, onComplete: () => spr.destroy() });
+}
 export const sumir = (scene, u) => scene.tweens.add({ targets: u.spr, alpha: 0, delay: 650, duration: 350 });
 
 export function efeito(scene, cls, x, y, k = 1) {
@@ -181,12 +188,12 @@ export async function golpear(scene, u, alvos, aoAcertar, avanco = null) {
   if (avanco) await tween(scene, { targets: spr, x: x0 + avanco.dx, y: y0 + avanco.dy, duration: 90, ease: 'Quad.easeIn' });
   else await espera(scene, 90);
   q(5);
-  if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', priestess: 'item' }[cls]);
+  if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', priestess: 'item', necromancer: 'fogo' }[cls]);
   const golpes = alvos.map(async (a) => {
     const x = a.spr.x, y = a.spr.y - a.alt / 2;
     if (PROJETIL_DE[cls]) await projetil(scene, PROJETIL_DE[cls], spr.x + lado * SAIDA[cls].x * esc, spr.y - SAIDA[cls].y * esc, x, y, u.alt / 122);
     efeito(scene, cls, x, EFEITO_DE[cls].chao ? a.spr.y : y);
-    if (cls === 'mage' || cls === 'dwarf') tocar(scene, cls === 'mage' ? 'explosao' : 'martelo');
+    if (cls === 'mage' || cls === 'dwarf' || cls === 'necromancer') tocar(scene, cls === 'dwarf' ? 'martelo' : 'explosao');
     await aoAcertar(a);
   });
   await espera(scene, 130);

@@ -86,6 +86,7 @@ export const CIDADES = {
     inicio: [480, 540], // do lado de dentro do portão
     moradores: { capataz: [462, 392], cervejeira: [350, 496], cristaleira: [918, 544], fundidor: [805, 342] },
     forja: { brasa: 3, em: [1185, 330], apagada: 'cidade-mina-forja-apagada' },
+    chega: { quem: 'necromancer', em: [760, 500] },
   },
   montanha: {
     arte: 'cidade-montanha', alt: 76, escala: 2,

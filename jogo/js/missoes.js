@@ -73,6 +73,18 @@ export const MISSOES = {
     entrega: [['priestess', 'Fechei eu mesma. É a primeira vez que ele fica onde eu deixo.'], ['rogue', 'Fez bem.'],
       ['priestess', 'Não sobrou templo para varrer. E vocês têm cara de quem apanha.'], ['dwarf', 'Todo dia. Pegue suas coisas.']],
   },
+  largar: {
+    quem: 'necromancer', nome: 'Hora de largar', brasas: 3, xp: 30, moedas: 20, traz: 'necromancer', alvos: { passo: 2 }, conta: () => ({}),
+    pede: [['necromancer', 'Com licença. A forja acendeu, mas no fundo ninguém ficou sabendo.'], ['necromancer', 'Tem mineiro que ficou atrás dos golens. Morreu e continua picando pedra.'],
+      ['dwarf', 'E você é dos que levantam defunto?'], ['necromancer', 'Dos que avisam que acabou. A Coveira confirma, se perguntarem.']],
+    repete: ['A Coveira, nas Ruínas. Sem pressa. Eles já não têm.', 'Faltam os nomes. Chamar errado é falta de educação.'],
+    passos: [['coveira', [['coveira', 'Mandou perguntar por ele? Educado. Irrita.'], ['coveira', 'É de confiança. Chama cada um pelo nome, e o sujeito se deita.'],
+      ['coveira', 'Nome de mineiro é com o Capataz. Anão não desce sem assinar.']]],
+    ['capataz', [['capataz', 'Está no livro de ponto. Entraram e não saíram.'], ['capataz', 'Não risquei nenhum. Riscar é dizer que não voltam.'],
+      ['dwarf', 'Me dá o livro. Esses eu devia ter visto envelhecer.'], ['capataz', 'Devia. Leve. E traga de volta, que é o único.']]]],
+    entrega: [['necromancer', 'Li um por um. Pediram desculpa pela demora e largaram as picaretas.'], ['dwarf', 'O Tonho também? Ficou me devendo um cinzel.'],
+      ['necromancer', 'Disse que está na forja, para quem voltasse. Acho que é o senhor.'], ['necromancer', 'Lá embaixo acabou. Com licença, eu vou com vocês.']],
+  },
   // ---- Ruínas: só pedem com a praça livre ----
   ferramentas: {
     quem: 'pedreiro', nome: 'Ferramentas de morto', brasas: 1, xp: 150, moedas: 80, alvos: { bandos: 3 },

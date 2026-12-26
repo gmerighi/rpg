@@ -62,8 +62,8 @@ window.autoTatico = () => setInterval(() => { const s = cena('Tatico');
 
 
 def todos(xp):
-    "A experiência como fica salva: a de cada herói, aqui a mesma para os quatro; a Sacerdotisa, que chega depois, começa do zero."
-    return {**dict.fromkeys(GRUPO, xp), 'priestess': 0}
+    "A experiência como fica salva: a de cada herói, aqui a mesma para os quatro; quem chega depois começa do zero."
+    return {**dict.fromkeys(GRUPO, xp), 'priestess': 0, 'necromancer': 0}
 
 
 # O mesmo, com o jogo aberto.
@@ -1625,7 +1625,7 @@ def lojas(p, pasta):
         t.clicar(1110, 630, 200)  # o segundo toque não pode levar a seguinte
         assert t.pg.evaluate(ler)['moedas'] == esperado, (esperado, t.pg.evaluate(ler)['moedas'])
     j = t.pg.evaluate(ler)
-    assert j['bolsa'] == [] and pagos() == [] and len(j['veste']) == 5, j
+    assert j['bolsa'] == [] and pagos() == [] and len(j['veste']) == 6, j
     assert prog("return m.vender(m.jogo.veste.warrior.arma);") is False, 'o vestido não se vende'
     t.foto('l6-vender-vazio')
 
@@ -1732,7 +1732,7 @@ def maos_salvo(p, pasta):
     t.preparar()
     j = prog(t, "m.continuar(); return m.jogo;")
     assert j['veste'] == {'warrior': {'arma': it('espadao')}, 'mage': {'arma': it('cajado-galho')}, 'rogue': {'arma': it('arco-simples'), 'apoio': adaga},
-                          'dwarf': {'arma': it('martelo-ferro'), 'apoio': it('martelo-ferro', 'raro', m=2)}, 'priestess': {'arma': it('cetro-ferro')}}, j['veste']
+                          'dwarf': {'arma': it('martelo-ferro'), 'apoio': it('martelo-ferro', 'raro', m=2)}, 'priestess': {'arma': it('cetro-ferro')}, 'necromancer': {'arma': it('lanterna-mina')}}, j['veste']
     assert sorted(i['id'] for i in j['bolsa']) == sorted(['warrior-escudo-10', 'orbe', 'varinha-cristal', 'adaga-aco', 'arco-reforcado']), j['bolsa']
     # o MP do livro vale ao recarregar (nível 1: 30 do Mago + 10)
     registro = salvo(versao=4, grupo=GRUPO, veste={'mage': {'arma': it('varinha-galho'), 'apoio': it('livro-magia')}}, bolsa=[], mp={'mage': 37})
@@ -2572,7 +2572,7 @@ def c_melhor(p, pasta):
     assert j['veste']['rogue'] == {'arma': it('arco-reforcado'), 'apoio': it('adaga-aco')}, j['veste']['rogue']
     assert j['veste']['dwarf'] == {'arma': it('martelo-ferro', 'raro'), 'apoio': it('martelo-ferro')}, j['veste']['dwarf']
     tudo = lambda bolsa, veste: sorted(json.dumps(i, sort_keys=True) for i in bolsa + [i for v in veste.values() for i in v.values()])
-    assert tudo(j['bolsa'], {k: v for k, v in j['veste'].items() if k != 'priestess'}) == tudo(bolsa, veste), 'perdeu ou duplicou'  # o cetro dela já vem vestido
+    assert tudo(j['bolsa'], {k: v for k, v in j['veste'].items() if k not in ('priestess', 'necromancer')}) == tudo(bolsa, veste), 'perdeu ou duplicou'  # o cetro dela e a lanterna dele já vêm vestidos
     assert abas_() == [False] * 4
     t.foto('c-melhor-depois')
     t.ir('Mapa')
@@ -4690,12 +4690,12 @@ def xp_luta(p, pasta):
     fim = [['warrior', True, 30, 5], ['mage', False, 0, 7], ['rogue', True, 11, 3], ['dwarf', True, 22, 4]]
     r = t.pg.evaluate(LUTOU, [20, fim])
     assert r['ganho'] == [20, 0, 40, 20], r  # o Mago caiu; o Ladino, atrás do maior nível, ganha o dobro
-    assert r['xp'] == {'warrior': 140, 'mage': 120, 'rogue': 80, 'dwarf': 145, 'priestess': 0}, r
+    assert r['xp'] == {'warrior': 140, 'mage': 120, 'rogue': 80, 'dwarf': 145, 'priestess': 0, 'necromancer': 0}, r
     # o Guerreiro e o Anão passaram de 130 e o Ladino de 60: enchem; o Mago caído levanta com um quarto e o MP que tinha
     assert r['vida'] == {'mage': 15} and r['mp'] == {'mage': 7} and r['maior'] == 3, r
     r = t.pg.evaluate(LUTOU, [10, [['warrior', True, 31, 6], ['mage', True, 12, 8], ['rogue', True, 13, 2], ['dwarf', True, 14, 1]]])
     assert r['ganho'] == [10, 20, 20, 10], r  # agora o Mago e o Ladino estão um nível atrás
-    assert r['xp'] == {'warrior': 150, 'mage': 140, 'rogue': 100, 'dwarf': 155, 'priestess': 0}, r
+    assert r['xp'] == {'warrior': 150, 'mage': 140, 'rogue': 100, 'dwarf': 155, 'priestess': 0, 'necromancer': 0}, r
     assert r['vida'] == {'warrior': 31, 'rogue': 13, 'dwarf': 14} and r['mp'] == {'warrior': 6, 'rogue': 2, 'dwarf': 1}, r  # só o Mago subiu (130)
     # os atributos e as habilidades são os do nível de cada um; a vida do chefe, a do maior nível
     t.pg.evaluate("import('/js/progresso.js').then((m) => { Object.assign(m.jogo.xp, { warrior: 60, mage: 600, rogue: 0, dwarf: 0 }); m.jogo.etapa = 3; })")
@@ -4706,7 +4706,7 @@ def xp_luta(p, pasta):
     r = t.pg.evaluate("""import('/js/progresso.js').then((m) => { Object.assign(m.jogo, { vida: { warrior: 9, mage: 9 }, mp: { warrior: 1, mage: 1 }, etapa: 1 });
       Object.assign(m.jogo.xp, { warrior: 120, mage: 600, rogue: 0, dwarf: 10 }); m.jogo.missoes.pessoas.horta = { p: { lutas: 2 }, feita: false };
       m.tratar({ id: 'horta', tipo: 'entrega' }); return [m.jogo.xp, m.jogo.vida, m.jogo.mp]; })""")
-    assert r == [{'warrior': 150, 'mage': 630, 'rogue': 30, 'dwarf': 40, 'priestess': 0}, {'mage': 9}, {'mage': 1}], r
+    assert r == [{'warrior': 150, 'mage': 630, 'rogue': 30, 'dwarf': 40, 'priestess': 0, 'necromancer': 0}, {'mage': 9}, {'mage': 1}], r
     t.fechar()
 
 
@@ -7771,6 +7771,311 @@ PARTES = {
     'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-seguinte': b_seguinte, 'b-seguinte-dois': partial(b_seguinte, grupos=(['skeleton-warrior'] * 2,)), 'b-seguinte-guardas': partial(b_seguinte, grupos=(['temple-guard'] * 2,)), 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'voltar': voltar, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'turnos-apoio': turnos_apoio, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
+
+
+# ---- Necromante (missão "Hora de largar", Dreno e Último favor) ----
+COM_ELE = ['warrior', 'necromancer', 'rogue', 'dwarf']
+
+
+def com_ele(etapa=2, nivel_xp=600, **k):
+    "Salvo com o Necromante no lugar do Mago, todos no nível 5 e a 3ª brasa acesa."
+    return salvo(**{'versao': 5, 'etapa': etapa, 'brasas': 3, 'ouvidas': list(REVELADO), 'grupo': COM_ELE, 'xp': dict.fromkeys(GRUPO + ['necromancer'], nivel_xp),
+                    'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True, **k})
+
+
+# o esqueleto em campo: quantos golpes restam, e quantos desenhos dele a cena tem
+FAVOR = "[h.necromancer.favor?.resta ?? null, S.children.list.filter((o) => o.active && o.texture?.key.startsWith('skeleton-warrior') && o.isTinted).length]"
+
+
+def necro_missao(p, pasta, cheio=False):
+    """Na praça da Mina só com a 3ª brasa; a Coveira conta dele, depois atesta; o Capataz dá os nomes; na entrega entra no grupo ou, cheio, vai para a taverna."""
+    abrir = lambda c: f"jogo.scene.start('Cidade', {{ cidade: '{c}' }}); 0"
+    NA_PRACA = "cena('Cidade').pontos.some((o) => o.quem === 'necromancer')"
+    base = dict(brasas=3, etapa=16, xp=3000, bandos={'ruinas': [0, 1, 2], 'mina': [0, 1, 2]}, ouvidas=[*REVELADO, 'coveira2'])
+    if not cheio:
+        base.update(versao=5, liberados=list(GRUPO), grupo=GRUPO[:3])
+    feitas = "Promise.all([import('/js/missoes.js'), import('/js/progresso.js')]).then(([{ MISSOES }, { jogo, salvar }]) => { for (const id in MISSOES) if (id !== 'largar') jogo.missoes.pessoas[id] = { p: {}, feita: true }; salvar(); })"
+    t = Tela(p, pasta, salvo_08(**base))
+    t.pg.evaluate(feitas)
+    parado = lambda: t.pg.wait_for_function("() => !cena('Cidade').falando", timeout=8000)
+
+    def ir(c):
+        t.pg.evaluate(f"for (const s of jogo.scene.getScenes(true)) s.scene.stop(); 0")
+        t.pg.wait_for_timeout(80)
+        t.pg.evaluate(abrir(c))
+        t.cena('Cidade')
+        t.pg.wait_for_timeout(350)
+
+    def fala(q, loja=False):
+        t.pg.evaluate("q => { acelerar(4); const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", q)
+        falas = [f for _, f in ouvir_tudo(t)]
+        if loja:
+            t.cena('Loja')
+            t.pg.evaluate("jogo.scene.stop('Loja'); 0")
+            ir('ruinas' if q == 'coveira' else 'mina')
+        else:
+            parado()
+        return falas
+
+    ir('mina')
+    s = "const s = cena('Cidade'), o = s.pontos.find((q) => q.quem === 'necromancer');"
+    assert t.pg.evaluate(f"(() => {{ {s} return [s.livre(o.x, o.y), !!o.sinal]; }})()") == [True, True]
+    t.pg.evaluate(f"(() => {{ {s} s.passeio.lider.spr.setPosition(o.x + 150, o.y + 30); }})()")
+    t.pg.wait_for_timeout(700)
+    t.foto(f'necro-praca-{int(cheio)}')
+    assert fala('necromancer')[0].startswith('Com licença. A forja')
+    assert fala('necromancer') == ['A Coveira, nas Ruínas. Sem pressa. Eles já não têm.']
+    ir('ruinas')
+    assert fala('coveira', True)[0].startswith('Passou aqui um rapaz')
+    assert fala('coveira', True)[0].startswith('Mandou perguntar por ele')
+    ir('mina')
+    assert fala('necromancer') == ['Faltam os nomes. Chamar errado é falta de educação.']
+    assert fala('capataz', True)[0].startswith('Está no livro de ponto')
+    antes = t.dados()
+    assert 'necromancer' not in antes['liberados']
+    assert fala('necromancer')[0].startswith('Li um por um')
+    j = t.dados()
+    assert 'necromancer' in j['liberados'] and ('necromancer' in j['grupo']) == (not cheio) and j['missoes']['pessoas']['largar']['feita'], j['grupo']
+    assert j['moedas'] == antes['moedas'] + 20, (antes['moedas'], j['moedas'])
+    assert not t.pg.evaluate(NA_PRACA) and ('necromancer' in t.pg.evaluate("cena('Cidade').passeio.seguindo.map((u) => u.cls)")) == (not cheio)
+    t.pg.wait_for_timeout(700)
+    t.foto(f'necro-fim-{int(cheio)}')
+    ir('mina')
+    assert not t.pg.evaluate(NA_PRACA)
+    t.fechar()
+
+
+def necro_coveira(p, pasta):
+    """A terceira fala da Coveira só vem com a 3ª brasa e depois da segunda."""
+    t = Tela(p, pasta, salvo_08(brasas=3))
+    r = t.pg.evaluate("""Promise.all([import('/js/falas.js'), import('/js/progresso.js')]).then(([f, m]) => [[2, []], [3, []], [2, ['coveira2']], [3, ['coveira2']]].map(([brasas, ouvidas]) => {
+      Object.assign(m.jogo, { brasas, ouvidas }); const nome = f.revelaDe('coveira', brasas, ouvidas); return [nome, m.aOuvir('coveira3')]; }))""")
+    assert r == [['coveira2', False], ['coveira2', False], ['coveira2', False], ['coveira3', True]], r
+    t.pg.evaluate("Promise.all([import('/js/progresso.js')]).then(([m]) => { m.jogo.brasas = 2; jogo.scene.start('Cidade', { cidade: 'mina' }); })")
+    t.cena('Cidade')
+    assert not t.pg.evaluate("cena('Cidade').pontos.some((o) => o.quem === 'necromancer')")  # só com a 3ª brasa
+    t.fechar()
+
+
+def necro_turnos(p, pasta):
+    """Em turnos: Dreno devolve metade do dano; o esqueleto bate na hora do chamado (1 ação) e ao fim das duas vezes seguintes, e some; preso e Defender contam; vida do monstro e herói caído."""
+    t = Tela(p, pasta, com_ele())
+    t.ir('Turnos')
+    t.pg.evaluate(TURNOS_0)
+    t.pg.wait_for_timeout(700)
+    t.pg.evaluate("vez('necromancer')")
+    t.pg.wait_for_timeout(500)
+    r = t.pg.evaluate("""(async () => { const { HEROIS } = await import('/js/dados.js'); const u = h.necromancer, e = S.inimigos[0]; u.vida = 5; const mp = u.mp, vida = e.vida; acelerar(4);
+      await S.agir(u, [e], HEROIS.necromancer.hab, null); return [mp - u.mp, vida - e.vida, u.vida - 5, u.max]; })()""")
+    assert r[0] == 8 and r[1] > 0 and r[2] == min(r[3] - 5, int(r[1] * 0.5 + 0.5)), r
+    t.pg.evaluate("vez('necromancer'); h.necromancer.mp = 30")
+    t.pg.wait_for_timeout(300)
+    t.comando('bs[3]', 800)
+    lista = t.pg.evaluate("S.bMagias.filter((b) => b.visible).map((b) => [b.list[2].text, b.ligado])")
+    assert lista == [['Dreno 8 MP', True], ['Último favor 12 MP', True]], lista
+    SOMA = 'S.inimigos.reduce((a, e) => a + e.vida, 0)'
+    antes = t.pg.evaluate(SOMA)
+    t.comando('bMagias[1]', 300)
+    t.pg.wait_for_function('() => h.necromancer.favor?.resta === 2 && S.bMagias !== null && h.necromancer.cargas === 1', timeout=9000)
+    t.pg.wait_for_timeout(900)
+    assert t.pg.evaluate(SOMA) < antes  # o primeiro golpe sai na hora
+    assert t.pg.evaluate(FAVOR) == [2, 1] and t.pg.evaluate('[h.necromancer.mp, passou, S.alvosApoio(h.necromancer.apoios[0]).length]') == [18, 0, 0]
+    assert t.pg.evaluate('S.vivos(true).length') == 4  # o esqueleto não conta como vivo
+    t.foto('necro-turnos-esqueleto')
+    # com carga sobrando não golpeia, e o fim da vez do chamado também não
+    fim = "(async (c) => { const u = h.necromancer, e = S.inimigos[0], v = e.vida; S.ativo = u; u.cargas = c; await S.encerrar(); return v - e.vida; })"
+    assert t.pg.evaluate(f"{fim}(1)") == 0 and t.pg.evaluate(f"{fim}(0)") == 0 and t.pg.evaluate(FAVOR)[0] == 2
+    dano = t.pg.evaluate(f"{fim}(0)")
+    assert dano > 0 and t.pg.evaluate(FAVOR)[0] == 1, dano
+    # Defender encerra a vez: sai o terceiro golpe, e ele some
+    r = t.pg.evaluate("(async () => { const e = S.inimigos[0], v = e.vida; S.ativo = h.necromancer; h.necromancer.cargas = 2; await S.defender(); return v - e.vida; })()")
+    t.pg.wait_for_timeout(500)
+    assert r > 0 and t.pg.evaluate(FAVOR) == [None, 0], r
+    assert t.pg.evaluate('S.alvosApoio(h.necromancer.apoios[0]).length') == 1  # pode chamar de novo
+    # chamado na última ação: o golpe sai na hora; preso, a vez perdida também conta
+    r = t.pg.evaluate("(async () => { const e = S.inimigos[0], v = e.vida; S.ativo = h.necromancer; h.necromancer.cargas = 1; h.necromancer.mp = 30; await S.apoiar(h.necromancer.apoios[0]); return v - e.vida; })()")
+    assert r > 0 and t.pg.evaluate(FAVOR)[0] == 2, r
+    preso = "(async () => { const e = S.inimigos[0], v = e.vida; h.necromancer.preso = true; S.ativo = h.necromancer; await S.vezDoHeroi(h.necromancer); h.necromancer.preso = false; return v - e.vida; })()"
+    r = t.pg.evaluate(preso)
+    assert r > 0 and t.pg.evaluate(FAVOR)[0] == 1, r
+    t.pg.evaluate(preso)
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate(FAVOR) == [None, 0]
+    # o Necromante cai: o esqueleto some junto
+    t.pg.evaluate("(async () => { const { ferir } = await import('/js/combate.js'); S.ativo = h.necromancer; h.necromancer.mp = 30; await S.apoiar(h.necromancer.apoios[0]); await ferir(S, h.necromancer, 9999); })()")
+    t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate(FAVOR) == [None, 0]
+    t.fechar()
+
+
+def necro_fim_de_luta(p, pasta):
+    """A luta acaba com o esqueleto em campo: ele some, não conta XP e não vai para o salvo; na luta seguinte e com o grupo trocado não há esqueleto."""
+    t = Tela(p, pasta, com_ele(etapa=1, liberados=[*GRUPO, 'necromancer']))
+    t.ir('Turnos')
+    t.pg.evaluate(TURNOS_0)
+    t.pg.wait_for_timeout(700)
+    t.pg.evaluate("(async () => { acelerar(4); S.ativo = h.necromancer; h.necromancer.cargas = 2; await S.apoiar(h.necromancer.apoios[0]); S.inimigos.forEach((e) => { e.vida = 1; }); })()")
+    t.pg.wait_for_timeout(300)
+    assert t.pg.evaluate(FAVOR) == [2, 1]
+    t.pg.evaluate("(async () => { for (const e of S.inimigos) await S.golpearMonstro(e, 50, 'corte'); S.ativo = h.necromancer; h.necromancer.cargas = 0; await S.encerrar(); })()")
+    t.pg.wait_for_timeout(700)
+    assert t.pg.evaluate('S.fim') is True and t.pg.evaluate(FAVOR) == [None, 0]
+    j = t.dados()
+    assert 'favor' not in json.dumps(j) and set(j['xp']) == set(todos(0)) | {'necromancer'}, j['xp']
+    t.ir('Grupo')
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.alternarNoGrupo('necromancer'); m.alternarNoGrupo('mage'); })")
+    assert sorted(t.dados()['grupo']) == sorted(GRUPO), t.dados()['grupo']
+    t.ir('Turnos')
+    t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate("cena('Turnos').herois.every((u) => !u.favor) && !cena('Turnos').children.list.some((o) => o.isTinted && o.texture?.key.startsWith('skeleton-warrior'))")
+    # o golpe do chamado derruba o último monstro: vitória, sem esqueleto
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.alternarNoGrupo('mage'); m.alternarNoGrupo('necromancer'); })")
+    t.ir('Turnos')
+    t.pg.evaluate(TURNOS_0)
+    t.pg.wait_for_timeout(700)
+    t.pg.evaluate("(async () => { acelerar(4); S.inimigos.forEach((e, i) => { e.vida = i ? 0 : 1; e.vivo = !i; }); S.ativo = h.necromancer; h.necromancer.cargas = 2; await S.apoiar(h.necromancer.apoios[0]); })()")
+    t.pg.wait_for_timeout(700)
+    assert t.pg.evaluate('S.fim') is True and t.pg.evaluate(FAVOR) == [None, 0]
+    t.fechar()
+
+
+def necro_retomar(p, pasta):
+    """Fechar o jogo com o esqueleto em campo e continuar: a luta recomeça sem ele, com o MP de antes, e dá para chamar de novo."""
+    t = Tela(p, pasta, com_ele(etapa=1))
+    t.ir('Turnos')
+    t.pg.wait_for_timeout(700)
+    mp = t.pg.evaluate("(() => { window.S = cena('Turnos'); window.h = Object.fromEntries(S.herois.map((u) => [u.cls, u])); return h.necromancer.mp; })()")
+    assert t.dados().get('luta'), 'a luta não ficou guardada'
+    t.pg.evaluate("(async () => { acelerar(4); S.proximo = () => {}; S.ativo = h.necromancer; h.necromancer.cargas = 2; await S.apoiar(h.necromancer.apoios[0]); })()")
+    assert t.pg.evaluate('[h.necromancer.mp, h.necromancer.favor.resta]') == [mp - 12, 2]  # fecha no meio: um golpe dado, dois por dar
+    t.pg.reload()
+    t.preparar()
+    t.clicar(640, 440)  # Continuar
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(900)
+    t.pg.evaluate("(() => { window.S = cena('Turnos'); window.h = Object.fromEntries(S.herois.map((u) => [u.cls, u])); })()")
+    assert t.pg.evaluate(FAVOR) == [None, 0] and t.pg.evaluate('[h.necromancer.mp, S.alvosApoio(h.necromancer.apoios[0]).length]') == [mp, 1]
+    t.fechar()
+
+
+def necro_chefe(p, pasta):
+    """No chefe: o esqueleto não ocupa casa; sem monstro até 4 casas o golpe não se gasta; perto, golpeia no chamado e ao fim das vezes; "Fim do turno" também vale; morte o dispensa."""
+    t = Tela(p, pasta, com_ele(etapa=3))
+    t.ir('Tatico')
+    t.pg.evaluate("""(() => { const s = window.S = cena('Tatico'); window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u])); window.e = s.vivos(false)[0];
+      window.por = (u, c, r) => { u.c = c; u.r = r; const p = s.pe(u, c, r); u.spr.setPosition(p.x, p.y).setDepth(p.y); }; e.vida = e.max = 9000; s.marcar = () => {}; })()""")
+    t.pg.wait_for_timeout(450)
+    c, r = t.pg.evaluate('[h.necromancer.c, h.necromancer.r]')
+    t.clicar(*CASA(c, r), 200)
+    t.clicar(640, 680, 250)  # Magias
+    lista = t.pg.evaluate("S.bLista.filter((b) => b.visible).map((b) => [b.list[1].text, b.x, b.y])")
+    assert [n for n, *_ in lista] == ['Dreno 8 MP', 'Último favor 12 MP'], lista
+    t.clicar(*lista[1][1:], 250)
+    assert t.pg.evaluate('[S.mira.apoio.id, S.alvosApoio(S.mira.apoio).map((u) => u.cls)]') == ['favor', ['necromancer']]
+    t.foto('necro-chefe-mira')
+    vida = t.pg.evaluate('e.vida')  # o Slime começa a mais de 4 casas: chamar não gasta golpe
+    t.clicar(*t.pg.evaluate('[S.bOk.x, S.bOk.y]'), 100)
+    t.pg.wait_for_function('() => !S.ocupado && h.necromancer.favor', timeout=8000)
+    assert t.pg.evaluate('[h.necromancer.favor.resta, S.vivos(true).length, h.necromancer.cargas, e.vida]') == [3, 4, 1, vida]
+    t.foto('necro-chefe-chamado')
+    # vez dele encerrada na própria rodada da magia: não golpeia
+    r = t.pg.evaluate("(async () => { const v = e.vida; acelerar(4); await S.gastar(h.necromancer); return [v - e.vida, h.necromancer.favor.resta]; })()")
+    assert r == [0, 3], r
+    vez = """(async (perto) => { const u = h.necromancer; u.agiu = false; u.cargas = 2; por(u, 0, 0); por(e, perto ? 3 : 11, perto ? 0 : 6); const v = e.vida;
+      await S.gastar(u); return [v - e.vida, u.favor?.resta ?? null, S.ocupado]; })"""
+    assert t.pg.evaluate(f"{vez}(false)") == [0, 3, False]  # fora do alcance: não gasta
+    dano, resta, ocupado = t.pg.evaluate(f"{vez}(true)")
+    assert dano > 0 and resta == 2 and not ocupado, (dano, resta, ocupado)
+    # quem não agiu até o "Fim do turno" também encerrou a vez
+    t.pg.evaluate("por(h.necromancer, 0, 0); por(e, 3, 0); S.vivos(false).forEach((x) => { x.cargas = 0; x.mov = 0; }); S.vivos(true).forEach((u) => { u.agiu = false; }); window.v = e.vida; 0")
+    t.fim_do_turno()
+    t.pg.wait_for_function('() => !S.ocupado && S.rodada === 1', timeout=12000)
+    assert t.pg.evaluate('[v > e.vida, h.necromancer.favor.resta]') == [True, 1]
+    assert t.pg.evaluate("S.children.list.filter((o) => o.active && o.isTinted && o.texture?.key.startsWith('skeleton-warrior')).length") == 0  # surge e some
+    t.foto('necro-chefe-icone')
+    # chamado com o monstro ao alcance: o primeiro golpe sai na hora, e a ação que sobra continua valendo
+    r = t.pg.evaluate("""(async () => { const u = h.necromancer; u.favor = null; u.mp = 30; u.agiu = false; u.cargas = 2; por(u, 0, 0); por(e, 3, 0); S.sel = u; const v = e.vida;
+      await S.usarApoio(u.apoios[0], [u]); return [v > e.vida, u.favor.resta, u.cargas, u.agiu, S.ocupado]; })()""")
+    assert r == [True, 2, 1, False, False], r
+    r = t.pg.evaluate("(async () => { const { ferir } = await import('/js/combate.js'); await ferir(S, h.necromancer, 9999); return h.necromancer.favor; })()")
+    assert r is None
+    t.fechar()
+
+
+VESTE_NECRO = {'necromancer': {'arma': it('lanterna-prata', 'raro'), 'cabeca': it('necromancer-cabeca-1'), 'corpo': it('necromancer-corpo-10'), 'maos': it('necromancer-maos-10'), 'pes': it('necromancer-pes-5')}}
+POSES_13 = """['idle-1', 'idle-2', 'walk-1', 'walk-2', 'walk-3', 'golpe-1', 'golpe-2', 'golpe-3', 'golpe-4', 'golpe-5', 'golpe-6', 'defend-1', 'defend-2'].map((q) => { const c = jogo.textures.get('necromancer-' + q).getSourceImage(),
+  d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, b = 0; for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 128) { n++; if (x < 2 || x > c.width - 3 || y < 1) b++; } return [n, b]; })"""
+
+
+def necro_itens(p, pasta):
+    """Itens vestidos nas 13 poses sem corte na borda, mochila, Grupo e a lanterna de prata só na loja do Fundidor."""
+    t = Tela(p, pasta, com_ele(etapa=1, veste=VESTE_NECRO, moedas=900, bolsa=[it('necromancer-pes-10'), it('lanterna-bronze'), it('necromancer-corpo-5', 'epico')]))
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(400)
+    t.clicar(465, 150, 500)
+    assert t.pg.evaluate("cena('Mochila').estado.cls") == 'necromancer'
+    camadas = t.pg.evaluate("cena('Mochila').boneco.camadas.map((i) => i.texture.key)")
+    assert camadas == ['necromancer-pes-5', 'necromancer-corpo-10', 'necromancer-maos-10', 'necromancer-cabeca-1'], camadas
+    t.foto('necro-mochila')
+    medidas = t.pg.evaluate(POSES_13)
+    assert len(medidas) == 13 and all(n > 4000 and b == 0 for n, b in medidas), medidas
+    for quem, tem in (('fundidor', True), ('ferreira', False)):
+        t.pg.evaluate("(q) => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Loja', { quem: q }), 80); }", quem)
+        t.cena('Loja')
+        t.pg.wait_for_timeout(500)
+        textos = t.pg.evaluate("(() => { const v = []; const ver = (o) => { if (o.text) v.push(o.text); o.list?.forEach(ver); }; cena('Loja').children.list.forEach(ver); return v.join(' | '); })()")
+        assert ('Lanterna de prata' in textos) == tem, (quem, textos)
+        t.foto(f'necro-loja-{quem}')
+    t.ir('Grupo')
+    t.pg.wait_for_timeout(500)
+    t.foto('necro-grupo')
+    t.ir('Turnos')
+    t.pg.wait_for_timeout(1200)
+    t.foto('necro-luta')
+    t.fechar()
+
+
+def necro_telas(p, pasta, alto=390):
+    """No celular deitado: luta em turnos com o esqueleto, chefe e mochila."""
+    cel = dict(CELULAR, viewport={'width': 844, 'height': alto})
+    t = Tela(p, pasta, com_ele(etapa=1, veste=VESTE_NECRO), **cel)
+    t.ir('Turnos')
+    t.pg.wait_for_timeout(900)
+    t.pg.evaluate("(async () => { const S = cena('Turnos'), u = S.herois.find((x) => x.cls === 'necromancer'); S.proximo = () => {}; S.ativo = u; u.cargas = 2; await S.apoiar(u.apoios[0]); })()")
+    t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate("(() => { const S = cena('Turnos'), s = S.herois.find((x) => x.cls === 'necromancer').favor.spr.getBounds(); return s.x >= 0 && s.bottom <= 720 && s.y >= 0; })()")
+    t.foto(f'necro-{alto}-turnos')
+    # nos dois lugares do fundo, com o menu dele aberto: inteiro no que a câmera mostra
+    for n, casa in enumerate(([240, 350], [230, 575])):
+        t.pg.evaluate("""([x, y]) => { const S = cena('Turnos'), u = S.herois.find((h) => h.cls === 'necromancer'); u.favor.spr.destroy(); u.casa = { ...u.casa, x, y }; u.spr.setPosition(x, y);
+          u.favor.spr = S.erguerFavor(u); u.cargas = 2; S.ativo = u; S.menu(); }""", casa)
+        t.pg.wait_for_timeout(800)
+        fora = t.pg.evaluate("""(() => { const S = cena('Turnos'), b = S.herois.find((h) => h.cls === 'necromancer').favor.spr.getBounds(), v = S.cameras.main.worldView;
+          return [b.x - v.x, v.right - b.right, b.y - v.y, v.bottom - b.bottom].map(Math.round); })()""")
+        assert min(fora) >= 0, (casa, fora)
+        t.foto(f'necro-{alto}-menu-{n}')
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(600)
+    t.foto(f'necro-{alto}-mochila')
+    t.fechar()
+
+
+def necro_salvo(p, pasta):
+    """Salvo antigo abre sem ele; salvo mexido com ele antes da 3ª brasa perde o herói e a missão não se trata."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=2, xp=700))
+    j = t.pg.evaluate(LER)
+    assert (j['grupo'], j['xp']['necromancer'], j['veste']['necromancer']) == (GRUPO, 0, {'arma': it('lanterna-mina')}) and 'necromancer' not in j['liberados'], j
+    t.fechar()
+    t = Tela(p, pasta, com_ele(brasas=2, liberados=list(GRUPO) + ['necromancer'], missoes={'pessoas': {'largar': {'p': {'passo': 2}, 'feita': False}}}))
+    j = t.pg.evaluate(LER)
+    assert 'necromancer' not in j['liberados'] and 'necromancer' not in j['grupo'], j['grupo']
+    assert prog(t, "return m.missaoCom('necromancer');") is None
+    t.fechar()
+
+
+PARTES.update({'necro-missao': necro_missao, 'necro-missao-cheio': partial(necro_missao, cheio=True), 'necro-coveira': necro_coveira, 'necro-turnos': necro_turnos,
+               'necro-fim': necro_fim_de_luta, 'necro-retomar': necro_retomar, 'necro-chefe': necro_chefe, 'necro-itens': necro_itens,
+               'necro-844x390': necro_telas, 'necro-844x340': partial(necro_telas, alto=340), 'necro-salvo': necro_salvo})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).

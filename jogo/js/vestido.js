@@ -11,7 +11,7 @@ const K = 0.6, LARG = 1613, ALT = 907;
 const pes = (i) => [((i % 5) * 537 + 268) * K, (Math.floor(i / 5) * 504 + 480) * K + 2];
 const POSES = ['idle-1', 'idle-2', 'walk-1', 'walk-2', 'walk-3', 'golpe-1', 'golpe-2', 'golpe-3', 'golpe-4', 'golpe-5', 'golpe-6', 'defend-1', 'defend-2'];
 // [largura, altura] da pose parada e da de golpe, em px: a altura da parada define a escala do herói na tela
-const TELA = { warrior: [[214, 209], [256, 246]], mage: [[211, 202], [234, 259]], rogue: [[190, 211], [195, 216]], dwarf: [[198, 202], [257, 259]], priestess: [[204, 208], [224, 260]] };
+const TELA = { warrior: [[214, 209], [256, 246]], mage: [[211, 202], [234, 259]], rogue: [[190, 211], [195, 216]], dwarf: [[198, 202], [257, 259]], priestess: [[204, 208], [224, 260]], necromancer: [[190, 216], [240, 270]] };
 const ORDEM = ['pernas', 'pes', 'corpo', 'cabeca', 'maos', 'arma']; // de baixo para cima
 // Braço livre emprestado da pose walk-1 para as poses em que o braço só existia atrás do escudo (apagado da folha de arma).
 // `forma`: o braço, em px a partir dos pés; pose -> [dx, dy, apagar o que estava no lugar (senão entra por trás do corpo)].

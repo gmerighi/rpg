@@ -32,6 +32,7 @@ CONJUNTOS = {
     'dwarf': TODOS,
     'mage': {'cabeca': [1, 5, 10], 'corpo': [1, 5, 10], 'pes': [1], 'arma': [5]},  # o manto cobre mãos e pernas
     'priestess': {'cabeca': [1, 10], 'corpo': [1, 5, 10], 'maos': [1, 5, 10], 'pes': [1, 5, 10], 'arma': [1]},  # a túnica cobre as pernas
+    'necromancer': {'cabeca': [1], 'corpo': [1, 5, 10], 'maos': [1, 10], 'pes': [1, 5, 10], 'arma': [1]},  # o casaco cobre as pernas
 }
 BARRA = 27  # px da barra da túnica dela até o chão
 # A luz dourada dela sai salmão, porque o fundo magenta vaza no brilho. Onde há luz na folha: x0, y0, x1, y1
@@ -59,6 +60,8 @@ def partes(cls):
         rot[m if c == ARMA else ndimage.binary_opening(m, iterations=2)] = c
     if cls == 'mage':
         rot[np.isin(rot, (MAOS, PERNAS))] = CORPO
+    elif cls == 'necromancer':  # o casaco cobre as pernas
+        rot[rot == PERNAS] = CORPO
     elif cls == 'priestess':
         rot[rot == PERNAS] = CORPO
         for i in range(13):  # o mapa desenhou as canelas por cima da saia: bota é só o que fica abaixo da barra
@@ -92,6 +95,25 @@ def partes(cls):
     return rot[tuple(perto)]
 
 
+def mascara(cls, c, n, rot, cor):
+    """O que é da peça e com que cor. No Necromante não há luva no conjunto 1 nem no 5: o antebraço é a manga do casaco, e vai no corpo;
+    nas mãos do 1 fica só a pele. No do 10, a braçadeira é peça à parte, e o que é metal sai da manga do sobretudo."""
+    m = rot == c
+    if cls != 'necromancer' or c not in (CORPO, MAOS):
+        return ndimage.binary_dilation(m, iterations=1), cor  # 1 px por cima da vizinha, para não abrir fresta
+    r, g, b = (cor[..., k] for k in range(3))
+    if c == MAOS:
+        if n == 1:
+            m = m & ndimage.binary_dilation(ndimage.binary_opening((r - g > 34) & (g < 135) & (r > 60) & m, iterations=2), iterations=2)
+    else:
+        braco = rot == MAOS
+        m = m | braco
+        if n == 10:
+            metal = braco & (np.ptp(cor, axis=-1) < 45) & (cor.max(-1) > 60)
+            cor = np.where(metal[..., None], np.clip(cor.mean(-1, keepdims=True) / 120, 0.3, 1.4) * (48, 58, 98), cor)
+    return ndimage.binary_dilation(m, iterations=1), cor
+
+
 def cortar(cls):
     rot = partes(cls)
     for n in (1, 5, 10):
@@ -103,8 +125,8 @@ def cortar(cls):
         areas = np.bincount(grupos.ravel(), minlength=q + 1)
         alfa = np.where((areas[grupos] > 40) & (grupos > 0), alfa, 0)
         for c in lugares:
-            m = ndimage.binary_dilation(rot == c, iterations=1)  # 1 px por cima da vizinha, para não abrir fresta
-            peca = Image.fromarray(np.dstack([cor, alfa * m * 255]).clip(0, 255).astype('uint8'))
+            m, tom = mascara(cls, c, n, rot, cor)
+            peca = Image.fromarray(np.dstack([tom, alfa * m * 255]).clip(0, 255).astype('uint8'))
             if cls == 'mage':  # idle-2 veio com um escudo que não é do Mago: vira o idle-1, um tico mais baixo, como quem respira
                 w, h = round(CELULA[0] * K), round(CELULA[1] * K)
                 a = peca.crop((0, 0, w, h - 14)).resize((w, h - 17), Image.LANCZOS)
@@ -131,8 +153,8 @@ def manequim(cls, pose=2, alto=272):
         for c, nome in NOMES.items():
             if c == ARMA or n not in CONJUNTOS[cls].get(nome, []):
                 continue
-            m = ndimage.binary_dilation(rot == c, iterations=1)
-            px = np.dstack([cor, alfa * m * 255]).clip(0, 255).astype('uint8')[caixa[1]:caixa[3], caixa[0]:caixa[2]].copy()
+            m, tom = mascara(cls, c, n, rot, cor)
+            px = np.dstack([tom, alfa * m * 255]).clip(0, 255).astype('uint8')[caixa[1]:caixa[3], caixa[0]:caixa[2]].copy()
             g, q = ndimage.label(px[..., 3] > 12)
             areas = np.bincount(g.ravel(), minlength=q + 1)
             px[(areas[g] < 60) | (g == 0)] = 0
@@ -150,5 +172,5 @@ if __name__ == '__main__':
     (R / 'jogo/img/vestido').mkdir(exist_ok=True)
     for cls in SO or CONJUNTOS:
         cortar(cls)
-        if cls == 'priestess':
+        if cls in ('priestess', 'necromancer'):
             manequim(cls)

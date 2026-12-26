@@ -1,15 +1,15 @@
 // Números e configuração da fase 1. Balanceamento se mexe aqui; o dos itens, em itens.js.
 import { ITENS, somaDe, corteDe } from './itens.js';
 
-export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess'];
+export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer'];
 // Quantos heróis lutam de cada vez, e o preço dos lugares a mais, em ordem, que só valem contra chefe.
 export const NO_CAMPO = 4, LUGARES_EXTRAS = [600, 1500, 3000];
 // A torre da ponte reconstruída pelo grupo: o que custa e o que rende por dia, juntando até `dias` (aprovado em 25/12/2026).
 export const TORRE_NOSSA = { preco: 200, xp: 60, moedas: 30, dias: 3 };
 // Quem chega depois dos quatro da vila: começa no nível 1, e os itens dela só caem e só se vendem com ela no grupo.
-export const CHEGAM_DEPOIS = ['priestess'];
-// Camadas que o herói não tem na arte: o manto cobre as mãos e as pernas do Mago; a Sacerdotisa usa túnica.
-export const SEM_PECA = { mage: ['maos', 'pernas'], priestess: ['pernas'] };
+export const CHEGAM_DEPOIS = ['priestess', 'necromancer'];
+// Camadas que o herói não tem na arte: o manto cobre as mãos e as pernas do Mago; a Sacerdotisa usa túnica e o Necromante, casaco.
+export const SEM_PECA = { mage: ['maos', 'pernas'], priestess: ['pernas'], necromancer: ['pernas'] };
 
 // Magias de apoio que duram: `turnos` são as vezes de quem tem o efeito (no chefe, a rodada). `cura` e `mp`: fração do máximo por turno,
 // o primeiro na hora. `em`: 'amigo' (um, à escolha), 'amigos' (todos) ou 'caido'. `outro`: não vale em quem usa. `icone`: nome em icones.js.
@@ -51,6 +51,12 @@ export const HEROIS = {
   dwarf: { nome: 'Anão', tipo: 'impacto', vida: 70, mp: 16, atk: 11, vel: 6, alc: 1, mov: 3, hab: { nome: 'Martelada', acoes: 2, custo: 6, mult: 2.9, golpes: 1, volta: 0.15 } },
   // não tem habilidade de dano: as magias dela são todas de apoio. `do`: o artigo, em "Exclusivo da ..."
   priestess: { nome: 'Sacerdotisa', do: 'da', tipo: 'impacto', vida: 42, mp: 28, atk: 8, vel: 10, alc: 3, mov: 3, apoio: [MAGIAS.cura, MAGIAS.fonte, MAGIAS.levantar, MAGIAS.bencao, MAGIAS.purificar] },
+  // `dreno`: fração do dano que entrou e volta como vida. No apoio `em: 'si'`, o esqueleto: dá `vezes` golpes de corte com `mult` do ataque
+  // dele, o primeiro na hora e os outros ao fim das vezes seguintes dele. `porte`: a altura da arte que vale como a do herói na tela (a lanterna passa da cabeça).
+  necromancer: {
+    nome: 'Necromante', tipo: 'fogo', vida: 40, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3, porte: 202, hab: { nome: 'Dreno', acoes: 2, custo: 8, mult: 2.6, golpes: 1, dreno: 0.5 },
+    apoio: [{ id: 'favor', nome: 'Último favor', nivel: 3, custo: 12, em: 'si', vezes: 3, mult: 1, icone: 'levantar' }],
+  },
 };
 export const MP_POR_NIVEL = 4;
 export const MP_DEFENDER = 3; // defender, na luta por turnos, devolve isto
