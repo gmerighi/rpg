@@ -3730,8 +3730,10 @@ def esqueletos_escudo(p, pasta):
             assert com == sem and not ficou, r
         else:
             assert abs(com - sem / 2) <= 1 and ficou, (parte, r)
-    t.pg.evaluate("S.inimigos[0].escudo = true; S.inimigos[0].golpe = { id: 'espadada', alvo: h.mage }; S.vezDoInimigo(S.inimigos[0])")
-    assert not t.pg.evaluate("S.inimigos[0].escudo"), 'o escudo passou da vez dele'
+    # um golpe só: com um segundo já sorteado, ele poderia erguer o escudo de novo na mesma vez
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[0]; Object.assign(e, { escudo: true, cargas: 1, depois: [], golpe: { id: 'espadada', alvo: h.mage } });
+      const vez = S.vezDoInimigo(e), logo = e.escudo; await vez; return [logo, e.escudo]; })()""")
+    assert r == [False, False], ('o escudo passou da vez dele', r)
     t.pg.wait_for_timeout(1500)
     t.fechar()
 
@@ -5584,7 +5586,7 @@ def torre_flechas(p, pasta):
     assert t.pg.evaluate('S.marca') is None
     t.pg.evaluate("S.marcadas = 1; S.marcar()")
     r = t.pg.evaluate("[S.marca.tipo, S.marca.area.size, S.vivos(true).filter((u) => S.marca.area.has(u.c + ',' + u.r)).length, [...S.marca.area].every((k) => !S.obst.has(k))]")
-    assert r[0] == 'chuva' and r[1] == 7 and r[2] == 3 and r[3], r
+    assert r[0] == 'chuva' and r[1] == 7 and r[2] in (3, 4) and r[3], r  # três heróis mirados; uma das casas soltas pode cair no quarto
     t.pg.wait_for_timeout(200)
     t.foto('t4-marca-chuva')
     antes = t.pg.evaluate("S.vivos(true).map((u) => [u.vida, S.marca.area.has(u.c + ',' + u.r)])")
