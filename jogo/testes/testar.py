@@ -4201,6 +4201,22 @@ def ruinas_sem_vela(p, pasta):
     t.fechar()
 
 
+def mina_acompanha(p, pasta):
+    """Os soltos da Mina acompanham a média do grupo, do 12 ao 18; a luta guardada volta com o nível em que começou, e as outras regiões não mudam."""
+    t = Tela(p, pasta, salvo_infesta(19))
+    r = t.pg.evaluate("""Promise.all([import('/js/progresso.js'), import('/js/dados.js'), import('/js/elites.js')]).then(([m, d, e]) => {
+      const nv = (n) => { for (const c of d.CLASSES) m.jogo.xp[c] = d.XP_NIVEL[n - 1]; }, g = ['orc-warrior', 'orc-berserker'], niveis = (l) => l.inimigos.map((x, i) => d.nivelNaLuta(l, i));
+      const mina = [8, 11, 12, 14, 18, 20].map((n) => { nv(n); return niveis(m.lutaDaqui(g, 'mina')); });
+      nv(16);
+      const fora = ['vila', 'floresta', 'ruinas', 'montanha'].map((r) => m.lutaDaqui(['skeleton-warrior'], r)).map((l) => [l.piso ?? 0, d.nivelNaLuta(l, 0)]);
+      const luta = m.lutaDaqui(g, 'mina'), elite = e.lutaComElite(m.lutaDaqui(['orc-warrior'], 'mina'), () => 0), f = 1 + 0.18 * 15;
+      return { mina, fora, xp: [luta.xp, elite.xp], quer: [Math.round(46 * f / 2.8) + Math.round(52 * f / 2.98), 2 * Math.round(46 * f / 2.8)] }; })""")
+    assert r['mina'] == [[11, 12], [11, 12], [12, 12], [14, 14], [18, 18], [18, 18]] and r['fora'] == [[0, 6], [0, 6], [0, 6], [0, 17]] and r['xp'] == r['quer'], r
+    guardar = "m.jogo.xp = Object.fromEntries(Object.keys(m.jogo.xp).map((c) => [c, %d])); m.fotografarLuta({ n: 1, grupo: ['orc-warrior'], piso: %s }); return m.lerSalvo().luta.solta.piso ?? 0;"
+    assert [prog(t, guardar % (NIVEL_14, v)) for v in ('14', '18', '11', '19', '99', "'14'", '14.5')] == [14, 18, 0, 0, 0, 0, 0]
+    t.fechar()
+
+
 def ruinas_lojas(p, pasta):
     """As armas da Ferreira só se compram; a banca do Pedreiro é só do conjunto 10 e não se mistura com a da vila."""
     t = Tela(p, pasta, salvo_08(brasas=2, etapa=16))
@@ -7982,7 +7998,7 @@ PARTES = {
     'xp-salvo': xp_salvo, 'xp-luta': xp_luta, 'xp-telas': xp_telas, 'magias-turnos': magias_turnos, 'magias-chefe': magias_chefe,
     'cargas': cargas, 'cargas-monstro': cargas_monstro, 'cargas-chefe': cargas_chefe, 'curar': curar, 'curar-chefe': curar_chefe,
     'ruinas-cidade': ruinas_cidade, 'ruinas-cidade-2': partial(ruinas_cidade, quem=('coveira', 'boticaria', 'pedreiro')), 'ruinas-cidade-brasa': partial(ruinas_cidade, quem=('ferreira', 'coveira'), brasas=2),
-    'ruinas-cidade-fechada': ruinas_cidade_fechada, 'ruinas-cidade-celular': ruinas_cidade_celular, 'ruinas-vela': ruinas_vela, 'ruinas-vela-luta': ruinas_vela_luta, 'ruinas-sem-vela': ruinas_sem_vela, 'ruinas-lojas': ruinas_lojas,
+    'ruinas-cidade-fechada': ruinas_cidade_fechada, 'ruinas-cidade-celular': ruinas_cidade_celular, 'ruinas-vela': ruinas_vela, 'ruinas-vela-luta': ruinas_vela_luta, 'ruinas-sem-vela': ruinas_sem_vela, 'ruinas-lojas': ruinas_lojas, 'mina-acompanha': mina_acompanha,
     'missoes-moradores': missoes_moradores, 'missoes-conversa': missoes_conversa, 'missoes-lista': missoes_lista, 'missoes-ruinas': missoes_ruinas, 'missoes-estalagem': missoes_estalagem, 'missoes-quebrados': missoes_quebrados, 'missoes-luta': missoes_luta, 'missoes-derrota': missoes_derrota, 'missoes-comeco': missoes_comeco, 'missoes-salvo': missoes_salvo,
     **{f'conversas-{q}': partial(conversas_vila, quems=(q,)) for q in ('taverneira', 'maga', 'anciao', 'aprendiz', 'menina')},
     'conversas-brasa-2': partial(conversas_vila, quems=('maga',), brasas=2), 'conversas-segunda': conversas_segunda, 'conversas-salvo': conversas_salvo,
@@ -8393,7 +8409,7 @@ def infesta_mistura(p, pasta):
       const erros = [], vistos = new Set();
       for (const [regiao, grupo] of casos) for (let k = 0; k < 40; k++) {
         const base = m.lutaDaqui(grupo, regiao), l = m.misturar(base), mais = regiao === 'mina' ? 5 : 10, { i, era } = l.visita, novo = l.inimigos[i];
-        const lugar = d.nivelDoLugar(regiao), casa = d.REGIOES.find((x) => x.monstros.includes(grupo[0])).monstros;
+        const lugar = Math.max(d.nivelDoLugar(regiao), regiao === 'mina' ? 14 : 0), casa = d.REGIOES.find((x) => x.monstros.includes(grupo[0])).monstros;
         const certo = l.mais === mais && era === grupo[i] && (grupo.length === 1 || i > 0) && !casa.includes(novo) && d.REGIOES.some((x) => x.monstros.includes(novo))
           && !d.INIMIGOS[novo].elite && !d.INIMIGOS[novo].chefe && l.inimigos.filter((x, n) => x !== grupo[n]).length === 1
           && l.inimigos.every((x, n) => d.nivelNaLuta(l, n) === Math.max(d.INIMIGOS[grupo[n]].nivel, lugar) + mais)

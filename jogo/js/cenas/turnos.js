@@ -53,7 +53,7 @@ export class Turnos extends Phaser.Scene {
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : /golem/.test(primeiro) ? ETAPA_MINA : /^orc-/.test(primeiro) ? ETAPA_ORCS
       : INIMIGOS[primeiro].goblin ? ETAPA_FLORESTA : INIMIGOS[primeiro].corpo ? ETAPA_RUINAS : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
-    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
+    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.piso && { piso: this.luta.piso }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
     this.vela = this.luta.inimigos.some((t) => INIMIGOS[t].osso) && gastarVela(); // com a vela da Coveira, esqueleto que cai não se levanta
     clima(this, 'luta');
     this.palco = prepararPalco(this);
@@ -87,8 +87,8 @@ export class Turnos extends Phaser.Scene {
       const nivel = fatorNaLuta(this.luta, i);
       const u = this.completar(criarInimigo(this, t, lugares[i][0], lugares[i][1] + (reforco && i === 2 ? DESCE_COM_TRES : 0)), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * nivel * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * nivel * (this.luta.atk ?? 1) * forca.atk });
       u.acima = lugares === LUGAR_QUATRO;
-      // o nível, só onde o lugar ou a Infestação o fizeram subir: ao lado das cargas, porque junto do nome a linha cobre o menu e o vizinho
-      if (this.luta.regiao || this.luta.mais) u.nv = texto(this, u.casa.x - 34, u.casa.y + 28, `Nv ${nivelNaLuta(this.luta, i)}`, 19).setOrigin(1, 0.5).setDepth(5001);
+      // o nível, só onde o lugar, o grupo ou a Infestação o fizeram subir: ao lado das cargas, porque junto do nome a linha cobre o menu e o vizinho
+      if (this.luta.regiao || this.luta.piso || this.luta.mais) u.nv = texto(this, u.casa.x - 34, u.casa.y + 28, `Nv ${nivelNaLuta(this.luta, i)}`, 19).setOrigin(1, 0.5).setDepth(5001);
       if (reforco) u.cargas = u.cargasMax = Math.max(u.cargasMax, CARGAS.reforco.cargas);
       this.add.zone(u.casa.x, u.casa.y - u.alt / 2, 180, u.alt + 30).setInteractive({ useHandCursor: true })
         .on('pointerdown', () => { if (u.vivo) this.aoEscolher?.(u); });

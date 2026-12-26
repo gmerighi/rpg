@@ -304,8 +304,9 @@ export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1, aparar: 
 // Luta contra os slimes soltos no mapa: XP de cada um; o que cai está em DROP (itens.js).
 // `regiao`: id da região em mapa.json, onde a luta acontece; só fica na luta quando o lugar tem nível.
 // `mais`: níveis da Infestação; `visita`: { i, era }, o monstro de outra região e o que ele tomou o lugar, de quem herda o nível.
-export function lutaSolta(inimigos, regiao, { mais, visita } = {}) {
-  const luta = { inimigos, solta: true, ...(nivelDoLugar(regiao) && { regiao }), ...(mais && { mais }), ...(visita && { visita }) };
+// `piso`: o nível de quem acompanha o grupo (ACOMPANHA), fixado ao começar a luta.
+export function lutaSolta(inimigos, regiao, { mais, visita, piso } = {}) {
+  const luta = { inimigos, solta: true, ...(nivelDoLugar(regiao) && { regiao }), ...(piso && { piso }), ...(mais && { mais }), ...(visita && { visita }) };
   return { ...luta, xp: inimigos.reduce((a, _, i) => a + xpNaLuta(luta, i), 0) };
 }
 
@@ -321,6 +322,12 @@ const forcaDoNivel = (nivel) => 1 + POR_NIVEL * (nivel - 1);
 // Regiões em que os monstros soltos sobem até o nível do lugar (até terem os delas); nas outras, cada um fica no `nivel` dele.
 export const NIVEL_DA_REGIAO = { montanha: 17, arcana: 22, vulcao: 27 };
 export const nivelDoLugar = (regiao) => (Object.hasOwn(NIVEL_DA_REGIAO, regiao) ? NIVEL_DA_REGIAO[regiao] : 0);
+// Regiões em que os monstros soltos acompanham a média do grupo, de `de` a `ate` (aprovado em 26/12/2026); abaixo de `de`, cada um no nível dele.
+export const ACOMPANHA = { mina: { de: 12, ate: 18 } };
+export function pisoDaRegiao(regiao, media) {
+  const a = Object.hasOwn(ACOMPANHA, regiao) ? ACOMPANHA[regiao] : null;
+  return a && media >= a.de ? Math.min(a.ate, media) : 0;
+}
 // Quanto o monstro cresce nessa região: o lugar só sobe, nunca desce. `mais`: níveis a somar por cima. Sem `nivel`, 1.
 export function fatorDoNivel(tex, regiao, mais = 0) {
   const { nivel } = INIMIGOS[tex];
@@ -332,13 +339,13 @@ const xpCom = (tex, fator) => {
   return Math.round(base.xp * fator) * (m.xp / base.xp);
 };
 export const xpDoMonstro = (tex, regiao, mais = 0) => xpCom(tex, fatorDoNivel(tex, regiao, mais));
-// O nível do monstro `i` de uma luta: o do lugar (ou o dele, se maior), mais o da Infestação.
-export const nivelNaLuta = ({ inimigos, regiao, mais = 0, visita }, i) => Math.max(INIMIGOS[visita?.i === i ? visita.era : inimigos[i]].nivel ?? 0, nivelDoLugar(regiao)) + mais;
+// O nível do monstro `i` de uma luta: o do lugar ou o do grupo (ou o dele, se maior), mais o da Infestação.
+export const nivelNaLuta = ({ inimigos, regiao, piso = 0, mais = 0, visita }, i) => Math.max(INIMIGOS[visita?.i === i ? visita.era : inimigos[i]].nivel ?? 0, nivelDoLugar(regiao), piso) + mais;
 export function fatorNaLuta(luta, i) {
   const { nivel } = INIMIGOS[luta.inimigos[i]];
   return nivel ? forcaDoNivel(nivelNaLuta(luta, i)) / forcaDoNivel(nivel) : 1;
 }
-const xpNaLuta = (luta, i) => xpCom(luta.inimigos[i], fatorNaLuta(luta, i));
+export const xpNaLuta = (luta, i) => xpCom(luta.inimigos[i], fatorNaLuta(luta, i));
 // O chefe não tem `nivel`: os níveis a mais contam a partir de `nivelBase`.
 export const fatorDoChefe = (tex, mais) => forcaDoNivel(CHEFES[tex].nivelBase + mais) / forcaDoNivel(CHEFES[tex].nivelBase);
 

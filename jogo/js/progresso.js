@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, ACOMPANHA, pisoDaRegiao, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
@@ -420,7 +420,8 @@ function conferirLuta(d, p) {
     if ((!daVez && (!Number.isInteger(n) || n < 0 || n >= 100)) || !Array.isArray(grupo) || !grupo.length || grupo.length > (daVez ? EMBOSCADA.max : 3) || !grupo.every((t) => Object.hasOwn(INIMIGOS, t))) return null;
     solta = daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
     if (typeof regiao === 'string' && nivelDoLugar(regiao)) solta.regiao = regiao; // foto sem região (de antes) recomeça sem o nível do lugar
-    const { mais, visita } = d.solta;
+    const { mais, visita, piso } = d.solta;
+    if (Object.values(ACOMPANHA).some((a) => Number.isInteger(piso) && piso >= a.de && piso <= a.ate)) solta.piso = piso;
     if (mais === INFESTACAO.resto || mais === INFESTACAO.mina) {
       solta.mais = mais;
       if (Number.isInteger(visita?.i) && visita.i >= 0 && visita.i < grupo.length && REGIOES.some((r) => r.monstros.includes(visita.era))) solta.visita = { i: visita.i, era: visita.era };
@@ -707,7 +708,7 @@ export function infestar() {
   return true;
 }
 // A luta solta, o bando ou a emboscada na região `regiao`, como começaria agora.
-export const lutaDaqui = (inimigos, regiao) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0 });
+export const lutaDaqui = (inimigos, regiao) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0, piso: pisoDaRegiao(regiao, mediaEmCampo()) });
 // Na Infestação, um monstro do grupo (o elite não; o primeiro, que dá o cenário, só se não houver outro) vira um comum de outra região.
 export function misturar(luta, acaso = sorteio.mistura) {
   if (!luta.mais || luta.visita) return luta;
@@ -717,8 +718,8 @@ export function misturar(luta, acaso = sorteio.mistura) {
   const um = (lista) => lista[Math.min(lista.length - 1, Math.floor(acaso() * lista.length))];
   const i = um(vagas), casa = regiaoDe(luta.inimigos);
   const novo = um(REGIOES.flatMap((r, n) => (n === casa ? [] : r.monstros)));
-  const { regiao, mais } = luta, visita = { i, era: luta.inimigos[i] };
-  return { ...luta, ...lutaSolta(luta.inimigos.map((t, n) => (n === i ? novo : t)), regiao, { mais, visita }) };
+  const { regiao, mais, piso } = luta, visita = { i, era: luta.inimigos[i] };
+  return { ...luta, ...lutaSolta(luta.inimigos.map((t, n) => (n === i ? novo : t)), regiao, { mais, visita, piso }) };
 }
 const maisDoChefe = () => (jogo.infesta === 'ligada' && INFESTACAO.chefes.includes(ETAPAS[jogo.etapa]?.chefe?.tex) ? INFESTACAO.chefe[jogo.dificuldade] : 0);
 

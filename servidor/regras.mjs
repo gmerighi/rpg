@@ -215,7 +215,7 @@ export const ATOS = {
       }
     }
     const solta = f.luta ? { ...f.foto, grupo: [...f.luta.inimigos], ...(f.luta.regiao && { regiao: f.luta.regiao }),
-      ...(f.luta.mais && { mais: f.luta.mais }), ...(f.luta.visita && { visita: f.luta.visita }) } : null;
+      ...(f.luta.piso && { piso: f.luta.piso }), ...(f.luta.mais && { mais: f.luta.mais }), ...(f.luta.visita && { visita: f.luta.visita }) } : null;
     if (solta && solta.onde === undefined) delete solta.onde;
     P.fotografarLuta(solta, f.torre);
     const campo = P.emCampo({ historia: !solta, chefe: f.tipo === 'chefe' || f.tipo === 'torre' });

@@ -798,6 +798,13 @@ def infesta():
     assert a.salvo()['infesta'] == 'ligada'
     a.recusa('regra', ('infestar', {}))  # a outra aba não começa de novo
 
+    m = entra('Acompanha')  # sem a Infestação: na Mina o monstro acompanha a média do grupo (15); na Montanha, não
+    assert [aberta(m, n)[1].get('piso', 0) for n in (15,)] == [15]
+    m.faz(('retomarLuta', {}))
+    assert aberta(m, 15)[1]['piso'] == 15
+    m.faz(('apagarLuta', {}))
+    assert 'piso' not in aberta(m, 20)[1]
+
     for n, mais, casa in ((15, 5, comuns_mina), (20, 10, {'skeleton-warrior', 'temple-guard'})):  # na Mina, +5; na Montanha, +10
         herois, solta = aberta(a, n)
         i, era = solta['visita']['i'], solta['visita']['era']
