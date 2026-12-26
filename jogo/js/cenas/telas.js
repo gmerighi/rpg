@@ -24,8 +24,8 @@ function continuarDeOndeParou(scene) {
   const foto = retomarLuta();
   if (!foto) trocarCena(scene, aposLuta());
   else if (foto.solta?.cidade) trocarCena(scene, 'Turnos', lutaDoBando(foto.solta.cidade, foto.solta.n, foto.solta.onde));
-  else if (foto.solta?.emboscada) trocarCena(scene, 'Turnos', lutaDaEmboscada(foto.solta.grupo));
-  else if (foto.solta) trocarCena(scene, 'Turnos', lutaDoMapa(foto.solta.n, foto.solta.grupo));
+  else if (foto.solta?.emboscada) trocarCena(scene, 'Turnos', lutaDaEmboscada(foto.solta.grupo, foto.solta.regiao));
+  else if (foto.solta) trocarCena(scene, 'Turnos', lutaDoMapa(foto.solta.n, foto.solta.grupo, foto.solta.regiao));
   else if (foto.torre) trocarCena(scene, 'Tatico', { chefe: 'torre-arco' });
   else trocarCena(scene, ETAPAS[jogo.etapa].chefe ? 'Tatico' : 'Turnos');
 }

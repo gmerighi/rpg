@@ -6232,13 +6232,17 @@ def mapa_cidades_fotos(p, pasta, linha):
 
 # ---- emboscada e monstros mais agressivos ----
 # Começa uma luta solta de dentro da página; `emb` é a emboscada. Para tudo antes, como em `ir`.
-def emboscada(t, grupo, emb=True):
+def emboscada(t, grupo, emb=True, regiao=None):
     t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
     t.pg.wait_for_timeout(80)
-    t.pg.evaluate("async ([g, emb]) => { const d = await import('/js/dados.js'); jogo.scene.start('Turnos', { solta: { ...d.lutaSolta(g), ...(emb && { emboscada: true }) } }); }", [grupo, emb])
+    t.pg.evaluate("async ([g, emb, regiao]) => { const d = await import('/js/dados.js'); jogo.scene.start('Turnos', { solta: { ...d.lutaSolta(g, regiao ?? undefined), ...(emb && { emboscada: true }) } }); }", [grupo, emb, regiao])
     t.cena('Turnos')
 
 
+# nomes e níveis que saem da tela ou passam por cima dos de outro; 6 px são a folga em branco da letra
+NOMES_RUINS = """(() => { const s = cena('Turnos'), v = s.cameras.main.worldView, r = s.todos.flatMap((u) => [u.rotulo, u.nv].filter((o) => o?.visible).map((o) => [o.text, o.getBounds(), u])), out = [];
+  r.forEach(([a, p, u], i) => { if (p.x < v.x || p.right > v.right) out.push([a, 'fora']); r.slice(i + 1).forEach(([b, q, w]) => { if (w !== u && p.x < q.right && q.x < p.right && p.y + 6 < q.bottom && q.y + 6 < p.bottom) out.push([a, b]); }); });
+  return out; })()"""
 QUATRO_OSSOS = ['temple-guard', 'skeleton-warrior', 'temple-guard', 'skeleton-warrior']
 GRITO = "cena('Turnos').children.list.filter((o) => o.type === 'Text' && o.text === 'Emboscada!').length"
 # anota quem age, em vez de agir
@@ -6481,10 +6485,10 @@ COBERTOS = """(() => { const s = cena('Turnos'), v = s.cameras.main.worldView, c
   return out; })()"""
 
 
-def emboscada_fotos(p, pasta, grupo=QUATRO_OSSOS, nome='ossos', **ctx):
+def emboscada_fotos(p, pasta, grupo=QUATRO_OSSOS, nome='ossos', regiao=None, **ctx):
     """Quatro monstros: fotos do começo, do menu, da mira e das partes, sem anúncio por cima de monstro, nome ou outro anúncio."""
     t = Tela(p, pasta, salvo(versao=4, etapa=12, xp=3400, torre='aberta'), **ctx)
-    emboscada(t, grupo)
+    emboscada(t, grupo, regiao=regiao)
     t.pg.evaluate("for (const u of cena('Turnos').herois) u.vida = u.max = 900; 0")
     t.pg.wait_for_timeout(500)
     t.foto(f'emb-{nome}-0')
@@ -6493,11 +6497,11 @@ def emboscada_fotos(p, pasta, grupo=QUATRO_OSSOS, nome='ossos', **ctx):
     t.pg.evaluate('acelerar(1)')
     t.pg.wait_for_timeout(900)
     t.foto(f'emb-{nome}-1menu')
-    ruins = [('menu', t.pg.evaluate(COBERTOS))]
+    ruins = [('menu', t.pg.evaluate(COBERTOS)), ('nomes no menu', t.pg.evaluate(NOMES_RUINS) if regiao else [])]
     t.pg.evaluate("(() => { const s = cena('Turnos'); s.esconder(); s.ativo = null; s.herois.forEach((h) => h.spr.clearTint()); s.seta.setVisible(false); s.palco.focar(); })()")
     t.pg.wait_for_timeout(600)
     t.foto(f'emb-{nome}-2aberto')
-    ruins.append(('aberto', t.pg.evaluate(COBERTOS)))
+    ruins += [('aberto', t.pg.evaluate(COBERTOS)), ('nomes', t.pg.evaluate(NOMES_RUINS) if regiao else [])]
     # o pior caso: todos com dois anúncios no mesmo herói
     t.pg.evaluate("(() => { const s = cena('Turnos'); s.inimigos.forEach((e) => { const id = e.golpes.includes('montante') ? 'montante' : e.golpes.includes('escudo') ? 'espadada' : e.golpes.includes('martelo') ? 'martelo' : e.golpes[0]; e.golpe = { id, alvo: s.herois[0] }; e.depois = [{ id, alvo: s.herois[0] }]; }); })()")
     t.pg.wait_for_timeout(300)
@@ -6694,7 +6698,150 @@ def mina_poses(p, pasta):
     t.fechar()
 
 
+# ---- nível do monstro e do lugar ----
+# no Fácil (força 1): vida arredondada, ataque sem arredondar, XP por monstro
+OSSOS = ['skeleton-warrior', 'temple-guard']
+EM_CAMPO = "(() => { const s = cena('Turnos'); return [s.inimigos.map((u) => u.tex), s.inimigos.map((u) => u.max), s.inimigos.map((u) => Math.round(u.atk * 100) / 100), s.luta.xp]; })()"
+
+
+def nivel_do_lugar(t, i):
+    """No mapa, encosta no grupo solto `i`."""
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate("(i) => { const m = cena('Mapa'), s = m.soltos.find((q) => q.i === i); Object.assign(m.passeio, { x: s.x, y: s.y }); }", i)
+    t.cena('Turnos')
+
+
+def voltar_a_luta(t):
+    t.pg.reload()
+    t.preparar()
+    t.clicar(640, 440)  # "Continuar"
+    t.cena('Turnos')
+
+
+def niveis_regras(p, pasta):
+    """O nível de cada monstro, a XP em cada região, o lugar só sobe e o aumento a mais."""
+    t = Tela(p, pasta, salvo())
+    r = t.pg.evaluate("""import('/js/dados.js').then(async (m) => { await import('/js/elites.js');
+      const r2 = (x) => Math.round(x * 1000) / 1000, ossos = ['skeleton-warrior', 'temple-guard'];
+      return {
+        niveis: Object.fromEntries(Object.entries(m.INIMIGOS).filter(([, v]) => v.nivel).map(([k, v]) => [k, v.nivel])),
+        xp: ['montanha', 'arcana', 'vulcao'].map((g) => m.lutaSolta(ossos, g).xp),
+        iguais: [undefined, 'vila', 'floresta', 'ruinas', 'mina', 'constructor'].map((g) => [m.lutaSolta(ossos, g), Object.keys(m.INIMIGOS).every((k) => m.fatorDoNivel(k, g) === 1)]),
+        nuncaDesce: Object.keys(m.INIMIGOS).every((k) => ['montanha', 'arcana', 'vulcao'].every((g) => m.fatorDoNivel(k, g) >= 1)),
+        semNivel: ['red-slime', 'torre-arco', 'barricada'].map((k) => m.fatorDoNivel(k, 'vulcao', 10)),
+        mais: [r2(m.fatorDoNivel('orc-warrior', 'mina', 5)), r2(m.fatorDoNivel('skeleton-warrior', 'montanha', 10))],
+      }; })""")
+    ossos = {'skeleton-warrior': 6, 'temple-guard': 8, 'esqueleto-rubro': 6, 'guarda-sangrento': 8}
+    assert r['niveis'] == {'green-slime': 1, 'blue-slime': 2, 'goblin-scout': 4, 'hopper-goblin': 5, 'orc-warrior': 11, 'orc-berserker': 12, 'stone-golem': 12, 'moss-golem': 11,
+                           'slime-geada': 1, 'slime-glacial': 2, 'goblin-tormenta': 4, 'saltador-trovao': 5, **ossos}, r['niveis']
+    assert r['xp'] == [61 + 65, 75 + 80, 90 + 96], r['xp']
+    assert all(l == {'inimigos': OSSOS, 'xp': 68, 'solta': True} and um for l, um in r['iguais']), r['iguais']
+    assert r['nuncaDesce'] and r['semNivel'] == [1, 1, 1] and r['mais'] == [round(3.7 / 2.8, 3), round(5.68 / 1.9, 3)], r
+    t.fechar()
+
+
+ROTULOS = "cena('Turnos').inimigos.map((e) => [e.rotulo.text, e.nv?.text ?? null])"
+
+
+def niveis_trio(p, pasta, **ctx):
+    """Três com o nome mais comprido: tudo na tela e nenhum nome por cima de outro."""
+    t = Tela(p, pasta, salvo(versao=4, etapa=16, xp=3400), **ctx)
+    emboscada(t, ['skeleton-warrior'] * 3, emb=False, regiao='montanha')
+    t.pg.wait_for_function(MENU, timeout=15000)
+    t.pg.wait_for_timeout(900)
+    t.foto('niveis-trio')
+    assert not t.pg.evaluate(NOMES_RUINS), t.pg.evaluate(NOMES_RUINS)
+    t.fechar()
+
+
+def niveis_iguais(p, pasta):
+    """Vila, floresta, Ruínas e Mina: os grupos do mapa entram com os números da tabela."""
+    t = Tela(p, pasta, salvo_cidades(mapa=[1500, 330]))
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    for i, onde in ((0, 'vila'), (7, 'floresta'), (12, 'ruinas'), (19, 'mina')):
+        esperado = t.pg.evaluate("""([i, onde]) => import('/js/dados.js').then(async (d) => { const { lutaDoMapa } = await import('/js/cenas/mapa.js');
+          const g = jogo.cache.json.get('mapa').slimes[i].grupo, dados = lutaDoMapa(i, g, onde);
+          for (const s of jogo.scene.getScenes(true)) s.scene.stop();
+          setTimeout(() => jogo.scene.start('Turnos', dados), 80);
+          return [g, g.map((k) => d.INIMIGOS[k].vida), g.map((k) => d.INIMIGOS[k].atk), g.reduce((a, k) => a + d.INIMIGOS[k].xp, 0)]; })""", [i, onde])
+        t.pg.wait_for_timeout(200)
+        t.cena('Turnos')
+        assert t.pg.evaluate(EM_CAMPO) == esperado, (onde, t.pg.evaluate(EM_CAMPO), esperado)
+        assert 'regiao' not in t.dados()['luta']['solta'], t.dados()['luta']
+        assert not [x for x in t.pg.evaluate(ROTULOS) if x[1]], t.pg.evaluate(ROTULOS)
+    t.fechar()
+
+
+def niveis_mapa(p, pasta):
+    """Grupo solto da Montanha: nível e XP do lugar, também depois de fechar o jogo e na vitória."""
+    t = Tela(p, pasta, salvo_cidades(mapa=[2700, 400]))
+    nivel_do_lugar(t, 20)
+    esperado = [OSSOS, [200, 206], [32.67, 30.9], 126]
+    assert t.pg.evaluate(EM_CAMPO) == esperado, t.pg.evaluate(EM_CAMPO)
+    assert t.dados()['luta']['solta'] == {'n': 20, 'grupo': OSSOS, 'regiao': 'montanha'}, t.dados()['luta']
+    voltar_a_luta(t)
+    assert t.pg.evaluate(EM_CAMPO) == esperado, t.pg.evaluate(EM_CAMPO)
+    assert t.pg.evaluate(ROTULOS) == [['Esqueleto Guerreiro 200/200', 'Nv 17'], ['Guarda do Templo 206/206', 'Nv 17']], t.pg.evaluate(ROTULOS)
+    t.foto('niveis-montanha')
+    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=12000)
+    antes = t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.xp.warrior)")
+    t.pg.evaluate("(() => { const s = cena('Turnos'); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vivo = false; }); s.esconder(); acelerar(4); s.encerrar(); })()")
+    t.cena('Resultado')
+    d = t.dados()
+    assert d['xp']['warrior'] - antes == 126 and 'luta' not in d, (antes, d['xp'])
+    t.fechar()
+
+
+def niveis_emboscada(p, pasta):
+    """Emboscada na Cidade Arcana: nível 22, e o mesmo ao voltar; no Padrão, a força da dificuldade multiplica por cima."""
+    t = Tela(p, pasta, salvo_cidades(mapa=[2700, 1000], dificuldade='padrao'))
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate(SEM_SOLTOS)
+    t.pg.evaluate("sorteio.bando = () => 0; 0")
+    t.pg.evaluate(PERTO_DE_PEGAR)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); Object.assign(m.passeio, { x: 3045, y: 1050 }); m.tentarEmboscada(16); })()")
+    t.cena('Turnos')
+    grupo = ['skeleton-warrior'] * 2
+    esperado = [grupo, [321, 321], [52.33, 52.33], 150]  # 98 * 4,78/1,9 * 1,3 e 16 * 4,78/1,9 * 1,3
+    assert t.pg.evaluate(EM_CAMPO) == esperado, t.pg.evaluate(EM_CAMPO)
+    assert t.dados()['luta']['solta'] == {'emboscada': True, 'grupo': grupo, 'regiao': 'arcana'}, t.dados()['luta']
+    voltar_a_luta(t)
+    assert t.pg.evaluate(EM_CAMPO) == esperado and t.pg.evaluate("cena('Turnos').emboscada"), t.pg.evaluate(EM_CAMPO)
+    t.fechar()
+
+
+def niveis_elite(p, pasta):
+    """Elite no Vulcão: sobe junto, a XP extra também, e a luta retomada não muda."""
+    t = Tela(p, pasta, salvo_cidades(mapa=[1500, 900]))
+    t.pg.evaluate("sorteio.elite = () => 0; 0")
+    nivel_do_lugar(t, 26)
+    esperado = [['esqueleto-rubro', 'temple-guard'], [732, 302], [71.75, 45.24], 90 * 2 + 96]
+    assert t.pg.evaluate(EM_CAMPO) == esperado, t.pg.evaluate(EM_CAMPO)
+    t.foto('niveis-elite')
+    voltar_a_luta(t)
+    assert t.pg.evaluate(EM_CAMPO) == esperado, t.pg.evaluate(EM_CAMPO)
+    t.fechar()
+
+
+def niveis_salvo(p, pasta):
+    """Luta guardada antes dos níveis (sem região) abre como estava; região inventada é ignorada."""
+    foto = {'solta': {'n': 20, 'grupo': OSSOS}, 'vida': {}, 'mp': {}, 'pocoes': {}, 'vela': False}
+    t = Tela(p, pasta, salvo_cidades(mapa=[2700, 400], luta=foto))
+    voltar_a_luta(t)
+    assert t.pg.evaluate(EM_CAMPO) == [OSSOS, [98, 120], [16, 18], 68], t.pg.evaluate(EM_CAMPO)
+    for regiao in ('constructor', 'x', 7, ['vulcao'], {'toString': 1, 'valueOf': 1}):
+        r = t.pg.evaluate("(r) => import('/js/progresso.js').then((m) => m.lerArquivo(JSON.stringify({ ...m.jogo, luta: { ...m.jogo.luta, solta: { ...m.jogo.luta.solta, regiao: r } } })).luta.solta)", regiao)
+        assert r == {'n': 20, 'grupo': OSSOS}, (regiao, r)
+    t.fechar()
+
+
 PARTES = {
+    **{f'niveis-{f.__name__[7:]}': f for f in (niveis_regras, niveis_iguais, niveis_mapa, niveis_emboscada, niveis_elite, niveis_salvo)},
+    'niveis-fotos': partial(emboscada_fotos, nome='nivel', regiao='vulcao'), 'niveis-celular': partial(emboscada_fotos, nome='nivel-celular', regiao='vulcao', **CELULAR),
+    'niveis-celular-trio': partial(niveis_trio, **CELULAR),
     **{f'mina-{f.__name__[5:]}': f for f in (mina_grito, mina_golpes, mina_soco, mina_mapa, mina_poses)},
     'mina-fotos': partial(emboscada_fotos, grupo=MINA, nome='mina'), 'mina-celular': partial(emboscada_fotos, grupo=MINA, nome='mina-celular', **CELULAR),
     **{f'emboscada-{f.__name__[10:]}': f for f in (emboscada_ordem, emboscada_aviso, emboscada_sorteio, emboscada_mapa, emboscada_regioes, emboscada_retomar, emboscada_fuga, emboscada_vitoria)},
