@@ -1,6 +1,7 @@
 // Inimigos elite: quando surgem, quem são e o que soltam. Só regra; o sorteio recebe o acaso de fora, para o teste repetir.
 import { INIMIGOS, REGIOES } from './dados.js';
 import { RUNAS } from './runas.js';
+import { sorte } from './sorte.js';
 
 // Chance de surgir pelas vitórias na região desde o último elite.
 export const chanceDeElite = (vitorias) => (vitorias >= 5 ? 1 : vitorias === 4 ? 0.8 : vitorias === 3 ? 0.6 : 0.05);
@@ -32,7 +33,7 @@ export function conferirContagem(d) {
   return Object.fromEntries(PEDRA_DA_REGIAO.map((_, r) => [r, Number.isInteger(d?.[r]) && d[r] > 0 ? Math.min(5, d[r]) : 0]));
 }
 // Ao começar uma luta na região: diz se surge um elite; surgindo, a contagem zera.
-export function sortearElite(contagem, regiao, acaso = Math.random) {
+export function sortearElite(contagem, regiao, acaso = sorte) {
   const c = conferirContagem(contagem), surge = Object.hasOwn(c, regiao) && acaso() < chanceDeElite(c[regiao]);
   if (surge) c[regiao] = 0;
   return { surge, contagem: c };
@@ -45,21 +46,21 @@ export function contarVitoria(contagem, regiao, teveElite = false) {
 }
 
 // Um monstro do grupo, ao acaso, vira o elite dele. Sem monstro que tenha elite (chefes), nada muda e `elite` é null.
-export function trocarPorElite(inimigos, acaso = Math.random) {
+export function trocarPorElite(inimigos, acaso = sorte) {
   const podem = inimigos.map((t, i) => (eliteDe(t) ? i : -1)).filter((i) => i >= 0);
   if (!podem.length) return { inimigos: [...inimigos], elite: null, posicao: -1 };
   const posicao = podem[Math.min(podem.length - 1, Math.floor(acaso() * podem.length))], id = eliteDe(inimigos[posicao]);
   return { inimigos: inimigos.map((t, i) => (i === posicao ? id : t)), elite: id, posicao };
 }
 // A luta (da história ou solta) com o elite: a XP dele entra em dobro, ou seja, soma mais uma vez a do monstro.
-export function lutaComElite(luta, acaso = Math.random) {
+export function lutaComElite(luta, acaso = sorte) {
   const { inimigos, elite: id } = trocarPorElite(luta.inimigos, acaso);
   return id ? { ...luta, inimigos, elite: id, xp: luta.xp + INIMIGOS[ELITES[id].base].xp } : luta;
 }
-export const quedaDaPedra = (tex, acaso = Math.random) => (Object.hasOwn(ELITES, tex) && acaso() < QUEDA_PEDRA ? ELITES[tex].pedra : null);
+export const quedaDaPedra = (tex, acaso = sorte) => (Object.hasOwn(ELITES, tex) && acaso() < QUEDA_PEDRA ? ELITES[tex].pedra : null);
 
 // O golpe do elite usa a runa dele, com a força de uma pedra. `dano`: o que entrou no herói `alvo`. Não aplica nada.
-export function runaDoGolpe(tex, dano, alvo, herois = [], acaso = Math.random) {
+export function runaDoGolpe(tex, dano, alvo, herois = [], acaso = sorte) {
   const efeito = { salto: null, atrasa: false, cura: 0 };
   const runa = Object.hasOwn(ELITES, tex) ? RUNAS[ELITES[tex].pedra] : null;
   if (!runa || !(dano > 0)) return efeito;

@@ -2,6 +2,7 @@
 // Um item guardado é { id, r }: `id` aponta para ITENS e `r` é a raridade sorteada quando ele caiu.
 // `duas`: ocupa as duas mãos. `perto`: o ataque vale só no golpe de perto (a adaga do Ladino). `deFrente`: a arte não é na diagonal.
 import { CHEGAM_DEPOIS } from './dados.js';
+import { sorte } from './sorte.js';
 const arma = (de, n, nome, v, extra) => ({ nome, de, v, img: `arma-${de}-${n}`, tipo: 'Armas', lugar: 'arma', dado: 'Ataque', ...extra });
 const mao = (de, lugar, nome, v, img, extra) => ({ nome, de, v, img: `arma-${img}`, tipo: 'Armas', lugar, dado: 'Ataque', ...extra });
 export const ITENS = {
@@ -123,7 +124,7 @@ export const DROP = { item: 0.15, pocao: 0.15, bau: 0.04 }; // chances na luta c
 // Sorteia uma chave de { chave: peso }.
 function sortear(pesos) {
   const l = Object.entries(pesos);
-  let n = Math.random() * l.reduce((a, [, p]) => a + p, 0);
+  let n = sorte() * l.reduce((a, [, p]) => a + p, 0);
   return (l.find(([, p]) => (n -= p) < 0) ?? l.at(-1))[0];
 }
 export const sortearRaridade = (minimo = 'comum') => sortear(Object.fromEntries(RARIDADES.slice(RARIDADES.findIndex((r) => r.id === minimo)).map((r) => [r.id, r.chance])));

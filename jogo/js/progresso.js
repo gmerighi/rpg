@@ -8,6 +8,7 @@ import { MISSOES, LISTA, NO_QUADRO, cumprida, somar, progressoValido, feitoDe, t
 import { CIDADES, LOJAS } from './cidades.js';
 import { RUNAS, PRECO_TIRAR, encaixesDe, precoDoEncaixe, runasValidas } from './runas.js';
 import { regiaoDe, conferirContagem, sortearElite, contarVitoria, lutaComElite, quedaDaPedra, baseDe } from './elites.js';
+import { sorte } from './sorte.js';
 
 // As antigas (até a 0.5.0) só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo.
 const CHAVE = 'a-ultima-forja-5', ANTIGAS = ['a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'];
@@ -595,7 +596,7 @@ export function abrirEncaixe(cls) {
 }
 
 // ---- elites: só na luta solta do mapa ----
-export const sorteio = { elite: Math.random, pedra: Math.random, emboscada: Math.random, bando: Math.random }; // o teste troca, para repetir
+export const sorteio = { elite: sorte, pedra: sorte, emboscada: sorte, bando: sorte }; // o teste troca, para repetir
 // Ao começar a luta: pela contagem da região, um dos monstros vira o elite dela. Recomeço de luta fica como estava.
 export function talvezElite(luta) {
   if (jogo.luta) return luta;
@@ -659,7 +660,7 @@ export function receber(cidade = 'vila') {
   const m = listaDe(cidade), a = m.ativa;
   if (!a || !cumprida(LISTA[a.id], a.p)) return false;
   const fora = naLista(cidade).filter((id) => !m.quadro.includes(id));
-  if (fora.length) m.quadro[m.quadro.indexOf(a.id)] = fora[Math.floor(Math.random() * fora.length)];
+  if (fora.length) m.quadro[m.quadro.indexOf(a.id)] = fora[Math.floor(sorte() * fora.length)];
   m.ativa = null;
   premiar(LISTA[a.id]);
   salvar();
@@ -755,10 +756,10 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre }, { her
   andado = 0;
   Object.assign(ganho, contarAbates(bases));
   if (solta) {
-    if (Math.random() < DROP.item) ganho.item = sortearItem(undefined, jogo.grupo);
-    if (Math.random() < DROP.pocao) ganho.pocao = sortearPocao();
+    if (sorte() < DROP.item) ganho.item = sortearItem(undefined, jogo.grupo);
+    if (sorte() < DROP.pocao) ganho.pocao = sortearPocao();
     // o último bando de uma cidade deixa um baú de ferro, no lugar do sorteio
-    let tipo = Math.random() < DROP.bau ? sortearBau() : null;
+    let tipo = sorte() < DROP.bau ? sortearBau() : null;
     if (bando && bandosEm(bando.cidade).some((b) => b.i === bando.n)) {
       (jogo.bandos[bando.cidade] ??= []).push(bando.n);
       if (!bandosEm(bando.cidade).length) tipo = 'bau-ferro';
