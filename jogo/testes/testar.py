@@ -4,10 +4,12 @@ Uso: uv run --with playwright python jogo/testes/testar.py <pasta das telas> [pa
 A dificuldade se mede à parte: node jogo/testes/medir.mjs
 Cada parte abre o próprio navegador com um progresso já montado; até 2 rodam ao mesmo tempo.
 """
+import base64
 import json
 import re
 import resource
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1908,7 +1910,7 @@ def segunda_mao(p, pasta):
     marcas = lambda: dict(zip(quadros, t.pg.evaluate('(l) => l.map(marca)', quadros)))
     sem = marcas()
     # sem item, a folha de arma não traz escudo: nada no lugar dele na defesa (pose 11 da folha)
-    pintado = t.pg.evaluate("""async (cls) => { const im = await createImageBitmap(new Blob([jogo.cache.binary.get(`vestido-${cls}-arma-5`)], { type: 'image/webp' }));
+    pintado = t.pg.evaluate("""async (cls) => { const im = await createImageBitmap(new Blob([jogo.cache.binary.get(`vestido-${cls}-punho-5`)], { type: 'image/webp' }));
       const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
       return g.getImageData(Math.round((1 * 537 + 268) * 0.6) + 55, Math.round((2 * 504 + 480) * 0.6) + 2 - 108, 1, 1).data[3]; }""", 'warrior')
     assert pintado == 0, 'o escudo continua pintado na folha da arma'
@@ -1931,6 +1933,160 @@ def segunda_mao(p, pasta):
     t.ir('Mochila')
     assert maos() == ['arma-warrior-duas'], maos()
     t.fechar()
+
+
+# ---- a arma equipada na mão do herói ----
+ARMAS = {'warrior': ['espada-gasta', 'espada-aco', 'espada-ruinas', 'espadao'], 'mage': ['cajado-galho', 'cajado-cristal', 'cajado-jade', 'varinha-galho', 'varinha-cristal'],
+         'rogue': ['arco-simples', 'arco-reforcado', 'arco-negro'], 'dwarf': ['martelo-pedra', 'martelo-ferro', 'martelo-entalhado', 'martelo-guerra'],
+         'priestess': ['cetro-ferro', 'cetro-bronze', 'cetro-sol']}
+MARCA = """window.marca = (k) => { const c = jogo.textures.get(k).getSourceImage(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { n += 1; s = (s * 31 + i + d[i] + d[i + 1] * 3 + d[i + 2] * 7) % 1e9; } return [n, s]; }; 0"""
+# na mão: põe o item no herói (sem passar pela bolsa) e espera o desenho
+NA_MAO = """async ([cls, arma, apoio]) => { const { jogo: j } = await import('/js/progresso.js'), v = await import('/js/vestido.js');
+  j.veste[cls].arma = { id: arma, r: 'comum' }; if (apoio) j.veste[cls].apoio = { id: apoio, r: 'comum' }; else delete j.veste[cls].apoio;
+  await v.vestir(window.jogo, cls); }"""
+
+
+# No golpe do Mago: o manto só ganha pano entre duas partes dele, debaixo do cajado que estava pintado, e a varinha não muda de tamanho.
+MAGO_ANTES = 'a51da51'  # a versão com o manto como veio
+GOLPE_MAGO = """async (antes) => {
+  const ler = async (b) => { const im = await createImageBitmap(b), c = new OffscreenCanvas(im.width, im.height), d = c.getContext('2d'); d.drawImage(im, 0, 0);
+    return d.getImageData(0, 0, im.width, im.height).data; };
+  const folha = async (n) => ler(await (await fetch(`img/vestido/${n}.webp`)).blob()), W = 1613;
+  const pes = (i) => [Math.round(((i % 5) * 537 + 268) * .6), Math.round((Math.floor(i / 5) * 504 + 480) * .6) + 2];
+  const z = (i, [a, b]) => { const [x, y] = pes(i); return [x + a / 3 - 130, y + b / 3 - 250]; };
+  const op = (d, x, y) => d[(Math.round(y) * W + Math.round(x)) * 4 + 3] > 128;
+  const cabeca = await folha('mage-cabeca-1'), pintada = await folha('mage-arma-5'), fora = {}, varinhas = {};
+  const armas = {}; for (const a of ['1', '5', '10', 'varinha-1', 'varinha-5']) armas[a] = await folha(`mage-punho-${a}`);
+  for (const n of [1, 5, 10]) {
+    const novo = await folha(`mage-corpo-${n}`), velho = await ler(new Blob([Uint8Array.from(atob(antes[n]), (c) => c.charCodeAt(0))], { type: 'image/webp' }));
+    for (const [a, arma] of Object.entries(armas)) {
+      let soma = 0;
+      for (let i = 5; i <= 10; i++) { const [px, py] = pes(i);
+        for (let y = Math.max(0, py - 280); y < py + 20; y++) for (let x = Math.max(0, px - 161); x < px + 161; x++) {
+          if (!op(novo, x, y) || op(velho, x, y) || op(cabeca, x, y) || op(arma, x, y)) continue;
+          // ponto novo: vale só debaixo do cajado pintado (folga de 3) e com manto ou capuz dos dois lados
+          let sob = false; for (let j = -3; j <= 3 && !sob; j++) for (let k = -3; k <= 3; k++) if (op(pintada, x + k, y + j)) { sob = true; break; }
+          let entre = false; for (let t = 0; t < 16 && !entre; t++) { const c = Math.cos(t * Math.PI / 16), s = Math.sin(t * Math.PI / 16);
+            entre = [1, -1].every((l) => { for (let d = 1; d <= 20; d++) if (op(velho, x + c * d * l, y + s * d * l) || op(cabeca, x + c * d * l, y + s * d * l)) return true; return false; }); }
+          if (!sob || !entre) soma += 1;
+        } }
+      fora[`${n}/${a}`] = soma;
+    }
+  }
+  for (const a of ['varinha-1', 'varinha-5']) {
+    const d = armas[a], cel = (i) => { const [px, py] = pes(i), v = []; for (let y = Math.max(0, py - 280); y < py + 20; y++) for (let x = Math.max(0, px - 161); x < px + 161; x++) if (op(d, x, y)) v.push([x, y, (y * W + x) * 4]); return v; };
+    // parada: a maior distância entre dois pontos; no golpe: do nascer do fogo até o cabo mais distante, sem contar o fogo
+    const p = cel(0).filter((_, k) => k % 3 === 0); let parada = 0; for (const u of p) for (const v of p) parada = Math.max(parada, Math.hypot(u[0] - v[0], u[1] - v[1]));
+    varinhas[a] = { parada };
+    for (const [i, mao, ponta] of [[7, [425, 298], [528, 130]], [8, [462, 345], [575, 266]], [9, [485, 365], [640, 302]]]) {
+      const M = z(i, mao), T = z(i, ponta), l = Math.hypot(T[0] - M[0], T[1] - M[1]), u = [(T[0] - M[0]) / l, (T[1] - M[1]) / l];
+      let longe = 0;
+      for (const [x, y, q] of cel(i)) { const r = d[q], g = d[q + 1], b = d[q + 2];
+        const tras = (T[0] - x) * u[0] + (T[1] - y) * u[1], lado = Math.abs((T[0] - x) * u[1] - (T[1] - y) * u[0]);
+        if (!(r > 165 && (r - b > 55 || g > 200)) && lado < 14) longe = Math.max(longe, tras); }
+      varinhas[a][i] = longe;
+    }
+  }
+  // pedaço solto do corpo, com menos de 60 pontos: só pode o que já era solto na magia pintada
+  const soltos = {}, efeito = { 7: [380, 60, 620, 285], 8: [470, 135, 730, 385], 9: [400, 230, 700, 400] };  // onde a magia foi pintada
+  for (const n of [1, 5, 10]) {
+    const corpo = await folha(`mage-corpo-${n}`);
+    for (const [a, arma] of Object.entries(armas)) {
+      let conta = 0;
+      for (let i = 5; i <= 10; i++) { const [px, py] = pes(i), x0 = Math.max(0, px - 161), y0 = Math.max(0, py - 280), L = px + 161 - x0, A = py + 20 - y0;
+        const cheio = new Uint8Array(L * A);
+        for (let y = 0; y < A; y++) for (let x = 0; x < L; x++) cheio[y * L + x] = [corpo, arma, cabeca].some((d) => op(d, x0 + x, y0 + y)) ? 1 : 0;
+        for (let q = 0; q < L * A; q++) { if (!cheio[q]) continue;
+          const pilha = [q], grupo = []; cheio[q] = 0;
+          while (pilha.length) { const c = pilha.pop(); grupo.push(c);
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = c % L + dx, y = Math.floor(c / L) + dy;
+              if (x >= 0 && x < L && y >= 0 && y < A && cheio[y * L + x]) { cheio[y * L + x] = 0; pilha.push(y * L + x); } } }
+          if (grupo.length >= 60) continue;
+          const caixa = efeito[i] && [...z(i, efeito[i].slice(0, 2)), ...z(i, efeito[i].slice(2))];
+          const magia = caixa ? grupo.filter((c) => { const x = x0 + c % L, y = y0 + Math.floor(c / L);
+            return x >= Math.floor(caixa[0]) && x < Math.floor(caixa[2]) && y >= Math.floor(caixa[1]) && y < Math.floor(caixa[3]) && pintada[(y * W + x) * 4 + 3] > 20; }).length : 0;
+          if (magia < grupo.length / 2) conta += 1;
+        } }
+      soltos[`${n}/${a}`] = conta;
+    }
+  }
+  return { fora, varinhas, soltos };
+}"""
+
+
+def mago_golpe(t):
+    antes = {n: base64.b64encode(subprocess.run(['git', 'show', f'{MAGO_ANTES}:jogo/img/vestido/mage-corpo-{n}.webp'], cwd=JOGO, capture_output=True, check=True).stdout).decode()
+             for n in (1, 5, 10)}
+    r = t.pg.evaluate(GOLPE_MAGO, antes)
+    print('  pontos fora do contorno:', r['fora'])
+    print('  varinhas:', {a: {k: round(v) for k, v in m.items()} for a, m in r['varinhas'].items()})
+    print('  pedaços soltos:', r['soltos'])
+    assert not any(r['soltos'].values()), r['soltos']
+    assert not any(r['fora'].values()), r['fora']
+    for a, m in r['varinhas'].items():
+        for i in ('7', '8', '9'):
+            assert abs(m[i] - m['parada']) / m['parada'] < .15, (a, i, m)
+
+
+def armas_na_mao(p, pasta):
+    "Cada arma tem o seu desenho na luta, no mapa (andando), no retrato e na pose parada; duas mãos ignora a segunda; o Ladino usa arco e adaga."
+    t = Tela(p, pasta, salvo(versao=4, etapa=1, grupo=GRUPO + ['priestess']))
+    mago_golpe(t)
+    t.pg.evaluate(MARCA)
+    parados = t.pg.evaluate("Object.fromEntries(['warrior','mage','rogue','dwarf','priestess'].map((c) => [c, jogo.anims.get(`${c}-idle`).frames[2].textureKey]))")
+    ve = lambda cls: {q: t.pg.evaluate('(k) => marca(k)', k) for q, k in
+                      [*((q, f'{cls}-{q}') for q in ('idle-1', 'walk-1', 'walk-2', 'walk-3', 'golpe-1', 'golpe-2', 'golpe-4')), ('retrato', f'retrato-{cls}'), ('parado', parados[cls])]}
+    def por(cls, arma, apoio=None):
+        t.pg.evaluate(NA_MAO, [cls, arma, apoio])
+        return ve(cls)
+    for cls, armas in ARMAS.items():
+        vistas = {a: por(cls, a) for a in armas}
+        for q in vistas[armas[0]]:
+            assert all(v[q][0] > 4000 for v in vistas.values()), (cls, q, 'vazio')
+            assert len({tuple(v[q]) for v in vistas.values()}) == len(armas), (cls, q, 'armas com o mesmo desenho', {a: v[q] for a, v in vistas.items()})
+    for cls, duas, escudo, uma in (('warrior', 'espadao', 'warrior-escudo-5', 'espada-aco'), ('dwarf', 'martelo-guerra', 'dwarf-escudo-10', 'martelo-ferro'),
+                                   ('mage', 'cajado-jade', 'orbe', 'varinha-cristal')):
+        assert por(cls, duas, escudo) == por(cls, duas), (cls, 'a segunda mão apareceu com arma de duas mãos')
+        com, sem = por(cls, uma, escudo), por(cls, uma)
+        assert com['idle-1'] != sem['idle-1'] and com['golpe-2'] != sem['golpe-2'], (cls, 'a segunda mão sumiu')
+    for arco_ in ARMAS['rogue']:
+        com, sem = por('rogue', arco_, 'adaga-aco'), por('rogue', arco_)
+        assert com['idle-1'] != sem['idle-1'] and com != por('rogue', arco_, 'adaga-gasta'), arco_
+    # pela mochila, como quem joga: equipa, o mapa anda com a arma nova e o boneco mostra a mesma
+    por('mage', 'cajado-galho')
+    antes = ve('mage')
+    prog(t, "m.jogo.bolsa.unshift({ id: 'cajado-jade', r: 'raro' }); m.equipar(m.jogo.bolsa[0]);")
+    t.pg.wait_for_timeout(900)
+    assert all(a != b for a, b in zip(antes.values(), ve('mage').values()))
+    t.ir('Mochila')
+    t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Mochila', { cls: 'mage' }), 80); }")
+    t.cena('Mochila')
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate("cena('Mochila').boneco.maos.map((i) => i.texture.key)") == ['arma-mage-10']
+    ordem = t.pg.evaluate("(() => { const b = cena('Mochila').boneco, c = b.maos[0].parentContainer.list; return c.indexOf(b.maos[0]) > Math.max(...b.camadas.map((i) => c.indexOf(i))); })()")
+    assert ordem, 'o cajado ficou atrás do manto'
+    t.foto('am-boneco')
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(500)
+    t.foto('am-mapa')
+    t.ir('Turnos')
+    t.pg.wait_for_timeout(600)
+    t.foto('am-luta')
+    t.fechar()
+
+
+def armas_salvo(p, pasta, de=0):
+    "Jogo salvo com qualquer arma abre com o herói desenhado, do formato de hoje e dos antigos."
+    voltas = max(len(a) for a in ARMAS.values())
+    saves = [dict(versao=4, etapa=1, grupo=GRUPO + ['priestess'], veste={c: {'arma': it(a[k % len(a)])} for c, a in ARMAS.items()}) for k in range(voltas)]
+    saves += [dict(versao=1, etapa=1), dict(versao=2, etapa=1, veste={'warrior': {}})]  # sem arma anotada: vale a do começo
+    for dados in saves[de::3]:  # cada save abre um navegador: em três partes, para nenhuma passar do limite
+        t = Tela(p, pasta, salvo(**dados))
+        t.pg.evaluate(MARCA)
+        vazios = [c for c in ARMAS if t.pg.evaluate('(k) => marca(k)', f'{c}-idle-1')[0] < 4000]
+        assert not vazios, (dados, vazios)
+        t.fechar()
 
 
 # ---- a floresta (etapas 4 a 7) ----
@@ -6747,7 +6903,7 @@ PARTES = {
     'cidade-vida': cidade_vida, 'cidade-vida-ruinas': partial(cidade_vida, cidade='ruinas'), 'cidade-vida-toque': cidade_vida_toque,
     'cidade-entradas': cidade_entradas, 'cidade-celular': cidade_celular, 'lojas': lojas, 'pocao-fora': pocao_fora,
     'recursos': recursos, 'roupa': roupa,
-    'maos-salvo': maos_salvo, 'maos-equipar': maos_equipar, 'maos-tela': maos_tela, 'maos-luta': maos_luta, 'segunda-mao': segunda_mao, 'maos-mercado': maos_mercado, 'exclusivo': exclusivo,
+    'maos-salvo': maos_salvo, 'maos-equipar': maos_equipar, 'maos-tela': maos_tela, 'maos-luta': maos_luta, 'segunda-mao': segunda_mao, 'armas-na-mao': armas_na_mao, **{f'armas-salvo-{n + 1}': partial(armas_salvo, de=n) for n in range(3)}, 'maos-mercado': maos_mercado, 'exclusivo': exclusivo,
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'aparar-janelas': partial(aparar, janelas=True), 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes, 'pocoes-chefe': pocoes_chefe,
