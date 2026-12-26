@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
@@ -43,7 +43,7 @@ export const FINS = [
   { etapa: ETAPA_TEMPLO, chave: 'f3-fim', marca: 'fim3Contado', lugar: ETAPA_TEMPLO - 1 },
   { etapa: ETAPA_MINA, chave: 'f4-fim', marca: 'fim4Contado', lugar: ETAPA_MINA - 1 },
   { etapa: ETAPA_ORCS, chave: 'f5-fim', marca: 'fim5Contado', lugar: ETAPA_ORCS - 1 },
-  { etapa: ETAPA_FIM, chave: 'f6-fim', marca: 'fim6Contado', lugar: ETAPA_FIM - 1 },
+  { etapa: ETAPA_POS_MINA, chave: 'f6-fim', marca: 'fim6Contado', lugar: ETAPA_POS_MINA - 1 },
 ];
 const novo = () => ({
   versao: 5, dificuldade: 'padrao', intro: false,
@@ -194,7 +194,7 @@ function conferir(d) {
   p.itemContado = d.itemContado === true;
   for (const { marca } of FINS) p[marca] = d[marca] === true;
   if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapaLargo === true ? d.mapa : [Math.round(d.mapa[0] * ALARGOU), d.mapa[1]];
-  if (p.etapa >= ETAPA_FIM) p.infesta = d.infesta === 'vencida' ? 'vencida' : 'acabada';
+  if (p.etapa >= ETAPA_POS_MINA) p.infesta = d.infesta === 'vencida' ? 'vencida' : 'acabada';
   else if (d.infesta === 'ligada' && p.etapa >= ETAPA_MINA) p.infesta = 'ligada';
   const luta = conferirLuta(d.luta, p);
   if (luta) p.luta = luta;
@@ -698,7 +698,7 @@ export function talvezElite(luta) {
 
 // ---- Infestação (dados.js) ----
 // O jogo e o servidor calculam o começo por aqui; o fim é em `vencer`.
-export const podeInfestar = () => !jogo.infesta && jogo.etapa >= ETAPA_MINA && jogo.etapa < ETAPA_FIM && mediaEmCampo() >= INFESTACAO.nivel;
+export const podeInfestar = () => !jogo.infesta && jogo.etapa >= ETAPA_MINA && jogo.etapa < ETAPA_POS_MINA && mediaEmCampo() >= INFESTACAO.nivel;
 export function infestar() {
   if (!podeInfestar()) return false;
   jogo.infesta = 'ligada';
@@ -908,7 +908,7 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita 
     ganho.bau = { tipo: 'bau-ferro', item: sortearItem(BAU['bau-ferro'].minimo, jogo.grupo) };
   } else {
     jogo.etapa += 1;
-    if (jogo.etapa >= ETAPA_FIM && jogo.infesta !== 'vencida') jogo.infesta = jogo.infesta === 'ligada' ? 'vencida' : 'acabada';
+    if (jogo.etapa >= ETAPA_POS_MINA && jogo.infesta !== 'vencida') jogo.infesta = jogo.infesta === 'ligada' ? 'vencida' : 'acabada';
     if (brasa) jogo.brasas = Math.max(jogo.brasas, brasa);
     if (item) ganho.item = { id: item, r: 'comum' };
   }

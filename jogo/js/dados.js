@@ -295,9 +295,10 @@ export const ETAPAS = [
 export const ETAPA_FLORESTA = 4; // a primeira da floresta: antes dela, a fase 1 acabou
 export const ETAPA_RUINAS = 8, ETAPA_TEMPLO = 12; // a primeira das Ruínas (fase 3) e a do templo enterrado (fase 4)
 export const ETAPA_MINA = 16, ETAPA_ORCS = 20; // a primeira contra os golens (fase 5) e contra os orcs (fase 6)
+export const ETAPA_POS_MINA = ETAPAS.findIndex((e) => e.chefe === CHEFES['orc-shaman']) + 1; // com o segundo chefe da Mina caído
 export const ETAPA_FIM = ETAPAS.length;
 
-// Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro; `aparar`: até quantos ms antes do golpe o toque vale. XP, moedas e itens não mudam.
+// Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro; `aparar`: até quantos ms antes do golpe o toque vale. XP, moedas e itens não mudam (só o chefe da Mina na Infestação, que no Difícil não sobe de nível, paga a XP sem o aumento).
 export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1, aparar: 240 }, padrao: { nome: 'Padrão', vida: 1.3, atk: 1.3, aparar: 180 }, dificil: { nome: 'Difícil', vida: 1.5, atk: 1.5, aparar: 130 } };
 
 // Luta contra os slimes soltos no mapa: XP de cada um; o que cai está em DROP (itens.js).
