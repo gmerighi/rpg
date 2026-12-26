@@ -8,24 +8,30 @@ import { lugarDaEtapa, atributos, exclusivoDe } from '../dados.js';
 import { casaItem, boneco, abas, fumaca, contador, caber, ponto } from '../pecas.js';
 import { ehMelhor, temMelhor, equiparMelhor } from '../melhor.js';
 import { tocar } from '../som.js';
+import { alvo } from './livro.js';
 
 const TIPOS = [null, 'Armas', 'Roupas', 'Poções'], POR_PAGINA = 18;
 const item = (i) => ({ ...ITENS[i.id], r: i.r }); // o salvo é só { id, r, m }: o resto vem da tabela
 
 export class Mochila extends Phaser.Scene {
   constructor() { super('Mochila'); }
-  create({ de = 'Mapa', n, cls, volta } = {}) {
+  // `tipo`, `pagina` e `foco`: onde estava quem volta do livro dos monstros
+  create({ de = 'Mapa', n, cls, volta, tipo = null, pagina = 0, foco = null } = {}) {
     entrar(this);
     fundo(this, lugarDaEtapa(jogo.etapa).fundo, 0x39426b);
     texto(this, L / 2, 42, 'Mochila', 44, { titulo: true, color: COR.ouro });
     contador(this, 940, 42, 'moeda', jogo.moedas);
     botao(this, 1170, 42, 160, 60, 'Voltar', () => trocarCena(this, de, volta ?? { n }), { principal: true });
     this.bMelhor = botao(this, 180, 42, 270, 60, 'Equipar melhor', () => this.equiparMelhor(), { tam: 26 });
+    alvo(botao(this, 420, 42, 180, 60, 'Monstros', () => {
+      const { cls, tipo, pagina, foco } = this.estado;
+      trocarCena(this, 'Livro', { volta: { de, n, volta, cls, tipo, pagina, foco } });
+    }, { tam: 26 }));
     painel(this, 285, 395, 510, 610); painel(this, 900, 395, 700, 610);
     // `foco`: o próprio item salvo (da bolsa ou vestido) ou o id de uma poção
-    this.estado = { cls: jogo.liberados.includes(cls) ? cls : jogo.grupo[0], tipo: null, foco: null, pagina: 0 };
+    this.estado = { cls: jogo.liberados.includes(cls) ? cls : jogo.grupo[0], tipo, foco, pagina };
     this.esq = this.add.container(); this.casas = this.add.container(); this.ficha = this.add.container();
-    abas(this, 572, 145, ['Tudo', 'Armas', 'Roupas', 'Poções'], (i) => { Object.assign(this.estado, { tipo: TIPOS[i], foco: null, pagina: 0 }); this.desenhar(); }, { larg: 156, alt: 60 });
+    abas(this, 572, 145, ['Tudo', 'Armas', 'Roupas', 'Poções'], (i) => { Object.assign(this.estado, { tipo: TIPOS[i], foco: null, pagina: 0 }); this.desenhar(); }, { larg: 156, alt: 60, ativa: TIPOS.indexOf(tipo) });
     this.desenhar();
   }
   // Só o que serve no herói, e as poções que ele tem.

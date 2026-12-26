@@ -4,6 +4,7 @@ import { Carga } from './cenas/carga.js';
 import { Titulo, Intro, Dialogo, Grupo } from './cenas/telas.js';
 import { Resultado } from './cenas/resultado.js';
 import { Mochila } from './cenas/mochila.js';
+import { Livro } from './cenas/livro.js';
 import { Mapa } from './cenas/mapa.js';
 import { Vila } from './cenas/vila.js';
 import { Cidade } from './cenas/cidade.js';
@@ -18,6 +19,6 @@ window.jogo = new Phaser.Game({
   type: Phaser.AUTO, parent: 'jogo', width: L, height: A, backgroundColor: '#0a0708',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   loader: { imageLoadType: 'HTMLImageElement' }, // o padrão usa blob:, que a política de segurança do site bloqueia
-  scene: [Carga, Titulo, Intro, Mapa, Vila, Cidade, Loja, Turnos, Tatico, Resultado, Grupo, Mochila, Dialogo, Volumes],
+  scene: [Carga, Titulo, Intro, Mapa, Vila, Cidade, Loja, Turnos, Tatico, Resultado, Grupo, Mochila, Livro, Dialogo, Volumes],
 });
 window.jogo.events.once(Phaser.Core.Events.READY, () => { caberNaTela(window.jogo); atualizarAoVoltar(window.jogo); iniciarConta(window.jogo); });
