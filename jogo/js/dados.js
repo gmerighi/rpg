@@ -161,6 +161,13 @@ export const LUTAS = [
   { inimigos: ['temple-guard', 'temple-guard'], xp: 280, vida: 3.06, atk: 2.89 },
   { inimigos: ['temple-guard', 'skeleton-warrior', 'temple-guard'], xp: 310, vida: 2.34, atk: 2.55 },
   { inimigos: ['temple-guard', 'temple-guard', 'temple-guard'], xp: 350, vida: 1.89, atk: 2.72 },
+  // Mina: fase 5, os golens, e fase 6, os orcs (números propostos em 26/12/2026, esperam o ok)
+  { inimigos: ['stone-golem', 'moss-golem'], xp: 400, vida: 3.45, atk: 4.05 },
+  { inimigos: ['moss-golem', 'stone-golem', 'moss-golem'], xp: 440, vida: 2.45, atk: 2.75 },
+  { inimigos: ['stone-golem', 'moss-golem', 'stone-golem'], xp: 480, vida: 2.65, atk: 3.05 },
+  { inimigos: ['orc-warrior', 'orc-berserker'], xp: 540, vida: 2.9, atk: 3.35 },
+  { inimigos: ['orc-warrior', 'orc-berserker', 'orc-warrior'], xp: 590, vida: 2.15, atk: 2.3 },
+  { inimigos: ['orc-berserker', 'orc-warrior', 'orc-berserker'], xp: 640, vida: 1.95, atk: 2.15 },
 ];
 
 // O campo das lutas táticas, em casas [coluna, linha], e onde cada herói começa.
@@ -270,9 +277,18 @@ export const ETAPAS = [
   { luta: LUTAS[10], lugar: 13, conversa: 'f4-luta2' },
   { luta: LUTAS[11], lugar: 14, conversa: 'f4-luta3' },
   { chefe: CHEFES['skeleton-mage'], lugar: 15, conversa: 'f4-chefe' },
+  { luta: LUTAS[12], lugar: 16, conversa: 'f5-luta1' },
+  { luta: LUTAS[13], lugar: 17, conversa: 'f5-luta2' },
+  { luta: LUTAS[14], lugar: 18, conversa: 'f5-luta3' },
+  { chefe: CHEFES['iron-golem'], lugar: 19, conversa: 'f5-chefe' },
+  { luta: LUTAS[15], lugar: 20, conversa: 'f6-luta1' },
+  { luta: LUTAS[16], lugar: 21, conversa: 'f6-luta2' },
+  { luta: LUTAS[17], lugar: 22, conversa: 'f6-luta3' },
+  { chefe: CHEFES['orc-shaman'], lugar: 23, conversa: 'f6-chefe', requer: 'mapa2' }, // `requer`: a missão sem a qual não se chega (missoes.js)
 ];
 export const ETAPA_FLORESTA = 4; // a primeira da floresta: antes dela, a fase 1 acabou
 export const ETAPA_RUINAS = 8, ETAPA_TEMPLO = 12; // a primeira das Ruínas (fase 3) e a do templo enterrado (fase 4)
+export const ETAPA_MINA = 16, ETAPA_ORCS = 20; // a primeira contra os golens (fase 5) e contra os orcs (fase 6)
 export const ETAPA_FIM = ETAPAS.length;
 
 // Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro; `aparar`: até quantos ms antes do golpe o toque vale. XP, moedas e itens não mudam.
@@ -370,10 +386,19 @@ const COVAS = [
   [[996, 508], [1092, 508], [1092, 566], [996, 566]], [[766, 604], [868, 604], [868, 668], [766, 668]],
 ];
 const CHAO_RUINAS = PRACA, CHAO_TEMPLO = furar(PRACA, COVAS);
+// A Mina (fases 5 e 6): o calçamento da arte batalha-3, sem as cercas, os pilares e os muretes. Os recortes são os das Ruínas.
+const CHAO_MINA = [[300, 395], [370, 370], [465, 372], [545, 340], [620, 335], [665, 300], [680, 260], [745, 268], [720, 330], [800, 350], [870, 350],
+  [925, 330], [990, 345], [975, 410], [1010, 440], [950, 470], [925, 520], [960, 545], [900, 570], [800, 580], [700, 600], [640, 620], [540, 605], [450, 590], [360, 565],
+  [285, 520], [270, 455], [315, 440]];
 // os recortes `-2` e `-3` (espelhado): 960x540 da arte, como em ferramentas/preparar_jogo.py
 const ruina = (fundo, chao, tom, tomLuta) => ({ fundo, inicio: [560, 360], saida: [930, 330], chao, tom, tomLuta, zoomLuta: 1.25 });
 const ruina2 = (fundo, chao, x0, tom, tomLuta) => ({ fundo, inicio: [560, 340], saida: [950, 270], chao: chao.map(recortar(x0, 150, false, 4 / 3)), tom, tomLuta, zoomLuta: 1.25 });
 const ruina3 = (fundo, chao, tom, tomLuta) => ({ fundo, inicio: [530, 265], saida: [950, 255], chao: chao.map(recortar(320, 150, true, 4 / 3)), tom, tomLuta, zoomLuta: 1.25 });
+// Na Mina o chão é outro: o grupo entra pela esquerda e os inimigos esperam à direita, nos mesmos pontos da arte inteira e dos recortes.
+const naMina = (lugar, inicio, saida) => ({ ...lugar, inicio, saida });
+const mina1 = (fundo, tom, tomLuta) => naMina(ruina(fundo, CHAO_MINA, tom, tomLuta), [470, 450], [880, 430]);
+const mina2 = (fundo, tom, tomLuta) => naMina(ruina2(fundo, CHAO_MINA, 0, tom, tomLuta), [480, 400], [1010, 380]);
+const mina3 = (fundo, tom, tomLuta) => naMina(ruina3(fundo, CHAO_MINA, tom, tomLuta), [430, 380], [900, 370]);
 export const LUGARES = [
   { ...vila, tom: 0x7d8cc4, tomLuta: 0xa9b2dc },
   { fundo: 'lugar-2', inicio: [200, 540], saida: [870, 270], chao: CHAO.map(recortar(480, 80, false)), tom: 0x929ad2, tomLuta: 0xb4b9e2 },
@@ -392,6 +417,15 @@ export const LUGARES = [
   ruina2('templo-2', CHAO_TEMPLO, 160, 0xccd8fc, 0xdae4ff),
   ruina3('templo-3', CHAO_TEMPLO, 0xbcc6ee, 0xccd6f8),
   ruina('templo', CHAO_TEMPLO, 0xacb4e4, 0xc0c8f0),
+  // Mina: os golens (fase 5), à luz das lanternas, e os orcs (fase 6), mais quente e mais fundo. As duas usam por enquanto a mesma arte.
+  mina1('mina', 0xfff4e6, 0xfff6ea),
+  mina2('mina-2', 0xf2e6d8, 0xf6eade),
+  mina3('mina-3', 0xe0e4f8, 0xe8ecfa),
+  mina1('mina', 0xccd0ec, 0xdadef2),
+  mina1('mina-orcs', 0xf4d8c4, 0xf8e2d0),
+  mina2('mina-orcs-2', 0xecc8b4, 0xf0d4c2),
+  mina3('mina-orcs-3', 0xe4b8a8, 0xeac8ba),
+  mina1('mina-orcs', 0xd8a8a0, 0xe0bab2),
 ];
 // Os de sempre: a história só abre o mapa depois que todos eles entram.
 export const TURMA = ['warrior', ...Object.keys(vila.pessoas)];

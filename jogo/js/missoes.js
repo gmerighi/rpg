@@ -2,16 +2,36 @@
 // andamento fica no jogo salvo (progresso.js). Falas e recompensas se mexem só aqui.
 // `alvos`: { contador: quanto }. `conta(v)`: o que uma vitória soma; `v` = { solta, n, inimigos, dePe, feitos }, com `n` o grupo do mapa e
 // `feitos` o que se fez na luta (nucleo, aparos, saltos, pocoes, quebrados); `elites`, os de elite entre os `inimigos`. Contador em lista (`bandos`) só cresce com valor que ainda não está nela.
-import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS } from './dados.js';
+import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_ORCS } from './dados.js';
 
 const slime = (t) => !INIMIGOS[t].corpo; // goblins, esqueletos, orcs e golens têm corpo
 const osso = (t) => !!INIMIGOS[t].osso;
+const orc = (t) => t.startsWith('orc-');
 const goblin = (t) => !!INIMIGOS[t].goblin;
 const contra = (v, f) => v.solta && v.inimigos.length > 0 && v.inimigos.every(f);
 const quantos = (v, tex) => v.inimigos.filter((t) => t === tex).length;
 
-// `brasas`: a partir de quantas a pessoa pede. `passos`: com quem falar, na ordem, antes de voltar. `traz`: quem entra na história na entrega.
+// `brasas`: a partir de quantas a pessoa pede; `etapa`: a partir de qual da história; `requer`: a missão que precisa estar entregue.
+// `tresBrasas`: as falas que mudam com a terceira brasa, a de um passo (por quem fala) e a da entrega. `passos`: com quem falar, na ordem, antes de voltar. `traz`: quem entra na história na entrega.
 export const MISSOES = {
+  // O mapa em duas partes, que leva ao Orc Xamã (aprovadas em 26/12/2026). No alto: passam na frente das outras de quem as pede.
+  mapa1: {
+    quem: 'aprendiz', nome: 'A primeira folha', brasas: 2, etapa: ETAPA_ORCS, xp: 150, moedas: 90, alvos: { passo: 1, bandos: 3 },
+    conta: (v) => ({ bandos: Number.isInteger(v.n) && contra(v, slime) && !v.feitos.nucleo ? [v.n] : [] }),
+    pede: [['aprendiz', 'Varrendo, achei um baú do baixinho. Sem ferragem: slime comeu.'], ['dwarf', 'Deixei aí quando saí. Tinha um canudo de ferro com uma folha da mina.'],
+      ['aprendiz', 'Comeram com folha e tudo. O Ancião viu para onde foram.'], ['aprendiz', 'Batam onde quiser, menos no núcleo. Furou o núcleo, furou a folha.']],
+    passos: [['anciao', [['anciao', 'Três bandos puxando um canudo. Um levou. Qual, eu não sei.'], ['anciao', 'Diga ao baixinho que gaveta existe. Slime não abre gaveta.']]]],
+    entrega: [['aprendiz', 'Está inteira. Babada, mas inteira.'], ['dwarf', 'É a porta da frente do clã. O resto está na segunda folha, que ficou lá.'],
+      ['aprendiz', 'Um mineiro fugido disse que pagou um conserto nas Ruínas com papel velho.']],
+  },
+  mapa2: {
+    quem: 'ferreira', nome: 'O túnel de serviço', brasas: 2, etapa: ETAPA_ORCS, requer: 'mapa1', xp: 200, moedas: 110, alvos: { aparos: 6 },
+    conta: (v) => ({ aparos: v.inimigos.some(orc) ? v.feitos.aparos ?? 0 : 0 }),
+    pede: [['ferreira', 'Papel de mineiro? Calça a minha bigorna. A boca do túnel virou graxa.'], ['dwarf', 'Túnel do entulho. Nunca usei. Carregar entulho era serviço dos outros.'],
+      ['ferreira', 'Orc amola onde acha pedra. Aparem seis golpes e me tragam o aço marcado.']],
+    entrega: [['ferreira', 'Lasca cinza, veio branco. É a pedreira de baixo, atrás dos trilhos.'], ['dwarf', 'Volto para casa e entro pela porta do lixo.'],
+      ['ferreira', 'Marquei na folha. Agora me arrumem outra coisa para calçar a bigorna.']],
+  },
   horta: {
     quem: 'campones', nome: 'Horta de gosma', brasas: 0, xp: 30, moedas: 25, alvos: { lutas: 2 },
     conta: (v) => ({ lutas: contra(v, slime) ? 1 : 0 }),
@@ -115,6 +135,10 @@ export const MISSOES = {
       ['fundidor', [['fundidor', 'Fria. Diga que a culpa é do golem.']]], ['armeira', [['armeira', 'Fria. Se ele passar aqui, que traga lenha.']]],
       ['cuteleiro', [['cuteleiro', 'Fria. Igual ontem. Igual anteontem.']]]],
     entrega: [['porteiro', 'Duas acesas, quatro frias, contando a daqui.'], ['porteiro', 'Vou anotar na porta. Assim ele vê quando chegar.']],
+    tresBrasas: { // com a forja da Mina acesa, o Fundidor e a conta do Porteiro mudam
+      fundidor: [['fundidor', 'Acesa. Diga que o golem voltou ao carro, e eu, ao martelo.']],
+      entrega: [['porteiro', 'Três acesas, três frias, contando a daqui.'], ['porteiro', 'Vou anotar na porta. Assim ele vê quando chegar.']],
+    },
   },
 };
 

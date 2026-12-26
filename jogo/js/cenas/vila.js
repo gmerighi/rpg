@@ -1,6 +1,6 @@
 // Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
-import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, INIMIGOS } from '../dados.js';
-import { jogo, gancho, fimPendente, lugarAtual, FINS, aOuvir, ouvir, liberar, turmaCompleta } from '../progresso.js';
+import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, INIMIGOS } from '../dados.js';
+import { jogo, gancho, fimPendente, lugarAtual, FINS, aOuvir, ouvir, liberar, turmaCompleta, faltaMissao } from '../progresso.js';
 import { REVELAM } from '../falas.js';
 import { ponto } from '../pecas.js';
 import { L, A, COR } from '../cores.js';
@@ -23,7 +23,7 @@ export class Vila extends Phaser.Scene {
     explorar();
     this.alvo = null; this.falando = false; this.n = n;
     const amanhecer = n === 'fim';
-    clima(this, n >= ETAPA_RUINAS ? 'ruinas' : n >= ETAPA_FLORESTA ? 'floresta' : amanhecer || jogo.brasas ? 'forja' : 'misterio');
+    clima(this, n >= ETAPA_MINA ? 'mina' : n >= ETAPA_RUINAS ? 'ruinas' : n >= ETAPA_FLORESTA ? 'floresta' : amanhecer || jogo.brasas ? 'forja' : 'misterio');
     botaoSom(this, L - 205, 50);
     const lugar = this.lugar = amanhecer ? AMANHECER : LUGARES[n];
     // acabada a fase 1, os lugares dela ficam com a luz do amanhecer
@@ -69,7 +69,7 @@ export class Vila extends Phaser.Scene {
     this.bMapa.setVisible(completo);
     this.bVila.setVisible(completo && jogo.etapa === 0);
     const etapa = ETAPAS[jogo.etapa];
-    if (!completo || !etapa || this.n !== etapa.lugar) return;
+    if (!completo || !etapa || this.n !== etapa.lugar || faltaMissao()) return; // sem o mapa, o chefe não se acha
     const [x, y] = this.lugar.saida;
     const lista = etapa.chefe ? [etapa.chefe.tex] : etapa.luta.inimigos;
     lista.forEach((t, i) => criarInimigo(this, t, x + (i - (lista.length - 1) / 2) * (emPe(t) ? 95 : 75), y + (i % 2) * 34, INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8)));

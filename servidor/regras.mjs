@@ -111,7 +111,7 @@ function montar(ref) {
   const j = P.jogo;
   exigir(P.turmaCompleta(), 'etapa');
   if (ref.tipo === 'historia') {
-    exigir(j.etapa < ETAPA_FIM && !(j.torre === 'de-pe' && j.etapa >= ETAPA_RUINAS), 'etapa');
+    exigir(j.etapa < ETAPA_FIM && !(j.torre === 'de-pe' && j.etapa >= ETAPA_RUINAS) && !P.faltaMissao(), 'etapa');
     return { tipo: ETAPAS[j.etapa].chefe ? 'chefe' : 'historia', etapa: j.etapa, foto: null };
   }
   if (ref.tipo === 'torre') {
@@ -363,7 +363,7 @@ export const ATOS = {
 // As funções de progresso.js que não são ato: só leem, ou o servidor as usa por dentro. Função nova entra numa das duas listas (testar_atos.py).
 export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
   'nivelDoHeroi', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
-  'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'hoje', 'rendeTorre', 'emboscar', 'listaDe', 'missaoCom', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria'];
+  'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'hoje', 'rendeTorre', 'emboscar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria'];
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
   'mover', 'mudarDificuldade', 'comecarNovo'];

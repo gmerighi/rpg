@@ -1,9 +1,10 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
-import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_FIM, TORRE_NOSSA, lutaSolta, exclusivoDe } from '../dados.js';
+import { INIMIGOS, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_FIM, TORRE_NOSSA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre } from '../progresso.js';
+import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, entregue, faltaMissao } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
+import { MISSOES, cumprida } from '../missoes.js';
 import { pedir } from '../conta.js';
 import { casaItem, bau, fumaca, contador, ponto, acompanhar } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
@@ -16,6 +17,8 @@ import { caminho } from '../rota.js';
 import { temMelhor } from '../melhor.js';
 
 const TORRE = { x: 680, y: 548, alt: 110 }; // na ponte entre a floresta e as Ruínas
+// O que o mapa em duas partes mostra na Mina: a porta da frente da forja do clã, riscada, e a boca do túnel de serviço.
+const PORTA = { x: 1575, y: 235 }, TUNEL = { x: 2185, y: 228 };
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
 const BORDA = { x: 44, cima: 130, baixo: 44 }; // até onde a seta chega; em cima ficam os botões
@@ -46,7 +49,8 @@ export class Mapa extends Phaser.Scene {
     this.abertas = abertas; // a emboscada é da região onde o grupo está
     this.livre = livre;
     this.comMusica = m.regioes.filter((r) => r.aberta && chegou(r) && temMusica(r.id)).map((r) => ({ id: r.id, terra: new Phaser.Geom.Polygon(r.terra.flat()) }));
-    this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa && !fechado(i) }));
+    const escondido = (i) => !!ETAPAS[i]?.requer && !entregue(ETAPAS[i].requer); // o que só o mapa da missão mostra
+    this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa && !fechado(i) && !escondido(i) }));
     // o véu de quem abre antes fica por cima: mapa_mundi.py tira cada um já com as anteriores abertas
     const ordem = m.regioes.filter((r) => r.etapa).sort((a, b) => a.etapa - b.etapa);
     for (const r of m.regioes) {
@@ -62,11 +66,13 @@ export class Mapa extends Phaser.Scene {
     }
     for (const p of this.lugares) {
       // os lugares de uma região ainda fechada não aparecem
-      if ([ETAPA_FLORESTA, ETAPA_RUINAS].some((e) => p.i >= e && jogo.etapa < e) || fechado(p.i)) continue;
+      if ([ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA].some((e) => p.i >= e && jogo.etapa < e) || fechado(p.i) || escondido(p.i)) continue;
       const im = this.add.image(p.x, p.y, `lugar-mapa-${p.i}`).setScale(p.i ? 0.62 : 0.9).setDepth(0);
       if (!p.aberto) im.setTint(0x5a5a6a);
       else im.setInteractive({ useHandCursor: true }).on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
     }
+
+    this.marcasDaMina();
 
     // as cidades de fora da vila: entra-se pelo desenho delas
     const cidades = m.regioes.filter((r) => r.etapa && CIDADES[r.id] && chegou(r)).map((r) => ({ x: r.cidade[0], y: r.cidade[1], cidade: r.id, aberto: true }));
@@ -153,9 +159,39 @@ export class Mapa extends Phaser.Scene {
     const fundo = this.add.rectangle(0, 0, L, A, COR.noite, 0.82).setOrigin(0).setInteractive().setDepth(8000); // segura o toque
     this.camada = [fundo, painel(this, L / 2, 360, 760, 420).setDepth(8001), im.setDepth(8002), ...valores.map((o) => o.setDepth(8002)), agir, voltar].map(fixar);
   }
+  marcasDaMina() {
+    const g = this.add.graphics().setDepth(0), TINTA = 0x261c18;
+    this.marcas = [];
+    // um arco de pedra com o vão dentro; (x, y) é o meio da soleira
+    const arco = ({ x, y }, larg, alt, vao) => [[larg + 18, alt + 9, 0x9a8a76], [larg, alt, vao]].forEach(([w, h, cor]) => {
+      const canto = { tl: w / 2, tr: w / 2, bl: 0, br: 0 };
+      g.fillStyle(cor).fillRoundedRect(x - w / 2, y - h, w, h, canto).lineStyle(3, TINTA).strokeRoundedRect(x - w / 2, y - h, w, h, canto);
+    });
+    if (entregue('mapa1')) {
+      const { x, y } = PORTA;
+      arco(PORTA, 46, 60, 0x6e4a2c);
+      g.lineStyle(3, TINTA).lineBetween(x, y - 58, x, y);
+      g.lineStyle(9, TINTA).lineBetween(x - 30, y - 62, x + 30, y - 4).lineBetween(x + 30, y - 62, x - 30, y - 4);
+      g.lineStyle(5, 0xc0392b).lineBetween(x - 29, y - 61, x + 29, y - 5).lineBetween(x + 29, y - 61, x - 29, y - 5);
+      this.marcas.push('porta');
+    }
+    if (entregue('mapa2')) {
+      const { x, y } = TUNEL;
+      arco(TUNEL, 40, 42, 0x17110f);
+      g.lineStyle(3, 0x6e4a2c).lineBetween(x - 12, y, x - 5, y - 16).lineBetween(x + 12, y, x + 5, y - 16).lineBetween(x - 10, y - 5, x + 10, y - 5).lineBetween(x - 7, y - 12, x + 7, y - 12);
+      this.marcas.push('tunel');
+    }
+  }
   // Para onde a seta manda: o lugar da próxima luta, ou a torre, se é ela que fecha o caminho.
   objetivo() {
     if (jogo.etapa >= ETAPA_FIM) return null;
+    const falta = faltaMissao();
+    if (falta) { // sem o mapa, a seta leva a quem tem a folha; com a missão em curso, só volta quando der para entregar
+      const s = jogo.missoes.pessoas[falta], { quem } = MISSOES[falta];
+      if (s && !cumprida(MISSOES[falta], s.p)) return null;
+      const cidade = Object.keys(CIDADES).find((c) => CIDADES[c].moradores[quem]);
+      return cidade === 'vila' ? this.lugares[0] : this.paradas.find((q) => q.cidade === cidade) ?? null;
+    }
     return jogo.torre === 'de-pe' && jogo.etapa >= ETAPA_RUINAS ? this.torre : this.lugares[jogo.etapa];
   }
 

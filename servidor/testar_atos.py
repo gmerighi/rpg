@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -484,11 +484,11 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 30  # semente em que os 1.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 31  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', str(semente), '1000', str(INICIO)], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', str(semente), '2000', str(INICIO)], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr[-2000:]
     direto = json.loads(r.stdout)
     feitos = [o['ato'] for o in direto['ops'] if o['ato'] != '_dia']
@@ -644,8 +644,9 @@ def niveis():
 
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '30', '1000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '30', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida, as antigas (30, 1000) deixavam três de fora
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '31', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '31', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -687,7 +688,46 @@ def teto():
     print(f'teto de vitórias: ok ({ganhas} seguidas)')
 
 
-PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual)}
+def mina():
+    """A Mina no servidor: o mapa em duas partes só se pede na ordem, o Orc Xamã não se enfrenta sem ele, e a 3ª brasa vem só do Xamã."""
+    a = Jogador('Mina')
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    base = {'versao': 5, 'liberados': turma, 'grupo': turma, 'brasas': 2, 'torre': 'aberta', 'bandos': {'ruinas': [0, 1, 2]}, 'fim4Contado': True,
+            'xp': {c: 9950 for c in turma}}
+    feita = {'p': {}, 'feita': True}
+    antigas = {k: feita for k in ('horta', 'aco', 'carga', 'ronda', 'pintinho', 'derruba')}
+    assert a.post('salvo', {'salvo': {**base, 'etapa': 19, 'missoes': {'pessoas': antigas}}}).status_code == 200
+    pede = lambda q, i: ('tratar', {'quem': q, 'id': i, 'tipo': 'pede'})
+    a.recusa('regra', pede('aprendiz', 'mapa1'))  # antes da etapa 20
+    a.recusa('etapa', ('contar', {'marca': 'fim5Contado'}))
+    herois = a.campo(HIST)  # o Golem de Ferro não pede mapa
+    passar(5)
+    a.faz(('vencer', {'herois': herois}))
+    assert a.salvo()['etapa'] == 20 and a.salvo()['brasas'] == 2
+    a.faz(('contar', {'marca': 'fim5Contado'}))
+    a.recusa('regra', pede('ferreira', 'mapa2'))  # falta a primeira folha
+    a.faz(pede('aprendiz', 'mapa1'))
+    a.recusa('regra', ('tratar', {'quem': 'aprendiz', 'id': 'mapa1', 'tipo': 'entrega'}))
+
+    b = Jogador('Xama')
+    sem = {**base, 'etapa': 23, 'fim5Contado': True}
+    assert b.post('salvo', {'salvo': {**sem, 'missoes': {'pessoas': {**antigas, 'mapa1': feita}}}}).status_code == 200
+    b.recusa('etapa', ('fotografarLuta', {'luta': HIST}))
+    b.recusa('etapa', ('contar', {'marca': 'fim6Contado'}))
+    b.faz(pede('ferreira', 'mapa2'))
+    b.recusa('etapa', ('fotografarLuta', {'luta': HIST}))  # pedida não basta: falta entregar
+
+    c = Jogador('Brasa')
+    assert c.post('salvo', {'salvo': {**sem, 'missoes': {'pessoas': {**antigas, 'mapa1': feita, 'mapa2': feita}}}}).status_code == 200
+    herois = c.campo(HIST)
+    passar(5)
+    c.faz(('vencer', {'herois': herois}))
+    assert (c.salvo()['etapa'], c.salvo()['brasas']) == (24, 3), c.salvo()
+    c.faz(('contar', {'marca': 'fim6Contado'}))
+    print('Mina: ok')
+
+
+PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()
