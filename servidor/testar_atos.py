@@ -626,7 +626,7 @@ def elite():
 
 def niveis():
     """Na Montanha, a XP e a luta guardada levam o nível do lugar; nas Ruínas, nada muda."""
-    a = Jogador('Lia')
+    a = Jogador('Nara')
     turma = ['warrior', 'mage', 'rogue', 'dwarf']
     assert a.post('salvo', {'salvo': {'versao': 5, 'liberados': turma, 'grupo': turma, 'etapa': 16, 'brasas': 2, 'torre': 'aberta', 'xp': {c: 3400 for c in turma}}}).status_code == 200
     for n, regiao, xp in ((12, None, 68), (20, 'montanha', 126)):  # um esqueleto e um guarda nos dois lugares

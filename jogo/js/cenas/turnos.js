@@ -1,8 +1,9 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
 // O esqueleto que cai e ainda pode levantar (`caido`) sai do alcance de todos, mas continua na ordem das vezes.
 import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, LUGARES, MP_DEFENDER, CARGAS, iconeDaParte, reveladas, atributos, rolar, rolarGolpe, ataquesDe, apoiosDe, acoesDe, daTempo, ataqueDe, fatorDoNivel, nivelDoLugar } from '../dados.js';
-import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta, marcar, gastarVela, nivelDoHeroi, emCampo, mediaEmCampo, efeitosDe, talvezElite } from '../progresso.js';
+import { jogo, gancho, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta, marcar, gastarVela, nivelDoHeroi, emCampo, mediaEmCampo, efeitosDe, talvezElite } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
+import { vencerNaConta } from '../conta.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, numero, aDistancia, auraDeItem, posar, pararRespiro, sumir } from '../combate.js';
 import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar } from '../habilidades.js';
@@ -38,13 +39,13 @@ export class Turnos extends Phaser.Scene {
   // `solta`: luta do mapa, fora da história; `aoVencer` e `aoFugir` avisam o mapa; `n`: qual grupo do mapa é
   // Com `solta.emboscada` não há grupo do mapa: na primeira rodada os monstros agem antes de todos os heróis.
   // Contra o bando de uma cidade tomada vêm `cidade` e `onde`: é para lá que o grupo volta.
-  create({ solta = null, aoVencer = null, aoFugir = null, n = 0, cidade = null, onde = null } = {}) {
+  create({ solta = null, aoVencer = null, aoFugir = null, n = 0, cidade = null, onde = null, pronta = null } = {}) { // `pronta`: a luta que o servidor montou
     entrar(this);
     this.volta = { solta, aoVencer, aoFugir, cidade: cidade && { cidade, n: onde } };
     this.fim = false; this.fila = []; this.aoEscolher = null; this.amigos = null; this.ativo = null; this.frascos = null; this.levantou = false;
     this.alvo = null; this.escolherParte = null; this.ficha = null; this.fundiu = false;
     // o elite só surge na luta solta do mapa: o bando da cidade e a história ficam como estão
-    this.luta = solta ? (solta.bando ? solta : talvezElite(solta)) : ETAPAS[jogo.etapa].luta;
+    this.luta = pronta ?? (solta ? (solta.bando ? solta : talvezElite(solta)) : ETAPAS[jogo.etapa].luta);
     const emboscada = this.emboscada = !!solta?.emboscada;
     // grupo solto luta no cenário da região: esqueletos nas Ruínas, goblins na floresta, slimes no último lugar da vila a que o grupo chegou
     // orcs e golens lutam, por enquanto, no cenário das Ruínas
@@ -597,9 +598,9 @@ export class Turnos extends Phaser.Scene {
     if (!this.vivos(false).length) {
       this.fim = true;
       terminarLuta('vitoria');
-      const ganho = vencer(this.luta, { herois: this.herois });
+      // com a conta o prêmio é o do servidor: o pedido sai já, durante a animação
+      const [ganho] = await Promise.all([gancho.conta ? vencerNaConta({ herois: this.herois }) : vencer(this.luta, { herois: this.herois }), espera(this, 500)]);
       this.volta.aoVencer?.();
-      await espera(this, 500);
       trocarCena(this, 'Resultado', { ganho, lugar: this.lugar, volta: this.volta.cidade });
     } else if (!this.vivos(true).length) { this.fim = true; derrota(this); } else this.seguir();
   }

@@ -17,6 +17,25 @@ const MAX_BOLSA = 300;
 const FOLGA = 8; // na leitura, o que a conversão ou o conserto manda para a bolsa cheia não se perde
 const BANCAS = { vila: 'banca', ruinas: 'bancaRuinas', mina: 'bancaMina', montanha: 'bancaMontanha', arcana: 'bancaArcana' }; // onde fica salva a banca de cada cidade
 const comum = (id) => ({ id, r: 'comum' });
+// ---- conta (js/conta.js) ----
+// Com a conta aberta o jogo salvo é outro (o deste aparelho sem conta fica como estava), cada ato sem sorteio é avisado a quem o manda
+// ao servidor, e nada se sorteia aqui. É um objeto, e não funções soltas: para o servidor, toda função exportada daqui é um ato ou só lê.
+const CHAVE_CONTA = 'a-ultima-forja-conta';
+let sobra = null; // o jogo da conta que não coube no aparelho: enquanto a página viver, é ele que vale, e não o antigo do armazenamento
+export const gancho = {
+  conta: false, ato: null,
+  doAparelho() { const era = gancho.conta; gancho.conta = false; const d = lerSalvo(); gancho.conta = era; return d; },
+  largar() { sobra = null; try { localStorage.removeItem(CHAVE_CONTA); } catch { /* sem armazenamento */ } },
+  // o que as cenas mudam sem passar por uma função do jogo
+  mover(pos) {
+    const mudou = String(jogo.mapa) !== String(pos);
+    jogo.mapa = pos;
+    salvar();
+    if (mudou) feito('mover', { mapa: pos });
+  },
+  contar(marca) { jogo[marca] = true; salvar(); feito('contar', { marca }); },
+};
+const feito = (ato, dados = {}) => { if (gancho.conta) gancho.ato?.(ato, dados); };
 // O fim de cada fase: a etapa em que se chega, a conversa (falas.js), a marca salva de que já foi contada e o lugar onde se conta.
 export const FINS = [
   { etapa: ETAPA_FLORESTA, chave: 'fim', marca: 'fimContado', lugar: 'fim' },
@@ -178,7 +197,8 @@ function conferir(d) {
 
 export function lerSalvo() {
   try {
-    for (const k of [CHAVE, ...ANTIGAS]) {
+    if (gancho.conta && sobra) return conferir(JSON.parse(sobra));
+    for (const k of gancho.conta ? [CHAVE_CONTA] : [CHAVE, ...ANTIGAS]) {
       const d = conferir(JSON.parse(localStorage.getItem(k)));
       if (d) return d;
     }
@@ -193,18 +213,23 @@ export function lerArquivo(texto) {
 export function trazer(d) { jogo = d; salvar(); mudouRoupa(); }
 export function salvar() {
   // navegação privada ou armazenamento cheio: o jogo segue, só não guarda
-  try { localStorage.setItem(CHAVE, JSON.stringify(jogo)); } catch { /* sem armazenamento */ }
+  const texto = JSON.stringify(jogo);
+  try {
+    localStorage.setItem(gancho.conta ? CHAVE_CONTA : CHAVE, texto);
+    if (gancho.conta) sobra = null;
+  } catch { if (gancho.conta) sobra = texto; }
 }
 // Quem desenha os heróis (vestido.js) se inscreve aqui para saber que a roupa mudou: de um herói, ou de todos (sem argumento).
 let mudouRoupa = () => {};
 export function quandoVestir(f) { mudouRoupa = f; }
-export function comecarNovo() { jogo = { ...novo(), dificuldade: jogo.dificuldade }; salvar(); mudouRoupa(); }
+export function comecarNovo() { jogo = { ...novo(), dificuldade: jogo.dificuldade }; salvar(); mudouRoupa(); feito('comecarNovo'); }
 // No título: vale para o jogo salvo, na hora, e para o próximo jogo novo.
 export function mudarDificuldade(d) {
   const salvo = lerSalvo();
   if (salvo) { jogo = salvo; mudouRoupa(); }
   jogo.dificuldade = d;
   if (salvo) salvar();
+  feito('mudarDificuldade', { dificuldade: d });
 }
 export const forcaDosMonstros = () => DIFICULDADES[jogo.dificuldade];
 export function continuar() { jogo = lerSalvo() ?? novo(); mudouRoupa(); }
@@ -220,16 +245,17 @@ export function ouvir(nome) {
   if (!aOuvir(nome)) return;
   jogo.ouvidas.push(nome);
   salvar();
+  feito('ouvir', { nome });
 }
 
 // Moedas levadas na luta saem na hora e ficam salvas; `recuperar` devolve. Fechar o jogo no meio volta às da foto (retomarLuta), sem criar nem dobrar.
 export function furtar(max) {
   const n = Math.min(max, jogo.moedas);
   jogo.moedas -= n;
-  if (n) salvar();
+  if (n) { salvar(); feito('furtar'); }
   return n;
 }
-export function recuperar(n) { jogo.moedas = Math.min(999999, jogo.moedas + n); salvar(); }
+export function recuperar(n) { jogo.moedas = Math.min(999999, jogo.moedas + n); salvar(); if (n) feito('recuperar', { n }); }
 
 // ---- níveis ----
 export const nivelDoHeroi = (cls) => nivelDe(jogo.xp[cls]);
@@ -244,6 +270,12 @@ const naOrdem = (lista) => CLASSES.filter((c) => lista.includes(c));
 // Herói novo na história: entra no grupo se houver lugar; se não, espera na taverna. Diz se entrou no grupo.
 export function liberar(cls) {
   if (!CLASSES.includes(cls) || jogo.liberados.includes(cls)) return false;
+  const cabe = chegar(cls);
+  feito('liberar', { cls });
+  return cabe;
+}
+function chegar(cls) {
+  if (jogo.liberados.includes(cls)) return false;
   jogo.liberados = naOrdem([...jogo.liberados, cls]);
   const cabe = jogo.grupo.length < NO_CAMPO;
   if (cabe) jogo.grupo = naOrdem([...jogo.grupo, cls]);
@@ -256,6 +288,7 @@ export function alternarNoGrupo(cls) {
   if (!jogo.liberados.includes(cls) || (dentro ? jogo.grupo.length === 1 : jogo.grupo.length >= NO_CAMPO)) return false;
   jogo.grupo = dentro ? jogo.grupo.filter((c) => c !== cls) : naOrdem([...jogo.grupo, cls]);
   salvar();
+  feito('alternarNoGrupo', { cls });
   return true;
 }
 // Quem entra numa luta, sem mexer no grupo escolhido. Na da história o Guerreiro vai sempre (com o grupo cheio, no lugar do último);
@@ -279,6 +312,7 @@ export function perder(quem = jogo.grupo) {
   jogo.efeitos = {};
   delete jogo.luta;
   salvar();
+  feito('perder');
 }
 
 // ---- magias que continuam depois da luta ----
@@ -297,6 +331,7 @@ export function passarNoMapa(ms) {
   if (!Object.keys(jogo.efeitos).length) { andado = 0; return false; }
   andado += ms;
   if (andado < TURNO_NO_MAPA) return false;
+  const gasto = andado - (andado % TURNO_NO_MAPA);
   for (; andado >= TURNO_NO_MAPA; andado -= TURNO_NO_MAPA) {
     for (const [cls, efeitos] of Object.entries(jogo.efeitos)) {
       const max = atributos(cls, nivelDoHeroi(cls), jogo.veste[cls]);
@@ -309,6 +344,7 @@ export function passarNoMapa(ms) {
     }
   }
   salvar();
+  feito('passarNoMapa', { ms: Math.min(gasto, 60000) });
   return true;
 }
 
@@ -318,6 +354,7 @@ export function fugir(herois) {
   for (const u of herois) { jogo.vida[u.cls] = u.vivo ? u.vida : Math.max(1, Math.round(u.max * VIDA_CAIDO)); jogo.mp[u.cls] = u.mp; }
   delete jogo.luta;
   salvar();
+  feito('fugir', { herois });
 }
 
 // ---- cidade tomada ----
@@ -343,6 +380,7 @@ export function apagarLuta() {
   if (!jogo.luta) return;
   delete jogo.luta;
   salvar();
+  feito('apagarLuta');
 }
 // Jogo fechado no meio da luta: volta vida, MP, poções e moedas da foto e devolve a foto, para recomeçar; sem foto, null.
 export function retomarLuta() {
@@ -350,12 +388,14 @@ export function retomarLuta() {
   if (!foto) return null;
   Object.assign(jogo, { vida: { ...foto.vida }, mp: { ...foto.mp }, pocoes: { ...foto.pocoes }, moedas: foto.moedas, vela: foto.vela });
   salvar();
+  feito('retomarLuta');
   return foto;
 }
 // "Tentar de novo" depois da derrota: vida, MP e lugar no mapa de antes; a poção gasta continua gasta.
 export function repetirLuta({ vida, mp }, mapa) {
   Object.assign(jogo, { vida: { ...vida }, mp: { ...mp }, mapa });
   salvar();
+  feito('repetirLuta', { mapa });
 }
 function conferirLuta(d, p) {
   if (!d || typeof d !== 'object') return null;
@@ -383,6 +423,8 @@ function conferirLuta(d, p) {
 }
 
 // ---- mochila ----
+// Como o servidor acha um item: a posição e o que há nela.
+const naBolsa = (lista, item) => ({ i: lista.indexOf(item), id: item.id, r: item.r });
 function guardar(item) {
   jogo.bolsa.unshift(item);
   if (jogo.bolsa.length > MAX_BOLSA) jogo.bolsa.splice(MAX_BOLSA).forEach(devolverPedras);
@@ -413,11 +455,13 @@ export function diferenca(item, mao) {
 // Veste um item da bolsa em quem pode usá-lo; o que estava no lugar volta para a bolsa.
 export function equipar(item, mao) {
   if (!jogo.bolsa.includes(item) || !podeEquipar(item, mao)) return false;
+  const dados = { ...naBolsa(jogo.bolsa, item), ...(mao === 'apoio' && { mao }) };
   const { veste, bolsa } = previsao(item, mao), { de } = ITENS[item.id];
   jogo.veste[de] = veste;
   jogo.bolsa = bolsa;
   salvar();
   mudouRoupa(de);
+  feito('equipar', dados);
   return true;
 }
 // Tira e guarda o que não é fixo. Com a bolsa cheia não tira: o item mais antigo se perderia.
@@ -432,10 +476,16 @@ export function desequipar(cls, lugar) {
   guardar(item);
   salvar();
   mudouRoupa(cls);
+  feito('desequipar', { cls, lugar });
   return true;
 }
 // Gasta uma poção; devolve o efeito dela, ou null se não houver.
 export function gastarPocao(id) {
+  const efeito = tirarPocao(id);
+  if (efeito) feito('gastarPocao', { id });
+  return efeito;
+}
+function tirarPocao(id) {
   if (!(jogo.pocoes[id] > 0)) return null;
   jogo.pocoes[id] -= 1;
   marcar('pocoes');
@@ -448,17 +498,19 @@ export const feridos = () => jogo.grupo.map((c) => [c, atributos(c, nivelDoHeroi
 export function usarPocao(cls, id) {
   if (POCAO[id]?.grupo) {
     const alvos = feridos();
-    if (!alvos.length || !gastarPocao(id)) return false;
+    if (!alvos.length || !tirarPocao(id)) return false;
     for (const [c, max, vida] of alvos) jogo.vida[c] = Math.min(max, vida + Math.round(max * POCAO[id].grupo));
     salvar();
+    feito('usarPocao', { cls, id });
     return true;
   }
   const p = POCAO[id], campo = p?.cura ? 'vida' : p?.mp ? 'mp' : null;
   if (!campo) return false;
   const max = atributos(cls, nivelDoHeroi(cls), jogo.veste[cls])[campo], agora = condicao(cls)[campo];
-  if (agora >= max || !gastarPocao(id)) return false;
+  if (agora >= max || !tirarPocao(id)) return false;
   jogo[campo][cls] = Math.min(max, agora + Math.round(max * (p.cura ?? p.mp)));
   salvar();
+  feito('usarPocao', { cls, id });
   return true;
 }
 
@@ -477,6 +529,7 @@ export function descansar() {
   if (!cansado() || !pagar(PRECO.descanso)) return false;
   Object.assign(jogo, { vida: {}, mp: {} });
   salvar();
+  feito('descansar');
   return true;
 }
 // O próximo lugar à venda, { n, preco }, ou null: só há o que comprar se houver herói para ocupá-lo.
@@ -489,6 +542,7 @@ export function comprarLugar() {
   if (!oferta || !pagar(oferta.preco)) return false;
   jogo.vagas += 1;
   salvar();
+  feito('comprarLugar');
   return true;
 }
 // ---- a nossa torre ----
@@ -498,6 +552,7 @@ export function erguerTorre() {
   if (jogo.torre !== 'caida' || !pagar(TORRE_NOSSA.preco)) return false;
   jogo.torre = 'nossa'; jogo.guarda = hoje();
   salvar();
+  feito('erguerTorre');
   return true;
 }
 // O que há a recolher, { xp, moedas }; zero antes de virar o primeiro dia.
@@ -511,25 +566,30 @@ export function recolherTorre() {
   jogo.guarda = hoje();
   premiar(ganho);
   salvar();
+  feito('recolherTorre');
   return ganho;
 }
 export function comprarPocao(id) {
   if (!Object.hasOwn(POCAO, id) || jogo.pocoes[id] >= maxDe(id) || !pagar(PRECO.pocao[id])) return false;
   jogo.pocoes[id] += 1;
   salvar();
+  feito('comprarPocao', { id });
   return true;
 }
 export function abrirBanca(cidade = 'vila') {
   const b = BANCAS[cidade];
-  if (jogo[b].resta <= 0) { jogo[b] = { itens: sortearBanca(cidade, jogo.grupo), resta: BANCA.vitorias }; salvar(); }
+  // com a conta, quem sorteia é o servidor (conta.js)
+  if (jogo[b].resta <= 0 && !gancho.conta) { jogo[b] = { itens: sortearBanca(cidade, jogo.grupo), resta: BANCA.vitorias }; salvar(); }
   return jogo[b].itens;
 }
 export function comprarPeca(item, cidade = 'vila') {
   const { itens } = jogo[BANCAS[cidade]], n = itens.indexOf(item);
   if (n < 0 || jogo.bolsa.length >= MAX_BOLSA || !pagar(PRECO.peca[item.r])) return false;
+  const dados = { cidade, ...naBolsa(itens, item) };
   itens.splice(n, 1);
   guardar(item);
   salvar();
+  feito('comprarPeca', dados);
   return true;
 }
 // Arma que só a loja da cidade vende: sempre comum, e não acaba.
@@ -537,12 +597,14 @@ export function comprarArma(id) {
   if (!Object.hasOwn(ITENS, id) || !ITENS[id].deLoja || jogo.bolsa.length >= MAX_BOLSA || !pagar(PRECO.armaDeLoja)) return false;
   guardar(comum(id));
   salvar();
+  feito('comprarArma', { id });
   return true;
 }
 export function acenderVela() {
   if (jogo.vela || !pagar(PRECO.vela)) return false;
   jogo.vela = true;
   salvar();
+  feito('acenderVela');
   return true;
 }
 // Começou uma luta contra esqueletos: a vela se gasta. Diz se havia uma acesa.
@@ -550,16 +612,19 @@ export function gastarVela() {
   if (!jogo.vela) return false;
   jogo.vela = false;
   salvar();
+  feito('gastarVela');
   return true;
 }
 // Só o que está na bolsa se vende: o vestido não fica nela.
 export function vender(item) {
   const n = jogo.bolsa.indexOf(item);
   if (n < 0) return false;
+  const dados = naBolsa(jogo.bolsa, item);
   jogo.bolsa.splice(n, 1);
   devolverPedras(item);
   jogo.moedas = Math.min(999999, jogo.moedas + PRECO.venda[item.r]);
   salvar();
+  feito('vender', dados);
   return true;
 }
 export function melhorar(cls) {
@@ -567,6 +632,7 @@ export function melhorar(cls) {
   if ((arma.m ?? 0) >= MAX_MELHORIA || !pagar(PRECO.melhorar)) return false;
   arma.m = (arma.m ?? 0) + 1;
   salvar();
+  feito('melhorar', { cls });
   return true;
 }
 
@@ -577,6 +643,7 @@ export function encaixar(cls, runa) {
   (arma.runas ??= []).push(runa);
   jogo.runas[runa] -= 1;
   salvar();
+  feito('encaixar', { cls, runa });
   return true;
 }
 export function tirarRuna(cls, n) {
@@ -586,6 +653,7 @@ export function tirarRuna(cls, n) {
   if (!arma.runas.length) delete arma.runas;
   jogo.runas[runa] = Math.min(99, jogo.runas[runa] + 1);
   salvar();
+  feito('tirarRuna', { cls, pos: n });
   return true;
 }
 export function abrirEncaixe(cls) {
@@ -593,6 +661,7 @@ export function abrirEncaixe(cls) {
   if (!preco || !pagar(preco)) return false;
   arma.abertos = (arma.abertos ?? 0) + 1;
   salvar();
+  feito('abrirEncaixe', { cls });
   return true;
 }
 
@@ -639,7 +708,12 @@ const listas = () => Object.keys(CIDADES).filter((c) => c === 'vila' || jogo.mis
 // As três do quadro. Só completa o que falta: a troca é ao receber.
 export function quadro(cidade = 'vila') {
   const { quadro: q } = listaDe(cidade), faltam = NO_QUADRO - q.length;
-  if (faltam > 0) { q.push(...naLista(cidade).filter((id) => !q.includes(id)).slice(0, faltam)); salvar(); }
+  if (faltam > 0) {
+    const novas = naLista(cidade).filter((id) => !q.includes(id)).slice(0, faltam);
+    q.push(...novas);
+    salvar();
+    if (novas.length) feito('quadro', { cidade });
+  }
   return q;
 }
 export function aceitar(id) {
@@ -647,6 +721,7 @@ export function aceitar(id) {
   if (m.ativa || !quadro(cidade).includes(id)) return false;
   m.ativa = { id, p: {} };
   salvar();
+  feito('aceitar', { id });
   return true;
 }
 export function desistir(cidade = 'vila') {
@@ -654,6 +729,7 @@ export function desistir(cidade = 'vila') {
   if (!m.ativa) return false;
   m.ativa = null;
   salvar();
+  feito('desistir', { cidade });
   return true;
 }
 // Recebe a da lista já cumprida; no lugar dela entra uma que não estava no quadro.
@@ -679,7 +755,8 @@ export function missaoCom(quem) {
     const passo = m.passos?.[s.p.passo ?? 0];
     return passo?.[0] === quem ? [{ id, tipo: 'passo', falas: passo[1] }] : [];
   });
-  return ['entrega', 'passo', 'pede'].map((t) => achados.find((a) => a.tipo === t)).find(Boolean) ?? null;
+  const achado = ['entrega', 'passo', 'pede'].map((t) => achados.find((a) => a.tipo === t)).find(Boolean);
+  return achado ? { ...achado, quem } : null;
 }
 // O que diz, com a missão em curso, quem ainda não tem o que tratar e não é morador (heróis que chegam depois).
 export function repeteDe(quem) {
@@ -687,12 +764,13 @@ export function repeteDe(quem) {
   return m.repete[jogo.missoes.pessoas[id]?.p.passo ?? 0];
 }
 // Depois da conversa: aceita, avança ou entrega. Na entrega devolve { xp, moedas }.
-export function tratar({ id, tipo }) {
+export function tratar({ id, tipo, quem }) {
   const m = MISSOES[id], { pessoas } = jogo.missoes;
   if (tipo === 'pede') pessoas[id] = { p: {}, feita: false };
   else if (tipo === 'passo') pessoas[id].p = somar(m, pessoas[id].p, { passo: 1 });
-  else { pessoas[id].feita = true; premiar(m); if (m.traz) liberar(m.traz); }
+  else { pessoas[id].feita = true; premiar(m); if (m.traz) chegar(m.traz); }
   salvar();
+  feito('tratar', { quem, id, tipo });
   return tipo === 'entrega' ? { xp: m.xp, moedas: m.moedas } : null;
 }
 // As que estão em curso: [{ nome, feito, total, quem, de }], as das listas primeiro. `quem` pediu e a cidade `de` onde está; a da lista é de quem cuida dela.

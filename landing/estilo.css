@@ -244,3 +244,18 @@ footer a:hover { color: var(--ouro); text-decoration-color: currentColor; }
 .inscrever [hidden] { display: none; }
 .sozinha .botao { justify-self: start; }
 @media (max-width: 30rem) { .inscrever { grid-template-columns: 1fr; } }
+
+/* contas: a página dos links de e-mail (conta.html), a política de privacidade e os termos */
+#conta.sozinha { min-height: var(--alt); display: grid; align-content: center; justify-items: start; padding: 1.5rem var(--margem); }
+#conta .inscrever { grid-template-columns: 1fr; width: min(24rem, 100%); }
+#conta input { min-width: 0; font: inherit; color: var(--osso); background: var(--carvao); border: 1.5px solid rgb(242 196 107 / .55); border-radius: 3px; padding: .62em .9em; }
+#conta input:focus-visible { outline: 3px solid var(--ouro); outline-offset: 2px; }
+.documento { max-width: 44rem; margin: 0 auto; padding: 2rem var(--margem) 3rem; }
+.documento h2 { font-size: 1.35rem; margin-top: 2rem; }
+.documento a { color: var(--ouro); }
+.pagina a.jogar { color: var(--ouro); }
+.documento h1 { font-size: 2rem; }
+.documento p, .documento ul { margin-top: .8rem; }
+.documento ul { padding-left: 1.2em; }
+#conta h1 { font-size: 2rem; margin-bottom: 1.2rem; }
+#conta [hidden] { display: none; }

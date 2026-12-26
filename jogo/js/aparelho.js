@@ -1,6 +1,6 @@
 // Ajustes ao aparelho: caber na parte visível da tela e guardar o jogo para abrir sem internet.
 import { VERSAO } from './versao.js';
-import { jogo as salvo, salvar } from './progresso.js';
+import { gancho } from './progresso.js';
 
 // No iPhone as barras do Safari ficam por cima da página: a altura vem do que está visível de fato, e não da janela.
 // `estilo.css` já limita a 100svh (a tela com todas as barras) e desconta a borda de baixo; aqui só encolhe mais, se preciso.
@@ -63,7 +63,7 @@ export function atualizarAoVoltar(jogo) {
       const nova = await versaoNoAr();
       if (nova !== VERSAO && parado()) {
         const { passeio } = jogo.scene.getScenes(true)[0];
-        if (passeio) { salvo.mapa = [Math.round(passeio.x), Math.round(passeio.y)]; salvar(); }
+        if (passeio) gancho.mover([Math.round(passeio.x), Math.round(passeio.y)]);
         location.reload();
       }
     } catch { /* sem internet: segue na versão aberta */ }

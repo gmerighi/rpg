@@ -510,8 +510,9 @@ def montar_contas(app, enviar, caixa_de, email_valido):
         return conta
 
     @post('/api/conta/nova-senha', NovaSenha)
-    def nova_senha(p, req, resposta, **_):
-        """Troca a senha e já entra: mesmo com o login segurado pelos erros de outra pessoa, o dono do e-mail passa."""
+    def nova_senha(p, resposta, **_):
+        """Troca a senha e não entra: encerra todas as sessões. Solta o limite de tentativas, para o dono do e-mail passar mesmo com o
+        login segurado pelos erros de outra pessoa."""
         with banco(gravar=False) as con:
             _, email, apelido = do_link(con, p.chave, 'senha')
         senha_nova(p.senha, email, apelido)  # recusada, o link continua valendo
@@ -524,7 +525,7 @@ def montar_contas(app, enviar, caixa_de, email_valido):
             con.execute('DELETE FROM sessoes WHERE conta = ?', (conta,))
             soltar(con, 'senha:' + resumo(email))
             soltar(con, f'dentro:{conta}')
-            nova_sessao(con, conta, req, resposta)
+        tirar_cookie(resposta)
         return {'ok': True}
 
     def conferir_dentro(eu, senha, calcular):

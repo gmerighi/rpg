@@ -52,12 +52,17 @@ export function botao(scene, x, y, w, h, rotulo, cb, opc = {}) {
   return ct;
 }
 
+// O que se faz antes de abrir uma cena (a conta pede a luta ao servidor, em conta.js): devolve a promessa dos dados dela, ou nada.
+export const antes = {};
 export function trocarCena(scene, nome, dados = {}) { // sem dados vai um objeto vazio: o Phaser reaproveitaria os da visita anterior
   if (scene.saindo) return;
   scene.saindo = true;
   scene.input.enabled = false;
   scene.cameras.main.fadeOut(300, 10, 7, 8);
-  scene.cameras.main.once('camerafadeoutcomplete', () => scene.scene.start(nome, dados));
+  scene.cameras.main.once('camerafadeoutcomplete', () => {
+    const preparo = antes[nome]?.(dados);
+    if (preparo) preparo.then((d) => scene.scene.start(nome, d)); else scene.scene.start(nome, dados);
+  });
 }
 export function entrar(scene) {
   scene.saindo = false;

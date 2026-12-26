@@ -11,6 +11,7 @@ import { Loja } from './cenas/loja.js';
 import { Turnos } from './cenas/turnos.js';
 import { Tatico } from './cenas/tatico.js';
 import { Volumes } from './volumes.js';
+import { iniciarConta } from './telas-conta.js';
 
 performance.setResourceTimingBufferSize?.(1000); // a lista do que guardar para abrir sem internet sai daí, e o padrão corta em 250
 window.jogo = new Phaser.Game({
@@ -19,4 +20,4 @@ window.jogo = new Phaser.Game({
   loader: { imageLoadType: 'HTMLImageElement' }, // o padrão usa blob:, que a política de segurança do site bloqueia
   scene: [Carga, Titulo, Intro, Mapa, Vila, Cidade, Loja, Turnos, Tatico, Resultado, Grupo, Mochila, Dialogo, Volumes],
 });
-window.jogo.events.once(Phaser.Core.Events.READY, () => { caberNaTela(window.jogo); atualizarAoVoltar(window.jogo); });
+window.jogo.events.once(Phaser.Core.Events.READY, () => { caberNaTela(window.jogo); atualizarAoVoltar(window.jogo); iniciarConta(window.jogo); });

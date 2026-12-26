@@ -2,7 +2,8 @@
 // o Goblin Mago ocupa uma casa, atira de longe, se afasta, deixa fogo no chão e chama batedores.
 // O Esqueleto de Duas Mãos ocupa 2x2, gira a espada e investe; o Esqueleto Mago atira fogo azul e tem barreira enquanto os mortos dele estiverem de pé.
 import { HEROIS, INIMIGOS, CAMPO, CHEFES, ETAPAS, lugarDaEtapa, textoMestre, mestres, alcanceDe, apoiosDe, atributos, rolar, rolarGolpe, ataquesDe, vidaDoChefe, ETAPA_RUINAS } from '../dados.js';
-import { jogo, vencer, condicao, rende, forcaDosMonstros, fotografarLuta, nivelDoHeroi, nivelDoGrupo, emCampo, efeitosDe } from '../progresso.js';
+import { jogo, gancho, vencer, condicao, rende, forcaDosMonstros, fotografarLuta, nivelDoHeroi, nivelDoGrupo, emCampo, efeitosDe } from '../progresso.js';
+import { vencerNaConta } from '../conta.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, posar, pular, ferir, golpear, adagar, projetil, efeito, aDistancia, auraDeItem } from '../combate.js';
@@ -533,8 +534,11 @@ export class Tatico extends Phaser.Scene {
       this.vivos(false).filter((e) => !e.estrutura).forEach((e) => { e.vivo = false; e.respiro?.remove(); this.tweens.add({ targets: e.spr, alpha: 0, duration: 400 }); });
       terminarLuta('vitoria');
       // a torre paga só o prêmio dela, sem moedas pelos defensores
-      const ganho = vencer(this.cfg, { herois: this.todos.filter((u) => u.heroi), derrotados: this.torre ? [this.cfg.tex] : derrotados });
-      this.time.delayedCall(900, () => trocarCena(this, 'Resultado', { ganho, lugar: this.etapa }));
+      const herois = this.todos.filter((u) => u.heroi), mostrar = (ganho) => this.time.delayedCall(900, () => trocarCena(this, 'Resultado', { ganho, lugar: this.etapa }));
+      if (gancho.conta) { // o servidor paga: só conta quantos o chefe chamou e caíram
+        const { cfg } = this, teto = this.torre ? 0 : cfg.reforco ? cfg.reforco.em.length : cfg.golpes.chamar ? 8 : 0;
+        vencerNaConta({ herois, ...(teto && { invocados: Math.max(0, Math.min(teto, derrotados.length - 1)) }) }).then(mostrar);
+      } else mostrar(vencer(this.cfg, { herois, derrotados: this.torre ? [this.cfg.tex] : derrotados }));
     } else if (!this.vivos(true).length) { this.fim = true; this.soltar(); derrota(this); }
     return this.fim;
   }

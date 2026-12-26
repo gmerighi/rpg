@@ -2,3 +2,38 @@ html, body { margin: 0; height: 100%; background: #0a0708; overflow: hidden; tou
 /* svh: a altura com todas as barras do navegador à mostra; a borda de baixo do iPhone também não conta */
 #jogo { position: fixed; inset: 0 0 auto; box-sizing: border-box; height: 100vh; height: calc(100svh - env(safe-area-inset-bottom, 0px)); }
 canvas { display: block; touch-action: none; }
+
+/* ---- contas e ranking (js/telas-conta.js): camadas por cima do jogo ---- */
+.conta { position: fixed; inset: 0; z-index: 10; box-sizing: border-box; display: flex; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); background: rgb(10 7 8 / .82); touch-action: pan-x pan-y;
+  font: 500 17px/1.3 "Alegreya Sans", "Gill Sans", "Trebuchet MS", sans-serif; color: #f0e4cf; }
+.conta.trava { z-index: 11; background: transparent; }
+.conta.recado-cheio { z-index: 12; }
+.conta .quadro { margin: auto; box-sizing: border-box; width: min(100%, 560px); padding: 14px 18px; background: #1a1113; border: 2px solid #6b4f2a; border-radius: 8px; }
+.conta.larga .quadro { width: min(100%, 860px); }
+.conta h2 { margin: 0 0 8px; font: 400 26px/1.15 "Marcellus SC", Copperplate, serif; color: #f2c46b; overflow-wrap: anywhere; }
+.conta p { margin: 6px 0; overflow-wrap: anywhere; }
+.conta .recado { font-size: 20px; text-align: center; }
+.conta .quadro > p { text-align: center; }
+.conta label { display: block; margin: 6px 0; }
+.conta label > span { display: block; }
+.conta input[type=email], .conta input[type=password], .conta input[type=text], .conta select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px;
+  font: inherit; font-size: 17px; color: #f0e4cf; background: #0a0708; border: 1.5px solid #8a6a36; border-radius: 4px; }
+.conta label.caixa { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.conta label.caixa input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #ff9438; }
+.conta a { color: #f2c46b; }
+.conta .campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 10px; }
+.conta .campos label { margin: 4px 0; }
+.conta .linha { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.conta button, .conta a.botao { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 20px; font: inherit; font-size: 18px;
+  color: #f0e4cf; background: #2c2024; border: 1.5px solid #8a6a36; border-radius: 4px; text-decoration: none; cursor: pointer; }
+.conta button.principal { background: #ff9438; border-color: #ff9438; color: #1a0d06; font-weight: 700; }
+.conta button.perigo { background: #5a1c16; border-color: #ff7d68; }
+.conta button:disabled { opacity: .5; }
+.conta :focus-visible { outline: 3px solid #f2c46b; outline-offset: 2px; }
+.conta .erro { min-height: 1.3em; margin: 4px 0 0; color: #ff9c8a; text-align: center; }
+.conta .cabeca { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.conta table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.conta th { position: sticky; top: -8px; background: #1a1113; color: #f2c46b; font-weight: 700; }
+.conta th, .conta td { padding: 5px 6px; text-align: left; border-bottom: 1px solid #3a2a2e; }
+.conta tr.eu td { color: #f2c46b; font-weight: 700; }

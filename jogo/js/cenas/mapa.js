@@ -2,8 +2,9 @@
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_FIM, TORRE_NOSSA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, salvar, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre } from '../progresso.js';
+import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
+import { pedir } from '../conta.js';
 import { casaItem, bau, fumaca, contador, ponto, acompanhar } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, botao, painel, trocarCena, entrar } from '../interface.js';
@@ -24,7 +25,7 @@ const fugidos = new Map(); // índice do grupo -> quando se fugiu dele
 // Os dados de uma luta solta: `n` é o índice do grupo em mapa.json (o título os remonta para retomar a luta).
 export const lutaDoMapa = (n, grupo, regiao) => ({ solta: lutaSolta(grupo, regiao), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
 // A emboscada não é grupo do mapa: sem `n`, não conta como bando para as missões.
-export const lutaDaEmboscada = (grupo, regiao) => ({ solta: { ...lutaSolta(grupo, regiao), emboscada: true } });
+export const lutaDaEmboscada = (grupo, regiao) => ({ solta: { ...lutaSolta(grupo, regiao), emboscada: true, doMapa: regiao } }); // `doMapa`: a região, para o servidor
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
 export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
@@ -189,8 +190,16 @@ export class Mapa extends Phaser.Scene {
     return b;
   }
   // O item é guardado antes da animação: fechar o jogo no meio não o perde.
-  abrir(b) {
-    const item = abrirBau(b.n, b.tipo);
+  async abrir(b) {
+    let item;
+    if (gancho.conta) { // o baú espera o sorteio do servidor, com o grupo parado
+      this.camada = [];
+      b.aberto = true;
+      this.passeio.parar();
+      this.segurando = false;
+      [item] = await pedir(['abrirBau', { n: b.n }]);
+      this.camada = null;
+    } else item = abrirBau(b.n, b.tipo);
     this.rota = null;
     b.aberto = true;
     b.im.setTexture(`${b.tipo}-aberto`).setTint(0xaaaaaa);
@@ -228,8 +237,7 @@ export class Mapa extends Phaser.Scene {
 
   sair(cena, dados) {
     this.passeio.parar();
-    jogo.mapa = [Math.round(this.passeio.x), Math.round(this.passeio.y)];
-    salvar();
+    gancho.mover([Math.round(this.passeio.x), Math.round(this.passeio.y)]);
     trocarCena(this, cena, dados);
   }
 
@@ -274,7 +282,8 @@ export class Mapa extends Phaser.Scene {
   update(tempo, dt) {
     const eu = this.passeio, prox = this.objetivo();
     this.apontar(prox, tempo);
-    passarNoMapa(dt); // as magias que sobraram da luta contam com o mapa aberto
+    // saindo com a conta, a luta já foi pedida: um turno passado agora chegaria depois dela
+    if (!(gancho.conta && this.saindo)) passarNoMapa(dt); // as magias que sobraram da luta contam com o mapa aberto
     eu.acompanhar(dt);
     if (this.saindo) return;
     if (this.camada) { eu.acao(); return; } // baú aberto na tela: o grupo não anda e slime não ataca
