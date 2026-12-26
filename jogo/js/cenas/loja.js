@@ -1,11 +1,12 @@
 // As lojas das cidades. Quem atende aparece à esquerda; o que cada uma faz está em LOJAS (cidades.js) e as regras do negócio, em progresso.js.
-import { jogo, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, diferenca, acenderVela, quadro, listaDe, bandosEm, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
+import { jogo, gancho, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, diferenca, acenderVela, quadro, listaDe, bandosEm, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
 import { ITENS, POCAO, PRECO, MAX_MELHORIA, ARMAS_DE_LOJA, valorDe, nomeDe, efeitoDe, maxDe } from '../itens.js';
 import { LISTA, feitoDe, totalDe, cumprida } from '../missoes.js';
 import { CIDADES, LOJAS } from '../cidades.js';
 import { HEROIS, lugarDaEtapa, atributos, exclusivoDe, NO_CAMPO } from '../dados.js';
 import { MORADORES, falaDe } from '../falas.js';
 import { L, COR, RARIDADE } from '../cores.js';
+import { pedir } from '../conta.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp } from '../interface.js';
 import { RUNAS, MAX_ENCAIXES, PRECO_TIRAR, encaixesDe, precoDoEncaixe, golpeRunico, efeitoDaRuna } from '../runas.js';
 import { casaItem, abas, fumaca, contador, caber, POCOES } from '../pecas.js';
@@ -38,12 +39,14 @@ export class Loja extends Phaser.Scene {
       this.estado = {};
       abas(this, 30, 42, ['Melhorar', 'Runas'], (i) => { this.estado = { runas: i === 1 && {} }; this.desenhar(); }, { larg: 170, alt: 60 });
     }
+    let espera = null; // com a conta, a banca que se renova é sorteada pelo servidor
     if (tipo === 'banca') {
-      abrirBanca(cidade);
+      if (gancho.conta && jogo[cidade === 'vila' ? 'banca' : `banca${cidade[0].toUpperCase()}${cidade.slice(1)}`].resta <= 0) espera = pedir(['abrirBanca', { cidade }]);
+      else abrirBanca(cidade);
       this.estado = { vendendo: false, foco: null, pagina: 0 };
       abas(this, 443, 140, ['Comprar', 'Vender'], (i) => { this.estado = { vendendo: i === 1, foco: null, pagina: 0 }; this.desenhar(); }, { larg: 180, alt: 60 });
     }
-    this.desenhar();
+    if (espera) espera.then(() => this.desenhar()); else this.desenhar();
   }
   desenhar() {
     this.saldo?.destroy();
@@ -132,7 +135,8 @@ export class Loja extends Phaser.Scene {
       this.linha(476, y + 55, `+${m.xp} XP`, 28, { color: COR.ouro });
       this.por(contador(this, 640, y + 55, 'moeda', `+${m.moedas}`));
       if (minha) this.por(texto(this, 1080, y - 52, `${feitoDe(m, ativa.p)}/${totalDe(m)}`, 34, { color: fez ? COR.ouro : COR.osso }));
-      const [rotulo, cb] = fez ? ['Receber', () => this.feito(receber(this.cidade))] : minha ? ['Desistir', () => this.feito(desistir(this.cidade), 'toque')] : ['Aceitar', () => this.feito(aceitar(id), 'toque')];
+      const receberAqui = () => (gancho.conta ? pedir(['receber', { cidade: this.cidade }]).then(() => this.feito(true)) : this.feito(receber(this.cidade)));
+      const [rotulo, cb] = fez ? ['Receber', receberAqui] : minha ? ['Desistir', () => this.feito(desistir(this.cidade), 'toque')] : ['Aceitar', () => this.feito(aceitar(id), 'toque')];
       this.por(botao(this, 1080, y + 28, 230, 80, rotulo, cb, { principal: !minha || fez, tam: 30 }).ligar(minha || !ativa));
     });
   }

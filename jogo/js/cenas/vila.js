@@ -1,6 +1,6 @@
 // Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
 import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, INIMIGOS } from '../dados.js';
-import { jogo, salvar, fimPendente, lugarAtual, FINS, aOuvir, ouvir, liberar, turmaCompleta } from '../progresso.js';
+import { jogo, gancho, fimPendente, lugarAtual, FINS, aOuvir, ouvir, liberar, turmaCompleta } from '../progresso.js';
 import { REVELAM } from '../falas.js';
 import { ponto } from '../pecas.js';
 import { L, A, COR } from '../cores.js';
@@ -54,7 +54,7 @@ export class Vila extends Phaser.Scene {
     if (fim && n === fim.lugar) this.contar(fim.chave, fim.marca);
   }
 
-  async contar(chave, marca) { await this.falar(chave); jogo[marca] = true; salvar(); }
+  async contar(chave, marca) { await this.falar(chave); gancho.contar(marca); }
 
   tocavel(p) {
     if (p.tocavel) return;

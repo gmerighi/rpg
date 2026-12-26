@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>A Última Forja</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Marcellus+SC&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="conta" class="sozinha pagina">
+  <h1>A Última Forja</h1>
+  <form class="inscrever" novalidate hidden>
+    <p class="pergunta" hidden>Apagar a conta e todo o progresso? Não dá para desfazer.</p>
+    <label for="senha"></label>
+    <input id="senha" type="password" maxlength="128">
+    <button class="botao" type="submit"></button>
+    <p class="retorno" role="status"></p>
+  </form>
+  <p><a class="jogar" href="jogar/">Jogar</a></p>
+</main>
+<script src="conta.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@ import { VERSAO } from '../versao.js';
 import { ITENS, nomeDe } from '../itens.js';
 import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, ETAPAS, XP_NIVEL, alcanceDe, atributos, NO_CAMPO } from '../dados.js';
 import { INTRO, CONVERSAS, MORADORES } from '../falas.js';
-import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, salvar, condicao, fimPendente, trazer, retomarLuta, nivelDoHeroi, turmaCompleta } from '../progresso.js';
+import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, gancho, condicao, fimPendente, trazer, retomarLuta, nivelDoHeroi, turmaCompleta } from '../progresso.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
 import { chapa } from '../chapas.js';
@@ -15,6 +15,8 @@ import { lutaDoBando } from './cidade.js';
 import { versaoNoAr, podeInstalar } from '../aparelho.js';
 import { guardarCopia, escolherCopia } from '../copia.js';
 import { botaoInstalar } from '../instalar.js';
+import { apelido } from '../conta.js';
+import { telaEntrar, criarConta, telaConta, telaRanking } from '../telas-conta.js';
 
 // O fim de cada fase se conta no lugar (cenas/vila.js); no resto, o jogo volta para o mapa assim que a turma está completa.
 export const aposLuta = () => (!turmaCompleta() || fimPendente() ? 'Vila' : 'Mapa');
@@ -41,6 +43,7 @@ export class Titulo extends Phaser.Scene {
     botaoSom(this);
     texto(this, L / 2, 230, 'A Última Forja', 104, { titulo: true, color: COR.ouro });
     this.versao();
+    this.conta();
     const salvo = lerSalvo(), niveis = Object.keys(DIFICULDADES);
     abas(this, L / 2 - 231, salvo?.intro ? 640 : 600, niveis.map((d) => DIFICULDADES[d].nome), (i) => mudarDificuldade(niveis[i]), { ativa: niveis.indexOf((salvo ?? jogo).dificuldade) });
     const inicio = () => { telaCheia(); comecarNovo(); trocarCena(this, 'Intro'); };
@@ -69,7 +72,18 @@ export class Titulo extends Phaser.Scene {
       botao(this, L / 2 + 130, 510, 220, 76, 'Voltar', () => this.scene.restart(), { principal: true, tam: 32 });
     };
     if (temJogo) menu.push(botao(this, 180, 590, 280, 60, 'Guardar progresso', guardarCopia, { tam: 26 }));
-    menu.push(botao(this, 180, 674, 280, 60, 'Trazer progresso', () => escolherCopia(trocar), { tam: 26 }));
+    // com a conta o progresso vem do servidor: um arquivo não entra
+    if (!apelido()) menu.push(botao(this, 180, 674, 280, 60, 'Trazer progresso', () => escolherCopia(trocar), { tam: 26 }));
+  }
+  // Entrar, criar conta e o ranking; com a conta aberta, o apelido abre a tela dela.
+  conta() {
+    const quem = apelido();
+    if (quem) botao(this, 170, 50, 300, 60, quem, telaConta, { tam: 26 });
+    else {
+      botao(this, 100, 50, 160, 60, 'Entrar', telaEntrar, { tam: 26 });
+      botao(this, 295, 50, 210, 60, 'Criar conta', criarConta, { tam: 26 });
+    }
+    botao(this, quem ? 420 : 500, 50, 180, 60, 'Ranking', telaRanking, { tam: 26 });
   }
   // Número da versão e o botão que confere se há outra no servidor: se houver, abre a nova; se não, o número ganha um visto.
   versao() {
@@ -127,7 +141,7 @@ export class Intro extends Phaser.Scene {
   }
   terminar() {
     if (this.saindo) return;
-    jogo.intro = true; salvar();
+    gancho.contar('intro');
     trocarCena(this, 'Vila');
   }
 }

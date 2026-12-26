@@ -19,6 +19,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+import jornada_conta
+
 JOGO = Path(__file__).resolve().parent.parent
 GRUPO = ['warrior', 'mage', 'rogue', 'dwarf']
 SALVO, SALVO_V4, SALVO_V3, SALVO_ANTIGO = 'a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'  # a 0.9.0 gravava na segunda, a 0.5.0 na terceira; até a 0.4.2, na quarta
@@ -6901,6 +6903,10 @@ PARTES = {
     'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-seguinte': b_seguinte, 'b-seguinte-dois': partial(b_seguinte, grupos=(['skeleton-warrior'] * 2,)), 'b-seguinte-guardas': partial(b_seguinte, grupos=(['temple-guard'] * 2,)), 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'voltar': voltar, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'turnos-apoio': turnos_apoio, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
+
+
+# As jornadas da conta, com o serviço de verdade (jornada_conta.py).
+PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
 
 def rodar(nome, pasta):
