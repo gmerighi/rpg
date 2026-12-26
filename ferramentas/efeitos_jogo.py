@@ -25,7 +25,7 @@ def ruido(d, lo, hi):
     Z *= 1 / (1 + (lo / np.maximum(f, 1)) ** 4) / (1 + (f / hi) ** 4)
     s = np.fft.irfft(Z, n)
     return s / np.abs(s).max()
-def cai(d, q, a=.004): t = T(d); return np.minimum(1, t / a) * np.exp(-t * q) * np.clip((d - t) / .02, 0, 1)
+def cai(d, q, a=.004, fim=.02): t = T(d); return np.minimum(1, t / a) * np.exp(-t * q) * np.clip((d - t) / fim, 0, 1)
 def onda(d, pico): t = T(d) / d; return np.where(t < pico, t / pico, (1 - t) / (1 - pico)) ** 2
 def sino(m, d, q=5): return sum(a * np.sin(2 * np.pi * nota(m) * r * T(d)) for r, a in ((1, 1), (2, .35), (3.01, .15))) * cai(d, q)
 def bronze(m, d, q):
@@ -59,7 +59,9 @@ SONS = {
 # Golpe da Sacerdotisa, escolhido em 26/12/2026: sorteio próprio, para sair igual ao aprovado
 rng = np.random.default_rng(11)
 SONS['sino-lanca'] = junta(.55, (0, ruido(.4, 500, 3500) * onda(.4, .7), .35), (.05, bronze(62, .5, 5), .55))
-SONS['sino-acerta'] = junta(.9, (0, bronze(50, .9, 3.2), .8), (0, varre(140, 45, .3, .5) * cai(.3, 12), .8), (0, ruido(.25, 700, 5000) * cai(.25, 18), .4))
+SONS['sino-acerta'] = junta(.9, (0, bronze(50, .9, 3.2), .8), (0, varre(140, 45, .3, .5) * cai(.3, 12, fim=.03), .8), (0, ruido(.25, 700, 5000) * cai(.25, 18, fim=.03), .4))
+for nome in ('sino-lanca', 'sino-acerta'):
+    SONS[nome] *= np.clip((len(SONS[nome]) / SR - T(len(SONS[nome]) / SR)) / .03, 0, 1)
 for nome, s in SONS.items():
     s = (s / np.abs(s).max() * .8 * 32767).astype('<i2').tobytes()
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 's16le', '-ar', str(SR), '-ac', '1', '-i', '-', '-b:a', '96k', str(D / f'{nome}.mp3')], input=s, check=True)
