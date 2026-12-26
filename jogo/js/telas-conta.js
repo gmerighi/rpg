@@ -1,7 +1,7 @@
 // As telas da conta e do ranking. São em HTML, por cima do jogo, para o teclado do celular e o gerenciador de senhas funcionarem.
 // Tudo o que vem do servidor (apelido dos outros inclusive) entra como texto, nunca como HTML.
 import { HEROIS } from './dados.js';
-import { ui, api, apelido, entrar, sair, apagar, levar, doZero, iniciar, cobrarEntrada, pedirEntrada, SemRede, TEXTOS } from './conta.js';
+import { ui, api, apelido, entrar, sair, apagar, levar, doZero, iniciar, cobrarEntrada, pedirEntrada, trocarSenha, aceitarTermos, SemRede, TEXTOS } from './conta.js';
 
 const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
 const TERMOS = '1'; // a versão que o servidor aceita (contas.py)
@@ -19,7 +19,7 @@ const botaoHtml = (rotulo, onclick, classe = '') => el('button', { type: 'button
 const enviar = (rotulo, classe = 'principal') => el('button', { type: 'submit', class: classe }, rotulo);
 const campo = (rotulo, attrs) => el('label', {}, el('span', {}, rotulo), el('input', { required: false, ...attrs }));
 
-let phaser = null, tela = null, recado = null, trava = null, mostrando = '';
+let phaser = null, tela = null, recado = null, trava = null, termos = null, mostrando = '';
 
 // Uma camada sobre o jogo, do tamanho do que está visível (com o teclado aberto, a parte de cima).
 function camada(classe) {
@@ -68,13 +68,15 @@ function formulario(aoEnviar, ...campos) {
   return f;
 }
 
+const elo = (href, texto) => el('a', { href, target: '_blank', rel: 'noopener' }, texto);
+const caixaDosTermos = (marca) => el('label', { class: 'caixa' }, marca, el('span', {}, 'Li e aceito os ', elo('../termos.html', 'Termos de uso'), ' e a ', elo('../privacidade.html', 'Política de privacidade'), '.'));
+
 // ---- criar, entrar, esqueci ----
 export function criarConta() {
   const email = campo('E-mail', { type: 'email', name: 'email', autocomplete: 'email', autocapitalize: 'none', maxlength: 254 });
   const senha = campo('Senha', { type: 'password', name: 'senha', autocomplete: 'new-password', maxlength: 128 });
   const nome = campo('Apelido', { type: 'text', name: 'apelido', autocomplete: 'nickname', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: 16 });
   const idade = el('input', { type: 'checkbox', name: 'idade' }), termos = el('input', { type: 'checkbox', name: 'termos' });
-  const elo = (href, texto) => el('a', { href, target: '_blank', rel: 'noopener' }, texto);
   const valor = (c) => c.querySelector('input').value;
   abrir(el('h2', {}, 'Criar conta'), formulario((f, saida) => {
     if (!termos.checked) { saida.textContent = 'Aceite os termos atuais'; return; }
@@ -82,7 +84,7 @@ export function criarConta() {
       () => abrir(el('h2', {}, 'Criar conta'), el('p', { class: 'recado' }, 'Enviamos um link para o seu e-mail. Abra-o para confirmar a conta.'), el('div', { class: 'linha' }, botaoHtml('Voltar', fechar))));
   }, el('div', { class: 'campos' }, email, senha, nome),
   el('label', { class: 'caixa' }, idade, el('span', {}, 'Tenho 13 anos ou mais.')),
-  el('label', { class: 'caixa' }, termos, el('span', {}, 'Li e aceito os ', elo('../termos.html', 'Termos de uso'), ' e a ', elo('../privacidade.html', 'Política de privacidade'), '.')),
+  caixaDosTermos(termos),
   el('div', { class: 'linha' }, enviar('Criar conta'), botaoHtml('Voltar', fechar))));
 }
 
@@ -140,9 +142,19 @@ export async function telaConta() {
   corpo.append(el('p', { class: 'email' }, eu.dados.email),
     el('label', { class: 'caixa' }, ligado, el('span', {}, 'Aparecer no ranking')),
     el('label', {}, el('span', {}, 'Estado (opcional)'), uf),
-    el('div', { class: 'linha' },
+    el('div', { class: 'linha juntos' },
       el('a', { class: 'botao', href: '/api/conta/dados', download: 'forja-meus-dados.json' }, 'Baixar meus dados'),
-      botaoHtml('Sair', sairDaqui), botaoHtml('Apagar conta', telaApagar, 'perigo')));
+      botaoHtml('Trocar senha', () => telaSenha(eu.dados.email)), botaoHtml('Sair', sairDaqui), botaoHtml('Apagar conta', telaApagar, 'perigo')));
+}
+
+function telaSenha(email) {
+  const atual = campo('Senha atual', { type: 'password', name: 'atual', autocomplete: 'current-password', maxlength: 128 });
+  const nova = campo('Nova senha', { type: 'password', name: 'nova', autocomplete: 'new-password', maxlength: 128 });
+  const quem = el('input', { type: 'email', autocomplete: 'username', value: email, readonly: true, hidden: true }); // para o gerenciador de senhas saber de quem é
+  const valor = (c) => c.querySelector('input').value;
+  abrir(el('h2', {}, 'Trocar senha'), formulario((f, saida) => tentar(f, saida, () => trocarSenha(valor(atual), valor(nova)),
+    () => abrir(el('h2', {}, 'Trocar senha'), el('p', { class: 'recado' }, 'Senha trocada'), el('div', { class: 'linha' }, botaoHtml('Voltar', telaConta, 'principal')))),
+  quem, el('div', { class: 'campos' }, atual, nova), el('div', { class: 'linha' }, enviar('Salvar'), botaoHtml('Voltar', telaConta))));
 }
 
 function telaApagar() {
@@ -189,6 +201,23 @@ Object.assign(ui, {
       el('div', { class: 'linha' }, ...botoes.map(([rotulo, cb], i) => botaoHtml(rotulo, cb, i ? '' : 'principal')))));
   },
   semAviso: tirarRecado,
+  fechar,
+  // termos novos: uma camada própria, que ir ao título ou fechar outra tela não tira
+  termos() {
+    if (termos) return;
+    fechar();
+    const marca = el('input', { type: 'checkbox', name: 'termos' });
+    const aceitar = formulario((f, saida) => {
+      if (!marca.checked) { saida.textContent = 'Aceite os termos atuais'; return; }
+      tentar(f, saida, aceitarTermos, () => {});
+    }, caixaDosTermos(marca), el('div', { class: 'linha' }, enviar('Continuar'), botaoHtml('Sair', async () => {
+      const saida = aceitar.querySelector('.erro'), r = await sair();
+      if (!r.ok && !r.velha) saida.textContent = r.detalhe;
+    })));
+    termos = camada('tela');
+    termos.append(el('div', { class: 'quadro' }, el('h2', {}, 'Os termos mudaram'), aceitar));
+  },
+  semTermos() { termos?.remove(); termos = null; },
   levar() {
     const saida = erro();
     const pedir = async (e) => {

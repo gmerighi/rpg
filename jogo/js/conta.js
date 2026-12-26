@@ -7,11 +7,15 @@ import { jogo, gancho, trazer, continuar, comecarNovo, lerArquivo, lerMemoria } 
 import { MAGIAS, nivelDe } from './dados.js';
 import { antes } from './interface.js';
 
-// { apelido, dono, filas: { apelido: { n, ops, ver, res, perdidos } } }. `ver` muda quando entra ou se larga ato, para a outra aba saber
+// { apelido, dono, encerrar, filas: { apelido: { n, ops, ver, res, perdidos } } }. `ver` muda quando entra ou se larga ato, para a outra aba saber
 // que o jogo dela ficou velho; `res` guarda os últimos resultados, para a aba que pediu recebê-los mesmo que outra tenha enviado.
+// `encerrar`: saiu sem rede, e a sessão ainda vale no servidor. Até encerrá-la, nenhum pedido leva o cookie e ninguém entra.
 const ESTADO = 'forja-conta';
-const TRAVA_FILA = 'forja-fila', TRAVA_ENVIO = 'forja-envio', RESULTADOS = 20;
+const TRAVA_FILA = 'forja-fila', TRAVA_ENVIO = 'forja-envio', TRAVA_SESSAO = 'forja-sessao', RESULTADOS = 20;
+// entrar, sair e apagar mexem no cookie: um de cada vez. O prazo cobre os dois pedidos que entrar pode fazer.
+const PRAZO_SESSAO = 30000, ESPERA_MAXIMA = 60000; // ms
 const PRAZO = 12000, NOVA_TENTATIVA = 4000, JUNTAR = 300; // ms
+const PRAZO_SAIR = 4000; // ms: rede que não responde nem cai não segura quem quer sair
 const SORTEIAM = new Set(['talvezElite', 'vencer', 'abrirBau', 'abrirBanca', 'receber']); // cada um fecha o lote
 const LOTE = { ops: 100, bytes: 60000 };
 // o que o servidor aceita contar de uma luta (regras.mjs, TETO_FEITOS); `pocoes` ele conta sozinho
@@ -26,7 +30,7 @@ export const TEXTOS = {
 // resposta de uma sessão que já acabou: a tela não faz nada com ela
 export const VELHA = { ok: false, velha: true };
 
-export const ui = { bloquear() {}, aviso() {}, semAviso() {}, levar() {}, paraTitulo() {}, renovarTitulo() {}, mudouFora() {}, entrar() {}, lutando: () => false };
+export const ui = { bloquear() {}, aviso() {}, semAviso() {}, termos() {}, semTermos() {}, fechar() {}, levar() {}, paraTitulo() {}, renovarTitulo() {}, mudouFora() {}, entrar() {}, lutando: () => false };
 
 function ler() {
   try {
@@ -36,7 +40,18 @@ function ler() {
   return { apelido: null, filas: {} };
 }
 let est = ler(), semDisco = false; // sem armazenamento (cheio, navegação privada), o que vale é a memória
-function reler() { if (!semDisco) est = ler(); }
+function reler() {
+  if (semDisco) return;
+  if (meu && sumiu()) { // apagada à mão com o jogo aberto: é sair deste aparelho, e a fila que estava na memória volta a ser guardada
+    est = { apelido: null, dono: est.dono, encerrar: true, filas: est.filas };
+    gravar();
+    queueMicrotask(saiuPorFora);
+    return;
+  }
+  est = ler();
+}
+function sumiu() { try { return localStorage.getItem(ESTADO) === null; } catch { return false; } }
+const pendente = () => !!(semDisco ? est : ler()).encerrar; // falta encerrar a sessão no servidor
 function gravar() {
   try { localStorage.setItem(ESTADO, JSON.stringify(est)); semDisco = false; } catch { semDisco = true; }
 }
@@ -59,14 +74,16 @@ async function comTrava(nome, prazo, fn) {
   if (!navigator.locks) return fn();
   let dentro = null;
   const feito = () => (dentro ??= Promise.resolve().then(fn));
-  const corte = new AbortController(), t = setTimeout(() => corte.abort(), prazo);
-  try {
-    return await navigator.locks.request(nome, { signal: corte.signal }, feito);
-  } catch (e) {
-    if (dentro) return dentro; // tomaram a trava no meio: o que já começou termina
-    if (e.name !== 'AbortError') throw e;
-    return await navigator.locks.request(nome, { steal: true }, feito);
-  } finally { clearTimeout(t); }
+  for (let tomar = false; ; ) {
+    const corte = new AbortController(), t = tomar ? undefined : setTimeout(() => corte.abort(), prazo);
+    try {
+      return await navigator.locks.request(nome, tomar ? { steal: true } : { signal: corte.signal }, feito);
+    } catch (e) {
+      if (dentro) return dentro; // tomaram a trava no meio: o que já começou termina
+      if (e.name !== 'AbortError') throw e;
+      tomar = !tomar; // passou o prazo, toma; tomaram antes de começar, volta para a fila
+    } finally { clearTimeout(t); }
+  }
 }
 const porGravar = new Set(); // mudanças à espera da trava: se a página fechar, são gravadas na hora
 function mexer(fn) {
@@ -85,12 +102,14 @@ function mexer(fn) {
 // ---- um pedido ao servidor ----
 export class SemRede extends Error {}
 const voos = new Set(); // pedidos sem resposta: sair ou trocar de conta os aborta
-export async function api(rota, corpo) {
-  const corte = new AbortController(), prazo = setTimeout(() => corte.abort(), PRAZO);
+export async function api(rota, corpo, espera = PRAZO) {
+  const corte = new AbortController(), prazo = setTimeout(() => corte.abort(), espera);
+  // com a saída pendente, só o próprio sair e o entrar (que encerra antes) usam o cookie
+  const credentials = rota !== 'conta/sair' && rota !== 'conta/entrar' && pendente() ? 'omit' : 'same-origin';
   voos.add(corte);
   let r, dados = null;
   try {
-    r = await fetch(`/api/${rota}`, { cache: 'no-store', signal: corte.signal,
+    r = await fetch(`/api/${rota}`, { cache: 'no-store', credentials, signal: corte.signal,
       ...(corpo && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }) });
     try { dados = await r.json(); } catch { if (r.ok) throw new SemRede(); } // resposta cortada
   } catch { throw new SemRede(); } finally { clearTimeout(prazo); voos.delete(corte); }
@@ -154,7 +173,8 @@ function lote(ops) {
 let rodando = null, acordar = () => {};
 let conferirSessao = false, baixarJa = null; // 'sempre' (carrega o do servidor) ou 'mudou' (só se outro aparelho andou)
 let importavel = false, perguntando = false, avisoDepois = null, continuando = false, semSessao = false, falhas = 0, cedo = 0;
-let calado = false, alheio = false, saindo = false;
+let calado = false, alheio = false, saindo = false, semRede = false;
+let termosNovos = null; // a versão que o servidor pede para aceitar; enquanto houver, o jogo fica parado
 const esperando = []; // quem espera o resultado de um ato: { ids, ok, gravado }
 const minhas = new Set(); // os atos que esta aba mesma viu confirmados (e de que já tem o progresso)
 const dormir = (ms) => new Promise((ok) => {
@@ -181,6 +201,8 @@ async function motor(s) {
           const eu = conferir(r);
           if (eu.apelido !== meu) throw new SemSessao(); // o link de outra conta trocou o cookie: a fila não vai para ela
           conferirSessao = false;
+          termosNovos = eu.aceitar_termos ? eu.termos : null;
+          if (!termosNovos) ui.semTermos();
         } else if (f.ops.length) await comTrava(TRAVA_ENVIO, PRAZO + 1000, () => mandar(s));
         else if (saindo || (outra && ui.lutando())) break; // no meio da luta, o que veio da outra aba espera
         else if (outra) { outra = false; alheio = true; baixarJa = 'sempre'; }
@@ -191,8 +213,10 @@ async function motor(s) {
           baixarJa = 'sempre';
         } else break;
         falhas = 0;
+        semRede = false;
       } catch (e) {
         if (s !== sessao) return;
+        if (saindo && e instanceof SemRede) break; // saindo sem rede: a fila fica guardada para quando a conta voltar
         if (e instanceof SemSessao) { pedirEntrada(); return; }
         await falhou(e);
       }
@@ -223,6 +247,7 @@ function entregar() {
     ui.aviso(texto, [['Continuar', () => { continuando = false; ui.semAviso(); ui.paraTitulo(); }]]);
     return;
   }
+  if (termosNovos && !ui.lutando()) { ui.bloquear(false); ui.termos(); return; }
   if (alheio) { alheio = false; if (livre) ui.mudouFora(); }
   if (importavel && gancho.doAparelho()) {
     ui.bloquear(false);
@@ -242,6 +267,7 @@ async function falhou(e) {
   // no meio da luta ela segue: o aviso só aparece no prêmio ou fora dela
   const premio = fila().ops.some((o) => o.ato === 'vencer'), mostra = premio || !ui.lutando();
   const denovo = [['Tentar de novo', () => acordar()]];
+  semRede = e instanceof SemRede;
   if (e instanceof Espera) {
     falhas++;
     if (mostra && e.texto && (!e.botao || falhas > 3)) ui.aviso(e.texto, e.botao ? denovo : []);
@@ -249,7 +275,7 @@ async function falhou(e) {
     return;
   }
   if (!(e instanceof SemRede)) console.error(e);
-  if (mostra) ui.aviso(premio ? TEXTOS.premio : TEXTOS.fora, denovo); else ui.semAviso();
+  if (mostra) ui.aviso(premio ? TEXTOS.premio : TEXTOS.fora, [...denovo, ['Sair', () => sairDoAviso([])]]); else ui.semAviso();
   await dormir(NOVA_TENTATIVA);
 }
 
@@ -258,20 +284,22 @@ export function cobrarEntrada() { if (semSessao) pedirEntrada(); }
 export function pedirEntrada() {
   semSessao = true;
   ui.bloquear(false);
-  let indo = false;
-  const botoes = [['Entrar', () => ui.entrar()], ['Sair', async () => {
-    if (indo) return;
-    indo = true;
-    const r = await sair();
-    indo = false;
-    if (!r.ok && !r.velha) ui.aviso(r.detalhe, [['Tentar de novo', botoes[1][1]], botoes[0]]);
-  }]];
-  ui.aviso(TEXTOS.entre, botoes);
+  const entrarDaqui = ['Entrar', () => ui.entrar()];
+  ui.aviso(TEXTOS.entre, [entrarDaqui, ['Sair', () => sairDoAviso([entrarDaqui])]]);
+}
+// O "Sair" de um aviso. Recusado pelo servidor, o aviso passa a dizer por quê, com os botões de `volta`.
+let indo = false;
+async function sairDoAviso(volta) {
+  if (indo) return;
+  indo = true;
+  let r;
+  try { r = await sair(); } finally { indo = false; }
+  if (!r.ok && !r.velha) ui.aviso(r.detalhe, [['Tentar de novo', () => sairDoAviso(volta)], ...volta]);
 }
 
 async function mandar(s) {
   await mexer(() => {});
-  if (s !== sessao) return;
+  if (s !== sessao || (!semDisco && est.apelido !== meu)) return; // outra aba saiu: o motor vê na volta
   const l = lote(fila().ops);
   if (!l.length) return;
   const r = await api('jogo/atos', { ops: l });
@@ -396,6 +424,8 @@ function ligar(quem) {
 function esquecerEspera() {
   esperando.length = 0;
   minhas.clear();
+  termosNovos = null;
+  ui.semTermos();
   [conferirSessao, baixarJa, importavel, perguntando, avisoDepois, continuando, semSessao, calado] = [false, null, false, false, null, false, false, false];
 }
 // Só mexe nesta aba; quem grava que a conta saiu é quem chama.
@@ -414,9 +444,10 @@ function desligar() {
 // Outra aba do mesmo navegador mexeu na conta.
 function acompanhar() {
   if (!meu || semDisco) return;
-  const d = ler(), quem = typeof d.apelido === 'string' ? d.apelido : null;
+  reler();
+  const d = est, quem = typeof d.apelido === 'string' ? d.apelido : null;
   if (quem !== meu) {
-    if (!quem) { desligar(); return; }
+    if (!quem) { saiuPorFora(); return; }
     esquecerEspera();
     ligar(quem);
     ui.semAviso();
@@ -429,70 +460,133 @@ function acompanhar() {
   if (f && (f.ops.length || (f.ver ?? 0) !== vista || esperando.length)) rodar();
 }
 
-export async function entrar(email, senha) {
-  const s = sessao, r = await api('conta/entrar', { email, senha });
-  if (s !== sessao) return VELHA;
-  if (!r.ok) return r;
-  const quem = r.dados.apelido;
-  await mexer(() => {
-    if (s !== sessao) return;
-    est.apelido = quem;
-    fila(quem);
-    gravar();
-  });
-  if (s !== sessao) return VELHA;
-  if (meu && meu !== quem) { // outra conta: quem esperava era da anterior
-    esquecerEspera();
-    ui.bloquear(false);
-    ui.paraTitulo();
-  }
-  semSessao = perguntando = false;
-  calado = true;
-  ligar(quem);
-  ui.semAviso();
-  ui.renovarTitulo();
-  sincronizar('sempre');
-  return r;
+// A conta saiu sem ser por um botão desta aba (outra aba, ou o armazenamento apagado).
+function saiuPorFora() {
+  if (!meu) return;
+  desligar();
+  cuidarPendente();
 }
-// A conta só se desliga no aparelho depois de o servidor encerrar a sessão (ou dizer que ela já não existe).
+
+// ---- a sessão que ficou por encerrar ----
+// Só dentro da trava da sessão: assim um sair atrasado nunca derruba a sessão de quem entrou depois.
+async function fecharPendente() {
+  if (!pendente()) return { ok: true };
+  const r = await api('conta/sair', {});
+  if (!r.ok && r.status !== 401) return r;
+  await mexer(() => { delete est.encerrar; gravar(); });
+  return { ok: true };
+}
+let tentativa = null, intervalo = NOVA_TENTATIVA;
+function cuidarPendente() {
+  clearTimeout(tentativa);
+  if (!pendente()) { intervalo = NOVA_TENTATIVA; return; }
+  comTrava(TRAVA_SESSAO, PRAZO_SESSAO, fecharPendente).catch(() => ({ ok: false })).then((r) => {
+    if (r.ok) { intervalo = NOVA_TENTATIVA; return; }
+    clearTimeout(tentativa);
+    tentativa = setTimeout(cuidarPendente, intervalo); // espaçando: 4 s, 8 s, até um minuto
+    intervalo = Math.min(intervalo * 2, ESPERA_MAXIMA);
+  });
+}
+
+export function entrar(email, senha) {
+  const s = sessao;
+  return comTrava(TRAVA_SESSAO, PRAZO_SESSAO, async () => {
+    if (s !== sessao) return VELHA;
+    const antiga = await fecharPendente(); // primeiro a que ficou: sem encerrá-la, não entra
+    if (!antiga.ok) return antiga;
+    const r = await api('conta/entrar', { email, senha });
+    if (s !== sessao) return VELHA;
+    if (!r.ok) return r;
+    const quem = r.dados.apelido;
+    await mexer(() => {
+      if (s !== sessao) return;
+      est.apelido = quem;
+      delete est.encerrar;
+      fila(quem);
+      gravar();
+    });
+    if (s !== sessao) return VELHA;
+    if (meu && meu !== quem) { // outra conta: quem esperava era da anterior
+      esquecerEspera();
+      ui.bloquear(false);
+      ui.paraTitulo();
+    }
+    semSessao = perguntando = false;
+    calado = true;
+    ligar(quem);
+    ui.semAviso();
+    ui.renovarTitulo();
+    sincronizar('sempre');
+    return r;
+  });
+}
+// Com rede, a conta só se desliga no aparelho depois de o servidor encerrar a sessão (ou dizer que ela já não existe). Sem rede,
+// desliga na hora e fica gravado que falta encerrar; a fila daquele apelido fica guardada até ele entrar de novo.
 export async function sair() {
   const s = sessao;
   if (!meu) return VELHA;
-  if (fila().ops.length) { // só sai depois de mandar o que falta: sair com prêmio na fila o deixaria para trás
+  if (fila().ops.length) { // antes de sair, manda o que falta
     saindo = true;
-    try { await rodar(); } finally { saindo = false; }
+    if (semRede) acordar();
+    // passado o prazo, sai assim mesmo: o que não foi confirmado fica na fila, e o reenvio repete o `n` e o `id`
+    try { await Promise.race([rodar(), new Promise((ok) => setTimeout(ok, PRAZO_SAIR))]); } finally { saindo = false; }
   }
   if (s !== sessao) return VELHA;
-  // recusada: a conta segue aberta, e o motor retoma o que tinha ficado para depois
-  const ficou = (detalhe) => { rodar(); return { ok: false, detalhe }; };
-  let r;
-  try { r = await api('conta/sair', {}); } catch (e) {
-    if (!(e instanceof SemRede)) throw e;
-    return s === sessao ? ficou(TEXTOS.fora) : VELHA;
-  }
-  if (s !== sessao) return VELHA;
-  if (!r.ok && r.status !== 401) return ficou(r.detalhe ?? TEXTOS.fora);
-  await mexer(() => {
-    if (s !== sessao) return;
-    est.apelido = null;
-    gravar();
-  });
-  if (s !== sessao) return VELHA;
-  desligar();
-  return { ok: true };
-}
-export async function apagar(senha) {
-  const s = sessao, quem = meu, r = await api('conta/apagar', { senha });
-  if (s !== sessao) return VELHA;
-  if (r.ok) {
+  const r = await comTrava(TRAVA_SESSAO, PRAZO_SESSAO, async () => {
+    if (s !== sessao) return VELHA;
+    reler();
+    if (s !== sessao || (!semDisco && est.apelido !== meu)) return VELHA; // outra aba já saiu ou trocou
+    let resposta = null;
+    try { resposta = await api('conta/sair', {}, PRAZO_SAIR); } catch (e) { if (!(e instanceof SemRede)) throw e; }
+    if (s !== sessao) return VELHA;
+    if (resposta && !resposta.ok && resposta.status !== 401) return { ok: false, detalhe: resposta.detalhe ?? TEXTOS.fora };
     await mexer(() => {
-      delete est.filas[quem];
-      delete est.dono;
+      if (s !== sessao) return;
       est.apelido = null;
+      if (resposta) delete est.encerrar; else est.encerrar = true;
       gravar();
     });
-    if (s === sessao) desligar();
-  } else if (r.status === 401) pedirEntrada();
+    if (s !== sessao) return VELHA;
+    desligar();
+    return { ok: true };
+  });
+  if (r.ok) cuidarPendente();
+  else if (!r.velha) rodar(); // recusada: a conta segue aberta, e o motor retoma o que tinha ficado para depois
+  return r;
+}
+export function apagar(senha) {
+  const s = sessao, quem = meu;
+  return comTrava(TRAVA_SESSAO, PRAZO_SESSAO, async () => {
+    if (s !== sessao) return VELHA;
+    const r = await api('conta/apagar', { senha });
+    if (s !== sessao) return VELHA;
+    if (r.ok) {
+      await mexer(() => {
+        delete est.filas[quem];
+        delete est.dono;
+        est.apelido = null;
+        gravar();
+      });
+      if (s === sessao) desligar();
+    } else if (r.status === 401) pedirEntrada();
+    return r;
+  });
+}
+
+// ---- trocar a senha e aceitar os termos novos ----
+export async function trocarSenha(atual, nova) {
+  const s = sessao, r = await api('conta/senha', { atual, nova });
+  if (s !== sessao) return VELHA;
+  if (r.status === 401) { ui.fechar(); pedirEntrada(); return VELHA; }
+  return r;
+}
+export async function aceitarTermos() {
+  const s = sessao, r = await api('conta/aceitar', { termos: termosNovos });
+  if (s !== sessao) return VELHA;
+  if (r.status === 401) { ui.semTermos(); pedirEntrada(); return VELHA; }
+  if (r.ok) { termosNovos = null; ui.semTermos(); }
+  else conferirSessao = true; // a versão pode ter mudado
+  rodar();
   return r;
 }
 
@@ -553,12 +647,13 @@ export async function vencerNaConta({ herois, invocados }) {
 
 // ---- ao abrir o jogo ----
 export function iniciar() {
-  const conferirAoVoltar = () => { acompanhar(); if (meu && !ui.lutando()) sincronizar('mudou'); };
+  const conferirAoVoltar = () => { acompanhar(); cuidarPendente(); if (meu && !ui.lutando()) sincronizar('mudou'); };
   window.addEventListener('online', () => { acordar(); conferirAoVoltar(); });
   window.addEventListener('offline', conferirAoVoltar);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) conferirAoVoltar(); });
-  window.addEventListener('storage', (e) => { if (e.key === ESTADO || e.key === null) acompanhar(); });
+  window.addEventListener('storage', (e) => { if (e.key === ESTADO || e.key === null) { acompanhar(); cuidarPendente(); } });
   window.addEventListener('pagehide', () => porGravar.forEach((gravarJa) => gravarJa()));
+  cuidarPendente();
   sincronizar('sempre');
 }
 if (meu) ligar(meu);

@@ -258,4 +258,5 @@ footer a:hover { color: var(--ouro); text-decoration-color: currentColor; }
 .documento p, .documento ul { margin-top: .8rem; }
 .documento ul { padding-left: 1.2em; }
 #conta h1 { font-size: 2rem; margin-bottom: 1.2rem; }
+#conta h2 { font-size: 1.35rem; margin: 0; }
 #conta [hidden] { display: none; }
