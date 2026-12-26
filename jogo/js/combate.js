@@ -15,9 +15,10 @@ export const EFEITO_DE = {
   rogue: { nome: 'faisca-flecha', escala: 0.7 }, dwarf: { nome: 'impacto-chao', escala: 0.9, chao: true },
   priestess: { nome: 'faisca-flecha', escala: 0.9 },
   alma: { nome: 'explosao-azul', escala: 1 }, // o estouro do fogo azul do Esqueleto Mago
+  clarao: { nome: 'explosao-verde', escala: 1 }, // e o do fogo verde do Orc Xamã
 };
 // Escalas para um herói de 122 px; o projétil acompanha a altura de quem atira. A flecha tem 58% da altura do Ladino, como na arte.
-export const PROJETEIS = { flecha: { escala: 0.27, vel: 1.3 }, 'bola-de-fogo': { escala: 0.34, vel: 0.8 }, 'bola-azul': { escala: 0.34, vel: 0.8 },
+export const PROJETEIS = { flecha: { escala: 0.27, vel: 1.3 }, 'bola-de-fogo': { escala: 0.34, vel: 0.8 }, 'bola-azul': { escala: 0.34, vel: 0.8 }, 'bola-verde': { escala: 0.34, vel: 0.8 },
   luz: { escala: 0.26, vel: 1, arte: 'bola-de-fogo', cor: 0xffe9a0 } }; // `arte`: reaproveita o desenho de outro, pintado de `cor`
 const PROJETIL_DE = { mage: 'bola-de-fogo', rogue: 'flecha', priestess: 'luz' };
 export const aDistancia = (cls) => !!PROJETIL_DE[cls];

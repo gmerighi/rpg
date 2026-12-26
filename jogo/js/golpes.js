@@ -21,18 +21,26 @@ export const POSES_MONSTROS = {
   'orc-berserker': ['dano', 'armar', 'bater', 'caido'],
   'stone-golem': ['dano', 'armar', 'bater', 'caido'],
   'moss-golem': ['dano', 'armar', 'bater', 'caido'],
+  'iron-golem': ['dano', 'armar', 'bater', 'caido'],
+  'orc-shaman': ['dano', 'erguer', 'atirar', 'caido'],
   'torre-arco': ['rachada', 'caida'],
   barricada: ['rachada', 'caida'],
 };
 // Os elites têm as mesmas poses do monstro base, com os mesmos sufixos (ferramentas/recortar_poses_elites.py).
 for (const [id, { base }] of Object.entries(ELITES)) POSES_MONSTROS[id] = POSES_MONSTROS[base];
-// As cores do fogo de quem atira: o laranja de sempre, ou o azul do Esqueleto Mago (ferramentas/recortar_goblins.py).
+// As cores do fogo de quem atira: o laranja de sempre, o azul do Esqueleto Mago ou o verde do Orc Xamã (ferramentas/recortar_goblins.py).
+// Do Golem de Ferro, que não tem fogo, o que cai na chuva é pedra.
 const LARANJA = { bola: 'bola-de-fogo', estouro: 'mage', chama: 'chama', brasa: 'brasa' };
-export const fogoDe = (tex) => (tex === 'skeleton-mage' ? { bola: 'bola-azul', estouro: 'alma', chama: 'chama-azul', brasa: 'brasa-azul' } : LARANJA);
+const FOGOS = {
+  'skeleton-mage': { bola: 'bola-azul', estouro: 'alma', chama: 'chama-azul', brasa: 'brasa-azul' },
+  'orc-shaman': { bola: 'bola-verde', estouro: 'clarao', chama: 'chama-verde' },
+  'iron-golem': { ...LARANJA, brasa: 'pedra' },
+};
+export const fogoDe = (tex) => FOGOS[tex] ?? LARANJA;
 // quadros por segundo de cada efeito, todos com 4 quadros
-export const FX_MONSTROS = { cuspe: 14, acido: 9, 'gosma-azul': 9, punho: 14, brasa: 12, 'chicote-verde': 14, 'chicote-azul': 14, fusao: 8, chama: 10, 'brasa-azul': 12, 'chama-azul': 10 };
+export const FX_MONSTROS = { cuspe: 14, acido: 9, 'gosma-azul': 9, punho: 14, brasa: 12, 'chicote-verde': 14, 'chicote-azul': 14, fusao: 8, chama: 10, 'brasa-azul': 12, 'chama-azul': 10, 'chama-verde': 10, pedra: 12, 'punho-ferro': 14 };
 // Onde fica o ponto de apoio de cada efeito na imagem: a ponta de quem voa, o chão de quem estoura.
-const ORIGEM = { cuspe: [0.18, 0.62], acido: [0.5, 0.9], 'gosma-azul': [0.5, 0.94], punho: [0.18, 0.6], brasa: [0.5, 0.86], 'brasa-azul': [0.5, 0.86], fusao: [0.5, 0.5] };
+const ORIGEM = { cuspe: [0.18, 0.62], acido: [0.5, 0.9], 'gosma-azul': [0.5, 0.94], punho: [0.18, 0.6], brasa: [0.5, 0.86], 'brasa-azul': [0.5, 0.86], fusao: [0.5, 0.5], pedra: [0.5, 0.86], 'punho-ferro': [0.18, 0.6] };
 const contar = (scene, ms, passo, ease = 'Linear') => new Promise((ok) => { scene.tweens.addCounter({ from: 0, to: 1, duration: ms, ease, onUpdate: (t) => passo(t.getValue()), onComplete: () => { passo(1); ok(); } }); });
 const peito = (u) => ({ x: u.spr.x, y: u.spr.y - u.alt * 0.5 });
 const novo = (scene, nome, x, y, k, volta) => scene.add.sprite(x, y, `fx-${nome}-1`).setOrigin(...ORIGEM[nome]).setScale(k).setDepth(8450).play({ key: `fx-${nome}`, repeat: volta ? -1 : 0 });
@@ -208,12 +216,13 @@ export async function punho(scene, u, a, b) {
   virar(u, b.x);
   await encher(scene, u, 'armar', 300);
   tocar(scene, 'marreta', 0.9);
-  const p = novo(scene, 'punho', a.x, a.y, 0.95, true).setRotation(Math.atan2(b.y - a.y, b.x - a.x) - Math.PI).setFlipY(b.x > a.x);
-  posar(u, 'cuspir');
+  const ferro = u.tex === 'iron-golem';
+  const p = novo(scene, ferro ? 'punho-ferro' : 'punho', a.x, a.y, 0.95, true).setRotation(Math.atan2(b.y - a.y, b.x - a.x) - Math.PI).setFlipY(b.x > a.x);
+  posar(u, ferro ? 'bater' : 'cuspir');
   await tween(scene, { targets: p, x: b.x, y: b.y, duration: 380, ease: 'Quad.easeIn' });
   p.destroy();
   scene.cameras.main.shake(220, 0.008);
-  efeito(scene, 'mage', b.x, b.y, 1.4);
+  efeito(scene, ferro ? 'dwarf' : 'mage', b.x, b.y, 1.4);
   murchar(scene, u);
 }
 // Enche a boca de fogo e solta; `atirar` desenha a bola.
@@ -224,14 +233,14 @@ export async function soprar(scene, u, x, atirar) {
   await atirar();
   murchar(scene, u);
 }
-// Chuva de brasas: ergue os braços e cada casa marcada recebe a sua.
+// Chuva de brasas (ou de pedras): ergue os braços e cada casa marcada recebe a sua.
 export async function chover(scene, u, pontos) {
   const { brasa } = fogoDe(u.tex);
   u.base = null;
-  await encher(scene, u, INIMIGOS[u.tex].corpo ? 'erguer' : 'bracos', 300);
+  await encher(scene, u, u.tex === 'iron-golem' ? 'armar' : INIMIGOS[u.tex].corpo ? 'erguer' : 'bracos', 300);
   await Promise.all(pontos.map(async ({ x, y }, i) => {
     await espera(scene, i * 45);
-    const b = scene.add.sprite(x + 60, y - 420, `fx-${brasa}-1`).setOrigin(...ORIGEM[brasa]).setScale(0.55).setDepth(8450).setAngle(8);
+    const b = scene.add.sprite(x + 60, y - 420, `fx-${brasa}-1`).setOrigin(...ORIGEM[brasa]).setScale(brasa === 'pedra' ? 0.7 : 0.55).setDepth(8450).setAngle(8);
     await tween(scene, { targets: b, x, y: y + 14, duration: 420, ease: 'Quad.easeIn' });
     b.setAngle(0).setTexture(`fx-${brasa}-3`).setScale(0.7);
     scene.time.delayedCall(170, () => { b.setTexture(`fx-${brasa}-4`); scene.tweens.add({ targets: b, alpha: 0, delay: 250, duration: 350, onComplete: () => b.destroy() }); });
@@ -476,6 +485,24 @@ export async function girar(scene, u) {
   for (const lado of [true, false, true]) { u.spr.setFlipX(lado); await espera(scene, 90); }
   u.spr.setFlipX(false);
   posar(u);
+}
+// Pisão do Golem de Ferro: sobe, cai com o peso todo e levanta poeira dos dois lados.
+export async function pisar(scene, u) {
+  const y = u.spr.y;
+  u.base = null;
+  pararRespiro(u);
+  posar(u, 'armar');
+  await tween(scene, { targets: u.spr, y: y - 54, duration: 240, ease: 'Quad.easeOut' });
+  await tween(scene, { targets: u.spr, y, duration: 110, ease: 'Quad.easeIn' });
+  posar(u, 'bater');
+  tocar(scene, 'marreta', 1);
+  scene.cameras.main.shake(320, 0.012);
+  const g = scene.add.graphics({ x: u.spr.x, y: y - 6 }).setDepth(8450).setScale(1, 0.5).lineStyle(14, 0xcbb894, 0.85).strokeCircle(0, 0, 70);
+  scene.tweens.add({ targets: g, alpha: 0, scaleX: 2.6, scaleY: 1.3, duration: 420, onComplete: () => g.destroy() });
+  for (const dx of [-130, -70, 70, 130]) efeito(scene, 'dwarf', u.spr.x + dx, y, 0.7);
+  await espera(scene, 260);
+  posar(u);
+  if (u.vivo) respirar(scene, u);
 }
 export async function correr(scene, u, x, y) {
   u.base = null;

@@ -12,11 +12,12 @@ const JEITO = {
   'two-handed-skeleton': { desce: 3.8, peito: 0.012, tomba: 2, pano: 2.3 }, 'skeleton-mage': { desce: 4.4, peito: 0.015, tomba: 2.4, pano: 5.2, brilho: 'azul' },
   'orc-warrior': { desce: 4.4, peito: 0.034, tomba: 2, pano: 2.2 }, 'orc-berserker': { desce: 5, peito: 0.042, tomba: 2.6, pano: 2.4 },
   'stone-golem': { desce: 3.4, peito: 0.016, tomba: 1.2, pano: 0 }, 'moss-golem': { desce: 3.6, peito: 0.018, tomba: 1.4, pano: 1.6 },
+  'iron-golem': { desce: 3, peito: 0.012, tomba: 1, pano: 0 }, 'orc-shaman': { desce: 4.4, peito: 0.024, tomba: 2, pano: 4.6, brilho: 'verde' },
   'green-slime': { gosma: 4.5 }, 'blue-slime': { gosma: 4 }, 'red-slime': { gosma: 3.6 },
 };
 const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const morro = (centro, largura, x) => Math.max(0, 1 - ((x - centro) / largura) ** 2);
-const BRILHA = { azul: (r, g, b) => b > 140 && b > r + 35 && g > 90, fogo: (r, g, b) => r > 190 && r > b + 50 && g > 70 && g < r - 20 };
+const BRILHA = { azul: (r, g, b) => b > 140 && b > r + 35 && g > 90, verde: (r, g, b) => g > 190 && g > b + 40 && g > r + 25, fogo: (r, g, b) => r > 190 && r > b + 50 && g > 70 && g < r - 20 };
 
 // Desenha em `para` (canvas do mesmo tamanho) o quadro `i` de `px`, os pontos da arte original.
 function deformar(px, w, h, j, i, para) {
