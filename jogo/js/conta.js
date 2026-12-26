@@ -355,7 +355,7 @@ function diferente(resumo) {
   return Object.entries(meus).some(([k, v]) => resumo[k] !== v);
 }
 function aplicar(salvo) {
-  const d = lerArquivo(JSON.stringify(salvo ?? { versao: 5 })); // conta sem progresso é um jogo novo
+  const d = lerArquivo(JSON.stringify(salvo ?? { versao: 6 })); // conta sem progresso é um jogo novo
   if (d) trazer(d);
 }
 async function baixar(s) {

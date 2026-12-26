@@ -1,5 +1,6 @@
 // Apoio de testar_atos.py.
 // `servidor <semente>`: as regras do servidor, com um acaso que se repete.
+// `regras <caso>`: confere itens, forja, livros e jogo salvo.
 // `direto <semente> <quantos> <agora>`: joga direto no progresso.js, como as cenas fazem, e devolve os atos e o jogo salvo do fim.
 const [modo, semente, quantos, inicio] = process.argv.slice(2);
 let agora = +inicio;
@@ -33,6 +34,192 @@ else if (modo === 'medir') {
     ({ salvo, aux } = JSON.parse(JSON.stringify(r)));
   }
   process.stdout.write(JSON.stringify({ sorteiam: [...sorteiam], aceitos: [...aceitos] }));
+} else if (modo === 'regras') {
+  // As regras de itens, forja, livros e jogo salvo, direto no jogo.
+  const { strict: assert } = await import('node:assert');
+  const guardado = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v) } });
+  const seis = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer'];
+  // um jogo salvo da versão 5, no nível 9, com a chave antiga gravada antes de o jogo abrir
+  const cinco = JSON.stringify({ versao: 5, liberados: seis, grupo: seis.slice(0, 4), etapa: 24, brasas: 6, moedas: 4321, xp: Object.fromEntries(seis.map((c) => [c, 2600])),
+    veste: { warrior: { arma: { id: 'espada-aco', r: 'raro', m: 3 } } }, bolsa: [{ id: 'escudo-que-nao-ha', r: 'comum' }, { id: 'espadao', r: 'epico' }], vida: { warrior: 7 }, pocoes: { 'pocao-vida': 4 }, abates: { 'green-slime': 12 } });
+  guardado.set('a-ultima-forja-5', cinco);
+  const P = await import('../jogo/js/progresso.js'), I = await import('../jogo/js/itens.js'), D = await import('../jogo/js/dados.js');
+  const { MAGIAS } = await import('../jogo/js/magias.js'), { trocarSorte } = await import('../jogo/js/sorte.js'), M = await import('../jogo/js/melhor.js');
+  const J = () => P.jogo;
+  const abrir = (d) => P.trazer(P.lerArquivo(JSON.stringify({ versao: 6, liberados: seis, grupo: seis.slice(0, 4), etapa: 24, brasas: 6, ...d })));
+  const xp = (nivel) => Object.fromEntries(seis.map((c) => [c, D.XP_NIVEL[nivel - 1]]));
+  const i = (id, r = 'comum', m) => ({ id, r, ...(m && { m }) });
+  const usa = (cls) => P.magiasEmUso(cls).map((m) => m.id);
+  const casos = {
+    salvo() { // a 5 vira 6 sem perder nada, e a chave dela fica como estava
+      assert.equal(J().versao, 6);
+      assert.deepEqual([J().moedas, J().etapa, J().brasas, J().vida.warrior, J().pocoes['pocao-vida'], J().abates['green-slime']], [4321, 24, 6, 7, 4, 12]);
+      assert.deepEqual(J().veste.warrior.arma, i('espada-aco', 'raro', 3));
+      assert.deepEqual(J().bolsa, [i('espadao', 'epico')]);
+      assert.equal(P.nivelDoHeroi('priestess'), 9);
+      assert.deepEqual(usa('priestess'), ['cura', 'fonte', 'levantar', 'bencao', 'purificar']);
+      assert.deepEqual([P.espacosDoHeroi('priestess'), P.espacosDoHeroi('warrior'), P.espacosDoHeroi('mage')], [5, 3, 3]);
+      assert.equal(J().magias.mage, undefined); // quem cabe nos espaços do nível não ganha `minimo`
+      P.salvar();
+      assert.equal(guardado.get('a-ultima-forja-5'), cinco);
+      assert.equal(JSON.parse(guardado.get('a-ultima-forja-6')).versao, 6);
+      P.comecarNovo(); P.mudarDificuldade('facil'); P.continuar();
+      assert.equal(guardado.get('a-ultima-forja-5'), cinco);
+      // jogo que já é da 6 não ganha `minimo`: no nível 9 a Sacerdotisa leva três
+      abrir({ xp: xp(9) });
+      assert.deepEqual(usa('priestess'), ['cura', 'fonte', 'levantar']);
+      // registro mexido: só o que o herói pode ter
+      abrir({ xp: xp(5), magias: { warrior: { livros: { 'quebra-guarda': 1, chama: 2, provocar: 3, muralha: 9, 'golpe-forte': 1.5 }, uso: ['chama', 'muralha', 'muralha', 'redemoinho'], minimo: 99 },
+        mage: { livros: { lanca: -1, fumaca: 1, chama: 2 }, uso: 'chama', minimo: 2 }, deus: { livros: { chama: 1 } } } });
+      assert.deepEqual(J().magias, { warrior: { livros: {}, uso: ['muralha'] }, mage: { livros: { chama: 2 }, uso: [] } });
+    },
+    teto() {
+      abrir({ xp: xp(15), veste: { warrior: { arma: i('espada-aco'), apoio: i('warrior-escudo-30', 'lendario'), corpo: i('warrior-corpo-25', 'lendario'), cabeca: i('warrior-cabeca-25', 'lendario') } } });
+      const at = D.atributos('warrior', 15, J().veste.warrior);
+      assert.ok(at.armadura > 60);
+      assert.equal(at.protecao, 0.6);
+      assert.equal(I.corteDe(59), 0.59);
+    },
+    sorteio() {
+      const maior = (regiao) => {
+        const vistos = new Map();
+        for (let k = 0; k < 4000; k++) { trocarSorte(() => k / 4000); const { id } = I.sortearItem(undefined, seis, regiao); vistos.set(id, (vistos.get(id) ?? 0) + 1); }
+        assert.ok([...vistos.keys()].every((id) => !I.ITENS[id].deLoja), 'arma de loja no sorteio');
+        return [Math.max(...[...vistos.keys()].map((id) => I.ITENS[id].n ?? 0)), vistos];
+      };
+      for (const [regiao, n] of [[undefined, 10], [null, 10], ['ruinas', 10], ['constructor', 10], ['mina', 15], ['montanha', 20], ['arcana', 25], ['vulcao', 30]]) assert.equal(maior(regiao)[0], n, String(regiao));
+      assert.ok(maior('vulcao')[1].has('warrior-escudo-30'));
+      const [, v] = maior(); // peso 4 sem nível ou no 5; 1 do 10 em diante
+      for (const [quatro, um] of [['amuleto-5', 'amuleto-10'], ['orbe', 'fivela-10'], ['warrior-corpo-5', 'warrior-corpo-10']]) assert.ok(Math.abs(v.get(quatro) / v.get(um) - 4) < 0.5, quatro);
+      // a região sai da própria luta
+      const caiu = (luta) => {
+        let max = 0;
+        trocarSorte(acaso(7));
+        for (let k = 0; k < 1500; k++) {
+          abrir({});
+          const g = P.vencer({ xp: 1, solta: true, ...luta }, {});
+          for (const it of [g.item, g.bau?.item]) if (it) max = Math.max(max, I.ITENS[it.id].n ?? 0);
+        }
+        return max;
+      };
+      assert.equal(caiu({ inimigos: ['green-slime'] }), 10);
+      assert.equal(caiu({ inimigos: ['orc-warrior', 'stone-golem'] }), 15);
+      assert.equal(caiu({ inimigos: ['skeleton-warrior'], regiao: 'montanha' }), 20);
+      assert.equal(caiu({ inimigos: ['orc-warrior', 'goblin-scout'], visita: { i: 1, era: 'orc-berserker' } }), 15);
+      assert.equal(caiu({ inimigos: ['orc-warrior', 'temple-guard'], visita: { i: 0, era: 'skeleton-warrior' } }), 10); // o da Mina é o visitante
+      trocarSorte(acaso(3));
+      for (let n = 0; n < 99; n++) { abrir({}); assert.ok((I.ITENS[P.abrirBau(n, 'bau-madeira').id].n ?? 0) <= 10); }
+    },
+    banca() {
+      for (const [cidade, niveis] of [['vila', [0, 5, 10]], ['ruinas', [10]], ['mina', [10, 15]], ['montanha', [10, 15, 20]], ['arcana', [10, 15, 20, 25]]]) {
+        const vistos = new Set();
+        trocarSorte(acaso(11));
+        for (let k = 0; k < 800; k++) for (const { id } of I.sortearBanca(cidade, seis)) { assert.ok(!I.ITENS[id].deLoja); vistos.add(I.ITENS[id].n ?? 0); }
+        assert.deepEqual([...vistos].sort((a, b) => a - b), niveis, cidade);
+      }
+    },
+    acessorio() {
+      for (const cls of seis) {
+        abrir({ liberados: seis, xp: xp(5), bolsa: [i('amuleto-5'), i('fivela-20', 'raro')] });
+        const antes = D.atributos(cls, 5, J().veste[cls]), [a, f] = J().bolsa;
+        assert.equal(P.equipar(a), false);
+        assert.equal(P.podeEquipar(a, undefined, 'deus'), false);
+        assert.equal(P.equipar(a, 'apoio', cls), false);
+        assert.deepEqual([P.diferenca(a, undefined, cls), P.diferenca(f, undefined, cls)], [6, 50]); // fivela de ouro rara: 40 x 1,25
+        assert.ok(P.equipar(a, undefined, cls) && P.equipar(f, undefined, cls), cls);
+        const depois = D.atributos(cls, 5, J().veste[cls]);
+        assert.deepEqual([depois.mp - antes.mp, depois.vida - antes.vida, J().bolsa.length], [6, 50, 0]);
+        assert.equal(D.exclusivoDe('amuleto-5'), null);
+        P.salvar(); P.continuar();
+        assert.deepEqual([J().veste[cls].amuleto.id, J().veste[cls].fivela.id], ['amuleto-5', 'fivela-20'], 'o salvo guarda');
+        P.perder([cls]);
+        assert.equal(J().vida[cls], Math.round(depois.vida / 2), 'quem perde acorda com a metade, contando a roupa');
+        assert.ok(P.desequipar(cls, 'fivela') && P.desequipar(cls, 'amuleto'));
+        assert.ok(M.ehMelhor(J().bolsa[0], cls) && M.temMelhor(cls));
+        M.equiparMelhor(cls);
+        assert.ok(J().veste[cls].amuleto && J().veste[cls].fivela, 'equipar melhor');
+      }
+      abrir({ liberados: ['warrior'], bolsa: [i('amuleto-5')] });
+      assert.equal(P.equipar(J().bolsa[0], undefined, 'mage'), false, 'herói que não entrou');
+    },
+    melhor() { // armadura só troca se não perder melhoria
+      abrir({ veste: { warrior: { arma: i('espada-aco'), corpo: i('warrior-corpo-5', 'comum', 2) } }, bolsa: [i('warrior-corpo-10'), i('warrior-corpo-15', 'comum', 1)] });
+      assert.equal(M.ehMelhor(J().bolsa[0]), false);
+      assert.equal(M.ehMelhor(J().bolsa[1]), false);
+      J().bolsa.push(i('warrior-corpo-25', 'comum', 2));
+      assert.ok(M.ehMelhor(J().bolsa[2]));
+      M.equiparMelhor('warrior');
+      assert.equal(J().veste.warrior.corpo.id, 'warrior-corpo-25');
+    },
+    forja() {
+      assert.deepEqual(['comum', 'raro', 'epico', 'lendario', 'x'].map(I.tetoDaRaridade), [3, 5, 7, 9, 0]);
+      assert.deepEqual(['vila', 'ruinas', 'mina', 'montanha', 'arcana', 'vulcao', 'x'].map(I.tetoDoFerreiro), [3, 6, 9, 9, 9, 0, 0]);
+      for (const [lugar, id, total] of [['arma', 'espada-aco', 1050], ['corpo', 'warrior-corpo-5', 630]]) {
+        abrir({ moedas: 5000, veste: { warrior: { arma: i('espada-aco', 'lendario'), corpo: i('warrior-corpo-5', 'lendario') } } });
+        for (const [cidade, teto] of [['vila', 3], ['ruinas', 6], ['mina', 9]]) {
+          while (P.melhorar('warrior', lugar, cidade));
+          assert.equal(J().veste.warrior[lugar].m, teto, `${id} ${cidade}`);
+        }
+        assert.deepEqual([5000 - J().moedas, I.precoDeMelhorar(J().veste.warrior[lugar])], [total, null]);
+      }
+      // o ataque sobe 1 por nível; a armadura não muda e a vida sobe 1% por nível, antes da fivela
+      assert.equal(I.valorDe(i('espada-aco', 'comum', 3)), 8);
+      assert.equal(I.valorDe(i('livro-magia', 'comum', 3)), 13);
+      assert.equal(I.valorDe(i('warrior-corpo-5', 'comum', 3)), 6);
+      assert.equal(I.valorNaMao(i('espada-aco', 'comum', 3), 'apoio'), 4);
+      const veste = { corpo: i('warrior-corpo-5', 'lendario', 9), cabeca: i('warrior-cabeca-5', 'raro', 5), fivela: i('fivela-10') };
+      assert.equal(D.atributos('warrior', 15, veste).vida, Math.round(60 * (1 + 0.18 * 14) * 1.14) + 20);
+      abrir({ moedas: 5000, veste: { warrior: { arma: i('espada-aco'), amuleto: i('amuleto-5', 'lendario'), fivela: i('fivela-5') } } });
+      while (P.melhorar('warrior', 'arma', 'mina'));
+      assert.equal(J().veste.warrior.arma.m, 3, 'comum para no +3');
+      for (const lugar of ['amuleto', 'fivela', 'corpo', 'constructor']) assert.equal(P.melhorar('warrior', lugar, 'mina'), false, lugar);
+      abrir({ veste: { warrior: { arma: i('espada-aco', 'comum', 4), amuleto: i('amuleto-5', 'comum', 1) } }, bolsa: [i('espadao', 'lendario', 9), i('warrior-corpo-5', 'epico', 7)] });
+      assert.deepEqual([J().veste.warrior.arma.m, J().veste.warrior.amuleto.m, J().bolsa[0].m, J().bolsa[1].m], [undefined, undefined, 9, 7]);
+      // arma rara na loja: três vezes o preço
+      abrir({ moedas: 450 });
+      assert.equal(P.comprarArma('espada-ruinas', 'epico'), false);
+      assert.ok(P.comprarArma('espada-ruinas', 'raro'));
+      assert.deepEqual([J().moedas, J().bolsa[0].r], [0, 'raro']);
+      assert.deepEqual(Object.values(I.ITENS).filter((x) => x.deLoja).map((x) => `${x.n} ${x.cidade} ${x.preco}`).sort().filter((x, k, l) => l.indexOf(x) === k),
+        ['10 mina 150', '10 ruinas 150', '15 mina 300', '20 montanha 600', '25 arcana 1000', '30 vulcao 1500']);
+    },
+    livros() {
+      abrir({ xp: xp(2), moedas: 5000 });
+      assert.equal(P.comprarLivro('lanca', 'vila'), false, 'nível');
+      abrir({ xp: xp(3), moedas: 119 });
+      assert.deepEqual(P.livrosA('mage', 'vila').find((l) => l.id === 'lanca'), { id: 'lanca', degrau: 0, preco: 120, nivelMinimo: 3, pode: false });
+      assert.equal(P.comprarLivro('lanca', 'vila'), false, 'moedas');
+      abrir({ xp: xp(3), moedas: 1000 });
+      assert.ok(!P.livrosA('mage', 'vila').some((l) => l.id === 'chama'), 'a da vila já veio com o nível');
+      assert.ok(P.comprarLivro('lanca', 'vila'));
+      assert.equal(J().moedas, 880);
+      assert.equal(P.comprarLivro('lanca', 'vila'), false, 'o mesmo livro de novo');
+      assert.ok(P.comprarLivro('lanca', 'ruinas'));
+      assert.deepEqual([J().moedas, P.degrauDe('lanca'), P.magiasEmUso('mage').find((m) => m.id === 'lanca').mult], [736, 1, 4.32]);
+      assert.equal(P.comprarLivro('lanca', 'vila'), false, 'degrau menor');
+      for (const [id, cidade] of [['provocar', 'ruinas'], ['lanca', 'x'], ['constructor', 'mina']]) assert.equal(P.comprarLivro(id, cidade), false, id);
+      // espaços cheios: a comprada fica fora, e a troca põe
+      abrir({ xp: xp(3), moedas: 1000 });
+      assert.deepEqual(usa('warrior'), ['golpe-forte', 'muralha']); // o nível 3 tem três magias e dois espaços
+      abrir({ xp: xp(6), moedas: 1000 });
+      assert.ok(P.comprarLivro('quebra-guarda', 'vila'));
+      assert.deepEqual(usa('warrior'), ['golpe-forte', 'muralha', 'provocar']);
+      assert.ok(P.conhecidas('warrior').some((m) => m.id === 'quebra-guarda'));
+      for (const [sai, entra] of [['quebra-guarda', 'provocar'], ['provocar', 'muralha'], ['provocar', 'redemoinho'], ['chama', 'quebra-guarda']]) assert.equal(P.trocarMagia('warrior', sai, entra), false, sai + entra);
+      assert.ok(P.trocarMagia('warrior', 'provocar', 'quebra-guarda'));
+      assert.deepEqual(usa('warrior'), ['golpe-forte', 'muralha', 'quebra-guarda']);
+      J().xp.warrior = D.XP_NIVEL[9]; // um espaço a mais: o que se escolheu fica, e volta a que sobrou
+      assert.deepEqual(usa('warrior'), ['golpe-forte', 'muralha', 'provocar', 'quebra-guarda']);
+      // o que dura no mapa usa a força do livro, e quem perde conta a roupa
+      abrir({ xp: xp(9), magias: { priestess: { livros: { cura: 5 }, uso: [] } }, vida: { warrior: 1 }, efeitos: { warrior: { cura: 3 } } });
+      const max = D.atributos('warrior', 9, J().veste.warrior).vida;
+      assert.ok(P.passarNoMapa(D.TURNO_NO_MAPA));
+      assert.equal(J().vida.warrior, 1 + Math.round(max * 0.5)); // 25% x 2
+      assert.equal(MAGIAS.cura.cura, 0.25, 'a tabela não muda');
+    },
+  };
+  casos[semente]();
 } else {
   const guardado = new Map();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v) } });
@@ -199,23 +386,30 @@ else if (modo === 'medir') {
       sempre('abrirBanca', { cidade }, () => P.abrirBanca(cidade));
       const itens = J()[cidade === 'vila' ? 'banca' : 'bancaRuinas'].itens; if (!itens.length) return;
       const [i, item] = bolso(itens); fazer('comprarPeca', { cidade, i, id: item.id, r: item.r }, () => P.comprarPeca(item, cidade)); },
-    () => { const id = um(I.ARMAS_DE_LOJA); if (loja(['armas']) && J().liberados.includes(I.ITENS[id].de)) fazer('comprarArma', { id }, () => P.comprarArma(id)); },
+    () => { const id = um(I.ARMAS_DE_LOJA), r = rnd() < 0.2 ? 'raro' : undefined;
+      if (loja(['armas'], I.ITENS[id].cidade) && J().liberados.includes(I.ITENS[id].de)) fazer('comprarArma', { id, ...(r && { r }) }, () => P.comprarArma(id, r)); },
+    () => { const cls = um(J().liberados), cidade = um(['vila', 'ruinas', 'mina']); if (!loja(['pocoes'], cidade)) return;
+      const l = P.livrosA(cls, cidade); if (l.length) { const { id } = um(l); fazer('comprarLivro', { id, cidade }, () => P.comprarLivro(id, cidade)); } },
+    () => { const cls = um(J().liberados), em = P.magiasEmUso(cls), fora = P.conhecidas(cls).filter((m) => !em.some((x) => x.id === m.id));
+      if (em.length && fora.length) { const sai = um(em).id, entra = um(fora).id; fazer('trocarMagia', { cls, sai, entra }, () => P.trocarMagia(cls, sai, entra)); } },
     () => { if (loja(['vela'])) fazer('acenderVela', {}, () => P.acenderVela()); },
     () => { if (!loja(['banca']) || !J().bolsa.length) return; const [i, item] = bolso(J().bolsa); fazer('vender', { i, id: item.id, r: item.r }, () => P.vender(item)); },
     () => { if (!loja(['armas', 'melhorar'])) return; const cls = um(J().liberados), runa = um(Object.keys(R.RUNAS)), pos = n(0, 2);
-      um([() => fazer('melhorar', { cls }, () => P.melhorar(cls)), () => fazer('encaixar', { cls, runa }, () => P.encaixar(cls, runa)),
+      const lugar = um(I.LUGARES_EM_USO), cidade = um(['vila', 'ruinas', 'mina']);
+      um([() => { if (loja(['armas', 'melhorar'], cidade)) fazer('melhorar', { cls, lugar, cidade }, () => P.melhorar(cls, lugar, cidade)); }, () => fazer('encaixar', { cls, runa }, () => P.encaixar(cls, runa)),
         () => fazer('tirarRuna', { cls, pos }, () => P.tirarRuna(cls, pos)), () => fazer('abrirEncaixe', { cls }, () => P.abrirEncaixe(cls))])(); },
     () => { if (loja(['descanso'])) fazer('descansar', {}, () => P.descansar()); },
     () => { if (loja(['pocoes'], 'vila')) fazer('comprarLugar', {}, () => P.comprarLugar()); },
     () => { if (!J().bolsa.length) return; const [i, item] = bolso(J().bolsa), mao = rnd() < 0.2 ? 'apoio' : undefined;
-      fazer('equipar', { i, id: item.id, r: item.r, ...(mao && { mao }) }, () => P.equipar(item, mao)); },
+      const cls = I.ITENS[item.id].de === null ? um(J().liberados) : undefined;
+      fazer('equipar', { i, id: item.id, r: item.r, ...(mao && { mao }), ...(cls && { cls }) }, () => P.equipar(item, mao, cls)); },
     () => { const cls = um(D.CLASSES), lugar = um(I.LUGARES_EM_USO); if (J().veste[cls][lugar]) fazer('desequipar', { cls, lugar }, () => P.desequipar(cls, lugar)); },
     () => { const cls = um(J().liberados), id = um(Object.keys(I.POCAO)); fazer('usarPocao', { cls, id }, () => P.usarPocao(cls, id)); },
   ];
   atos.push(...atos.slice(-1), ...atos.slice(-1), ...atos.filter((f) => f.toString().includes('tirarRuna')));
 
 
-  P.trazer(P.lerArquivo('{"versao":5}'));
+  P.trazer(P.lerArquivo('{"versao":6}'));
   for (const cls of ['mage', 'rogue', 'dwarf']) sempre('liberar', { cls }, () => P.liberar(cls));
   let recomecou = false;
   while (ops.filter((o) => o.ato !== '_dia').length < +quantos) {

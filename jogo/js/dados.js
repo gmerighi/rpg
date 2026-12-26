@@ -1,5 +1,5 @@
 // Números e configuração da fase 1. Balanceamento se mexe aqui; o dos itens, em itens.js.
-import { ITENS, somaDe, corteDe } from './itens.js';
+import { ITENS, somaDe, corteDe, melhoriaDaArmadura, VIDA_POR_MELHORIA } from './itens.js';
 import { MAGIAS, DURAM, TETO_MAGIA, doHeroi } from './magias.js';
 export { MAGIAS, DURAM };
 
@@ -340,13 +340,15 @@ export const nivelDe = (xp) => XP_NIVEL.filter((x) => xp >= x).length;
 // `veste`: o que o herói usa, { lugar: item }. `protecao` é a fração do dano que a armadura corta.
 export function atributos(cls, nivel, veste) {
   const h = HEROIS[cls], k = forcaDoNivel(nivel), base = Math.round(h.atk * k), armadura = somaDe(veste, 'Armadura');
-  const at = { vida: Math.round(h.vida * k), mp: h.mp + MP_POR_NIVEL * (nivel - 1) + somaDe(veste, 'MP'), atk: base + somaDe(veste, 'Ataque'), vel: h.vel, armadura, protecao: corteDe(armadura) };
+  // a melhoria da armadura multiplica a vida do nível; a fivela soma por fora
+  const vida = Math.round(h.vida * k * (1 + VIDA_POR_MELHORIA * melhoriaDaArmadura(veste))) + somaDe(veste, 'Vida');
+  const at = { vida, mp: h.mp + MP_POR_NIVEL * (nivel - 1) + somaDe(veste, 'MP'), atk: base + somaDe(veste, 'Ataque'), vel: h.vel, armadura, protecao: corteDe(armadura) };
   if (h.ataques) at.atkPerto = base + somaDe(veste, 'Ataque', true); // o golpe de perto usa a adaga, e não o arco
   return at;
 }
 export const vidaDoChefe = (nivel, tex = 'red-slime') => Math.round(INIMIGOS[tex].vida * (1 + CHEFES[tex].vidaPorNivel * Math.max(0, nivel - CHEFES[tex].nivelBase)));
 // Item com o mesmo nome em mais de um herói (os escudos): a descrição diz de quem é. Nos outros, null.
-export const exclusivoDe = (id) => (Object.values(ITENS).filter((i) => i.nome === ITENS[id].nome).length > 1 ? `Exclusivo ${HEROIS[ITENS[id].de].do ?? 'do'} ${HEROIS[ITENS[id].de].nome}` : null);
+export const exclusivoDe = (id) => (ITENS[id].de && Object.values(ITENS).filter((i) => i.nome === ITENS[id].nome).length > 1 ? `Exclusivo ${HEROIS[ITENS[id].de].do ?? 'do'} ${HEROIS[ITENS[id].de].nome}` : null);
 export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => nivel >= a.nivel);
 // Dano que de fato entra: a armadura vestida corta `protecao`, a defesa corta pela metade (turnos), a Muralha corta a sua fração (tático)
 // e a poção de proteção, a dela. Os cortes se multiplicam; entre as magias (Muralha, Manto de brasa e Casca de pedra) vale só o maior, até TETO_MAGIA.

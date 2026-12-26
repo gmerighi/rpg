@@ -1,9 +1,9 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
 import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe } from './dados.js';
-import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
-  sortearBanca } from './itens.js';
-import { doHeroi, comDegrau } from './magias.js';
+import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
+  sortearBanca, melhoravel, tetoDaRaridade, tetoDoFerreiro, precoDeMelhorar, precoDaArma } from './itens.js';
+import { doHeroi, comDegrau, melhora, precoDoLivro, espacosDe, CIDADES_DO_LIVRO, MAX_DEGRAU, MAX_ESPACOS } from './magias.js';
 import { REVELAM } from './falas.js';
 import { MISSOES, LISTA, NO_QUADRO, cumprida, somar, progressoValido, feitoDe, totalDe, cidadeDaLista } from './missoes.js';
 import { CIDADES, LOJAS } from './cidades.js';
@@ -12,7 +12,7 @@ import { regiaoDe, conferirContagem, sortearElite, contarVitoria, lutaComElite, 
 import { sorte } from './sorte.js';
 
 // As antigas (até a 0.5.0) só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo.
-const CHAVE = 'a-ultima-forja-5', ANTIGAS = ['a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'];
+const CHAVE = 'a-ultima-forja-6', ANTIGAS = ['a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'];
 const ALARGOU = 1.45; // quanto o mapa cresceu na largura depois da 0.7.0
 const MAX_BOLSA = 300;
 const FOLGA = 8; // na leitura, o que a conversão ou o conserto manda para a bolsa cheia não se perde
@@ -47,13 +47,15 @@ export const FINS = [
   { etapa: ETAPA_POS_MINA, chave: 'f6-fim', marca: 'fim6Contado', lugar: ETAPA_POS_MINA - 1 },
 ];
 const novo = () => ({
-  versao: 5, dificuldade: 'padrao', intro: false,
+  versao: 6, dificuldade: 'padrao', intro: false,
   liberados: ['warrior'], // quem já entrou na história
   grupo: ['warrior'], // quem está em campo, de 1 a NO_CAMPO; o resto espera na taverna
   vagas: 0, // lugares a mais comprados, só contra chefe (LUGARES_EXTRAS)
   xp: Object.fromEntries(CLASSES.map((c) => [c, 0])), // a experiência de cada herói, { classe: número }
   vida: {}, mp: {}, // como cada herói saiu da última luta, { classe: número }; sem registro = cheio
   efeitos: {}, // magias que ainda valem depois da luta, { classe: { magia: turnos que faltam } }
+  // `livros`: o degrau da cidade do livro de cada magia; `uso`: as escolhidas; `minimo`: espaços de quem já usava mais que os do nível
+  magias: {}, // { classe: { livros: { id: degrau }, uso: [ids], minimo } }
   moedas: 0,
   brasas: 0, // brasas já recuperadas: com uma, a forja da vila acende
   ouvidas: [], // conversas que revelam a história já ouvidas: nomes em REVELAM (falas.js)
@@ -107,6 +109,24 @@ const daVersao3 = (d) => ({
 // Até a 0.9.0 a experiência era uma só, do grupo: cada herói começa com ela.
 const daVersao4 = (d) => ({ ...d, versao: 5, xp: Object.fromEntries(CLASSES.filter((c) => !CHEGAM_DEPOIS.includes(c)).map((c) => [c, d.xp])) });
 
+// Até a 0.13.0 não havia livros nem espaços de magia; quem usava mais magias que os espaços do nível as mantém (`conferir`).
+const daVersao5 = (d) => ({ ...d, versao: 6, magias: {} });
+const MIN_ESPACOS = 3; // o menor `minimo` que faz diferença: com 2 espaços todos já começam
+
+// Os livros e a escolha de um herói, campo a campo: só magia dele, com o nível dela.
+function conferirMagias(d, cls, nivel) {
+  const livros = {};
+  for (const m of doHeroi(cls)) {
+    const g = d?.livros?.[m.id];
+    // a que vem com o nível já é o degrau 0: só o livro que a melhora fica anotado
+    if (Number.isInteger(g) && g >= 0 && g <= MAX_DEGRAU && nivel >= m.nivel && (m.livro || (g > 0 && melhora(m)))) livros[m.id] = g;
+  }
+  const dele = doHeroi(cls).filter((m) => nivel >= m.nivel && (!m.livro || Object.hasOwn(livros, m.id))).map((m) => m.id);
+  const uso = Array.isArray(d?.uso) ? [...new Set(d.uso.filter((id) => dele.includes(id)))].slice(0, MAX_ESPACOS) : [];
+  const minimo = Number.isInteger(d?.minimo) && d.minimo >= MIN_ESPACOS && d.minimo <= MAX_ESPACOS ? d.minimo : 0;
+  return uso.length || minimo || Object.keys(livros).length ? { livros, uso, ...(minimo && { minimo }) } : null;
+}
+
 function conferirMissoes(d) {
   const lista = (x, cidade) => {
     const q = { quadro: [], ativa: null };
@@ -126,16 +146,18 @@ function conferirMissoes(d) {
 function conferir(d) {
   if (!d || typeof d !== 'object') return null;
   const antiga = d.versao < 5; // de antes da torre
+  const semLivros = d.versao < 6;
   if (d.versao === 1) d = daVersao1(d);
   if (d.versao === 2) d = daVersao2(d);
   if (d.versao === 3) d = daVersao3(d);
   if (d.versao === 4) d = daVersao4(d);
-  if (d.versao !== 5) return null;
+  if (d.versao === 5) d = daVersao5(d);
+  if (d.versao !== 6) return null;
   const p = novo();
   for (const k of Object.keys(RUNAS)) if (Number.isInteger(d.runas?.[k]) && d.runas[k] > 0) p.runas[k] = Math.min(99, d.runas[k]);
   p.elites = conferirContagem(d.elites);
   const limpo = (i) => {
-    const { id, r, m } = i, item = ITENS[id].lugar === 'arma' && Number.isInteger(m) && m >= 1 && m <= MAX_MELHORIA ? { id, r, m } : { id, r };
+    const { id, r, m } = i, item = melhoravel(id) && Number.isInteger(m) && m >= 1 && m <= tetoDaRaridade(r) ? { id, r, m } : { id, r };
     const { runas, abertos, sobram } = runasValidas(i);
     if (runas.length) item.runas = runas;
     if (abertos) item.abertos = abertos;
@@ -152,6 +174,12 @@ function conferir(d) {
   if (emCampoSalvo.length) p.grupo = emCampoSalvo;
   if (Number.isInteger(d.vagas) && d.vagas >= 0 && d.vagas <= LUGARES_EXTRAS.length) p.vagas = d.vagas;
   for (const c of CLASSES) if (Number.isInteger(d.xp?.[c]) && d.xp[c] >= 0) p.xp[c] = d.xp[c];
+  for (const c of CLASSES) {
+    const nivel = nivelDe(p.xp[c]), lidas = conferirMagias(d.magias?.[c], c, nivel);
+    if (lidas) p.magias[c] = lidas;
+    const usava = doHeroi(c).filter((m) => !m.livro && nivel >= m.nivel).length; // o que ele já levava para a luta
+    if (semLivros && usava > espacosDe(nivel)) p.magias[c] = { livros: {}, uso: [], minimo: usava };
+  }
   if (Number.isInteger(d.moedas) && d.moedas >= 0) p.moedas = Math.min(999999, d.moedas);
   if (Number.isInteger(d.brasas) && d.brasas >= 0 && d.brasas <= 6) p.brasas = d.brasas;
   if (Array.isArray(d.ouvidas)) p.ouvidas = Object.keys(REVELAM).filter((k) => d.ouvidas.includes(k));
@@ -272,10 +300,48 @@ export function recuperar(n) { jogo.moedas = Math.min(999999, jogo.moedas + n); 
 
 // ---- níveis ----
 export const nivelDoHeroi = (cls) => nivelDe(jogo.xp[cls]);
-// As magias que o herói leva para a luta, na ordem do menu, já com a força do livro.
-// `jogo.magias[cls]`: { livros: { id: degrau da cidade do livro }, uso: [ids escolhidos] }
-export const degrauDe = (id) => jogo.magias?.[MAGIAS[id].cls]?.livros?.[id] ?? 0;
-export const magiasEmUso = (cls) => doHeroi(cls).filter((m) => (m.livro ? jogo.magias?.[cls]?.livros?.[m.id] >= 0 : nivelDoHeroi(cls) >= m.nivel)).map((m) => comDegrau(m, degrauDe(m.id)));
+// Todas na ordem da tabela e já com a força do livro: as que vieram com o nível e as dos livros.
+export const degrauDe = (id) => jogo.magias[MAGIAS[id].cls]?.livros[id] ?? 0;
+export const conhecidas = (cls) => doHeroi(cls).filter((m) => nivelDoHeroi(cls) >= m.nivel && (!m.livro || jogo.magias[cls]?.livros[m.id] >= 0))
+  .map((m) => comDegrau(m, degrauDe(m.id)));
+export const espacosDoHeroi = (cls) => Math.max(espacosDe(nivelDoHeroi(cls)), jogo.magias[cls]?.minimo ?? 0);
+// As que o herói leva para a luta: as escolhidas; sobrando espaço, as que vêm com o nível e depois as dos livros.
+export function magiasEmUso(cls) {
+  const todas = conhecidas(cls), uso = jogo.magias[cls]?.uso ?? [], resto = todas.filter((m) => !uso.includes(m.id));
+  const levam = [...todas.filter((m) => uso.includes(m.id)), ...resto.filter((m) => !m.livro), ...resto.filter((m) => m.livro)].slice(0, espacosDoHeroi(cls));
+  return todas.filter((m) => levam.includes(m));
+}
+// Os livros que a cidade tem para o herói: [{ id, degrau, preco, nivelMinimo, pode }]. Só o que passa do degrau que ele já tem.
+export function livrosA(cls, cidade) {
+  const degrau = CIDADES_DO_LIVRO.indexOf(cidade);
+  if (degrau < 0) return [];
+  return doHeroi(cls).filter((m) => degrau > (jogo.magias[cls]?.livros[m.id] ?? (m.livro ? -1 : 0)) && (m.livro || melhora(m))).map((m) => {
+    const preco = precoDoLivro(m.id, degrau);
+    return { id: m.id, degrau, preco, nivelMinimo: m.nivel, pode: jogo.liberados.includes(cls) && nivelDoHeroi(cls) >= m.nivel && jogo.moedas >= preco };
+  });
+}
+export function comprarLivro(id, cidade = 'vila') {
+  if (!Object.hasOwn(MAGIAS, id)) return false;
+  const { cls } = MAGIAS[id], oferta = livrosA(cls, cidade).find((l) => l.id === id);
+  if (!oferta?.pode || !pagar(oferta.preco)) return false;
+  const uso = magiasEmUso(cls).map((m) => m.id); // o que estava em uso fica anotado, para o livro novo não tirar nada
+  const dele = (jogo.magias[cls] ??= { livros: {}, uso: [] });
+  dele.livros[id] = oferta.degrau;
+  dele.uso = !uso.includes(id) && uso.length < espacosDoHeroi(cls) ? [...uso, id] : uso;
+  salvar();
+  feito('comprarLivro', { id, cidade });
+  return true;
+}
+// Na mochila, fora da luta: sai uma que está em uso e entra uma conhecida que está fora.
+export function trocarMagia(cls, sai, entra) {
+  if (jogo.luta || !jogo.liberados.includes(cls)) return false;
+  const uso = magiasEmUso(cls).map((m) => m.id);
+  if (!uso.includes(sai) || uso.includes(entra) || !conhecidas(cls).some((m) => m.id === entra)) return false;
+  (jogo.magias[cls] ??= { livros: {}, uso: [] }).uso = uso.map((id) => (id === sai ? entra : id));
+  salvar();
+  feito('trocarMagia', { cls, sai, entra });
+  return true;
+}
 // Onde vale um nível só (a vida do chefe): o maior entre os que estão em campo.
 export const nivelDoGrupo = (quem = jogo.grupo) => Math.max(...quem.map(nivelDoHeroi));
 // A força dos monstros soltos olha a média, arredondada para baixo: levar um herói novo não puxa a luta para cima.
@@ -324,7 +390,7 @@ export function condicao(cls) {
 }
 // Derrota: nada se perde; o grupo acorda na vila com parte da vida e o MP que tinha antes da luta.
 export function perder(quem = jogo.grupo) {
-  for (const c of quem) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDoHeroi(c)).vida * VIDA_DERROTA));
+  for (const c of quem) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDoHeroi(c), jogo.veste[c]).vida * VIDA_DERROTA));
   jogo.mapa = null;
   jogo.efeitos = {};
   delete jogo.luta;
@@ -353,7 +419,7 @@ export function passarNoMapa(ms) {
     for (const [cls, efeitos] of Object.entries(jogo.efeitos)) {
       const max = atributos(cls, nivelDoHeroi(cls), jogo.veste[cls]);
       for (const id of Object.keys(efeitos)) {
-        const m = MAGIAS[id];
+        const m = comDegrau(MAGIAS[id], degrauDe(id));
         for (const [campo, fracao] of [['vida', m.cura], ['mp', m.mp]]) if (fracao) jogo[campo][cls] = Math.min(max[campo], condicao(cls)[campo] + Math.round(max[campo] * fracao));
         if ((efeitos[id] -= 1) <= 0) delete efeitos[id];
       }
@@ -458,31 +524,35 @@ function guardar(item) {
 // Item que deixa de existir: as pedras dele voltam para a mochila.
 function devolverPedras(item) { for (const k of item.runas ?? []) jogo.runas[k] = Math.min(99, jogo.runas[k] + 1); }
 // Como fica a roupa ao equipar um item (da bolsa ou da banca): { veste, saem, bolsa }, ou null se não der.
-export function previsao(item, mao) {
-  const r = aoVestir(jogo.veste[ITENS[item.id].de], jogo.bolsa, item, mao);
+// `cls`: quem veste o item sem dono (amuleto e fivela); nos outros vale o dono. O mesmo nas três funções abaixo.
+const quemVeste = (item, cls) => ITENS[item.id].de ?? (CLASSES.includes(cls) ? cls : null);
+export function previsao(item, mao, cls) {
+  const dono = quemVeste(item, cls);
+  const r = dono && aoVestir(jogo.veste[dono], jogo.bolsa, item, mao, dono);
   if (!r) return null;
   const vestidos = Object.values(r.veste), n = jogo.bolsa.indexOf(item), bolsa = [...jogo.bolsa];
   bolsa.splice(n < 0 ? 0 : n, n < 0 ? 0 : 1, ...r.saem); // o que sai volta para a posição do que entrou
   return { ...r, bolsa: bolsa.filter((i) => !vestidos.includes(i)) };
 }
 // Com a bolsa cheia, só a troca que não aumenta o que está guardado.
-export const podeEquipar = (item, mao) => {
-  const r = previsao(item, mao);
+export const podeEquipar = (item, mao, cls) => {
+  const r = previsao(item, mao, cls);
   return !!r && r.bolsa.length <= Math.max(MAX_BOLSA, jogo.bolsa.length);
 };
-// Quanto muda o atributo do item (Ataque, Armadura, MP, ou o ataque da adaga) se ele for equipado.
-export function diferenca(item, mao) {
-  const r = previsao(item, mao), it = ITENS[item.id];
+// Quanto muda o atributo do item (Ataque, Armadura, MP, Vida ou o ataque da adaga) se ele for equipado.
+export function diferenca(item, mao, cls) {
+  const r = previsao(item, mao, cls), it = ITENS[item.id], dono = quemVeste(item, cls);
   if (!r) return 0;
-  const campo = it.dado === 'MP' ? 'mp' : it.dado === 'Armadura' ? 'armadura' : it.perto ? 'atkPerto' : 'atk';
-  const de = (veste) => atributos(it.de, nivelDoHeroi(it.de), veste)[campo];
-  return de(r.veste) - de(jogo.veste[it.de]);
+  const campo = it.dado === 'MP' ? 'mp' : it.dado === 'Vida' ? 'vida' : it.dado === 'Armadura' ? 'armadura' : it.perto ? 'atkPerto' : 'atk';
+  const de = (veste) => atributos(dono, nivelDoHeroi(dono), veste)[campo];
+  return de(r.veste) - de(jogo.veste[dono]);
 }
 // Veste um item da bolsa em quem pode usá-lo; o que estava no lugar volta para a bolsa.
-export function equipar(item, mao) {
-  if (!jogo.bolsa.includes(item) || !podeEquipar(item, mao)) return false;
-  const dados = { ...naBolsa(jogo.bolsa, item), ...(mao === 'apoio' && { mao }) };
-  const { veste, bolsa } = previsao(item, mao), { de } = ITENS[item.id];
+export function equipar(item, mao, cls) {
+  const semDono = ITENS[item.id].de === null;
+  if (!jogo.bolsa.includes(item) || (semDono && !jogo.liberados.includes(cls)) || !podeEquipar(item, mao, cls)) return false;
+  const dados = { ...naBolsa(jogo.bolsa, item), ...(mao === 'apoio' && { mao }), ...(semDono && { cls }) };
+  const { veste, bolsa } = previsao(item, mao, cls), de = quemVeste(item, cls);
   jogo.veste[de] = veste;
   jogo.bolsa = bolsa;
   salvar();
@@ -618,12 +688,12 @@ export function comprarPeca(item, cidade = 'vila') {
   feito('comprarPeca', dados);
   return true;
 }
-// Arma que só a loja da cidade vende: sempre comum, e não acaba.
-export function comprarArma(id) {
-  if (!Object.hasOwn(ITENS, id) || !ITENS[id].deLoja || jogo.bolsa.length >= MAX_BOLSA || !pagar(PRECO.armaDeLoja)) return false;
-  guardar(comum(id));
+// Arma que só a loja da cidade vende, comum ou rara, e não acaba.
+export function comprarArma(id, r = 'comum') {
+  if (!Object.hasOwn(ITENS, id) || !ITENS[id].deLoja || !['comum', 'raro'].includes(r) || jogo.bolsa.length >= MAX_BOLSA || !pagar(precoDaArma(id, r))) return false;
+  guardar({ id, r });
   salvar();
-  feito('comprarArma', { id });
+  feito('comprarArma', { id, ...(r !== 'comum' && { r }) });
   return true;
 }
 export function acenderVela() {
@@ -653,12 +723,15 @@ export function vender(item) {
   feito('vender', dados);
   return true;
 }
-export function melhorar(cls) {
-  const arma = jogo.veste[cls].arma;
-  if ((arma.m ?? 0) >= MAX_MELHORIA || !pagar(PRECO.melhorar)) return false;
-  arma.m = (arma.m ?? 0) + 1;
+// O ferreiro de `cidade` sobe um nível o que o herói veste no `lugar`, até o teto da forja e o da raridade.
+export function melhorar(cls, lugar = 'arma', cidade = 'vila') {
+  const item = LUGARES_EM_USO.includes(lugar) ? jogo.veste[cls]?.[lugar] : null;
+  if (!item || (item.m ?? 0) >= tetoDoFerreiro(cidade)) return false;
+  const preco = precoDeMelhorar(item);
+  if (preco === null || !pagar(preco)) return false;
+  item.m = (item.m ?? 0) + 1;
   salvar();
-  feito('melhorar', { cls });
+  feito('melhorar', { cls, lugar, cidade });
   return true;
 }
 
@@ -872,7 +945,7 @@ function contarAbates(inimigos = []) {
 // Aplica a vitória e devolve o que mostrar na tela de resultado. Tudo o que caiu já está guardado.
 // Luta solta não avança a história e sorteia item, poção e baú; a da história dá o `item` marcado nela.
 // `herois`: como terminaram a luta; `derrotados`: os monstros que caíram, para as moedas (no chefe, não vêm da luta).
-export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita }, { herois = [], derrotados = inimigos ?? [] } = {}) {
+export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita, regiao }, { herois = [], derrotados = inimigos ?? [] } = {}) {
   if (!solta && !torre && jogo.luta?.mais) xp = Math.round(xp * fatorDoChefe(ETAPAS[jogo.etapa].chefe.tex, jogo.luta.mais)); // chefe da Mina na Infestação
   const ganho = { item: null, pocao: null, bau: null }; // bau: { tipo, item }
   const maior = nivelDoGrupo(herois.length ? herois.map((u) => u.cls) : jogo.grupo); // o de antes da luta: quem está abaixo dele ganha em dobro
@@ -899,7 +972,10 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita 
   andado = 0;
   Object.assign(ganho, contarAbates(bases));
   if (solta) {
-    if (sorte() < DROP.item) ganho.item = sortearItem(undefined, jogo.grupo);
+    // de onde é a luta, para o nível do que cai: a região com nível ou a Mina (o visitante conta como o monstro que ele substituiu)
+    const daMina = regiaoDe(inimigos?.map((t, i) => (visita?.i === i ? visita.era : t))) === EMBOSCADA.regiao.mina;
+    const queda = regiao ?? (daMina ? 'mina' : null);
+    if (sorte() < DROP.item) ganho.item = sortearItem(undefined, jogo.grupo, queda);
     if (sorte() < DROP.pocao) ganho.pocao = sortearPocao();
     // o último bando de uma cidade deixa um baú de ferro, no lugar do sorteio
     let tipo = sorte() < DROP.bau ? sortearBau() : null;
@@ -907,7 +983,7 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita 
       (jogo.bandos[bando.cidade] ??= []).push(bando.n);
       if (!bandosEm(bando.cidade).length) tipo = 'bau-ferro';
     }
-    if (tipo) ganho.bau = { tipo, item: sortearItem(BAU[tipo].minimo, jogo.grupo) };
+    if (tipo) ganho.bau = { tipo, item: sortearItem(BAU[tipo].minimo, jogo.grupo, queda) };
   } else if (torre) { // fora da história: não avança a etapa, e o baú de ferro é certo
     jogo.torre = 'caida';
     ganho.bau = { tipo: 'bau-ferro', item: sortearItem(BAU['bau-ferro'].minimo, jogo.grupo) };

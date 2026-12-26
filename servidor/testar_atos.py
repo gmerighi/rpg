@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro infesta]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro infesta regras vestir forja tenda]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -345,7 +345,7 @@ def conta():
     assert sorted(r) == [200, 403] and sql('SELECT revisao FROM salvos WHERE conta = ?', b.id) == [(1,)], r
     # jogo de versão antiga continua abrindo
     c = Jogador('Gil')
-    assert c.post('salvo', {'salvo': {'versao': 2, 'xp': 200, 'armas': {}}}).status_code == 200 and c.salvo()['versao'] == 5 and c.salvo()['xp']['warrior'] == 200
+    assert c.post('salvo', {'salvo': {'versao': 2, 'xp': 200, 'armas': {}}}).status_code == 200 and c.salvo()['versao'] == 6 and c.salvo()['xp']['warrior'] == 200
 
     # a torre rende pelo dia do servidor
     t = Jogador('Hugo')
@@ -484,7 +484,7 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 59  # semente em que os 2.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 5  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
@@ -645,8 +645,8 @@ def niveis():
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
     # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida ou um herói a mais, as antigas deixam atos de fora
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '59', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '59', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '5', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '5', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -851,7 +851,141 @@ def infesta():
     print('Infestação: ok')
 
 
-PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta)}
+SEIS = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer']
+
+
+def com_tudo(nome, brasas=6, nivel_xp=2600, **k):
+    "Uma conta com os seis heróis no nível 9, as cidades abertas e livres."
+    j = Jogador(nome)
+    salvo = {'versao': 6, 'liberados': SEIS, 'grupo': SEIS[:4], 'etapa': 24, 'brasas': brasas, 'torre': 'aberta', 'bandos': {'ruinas': [0, 1, 2]}, 'moedas': 5000,
+             'xp': {c: nivel_xp for c in SEIS}, **k}
+    assert j.post('salvo', {'salvo': salvo}).status_code == 200
+    return j
+
+
+def regras():
+    """Itens, forja, livros e jogo salvo, direto no jogo."""
+    for caso in ('salvo', 'teto', 'sorteio', 'banca', 'acessorio', 'melhor', 'forja', 'livros'):
+        r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'regras', caso], capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, (caso, r.stderr[-2000:])
+    print('regras de itens, forja, livros e salvo: ok')
+
+
+def vestir():
+    """Amuleto e fivela nos seis heróis, pelo servidor."""
+    a = com_tudo('Vera', bolsa=[{'id': 'amuleto-5', 'r': 'comum'}] * 6 + [{'id': 'fivela-20', 'r': 'raro'}, {'id': 'espadao', 'r': 'raro'}])
+    amuleto = {'i': 0, 'id': 'amuleto-5', 'r': 'comum'}
+    a.recusa('heroi', ('equipar', amuleto))  # sem dizer quem
+    for ruim in ('deus', 'constructor', '', None, 1, ['mage']):
+        a.recusa('campos', ('equipar', {**amuleto, 'cls': ruim}))
+    a.recusa('campos', ('equipar', {'i': 7, 'id': 'espadao', 'r': 'raro', 'cls': 'mage'}))  # o item com dono não muda de dono
+    a.recusa('regra', ('equipar', {**amuleto, 'cls': 'mage', 'mao': 'apoio'}))
+    for cls in SEIS:
+        a.faz(('equipar', {**amuleto, 'cls': cls}))
+    d = a.salvo()
+    assert all(d['veste'][c]['amuleto']['id'] == 'amuleto-5' for c in SEIS) and 'amuleto' not in str(d['bolsa']), d['veste']
+    a.recusa('item', ('equipar', {**amuleto, 'cls': 'mage'}))  # o pedido repetido não acha mais o item
+    a.faz(('desequipar', {'cls': 'mage', 'lugar': 'amuleto'}))
+    a.recusa('regra', ('desequipar', {'cls': 'mage', 'lugar': 'amuleto'}))
+    # herói que não entrou não veste
+    c = com_tudo('Vania', liberados=SEIS[:4], grupo=SEIS[:4], bolsa=[{'id': 'fivela-20', 'r': 'raro'}])
+    c.recusa('heroi', ('equipar', {'i': 0, 'id': 'fivela-20', 'r': 'raro', 'cls': 'priestess'}))
+    print('amuleto e fivela: ok')
+
+
+def forja():
+    """Melhoria até +9 e arma rara: tetos, preços, lugar e cidade conferidos no servidor."""
+    veste = {'warrior': {'arma': {'id': 'espada-aco', 'r': 'lendario'}, 'corpo': {'id': 'warrior-corpo-5', 'r': 'comum'}, 'fivela': {'id': 'fivela-5', 'r': 'comum'}}}
+    a = com_tudo('Fabio', veste=veste)
+    sobe = lambda lugar, cidade, cls='warrior': ('melhorar', {'cls': cls, 'lugar': lugar, 'cidade': cidade})
+    for ruim in ({'lugar': 'anel'}, {'lugar': '__proto__'}, {'cidade': 'lua'}, {'cidade': None}, {'lugar': 9}, {'nivel': 9}, {'preco': 0}):
+        a.recusa('campos', ('melhorar', {'cls': 'warrior', **ruim}))
+    for ruim in ('1e999', 'NaN'):
+        corpo = '{"ops":[{"n":%d,"id":"nao-finito-02","ato":"melhorar","dados":{"cls":"warrior","cidade":%s}}]}' % (a.n + 1, ruim)
+        assert a.c.post('/api/jogo/atos', content=corpo, headers={'origin': SITE, 'content-type': 'application/json'}).status_code == 422
+    a.recusa('lugar', sobe('arma', 'vulcao'))  # não há forja
+    for lugar in ('amuleto', 'fivela', 'apoio', 'cabeca'):
+        a.recusa('regra', sobe(lugar, 'mina'))
+    a.faz(('melhorar', {'cls': 'warrior'}), sobe('arma', 'vila'), sobe('arma', 'vila'))  # o jogo de antes manda só o herói
+    a.recusa('regra', sobe('arma', 'vila'))
+    a.faz(*[sobe('arma', 'ruinas')] * 3)
+    a.recusa('regra', sobe('arma', 'ruinas'))
+    a.faz(*[sobe('arma', 'mina')] * 3)
+    a.recusa('regra', sobe('arma', 'montanha'))  # lendário para no +9
+    a.faz(*[sobe('corpo', 'mina')] * 3)
+    a.recusa('regra', sobe('corpo', 'mina'))  # comum para no +3
+    d = a.salvo()
+    assert d['moedas'] == 5000 - 1050 - 90 and d['veste']['warrior']['arma']['m'] == 9 and d['veste']['warrior']['corpo']['m'] == 3, d['moedas']
+    # a cidade da forja tem de estar aberta: fornalha apagada e cidade tomada
+    b = com_tudo('Fria', brasas=2, veste=veste)
+    for cidade in ('mina', 'montanha', 'arcana'):
+        b.recusa('lugar', sobe('arma', cidade))
+    c = com_tudo('Cercada', brasas=1, veste=veste, bandos={})
+    c.recusa('lugar', sobe('arma', 'ruinas'))
+    s = com_tudo('Sem', liberados=SEIS[:4], grupo=SEIS[:4])
+    s.recusa('heroi', sobe('arma', 'mina', 'priestess'))
+    # dois pedidos ao mesmo tempo, com dinheiro para um: paga uma vez
+    p = com_tudo('Pouco', veste=veste, moedas=50)
+    lote = p.ops(sobe('arma', 'mina'))
+    with ThreadPoolExecutor(2) as ex:
+        r = list(ex.map(lambda _: p.post('jogo/atos', {'ops': lote}).status_code, range(2)))
+    assert r == [200, 200] and p.salvo()['moedas'] == 0 and p.salvo()['veste']['warrior']['arma']['m'] == 1, (r, p.salvo()['moedas'])
+    p.n = lote[-1]['n']
+    p.recusa('regra', sobe('arma', 'mina'))
+    # arma de loja: comum ou rara, na cidade dela
+    q = com_tudo('Quica', brasas=4, moedas=2250)
+    for ruim in ('epico', 'lendario', 'RARO', None, 3):
+        q.recusa('campos', ('comprarArma', {'id': 'espada-sol', 'r': ruim}))
+    q.recusa('lugar', ('comprarArma', {'id': 'lamina-osso'}))  # a forja da Arcana está apagada
+    q.recusa('lugar', ('comprarArma', {'id': 'espada-celeste'}))  # o Vulcão não tem loja de armas
+    q.recusa('regra', ('comprarArma', {'id': 'espadao'}))  # não é de loja
+    q.faz(('comprarArma', {'id': 'espada-sol', 'r': 'raro'}))
+    q.faz(('comprarArma', {'id': 'espada-geada'}))
+    assert q.salvo()['moedas'] == 150 and [(x['id'], x['r']) for x in q.salvo()['bolsa']][:2] == [('espada-geada', 'comum'), ('espada-sol', 'raro')], q.salvo()['bolsa']
+    q.recusa('regra', ('comprarArma', {'id': 'espada-geada'}))  # sem moedas
+    f = com_tudo('Fecha', brasas=2)
+    f.recusa('lugar', ('comprarArma', {'id': 'espada-geada'}))  # a Ferreira está aberta, mas quem vende é o Fundidor
+    print('forja e arma rara: ok')
+
+
+def tenda():
+    """Livros e espaços de magia pelo servidor."""
+    a = com_tudo('Tina', brasas=2, moedas=400)
+    livro = lambda i, cidade='vila': ('comprarLivro', {'id': i, 'cidade': cidade})
+    for ruim in ({'id': 'nada'}, {'id': '__proto__'}, {'cidade': 'lua'}, {'degrau': 5}, {'preco': 0}):
+        a.recusa('campos', ('comprarLivro', {'id': 'lanca', 'cidade': 'vila', **ruim}))
+    a.recusa('lugar', livro('lanca', 'vulcao'))  # não há Tenda
+    a.recusa('regra', livro('meteoro'))  # nível 10
+    a.recusa('regra', livro('chama'))  # a da vila já veio com o nível
+    a.faz(livro('lanca'))
+    a.recusa('regra', livro('lanca'))  # repetido
+    assert a.salvo()['moedas'] == 280 and a.salvo()['magias']['mage']['livros'] == {'lanca': 0}, a.salvo()['magias']
+    # dois aparelhos pedem o mesmo livro com o mesmo número: um paga, o outro é avisado
+    um, dois = a.ops(livro('lanca', 'ruinas')), a.ops(livro('lanca', 'mina'))
+    with ThreadPoolExecutor(2) as ex:
+        r = list(ex.map(lambda o: a.post('jogo/atos', {'ops': o}).status_code, (um, dois)))
+    assert sorted(r) == [200, 409] and a.salvo()['moedas'] in (280 - 144, 280 - 168), (r, a.salvo()['moedas'])
+    a.n += 1
+    troca = lambda cls, sai, entra: ('trocarMagia', {'cls': cls, 'sai': sai, 'entra': entra})
+    for ruim in ({'sai': 'nada'}, {'entra': None}, {'cls': 'deus'}, {'espacos': 9}):
+        a.recusa('campos', ('trocarMagia', {'cls': 'mage', 'sai': 'chama', 'entra': 'lanca', **ruim}))
+    a.recusa('regra', troca('mage', 'chama', 'meteoro'))
+    assert a.salvo()['magias']['mage']['uso'] == ['chama', 'manto', 'furia']  # comprada com os espaços cheios, ficou fora
+    a.faz(troca('mage', 'furia', 'lanca'))
+    a.recusa('regra', troca('mage', 'furia', 'lanca'))
+    a.faz(troca('mage', 'lanca', 'furia'))
+    a.campo(SOLTA, sorteia=True)
+    a.recusa('em_luta', troca('mage', 'lanca', 'furia'))
+    a.recusa('em_luta', livro('quebra-guarda'))
+    s = com_tudo('Sem2', liberados=SEIS[:4], grupo=SEIS[:4])
+    s.recusa('regra', livro('luz'))  # a Sacerdotisa não entrou
+    s.recusa('regra', troca('priestess', 'cura', 'fonte'))
+    x = com_tudo('Longe', brasas=1, bandos={})
+    x.recusa('lugar', livro('lanca', 'ruinas'))  # cidade tomada
+    print('livros: ok')
+
+
+PARTES = {f.__name__: f for f in (regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

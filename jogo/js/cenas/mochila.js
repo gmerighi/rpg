@@ -88,7 +88,7 @@ export class Mochila extends Phaser.Scene {
       ]);
     }
     const onde = Object.keys(veste).find((l) => veste[l] === s.foco); // em que mão ou parte do corpo está
-    if (onde) this.boneco.casas[onde].focar(true);
+    if (onde) this.boneco.casas[onde]?.focar(true); // amuleto e fivela ainda não têm casa no boneco
     this.bMelhor.ligar(temMelhor(s.cls));
     this.verFicha(onde);
   }

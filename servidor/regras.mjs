@@ -33,7 +33,7 @@ globalThis.Date = class extends DataReal {
 const modulo = (m) => import(`${JOGO}js/${m}.js`);
 const P = await modulo('progresso');
 const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, CHEFES, REGIOES, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
-  atributos, apoiosDe, nivelDe } = await modulo('dados');
+  atributos, nivelDe } = await modulo('dados');
 const { ITENS, POCAO, LUGARES_EM_USO } = await modulo('itens');
 const { RUNAS } = await modulo('runas');
 const { CIDADES, LOJAS, lojaAberta } = await modulo('cidades');
@@ -141,7 +141,7 @@ const emLuta = (aux) => exigir(P.jogo.luta && aux.luta, 'sem_luta');
 // Como os heróis terminaram a luta: os que entraram nela, sem passar do máximo que tinham.
 function herois(lista, f) {
   exigir(Array.isArray(lista) && lista.length === f.campo.length, 'herois');
-  const conhecidas = new Set(f.campo.flatMap((c) => apoiosDe(c, P.nivelDoHeroi(c)).map((a) => a.id)));
+  const conhecidas = new Set(f.campo.flatMap((c) => P.conhecidas(c).map((m) => m.id)));
   return f.campo.map((cls) => {
     const u = exigir(lista.find((x) => x?.cls === cls), 'herois'), max = f.max[cls];
     campos(u, { cls: classe, vivo: (v) => typeof v === 'boolean', vida: inteiro(0, max.vida), mp: inteiro(0, max.mp), efeitos: talvez(objeto) });
@@ -342,21 +342,37 @@ export const ATOS = {
     exigir(P.comprarPeca(doBolso(P.jogo[chaveDaBanca(d.cidade)].itens, d), d.cidade));
   },
   comprarArma(d) {
-    campos(d, { id: de(ITENS) });
-    loja(['armas']);
-    exigir(P.jogo.liberados.includes(ITENS[d.id].de) && P.comprarArma(d.id));
+    campos(d, { id: de(ITENS), r: talvez(um(['comum', 'raro'])) });
+    const arma = ITENS[d.id];
+    exigir(arma.deLoja);
+    loja(['armas'], arma.cidade);
+    exigir(P.jogo.liberados.includes(arma.de) && P.comprarArma(d.id, d.r));
   },
+  comprarLivro(d) {
+    campos(d, { id: de(MAGIAS), cidade: qualCidade });
+    loja(['pocoes'], d.cidade);
+    exigir(P.comprarLivro(d.id, d.cidade));
+  },
+  trocarMagia(d) { campos(d, { cls: classe, sai: de(MAGIAS), entra: de(MAGIAS) }); exigir(P.trocarMagia(d.cls, d.sai, d.entra)); },
   acenderVela(d) { campos(d, {}); loja(['vela']); exigir(P.acenderVela()); },
   vender(d) { campos(d, naBolsa); loja(['banca']); exigir(P.vender(doBolso(P.jogo.bolsa, d))); },
-  melhorar(d) { campos(d, { cls: classe }); ferreiro(d.cls); exigir(P.melhorar(d.cls)); },
+  melhorar(d) { // sem `lugar` e `cidade`, é o jogo de antes: a arma, na forja da vila
+    campos(d, { cls: classe, lugar: talvez(um(LUGARES_EM_USO)), cidade: talvez(qualCidade) });
+    loja(['armas', 'melhorar'], d.cidade ?? 'vila');
+    exigir(P.jogo.liberados.includes(d.cls), 'heroi');
+    exigir(P.melhorar(d.cls, d.lugar, d.cidade));
+  },
   encaixar(d) { campos(d, { cls: classe, runa: de(RUNAS) }); ferreiro(d.cls); exigir(P.encaixar(d.cls, d.runa)); },
   tirarRuna(d) { campos(d, { cls: classe, pos: inteiro(0, 2) }); ferreiro(d.cls); exigir(P.tirarRuna(d.cls, d.pos)); },
   abrirEncaixe(d) { campos(d, { cls: classe }); ferreiro(d.cls); exigir(P.abrirEncaixe(d.cls)); },
   descansar(d) { campos(d, {}); loja(['descanso']); exigir(P.descansar()); },
   comprarLugar(d) { campos(d, {}); loja(['pocoes'], 'vila'); exigir(P.comprarLugar()); }, // quem vende é a maga
   equipar(d) {
-    campos(d, { ...naBolsa, mao: talvez(um(['apoio'])) });
-    exigir(P.equipar(doBolso(P.jogo.bolsa, d), d.mao));
+    campos(d, { ...naBolsa, mao: talvez(um(['apoio'])), cls: talvez(classe) });
+    const item = doBolso(P.jogo.bolsa, d);
+    // só o item sem dono diz quem veste; nos outros o campo não é aceito
+    if (ITENS[item.id].de === null) exigir(P.jogo.liberados.includes(d.cls), 'heroi'); else exigir(d.cls === undefined, 'campos');
+    exigir(P.equipar(item, d.mao, d.cls));
   },
   desequipar(d) { campos(d, { cls: classe, lugar: um(LUGARES_EM_USO) }); exigir(P.desequipar(d.cls, d.lugar)); },
   usarPocao(d) { campos(d, { cls: classe, id: de(POCAO) }); exigir(P.jogo.liberados.includes(d.cls) && P.usarPocao(d.cls, d.id)); },
@@ -369,7 +385,7 @@ export const ATOS = {
 };
 // As funções de progresso.js que não são ato: só leem, ou o servidor as usa por dentro. Função nova entra numa das duas listas (testar_atos.py).
 export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
-  'nivelDoHeroi', 'degrauDe', 'magiasEmUso', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
+  'nivelDoHeroi', 'degrauDe', 'conhecidas', 'espacosDoHeroi', 'magiasEmUso', 'livrosA', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
   'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'hoje', 'rendeTorre', 'emboscar', 'podeInfestar', 'lutaDaqui', 'misturar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria'];
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
@@ -401,7 +417,7 @@ function resumo() {
 }
 // O jogo salvo passa sempre pela conferência do jogo, que também converte o de versão antiga. Sem salvo, é um jogo novo.
 function carregar(salvo) {
-  const d = exigir(P.lerArquivo(JSON.stringify(salvo ?? { versao: 5 })), 'salvo');
+  const d = exigir(P.lerArquivo(JSON.stringify(salvo ?? { versao: 6 })), 'salvo');
   guardado.clear();
   P.trazer(d);
 }
