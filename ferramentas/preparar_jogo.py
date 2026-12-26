@@ -135,7 +135,30 @@ def ruinas():
         yield recorte, f, f'cenarios/{nome}-3', 320, 150, True, 960
 
 
+def mina():
+    """A Mina (fases 5 e 6): a arte batalha-3 inteira e os mesmos dois recortes das Ruínas. Cada fase tem os seus nomes, para as artes
+    definitivas entrarem separadas, com o mesmo enquadramento."""
+    f = R / 'artes/batalhas/batalha-3-niveis-11-15-mina.jpeg'
+    for nome in ('mina', 'mina-orcs'):
+        yield cenario, f, f'cenarios/{nome}'
+        yield recorte, f, f'cenarios/{nome}-2', 0, 150, False, 960
+        yield recorte, f, f'cenarios/{nome}-3', 320, 150, True, 960
+
+
+# medalhões do mapa das etapas 16 a 23: (cenário, caixa em fração da largura), como em mapa_mundi.py
+MEDALHOES_MINA = (('mina', (.22, .0, .26)), ('mina-2', (.1, .1, .3)), ('mina-3', (.3, .05, .3)), ('mina', (.4, .0, .24)),
+                  ('mina-orcs', (.62, .05, .28)), ('mina-orcs-2', (.5, .1, .3)), ('mina-orcs-3', (.02, .1, .3)), ('mina-orcs', (.02, .1, .28)))
+
+
+def medalhoes_mina():
+    """Roda depois dos cenários, de onde eles saem."""
+    from mapa_mundi import medalhao
+    for i, (arq, c) in enumerate(MEDALHOES_MINA, 16):
+        medalhao(D / f'cenarios/{arq}.webp', f'lugar-mapa-{i}', c)
+
+
 def tarefas():
+    yield from mina()
     yield from ruinas()
     yield (cidade_ruinas,)
     for c in CIDADES_NOVAS:
@@ -167,5 +190,6 @@ if __name__ == '__main__':
     with ProcessPoolExecutor(max_workers=6) as ex:
         for r in [ex.submit(*t) for t in tarefas()]:
             r.result()
+    medalhoes_mina()
     prontos = list(D.rglob('*.webp'))
     print(len(prontos), 'arquivos,', sum(f.stat().st_size for f in prontos) // 1024, 'KB')

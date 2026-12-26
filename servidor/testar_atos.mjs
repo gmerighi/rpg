@@ -51,6 +51,9 @@ else if (modo === 'medir') {
   // `_dia` não é ato: diz ao teste que o relógio andou um dia, aqui e no servidor (a torre rende por dia)
   const passarDia = () => { agora += 86400; ops.push({ ato: '_dia' }); };
   const J = () => P.jogo;
+  const mapa = JSON.parse((await import('node:fs')).readFileSync(new URL('../jogo/dados/mapa.json', import.meta.url), 'utf8'));
+  const regiaoEm = ([x, y]) => mapa.regioes.find((r) => r.terra.reduce((dentro, [a, b], i) => { const [c, d] = r.terra.at(i - 1);
+    return (b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a ? !dentro : dentro; }, false))?.id;
   // Aplica; o que o jogo não deixou (false ou null) não vira ato, e o estado volta.
   function fazer(ato, dados, f) {
     const antes = JSON.stringify(J()), memoria = P.lerMemoria();
@@ -60,14 +63,14 @@ else if (modo === 'medir') {
     return true;
   }
   const sempre = (ato, dados, f) => fazer(ato, dados, () => { f(); return true; });
-  const tudoAberto = () => J().etapa >= D.ETAPA_FIM && J().torre !== 'de-pe';
-  const aberta = (c) => P.turmaCompleta() && (c === 'vila' || (J().torre !== 'de-pe' && J().etapa >= (c === 'ruinas' ? D.ETAPA_RUINAS : D.ETAPA_FIM)));
+  const tudoAberto = () => J().etapa >= D.ETAPA_MINA && J().torre !== 'de-pe';
+  const aberta = (c) => P.turmaCompleta() && (c === 'vila' || (J().torre !== 'de-pe' && J().etapa >= (c === 'ruinas' ? D.ETAPA_RUINAS : D.ETAPA_MINA)));
   const loja = (tipos, cidade) => Object.entries(C.LOJAS).some(([q, l]) => tipos.includes(l.tipo) && (!cidade || l.cidade === cidade) && aberta(l.cidade)
     && C.lojaAberta(q, J().brasas) && (l.tipo === 'descanso' || !P.bandosEm(l.cidade).length));
 
   function luta() {
     const opcoes = ['solta', 'solta', 'solta', 'emboscada'];
-    if (J().etapa < D.ETAPA_FIM && !(J().torre === 'de-pe' && J().etapa >= D.ETAPA_RUINAS)) opcoes.push('historia', 'historia', 'historia', 'historia');
+    if (J().etapa < D.ETAPA_FIM && !(J().torre === 'de-pe' && J().etapa >= D.ETAPA_RUINAS) && !P.faltaMissao()) opcoes.push('historia', 'historia', 'historia', 'historia');
     if (J().etapa >= D.ETAPA_FLORESTA && ['de-pe', 'aberta'].includes(J().torre)) opcoes.push('torre');
     if (aberta('ruinas') && P.bandosEm('ruinas').length) opcoes.push('bando', 'bando', 'bando');
     let tipo = um(opcoes);
@@ -88,7 +91,8 @@ else if (modo === 'medir') {
         13: 'temple-guard temple-guard', 14: 'skeleton-warrior temple-guard skeleton-warrior', 15: 'stone-golem moss-golem', 18: 'orc-warrior orc-berserker',
         20: 'skeleton-warrior temple-guard', 25: 'temple-guard skeleton-warrior temple-guard' };
       ref = { tipo, n: num };
-      base = D.lutaSolta(grupos[num].split(' '));
+      // a região do grupo no mapa, como o servidor: onde o lugar tem nível, os monstros e a XP sobem
+      base = D.lutaSolta(grupos[num].split(' '), regiaoEm(mapa.slimes[num].em));
       foto = { n: num };
     } else {
       const monstros = [um(['green-slime', 'blue-slime']), um(['green-slime', 'blue-slime'])];
@@ -111,7 +115,7 @@ else if (modo === 'medir') {
     };
     const abrir = () => {
       if (sorteia) sempre('talvezElite', { luta: ref }, sortear);
-      sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos] }, tipo === 'torre'));
+      sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }) }, tipo === 'torre'));
     };
     abrir();
     const monstros = (cfg.inimigos ?? [cfg.tex]).map((t) => D.INIMIGOS[t]);
@@ -126,7 +130,7 @@ else if (modo === 'medir') {
     if (rnd() < 0.05) { // jogo fechado no meio: volta à foto e recomeça a mesma luta
       sempre('retomarLuta', {}, () => P.retomarLuta());
       if (sorteia) ops.push({ ato: 'talvezElite', dados: { luta: ref } });
-      sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos] }, tipo === 'torre'));
+      sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }) }, tipo === 'torre'));
     }
     const campo = P.emCampo({ historia: !foto, chefe: tipo === 'chefe' || tipo === 'torre' });
     const apoios = campo.flatMap((c) => D.apoiosDe(c, P.nivelDoHeroi(c))).filter((a) => D.DURAM.includes(a.id));
@@ -144,11 +148,11 @@ else if (modo === 'medir') {
       if (monstros.some((m) => m.golpes?.includes('salto'))) feitos.saltos = n(0, 2);
       if (monstros.some((m) => m.osso)) feitos.quebrados = n(0, monstros.filter((m) => m.osso).length);
       feitos.aparos = n(0, 3);
-      const invocados = tipo === 'chefe' ? n(0, 2) : undefined;
+      const chamado = tipo === 'chefe' ? (cfg.reforco ?? cfg.golpes.chamar)?.tex : null; // o Golem de Ferro não chama ninguém
+      const invocados = tipo === 'chefe' ? (chamado ? n(0, 2) : 0) : undefined;
       sempre('vencer', { herois, feitos, ...(invocados !== undefined && { invocados }) }, () => {
         const lutadores = completos();
         for (const [k, v] of Object.entries(feitos)) for (let i = 0; i < v; i++) P.marcar(k);
-        const chamado = tipo === 'chefe' ? (cfg.reforco ?? cfg.golpes.chamar).tex : null;
         const derrotados = tipo === 'torre' ? [cfg.tex] : tipo === 'chefe' ? [cfg.tex, ...Array(invocados).fill(chamado)] : undefined;
         P.vencer(cfg, { herois: lutadores, derrotados });
         if (sorteia) delete sorteios[regiao];

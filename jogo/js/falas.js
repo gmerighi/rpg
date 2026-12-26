@@ -132,16 +132,66 @@ export const CONVERSAS = {
     ['rogue', 'Pronto. As pegadas do Ceifador vão para a mina.'],
     ['dwarf', 'Conheço essa mina. Melhor do que eu queria.'],
   ],
+  // Fases 5 e 6, a Mina: os golens e os orcs, aprovadas em 25/12/2026.
+  'f5-luta1': [
+    ['rogue', 'Os carros pararam no meio do túnel. Todos cheios.'],
+    ['dwarf', 'Puxavam minério para o clã. Agora guardam o minério do clã.'],
+    ['warrior', 'Máquina ligada e o dono foi embora. Já vi disso.'],
+  ],
+  'f5-luta2': [
+    ['dwarf', 'Segura a lanterna, colega. Ou ferreiro de portão não sabe nem isso?'],
+    ['warrior', 'Portão meu abria.'],
+  ],
+  'f5-luta3': [
+    ['rogue', 'Eles não olham para nós. Olham para a sacola das brasas.'],
+    ['mage', 'Fogo que não é deles.'],
+  ],
+  'f5-chefe': [
+    ['iron-golem', 'Mestre saiu. Guardo o lugar.'],
+    ['iron-golem', 'Esse fogo não é seu.'],
+    ['dwarf', 'Esse A... é o mesmo da sua primeira espada. É a marca do meu clã.'],
+  ],
+  'f5-fim': [
+    ['dwarf', 'Aprendi a bater ferro copiando essa marca. Achei que era nossa.'],
+    ['warrior', 'Todo mundo começa copiando.'],
+    ['rogue', 'E estes cortes no peito? Machado de orc.'],
+    ['dwarf', 'Então já sei quem está na minha forja.'],
+  ],
+  'f6-luta1': [
+    ['dwarf', 'No meu tempo, orc não passava daquela porta.'],
+    ['rogue', 'Seu tempo acabou antes ou depois deles chegarem?'],
+    ['dwarf', 'Anda.'],
+  ],
+  'f6-luta2': [
+    ['warrior', 'Tem filhote deles encostado no trilho.'],
+    ['mage', 'O trilho ainda guarda calor. É só o que sobrou.'],
+  ],
+  'f6-luta3': [
+    ['dwarf', 'Aquela é a forja do clã. A grande.'],
+    ['rogue', 'Está olhando para ela ou para a saída?'],
+  ],
+  'f6-chefe': [
+    ['voz', 'Ninguém precisa saber que você fugiu.'],
+    ['dwarf', 'Eu fugi. Na semana em que eles chegaram. Pronto, sabem.'],
+    ['orc-shaman', 'Clã congelava. Capuz deu calor. Calor é dos filhotes. Não devolvo.'],
+  ],
+  'f6-fim': [
+    ['orc-shaman', 'Capuz disse: lá em cima alguém guarda melhor.'],
+    ['warrior', 'E os filhotes, sem a brasa?'],
+    ['dwarf', 'Forja acesa esquenta quem chegar perto.'],
+    ['dwarf', 'Abre a porta, colega.'],
+  ],
 };
 
-// Moradores da vila, aprovadas em 23/12/2026. `antes` e `depois` da primeira brasa; `segunda`, depois da segunda (aprovadas em 24/12/2026).
+// Moradores da vila, aprovadas em 23/12/2026. `antes` e `depois` da primeira brasa; `segunda`, depois da segunda (aprovadas em 24/12/2026);
+// `terceira`, depois da terceira (aprovadas em 26/12/2026).
 export const MORADORES = {
   anciao: { nome: 'Ancião', antes: 'A colheita sumiu pela estrada da floresta. Sem ela, a vila não passa do inverno.', depois: 'A forja acordou. Faltam cinco brasas, e as ruínas ficam ao norte.', segunda: 'Duas brasas. Meu avô não viu nem uma apagar.' },
   taverneira: { nome: 'Taverneira', antes: 'Sentem. A sopa está quente, e é a única coisa quente por aqui.', depois: 'Um homem de capuz dormiu aqui. Pagou bem e não tirou as luvas.', segunda: 'Passou um mineiro por aqui. Com pressa e sem chapéu.' },
-  aprendiz: { nome: 'Aprendiz de ferreiro', antes: 'Sem fogo, só consigo varrer o chão. Traga uma brasa e eu trabalho a noite toda.', depois: 'Olha essa chama! Me dá a sua arma aqui.', segunda: 'Duas forjas acesas. Dá para ver a fumaça da outra daqui.' },
+  aprendiz: { nome: 'Aprendiz de ferreiro', antes: 'Sem fogo, só consigo varrer o chão. Traga uma brasa e eu trabalho a noite toda.', depois: 'Olha essa chama! Me dá a sua arma aqui.', segunda: 'Duas forjas acesas. Dá para ver a fumaça da outra daqui.', terceira: 'Chegou o primeiro carro de ferro. Varri o chão para receber. Força do hábito.' },
   mercadora: { nome: 'Mercadora', antes: 'Os goblins levaram minha carroça. O que sobrou está na banca.', depois: 'A estrada abriu de novo. Pode olhar, tem coisa boa.', segunda: 'Já chega mercadoria das ruínas. Osso eu não compro.' },
   maga: { nome: 'Maga da tenda', antes: 'Poção não precisa de forja, só de paciência. Qual vai levar?', depois: 'Uma brasa acesa. As outras cinco também sentiram.', segunda: 'Uma brasa puxa a outra. Repare para onde ela esquenta.' },
-  guarda: { nome: 'Guarda', antes: 'Os goblins andam em bando. Voltem antes de escurecer.', depois: 'Esta noite ninguém passou pelo portão. Nem slime.', segunda: 'Veio gente da mina pedir abrigo. Disseram que a pedra fechou a saída.' },
+  guarda: { nome: 'Guarda', antes: 'Os goblins andam em bando. Voltem antes de escurecer.', depois: 'Esta noite ninguém passou pelo portão. Nem slime.', segunda: 'Veio gente da mina pedir abrigo. Disseram que a pedra fechou a saída.', terceira: 'O povo da mina voltou para casa. Deixou uma panela e um primo.' },
   campones: { nome: 'Camponês', antes: 'Levaram o trigo todo. Até o espantalho.', depois: 'O trigo voltou. O espantalho, não.', segunda: 'O espantalho voltou. Não fui eu que busquei.' },
   menina: { nome: 'Menina', antes: 'A Pipoca não bota ovo desde que o fogo apagou.', depois: 'A Pipoca botou um ovo! Está quentinho!', segunda: 'A Pipoca chocou! O pintinho se chama Brasa.' },
   // Nas Ruínas só a segunda brasa muda a fala.
@@ -149,7 +199,7 @@ export const MORADORES = {
   estalajadeiro: { nome: 'Estalajadeiro', antes: 'Quarto no térreo não tem. O térreo anda.', segunda: 'Dormi a noite inteira. Estranhei.' },
   boticaria: { nome: 'Boticária', antes: 'Vendo poção. Explicação eu não tenho.', segunda: 'A flor da fonte abriu. Fora de época, mas abriu.' },
   pedreiro: { nome: 'Pedreiro', antes: 'De dia eu levanto o muro. De noite eles também levantam.', segunda: 'O muro ficou de pé. E só ele.' },
-  ferreira: { nome: 'Ferreira', antes: 'Forja fria, braço parado. Traga fogo.', segunda: 'Aço das ruínas. Derruba e fica derrubado.' },
+  ferreira: { nome: 'Ferreira', antes: 'Forja fria, braço parado. Traga fogo.', segunda: 'Aço das ruínas. Derruba e fica derrubado.', terceira: 'Três forjas acesas. Enfim tenho concorrente para falar mal.' },
   // As quatro cidades abertas para visita depois da segunda brasa (aprovadas em 25/12/2026): `depois` só com a forja de cada uma acesa.
   capataz: { nome: 'Capataz', antes: 'Trinta anos. E volta sem trazer nem cerveja.', depois: 'Golem voltou a puxar carro. E você continua aí.' },
   cervejeira: { nome: 'Cervejeira', antes: 'Cama tem. Cerveja acabou. Não me pergunte qual é pior.', depois: 'Chegou cevada no primeiro carro. O clã até sorriu.' },
@@ -170,7 +220,7 @@ const NOVAS = ['mina', 'montanha', 'arcana', 'vulcao'];
 export function falaDe(quem, brasas) {
   const m = MORADORES[quem], nova = NOVAS.find((c) => Object.hasOwn(CIDADES[c].moradores, quem));
   if (nova) return brasas >= CIDADES[nova].forja.brasa ? m.depois : m.antes; // a de fora só muda com a forja de lá
-  return (brasas >= 2 && m.segunda) || (brasas && m.depois) || m.antes;
+  return (brasas >= 3 && m.terceira) || (brasas >= 2 && m.segunda) || (brasas && m.depois) || m.antes;
 }
 
 // Conversas que revelam a história, aprovadas em 24/12/2026: cada uma se ouve uma vez, a partir da primeira brasa (a Coveira repete).

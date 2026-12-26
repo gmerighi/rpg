@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
@@ -41,7 +41,9 @@ export const FINS = [
   { etapa: ETAPA_FLORESTA, chave: 'fim', marca: 'fimContado', lugar: 'fim' },
   { etapa: ETAPA_RUINAS, chave: 'f2-fim', marca: 'fim2Contado', lugar: ETAPA_RUINAS - 1 },
   { etapa: ETAPA_TEMPLO, chave: 'f3-fim', marca: 'fim3Contado', lugar: ETAPA_TEMPLO - 1 },
-  { etapa: ETAPA_FIM, chave: 'f4-fim', marca: 'fim4Contado', lugar: ETAPA_FIM - 1 },
+  { etapa: ETAPA_MINA, chave: 'f4-fim', marca: 'fim4Contado', lugar: ETAPA_MINA - 1 },
+  { etapa: ETAPA_ORCS, chave: 'f5-fim', marca: 'fim5Contado', lugar: ETAPA_ORCS - 1 },
+  { etapa: ETAPA_FIM, chave: 'f6-fim', marca: 'fim6Contado', lugar: ETAPA_FIM - 1 },
 ];
 const novo = () => ({
   versao: 5, dificuldade: 'padrao', intro: false,
@@ -74,7 +76,7 @@ const novo = () => ({
   abates: {}, // quantos de cada monstro já foram derrotados, { tipo: n }
   baus: [], // baús do mapa já abertos (posição na lista de mapa.json)
   bandos: {}, // os bandos já vencidos em cada cidade tomada, { cidade: [posição em CIDADES.bandos] }
-  itemContado: false, fimContado: false, fim2Contado: false, fim3Contado: false, fim4Contado: false,
+  itemContado: false, fimContado: false, fim2Contado: false, fim3Contado: false, fim4Contado: false, fim5Contado: false, fim6Contado: false,
   mapa: null, // onde o grupo parou no mapa-múndi, [x, y]
   mapaLargo: true, // a posição já é a do mapa de 3712 px; até a 0.7.0 ele tinha 2560 (ALARGOU)
 });
@@ -745,15 +747,24 @@ export function receber(cidade = 'vila') {
 }
 const cidadeDe = (quem) => Object.keys(CIDADES).find((c) => CIDADES[c].moradores[quem]);
 const tomada = (quem) => { const c = cidadeDe(quem); return !!c && bandosEm(c).length > 0; }; // com a cidade tomada, ninguém dela pede nada
+export const entregue = (id) => !!jogo.missoes.pessoas[id]?.feita;
+// A missão que falta entregar para chegar à etapa em que se está (a primeira da fila dela), ou null.
+export function faltaMissao() {
+  let id = ETAPAS[jogo.etapa]?.requer;
+  if (!id || entregue(id)) return null;
+  while (MISSOES[id].requer && !entregue(MISSOES[id].requer)) id = MISSOES[id].requer;
+  return id;
+}
 // O que este morador tem a tratar agora: { id, tipo: 'entrega' | 'passo' | 'pede', falas }, ou null.
 export function missaoCom(quem) {
   const achados = Object.entries(MISSOES).flatMap(([id, m]) => {
     const s = jogo.missoes.pessoas[id];
     if (s?.feita) return [];
-    if (!s) return m.quem === quem && jogo.brasas >= m.brasas && !tomada(quem) ? [{ id, tipo: 'pede', falas: m.pede }] : [];
-    if (m.quem === quem && cumprida(m, s.p)) return [{ id, tipo: 'entrega', falas: m.entrega }];
+    if (!s) return m.quem === quem && jogo.brasas >= m.brasas && jogo.etapa >= (m.etapa ?? 0) && (!m.requer || entregue(m.requer)) && !tomada(quem) ? [{ id, tipo: 'pede', falas: m.pede }] : [];
+    const muda = jogo.brasas >= 3 ? m.tresBrasas : null;
+    if (m.quem === quem && cumprida(m, s.p)) return [{ id, tipo: 'entrega', falas: muda?.entrega ?? m.entrega }];
     const passo = m.passos?.[s.p.passo ?? 0];
-    return passo?.[0] === quem ? [{ id, tipo: 'passo', falas: passo[1] }] : [];
+    return passo?.[0] === quem ? [{ id, tipo: 'passo', falas: muda?.[quem] ?? passo[1] }] : [];
   });
   const achado = ['entrega', 'passo', 'pede'].map((t) => achados.find((a) => a.tipo === t)).find(Boolean);
   return achado ? { ...achado, quem } : null;
