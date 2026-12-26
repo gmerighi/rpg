@@ -1,0 +1,18 @@
+# /etc/systemd/system/forja-vigia.service: avisos por e-mail (vigiar.py). Quem chama é o forja-vigia.timer.
+[Unit]
+Description=A Última Forja: avisos do serviço
+
+[Service]
+Type=oneshot
+EnvironmentFile=/var/www/forja-api/.env
+StateDirectory=forja-vigia
+StateDirectoryMode=0700
+# segundo lugar do estado, em memória, para o disco cheio não virar um e-mail a cada 5 minutos; sem Preserve ele some ao fim de cada execução
+RuntimeDirectory=forja-vigia
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 /root/scripts/vigiar_forja.py
+TimeoutStartSec=4min
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes

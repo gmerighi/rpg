@@ -1,0 +1,10 @@
+# /etc/systemd/system/forja-vigia.timer
+[Unit]
+Description=A Última Forja: avisos a cada 5 minutos
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
