@@ -3,7 +3,7 @@ import { COR, L } from './cores.js';
 import { chapa } from './chapas.js';
 
 const CAMADAS = { misterio: 48, forja: 48, luta: 24 * 240 / 130, chefe: 48 * 240 / 150 }; // duração do laço, em s (compassos inteiros)
-const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir', 'chiado'];
+const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir', 'chiado', 'sino-lanca', 'sino-acerta'];
 const FINAIS = ['vitoria', 'derrota'], VERSOES = 3; // músicas da tela de resultado
 const REGIOES = { floresta: [72, 72, 72], ruinas: [68.57, 54.86, 54.86] }, VOLTAS = 2; // região com música própria: duração do laço de cada uma, em s, e quantas voltas até sortear outra
 const VOLUME = 0.5, FADE = 1400; // ms para uma camada entrar ou sair por completo

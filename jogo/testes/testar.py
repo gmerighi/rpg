@@ -5196,6 +5196,19 @@ def com_ela(etapa=2, nivel_xp=600, **k):
     return salvo(versao=5, etapa=etapa, grupo=k.pop('grupo', COM_ELA), xp=dict.fromkeys(GRUPO + ['priestess'], nivel_xp), **k)
 
 
+def heroi_som(p, pasta):
+    """Os sons do golpe comum: sino na Sacerdotisa, fogo e explosão no Mago e no Necromante."""
+    for grupo, cls, sons in ((com_ela(), 'priestess', ['som-sino-lanca', 'som-sino-acerta']), (com_ele(), 'necromancer', ['som-fogo', 'som-explosao']), (salvo(versao=5, etapa=2), 'mage', ['som-fogo', 'som-explosao'])):
+        t = Tela(p, pasta, grupo)
+        t.ir('Turnos')
+        t.pg.evaluate(TURNOS_0)
+        t.pg.wait_for_timeout(500)
+        ouviu = t.pg.evaluate("""async (c) => { const { golpear } = await import('/js/combate.js'); const sons = [], tocar = S.sound.play.bind(S.sound);
+          S.sound.play = (k, o) => { sons.push(k); return tocar(k, o); }; await golpear(S, h[c], [S.inimigos[0]], () => {}); return sons; }""", cls)
+        assert ouviu == sons, (cls, ouviu)
+        t.fechar()
+
+
 def sacerdotisa_turnos(p, pasta):
     """Em turnos: lista só de apoio, Cura por 3 turnos, Fonte recusada nela mesma, Levantar uma vez, e Manto + Muralha."""
     t = Tela(p, pasta, com_ela())
@@ -7911,7 +7924,7 @@ PARTES = {
     'grupo-sete-luta': grupo_sete_luta, 'grupo-sete-telas': grupo_sete_telas, 'grupo-sete-fichas': grupo_sete_fichas,
     'itens-turnos': itens_turnos, 'itens-chefe': itens_chefe, 'itens-loja': itens_loja, 'itens-fora': itens_fora,
     'acoes': acoes,
-    'sacerdotisa-turnos': sacerdotisa_turnos, 'sacerdotisa-chefe': sacerdotisa_chefe, 'magias-sobra': magias_sobra, 'sacerdotisa-telas': sacerdotisa_telas,
+    'heroi-som': heroi_som, 'sacerdotisa-turnos': sacerdotisa_turnos, 'sacerdotisa-chefe': sacerdotisa_chefe, 'magias-sobra': magias_sobra, 'sacerdotisa-telas': sacerdotisa_telas,
     'xp-salvo': xp_salvo, 'xp-luta': xp_luta, 'xp-telas': xp_telas, 'magias-turnos': magias_turnos, 'magias-chefe': magias_chefe,
     'cargas': cargas, 'cargas-monstro': cargas_monstro, 'cargas-chefe': cargas_chefe, 'curar': curar, 'curar-chefe': curar_chefe,
     'ruinas-cidade': ruinas_cidade, 'ruinas-cidade-2': partial(ruinas_cidade, quem=('coveira', 'boticaria', 'pedreiro')), 'ruinas-cidade-brasa': partial(ruinas_cidade, quem=('ferreira', 'coveira'), brasas=2),
