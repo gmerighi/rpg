@@ -11,6 +11,7 @@ const VISUAL = `
 import { danoEm } from '${new URL('../js/dados.js', import.meta.url).href}';
 const q = globalThis.qualquer;
 export const texto = q, painel = q, fundo = q, botao = q, trocarCena = q, entrar = q, barraVida = q, barraMp = q, efeito = q;
+export const antes = {}; // conta.js se inscreve aqui; sem conta, nada muda
 export const espera = async () => {}, tween = async () => {}, projetil = async () => {};
 export const aDistancia = (c) => c === 'mage' || c === 'rogue';
 const spr = (x, y) => new Proxy({ x, y }, { get: (o, k) => (k in o ? o[k] : q) });
