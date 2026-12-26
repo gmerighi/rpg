@@ -122,7 +122,7 @@ export const NO_QUADRO = 3; // quantas aparecem por vez; aceita, só uma em cada
 // `cidade`: em que lista ela entra; sem isso, na da vila.
 export const LISTA = {
   baldes: { nome: 'Baldes atrás da forja', texto: '4 Slimes Verdes e 3 Azuis', xp: 25, moedas: 20, alvos: { verdes: 4, azuis: 3 }, conta: (v) => ({ verdes: quantos(v, 'green-slime'), azuis: quantos(v, 'blue-slime') }) },
-  chao: { nome: 'Ninguém no chão', texto: '2 lutas contra 3 monstros com os quatro de pé', xp: 30, moedas: 25, alvos: { lutas: 2 }, conta: (v) => ({ lutas: v.inimigos.length === 3 && v.dePe ? 1 : 0 }) },
+  chao: { nome: 'Ninguém no chão', texto: '2 lutas contra 3 monstros sem ninguém cair', xp: 30, moedas: 25, alvos: { lutas: 2 }, conta: (v) => ({ lutas: v.inimigos.length === 3 && v.dePe ? 1 : 0 }) },
   golpe: { nome: 'Olho no golpe', texto: '6 aparos', xp: 30, moedas: 25, alvos: { aparos: 6 }, conta: (v) => ({ aparos: v.feitos.aparos ?? 0 }) },
   frasco: { nome: 'Sem gastar frasco', texto: '2 lutas contra 3 monstros sem poção', xp: 25, moedas: 20, alvos: { lutas: 2 }, conta: (v) => ({ lutas: v.inimigos.length === 3 && !v.feitos.pocoes ? 1 : 0 }) },
   ladroes: { nome: 'Ladrões da colheita', texto: '4 Batedores e 3 Saltadores', etapa: ETAPA_FLORESTA, xp: 45, moedas: 30, alvos: { batedores: 4, saltadores: 3 }, conta: (v) => ({ batedores: quantos(v, 'goblin-scout'), saltadores: quantos(v, 'hopper-goblin') }) },

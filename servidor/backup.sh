@@ -1,8 +1,8 @@
 #!/bin/bash
 # Backup diário da lista de inscritos e das contas do jogo. Na VPS: /root/scripts/backup_forja.sh, chamado por /etc/cron.d/forja-backup.
 # As duas cópias vão também, cifradas, para fora da máquina. A chave que abre nunca vem para cá: aqui só a pública.
-# Só as cópias das contas têm prazo, 30 dias, para quem apagou a conta não continuar nelas (autorizado em 25/12/2026).
-# Nenhuma cópia dos inscritos se apaga, nem aqui nem no destino: podar, só com autorização.
+# As cópias têm prazo de 30 dias, para quem apagou a conta ou cancelou a inscrição não continuar nelas (autorizado em 25/12/2026).
+# As dos inscritos só começam a sair com o arquivo `poda-inscritos-liberada` em DEST, criado depois que o dono vê a lista do que sairia.
 #
 # FORJA_CHAVE: arquivo da chave pública do gpg. FORJA_REMOTO: "nome:pasta" de um remoto do `rclone listremotes`, usada só por estas cópias.
 set -u
@@ -97,15 +97,16 @@ enviar() {  # $1: inscritos ou contas; $2: o que copiar() devolveu. Cifra a cóp
     echo "$HOJE $origem $(md5_de "$TMP/$1/$nome")" > "$marca"
 }
 
-podar() {  # só os nomes exatos das cópias das CONTAS, com mais de 30 dias. As dos inscritos nunca saem
+podar() {  # $1: inscritos ou contas. Só os nomes exatos das cópias desse banco, com mais de 30 dias
+  if [ "$1" = inscritos ] && [ ! -e "$DEST/poda-inscritos-liberada" ]; then return 0; fi
   local corte lista nome
-  find "$DEST" -maxdepth 1 -type f -name 'contas_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].db.gz' -mtime +30 -print -delete
+  find "$DEST" -maxdepth 1 -type f -name "$1_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].db.gz" -mtime +30 -print -delete
   corte=$(date -d '30 days ago' +%F 2>/dev/null || date -v-30d +%F)
   lista=$(rclone lsf --files-only "$REMOTO") || return 1
   while IFS= read -r nome; do
-    [[ $nome =~ ^contas_([0-9]{4}-[0-9]{2}-[0-9]{2})\.db\.gz\.gpg$ ]] || continue
+    [[ $nome =~ ^$1_([0-9]{4}-[0-9]{2}-[0-9]{2})\.db\.gz\.gpg$ ]] || continue
     [[ ${BASH_REMATCH[1]} < $corte ]] || continue
-    # sem a lixeira do Drive: passando por ela, a conta apagada ficaria guardada mais 30 dias
+    # sem a lixeira do Drive: passando por ela, quem saiu ficaria guardado mais 30 dias
     rclone deletefile --drive-use-trash=false "$REMOTO/$nome" || return 1
     diz "apagada no destino: $nome"
   done <<< "$lista"
@@ -118,9 +119,9 @@ for qual in inscritos contas; do
   if [ $como != 1 ] && [ -e "$DEST/${qual}_$HOJE.db.gz" ]; then
     if enviar "$qual" $como; then
       diz "envio $qual: OK"
-      # sem a cópia de hoje das contas boa, enviada e conferida, nenhuma antiga delas sai
-      if [ $qual = contas ] && [ $como = 0 ]; then
-        podar || { diz "poda: FALHOU"; falhou=1; }
+      # sem a cópia de hoje deste banco boa, enviada e conferida, nenhuma antiga dele sai
+      if [ $como = 0 ]; then
+        podar "$qual" || { diz "poda: FALHOU"; falhou=1; }
       fi
     else
       diz "envio $qual: FALHOU"; falhou=1

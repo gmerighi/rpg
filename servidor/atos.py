@@ -35,7 +35,7 @@ FUNDO = 32  # níveis de aninhamento aceitos no salvo
 # venha depois recusa o lote e desfaz o que foi sorteado. O aparelho não refaz o sorteio: recebe o salvo. testar_atos.py prova que a lista está completa.
 SORTEIAM = {'talvezElite', 'vencer', 'abrirBau', 'abrirBanca', 'receber'}
 # Teto de vitórias por conta. ESPERA OK
-RESERVA_VITORIAS, SEGUNDOS_POR_VITORIA = 60, 6  # 600 por hora, com até 60 guardadas
+RESERVA_VITORIAS, SEGUNDOS_POR_VITORIA = 60, 6  # 600 por hora, com até 60 guardadas (aprovado em 25/12/2026)
 POR_MINUTO = {'atos': 240, 'abrir': 60}  # pedidos por conta
 
 # mensagens que o jogador pode ler. ESPERA OK

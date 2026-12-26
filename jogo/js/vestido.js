@@ -1,7 +1,7 @@
 // O herói na luta e no mapa com a roupa da mochila: monta cada pose empilhando as peças equipadas e desenha o resultado
 // nas texturas que o resto do jogo já usa (`<herói>-idle-1`, `-golpe-3`, `retrato-<herói>`...). Peças: ferramentas/recortar_roupas.py.
 import { CLASSES, SEM_PECA } from './dados.js';
-import { ITENS, ROUPAS, cabeEm } from './itens.js';
+import { ITENS, ROUPAS, ARMA_INICIAL, cabeEm } from './itens.js';
 import { jogo, quandoVestir } from './progresso.js';
 import { VERSAO } from './versao.js';
 import { fazerParado, quadrosParado } from './parado.js';
@@ -46,12 +46,16 @@ function emprestarBraco(folha, f, cls) {
 }
 const chaveDe = (cls, lugar, n) => `vestido-${cls}-${lugar}-${n}`;
 const semPeca = (cls, lugar) => !!SEM_PECA[cls]?.includes(lugar);
-const armaNaLuta = (cls) => (cls === 'priestess' ? 1 : 5); // o número da peça de arma que aparece na luta
+// A folha da arma na mão leva o nome do item (`1`, `5`, `10`, `duas`, `varinha-1`...): ferramentas/arma_vestida.py
+const nomeArma = (id, cls) => ITENS[id].img.replace('arma-', '').replace(`${cls}-`, '');
+const pecaDe = (cls, lugar, veste) => (lugar === 'arma' ? chaveDe(cls, 'punho', nomeArma(veste.arma?.id ?? ARMA_INICIAL[cls], cls)) : chaveDe(cls, lugar, ITENS[veste[lugar]?.id]?.n ?? 1));
 
-// Ficam guardadas como arquivo, e não como textura: abertas, as 53 folhas não caberiam na memória do celular.
+// Ficam guardadas como arquivo, e não como textura: abertas, as folhas não caberiam na memória do celular. Assim as das armas vêm todas
+// (cerca de 40 KB cada), e equipar outra funciona sem internet.
 export function carregarVestido(scene) {
   const pedir = (cls, lugar, n) => scene.load.binary(chaveDe(cls, lugar, n), `img/vestido/${cls}-${lugar}-${n}.webp?v=${VERSAO}`);
-  for (const c of CLASSES) for (const l of ORDEM) if (!semPeca(c, l)) pedir(c, l, l === 'arma' ? armaNaLuta(c) : 1);
+  for (const c of CLASSES) for (const l of ORDEM) if (l !== 'arma' && !semPeca(c, l)) pedir(c, l, 1);
+  for (const c of CLASSES) for (const id of Object.keys(ITENS)) if (cabeEm(id, c, 'arma')) pedir(c, 'punho', nomeArma(id, c));
   for (const { de, lugar, n } of ROUPAS) pedir(de, lugar, n);
   const apoios = new Set(CLASSES.flatMap((c) => Object.keys(ITENS).filter((id) => cabeEm(id, c, 'apoio')).map((id) => `${c} ${nomeApoio(id)}`)));
   for (const a of apoios) { const [c, n] = a.split(' '); pedir(c, 'apoio', n); }
@@ -76,7 +80,7 @@ export const vestir = (game, cls) => (fila = fila.then(() => montar(game, cls)).
 
 async function montar({ textures, cache }, cls) {
   const veste = jogo.veste[cls];
-  const pecas = ORDEM.filter((l) => !semPeca(cls, l)).map((l) => chaveDe(cls, l, l === 'arma' ? armaNaLuta(cls) : ITENS[veste[l]?.id]?.n ?? 1));
+  const pecas = ORDEM.filter((l) => !semPeca(cls, l)).map((l) => pecaDe(cls, l, veste));
   // a segunda mão só existe com item nela e arma de uma mão na outra; entra antes da arma
   const apoio = veste.apoio && !ITENS[veste.arma?.id]?.duas ? chaveDe(cls, 'apoio', nomeApoio(veste.apoio.id)) : null;
   if (apoio) pecas.splice(-1, 0, apoio);

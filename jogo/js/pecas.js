@@ -116,9 +116,10 @@ export function carregarRoupas(scene, roupas) {
 const MAOS = { warrior: [[37, 180], [148, 176]], mage: [[42, 178], [146, 174]], rogue: [[36, 176], [147, 175]], dwarf: [[40, 167], [165, 165]], priestess: [[68, 171], [160, 168]] };
 // Como cada tipo é segurado: `lado` é o maior lado da arte, `punho` o ponto dela na mão (0 a 1), `ponta` para onde aponta na mão da
 // arma, em graus (0 = direita, 90 = cima; na outra mão é o espelho), `dx`/`dy` o deslocamento. `frente`: por cima do corpo.
+// `manto`: por cima do corpo também, com a mão pintada de novo por cima do cabo; atrás, o manto do Mago escondia o cajado e a varinha.
 const SEGURA = {
   warrior: { lado: 92, punho: [0.17, 0.83], ponta: -118 }, dwarf: { lado: 82, punho: [0.27, 0.73], ponta: -112 }, adaga: { lado: 58, punho: [0.2, 0.8], ponta: -118 },
-  mage: { lado: 146, punho: [0.4, 0.6], ponta: 93, dx: -7 }, priestess: { lado: 138, punho: [0.4, 0.6], ponta: 93, dx: -7 }, varinha: { lado: 82, punho: [0.22, 0.78], ponta: 128, dx: -5 },
+  mage: { lado: 146, punho: [0.4, 0.6], ponta: 93, dx: -7, manto: true }, priestess: { lado: 138, punho: [0.4, 0.6], ponta: 93, dx: -7 }, varinha: { lado: 82, punho: [0.22, 0.78], ponta: 128, dx: -5, manto: true },
   rogue: { lado: 132, punho: [0.5, 0.5], ponta: 100 },
   escudo: { lado: 100, frente: true, dx: -2, dy: -10 }, orbe: { lado: 46, frente: true, dx: 2, dy: -12 }, livro: { lado: 54, frente: true, dx: 0, dy: 6 },
 };
@@ -129,7 +130,7 @@ function nasMaos(scene, cls, equipado) {
     const it = equipado[lugar], como = it && !it.apagado && SEGURA[it.img.split('-')[1]];
     if (!como || !scene.textures.exists(it.img)) return [];
     const [mx, my] = MAOS[cls][k], espelho = k === 1 && !como.frente;
-    const im = scene.add.image(mx - 95 + (como.dx ?? 0), my - 290 + (como.dy ?? 0), it.img).setData('frente', !!como.frente);
+    const im = scene.add.image(mx - 95 + (como.dx ?? 0), my - 290 + (como.dy ?? 0), it.img).setData('frente', !!como.frente).setData('mao', como.manto && [mx, my]);
     im.setScale(como.lado / Math.max(im.width, im.height));
     if (como.punho) im.setOrigin(espelho ? 1 - como.punho[0] : como.punho[0], como.punho[1]).setFlipX(espelho).setAngle(espelho ? como.ponta - 45 : 45 - como.ponta);
     return [im];
@@ -149,7 +150,14 @@ export function boneco(scene, x, y, { cls, equipado = {}, alt = 285, lugares = O
     .map(([c, n]) => vestida(cls, c, n)).filter((k) => scene.textures.exists(k)).map((k) => scene.add.image(0, 0, k).setOrigin(0.5, 1));
   corpo.add(camadas).setScale(alt / camadas[0].height);
   const maos = nasMaos(scene, cls, equipado); // o cabo passa por trás da mão; escudo, orbe e livro vão na frente
-  maos.forEach((im) => (im.getData('frente') ? corpo.add(im) : corpo.addAt(im, 0)));
+  maos.forEach((im) => {
+    const mao = im.getData('mao');
+    if (!im.getData('frente') && !mao) return corpo.addAt(im, 0);
+    corpo.add(im);
+    if (!mao) return;
+    const tronco = camadas.find((c) => c.texture.key.startsWith(`${cls}-corpo-`));
+    corpo.add(scene.add.image(0, 0, tronco.texture.key).setOrigin(0.5, 1).setCrop(mao[0] - 9, mao[1] - 10, 18, 20));
+  });
   ct.add(rara ? [luz, fumaca(scene, 0, chao - 30, melhor, 210, 1.7), corpo, fumaca(scene, 0, chao + 4, melhor, 170, 0.8)] : [luz, corpo]);
   for (const l of Object.keys(NICHOS)) {
     if (!lugares.includes(l)) continue;

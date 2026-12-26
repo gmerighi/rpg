@@ -152,7 +152,7 @@ def teste_wal():
 
 
 def teste_copia_e_volta():
-    """Cópia com o serviço gravando, poda dos nomes exatos, inscritos que nunca saem, e a volta a partir do destino."""
+    """Cópia com o serviço gravando, poda dos nomes exatos, inscritos que ficam sem a liberação, e a volta a partir do destino."""
     m = Mundo('volta', bancos=False)
     main.BANCO, contas.BANCO = str(m.dados / 'inscritos.db'), str(m.dados / 'contas.db')
     with closing(main.abrir()) as con, con:
@@ -336,6 +336,30 @@ def teste_6_um_banco_nao_segura_o_outro():
         assert (f'contas_{antigo}.db.gz.gpg' in nomes(m.destino)) == (ruim == 'contas'), r.stdout
         assert (f'contas_{antigo}.db.gz' in nomes(m.copias)) == (ruim == 'contas')
         assert f'inscritos_{antigo}.db.gz.gpg' in nomes(m.destino)
+
+
+def teste_9_poda_dos_inscritos():
+    """Só com a liberação do dono, só os nomes exatos com mais de 30 dias, e só com a cópia de hoje dos inscritos boa."""
+    m = Mundo('poda-inscritos')
+    sql(m.dados / 'inscritos.db', "INSERT INTO inscritos VALUES ('a@exemplo.com')")
+    saem = [m.copias / f'inscritos_{antigo}.db.gz', m.destino / f'inscritos_{antigo}.db.gz.gpg']
+    ficam = [m.copias / 'inscritos_manual.db.gz', m.copias / f'inscritos_{antigo}.db', m.copias / f'guardar/inscritos_{antigo}.db.gz',
+             m.destino / f'inscritos_{antigo}.db.gz', m.destino / f'inscritos_{quase}.db.gz.gpg']
+    for p in saem + ficam:
+        m.velho(p)
+    m.velho(m.copias / f'inscritos_{quase}.db.gz', 29)
+    ficam.append(m.copias / f'inscritos_{quase}.db.gz')
+    assert m.copiar().returncode == 0 and all(p.exists() for p in saem + ficam)  # sem a liberação, nada sai
+
+    (m.copias / 'poda-inscritos-liberada').touch()
+    guardada = (m.copias / 'linhas-inscritos').read_text()
+    (m.copias / 'linhas-inscritos').write_text('50\n')  # contagem suspeita segura a poda
+    assert m.copiar().returncode == 1 and all(p.exists() for p in saem + ficam)
+    (m.copias / 'linhas-inscritos').write_text(guardada)
+    r = m.copiar(FORJA_REMOTO='')  # sem envio conferido, também
+    assert r.returncode == 1 and all(p.exists() for p in saem + ficam)
+    r = m.copiar()
+    assert r.returncode == 0 and not any(p.exists() for p in saem) and all(p.exists() for p in ficam), r.stdout + r.stderr
 
 
 def teste_8_contagem_suspeita():
