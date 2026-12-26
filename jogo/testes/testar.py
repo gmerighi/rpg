@@ -7156,7 +7156,7 @@ def chefes_golem_mira(p, pasta):
     assert t.pg.evaluate(f"(() => {{ S.chefe.provocado = {{ por: h.warrior, turnos: 1 }}; const m = {marca}; S.chefe.provocado = null; return m; }})()") == [10, 5]
     d = "(u) => Math.min(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => Math.abs(S.chefe.c + i - u.c) + Math.abs(S.chefe.r + j - u.r)))"
     antes, depois = t.pg.evaluate(f"(async () => {{ {longe}; const d = {d}, a = d(h.dwarf); await vez(); return [a, d(h.dwarf)]; }})()")
-    assert depois == antes - 2, (antes, depois)
+    assert depois == antes - 3, (antes, depois)  # anda 3 casas
     antes, depois, brilho = t.pg.evaluate(f"(async () => {{ {longe}; h.dwarf.vivo = false; const d = {d}, a = d(h.warrior); await vez(); return [a, d(h.warrior), S.brilho.commandBuffer.length]; }})()")
     assert depois < antes and brilho == 0, (antes, depois, brilho)
     assert t.pg.evaluate("(async () => { por(S.chefe, 6, 2); por(h.warrior, 5, 2); por(h.mage, 5, 3); h.warrior.vida = 900; h.mage.vida = 200; return vez(); })()") == ['mage']
