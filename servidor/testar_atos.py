@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro infesta]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -484,7 +484,7 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 53  # semente em que os 2.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 59  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
@@ -645,8 +645,8 @@ def niveis():
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
     # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida ou um herói a mais, as antigas deixam atos de fora
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '53', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '53', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '59', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '59', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -766,7 +766,92 @@ def necro():
     print('Necromante: ok')
 
 
-PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro)}
+def infesta():
+    """A Infestação no servidor: começa e acaba pelas regras do jogo, a luta leva o nível e o visitante; e o elite da Mina paga a pedra de Fogo."""
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    antigas = {k: {'p': {}, 'feita': True} for k in ('horta', 'aco', 'carga', 'ronda', 'pintinho', 'derruba', 'mapa1', 'mapa2')}
+    base = {'versao': 5, 'liberados': turma, 'grupo': turma, 'etapa': 19, 'brasas': 2, 'torre': 'aberta', 'bandos': {'ruinas': [0, 1, 2]}, 'fim4Contado': True,
+            'missoes': {'pessoas': antigas}, 'xp': {c: 9950 for c in turma}}
+    comuns_mina = {'orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem'}
+
+    def entra(nome, **k):
+        j = Jogador(nome)
+        assert j.post('salvo', {'salvo': {**base, **k}}).status_code == 200
+        return j
+
+    def aberta(j, n):
+        herois = j.campo({'tipo': 'solta', 'n': n}, sorteia=True)
+        return herois, j.salvo()['luta']['solta']
+
+    def vence(j, herois):
+        passar(5)
+        return j.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
+
+    entra('Treze', xp={c: 8249 for c in turma}).recusa('regra', ('infestar', {}))  # a média do grupo ainda é 13
+    entra('Passou', etapa=24, brasas=3).recusa('regra', ('infestar', {}))
+    assert entra('Velho', etapa=24, brasas=3).salvo()['infesta'] == 'acabada'
+    assert entra('Mexido', etapa=0, brasas=0, infesta='ligada').salvo()['infesta'] == ''
+
+    a = entra('Neve')
+    assert a.salvo()['infesta'] == ''
+    a.faz(('infestar', {}))
+    assert a.salvo()['infesta'] == 'ligada'
+    a.recusa('regra', ('infestar', {}))  # a outra aba não começa de novo
+
+    for n, mais, casa in ((15, 5, comuns_mina), (20, 10, {'skeleton-warrior', 'temple-guard'})):  # na Mina, +5; na Montanha, +10
+        herois, solta = aberta(a, n)
+        i, era = solta['visita']['i'], solta['visita']['era']
+        assert solta['mais'] == mais and i > 0 and era in casa and solta['grupo'][i] not in casa, solta
+        a.recusa('em_luta', ('infestar', {}))
+        a.faz(('retomarLuta', {}))
+        assert aberta(a, n)[1] == solta  # recomeçar não troca o visitante nem o nível
+        a.faz(('apagarLuta', {}))
+
+    # o elite da Mina e a pedra de Fogo: com 5 vitórias na região ele é certo; a semente fixa repete o sorteio
+    for k in range(60):
+        e = entra(f'Fogo{k}', elites={'3': 5}, infesta='ligada')
+        sql('UPDATE contas SET semente = ? WHERE id = ?', f'{k:064d}', e.id)
+        herois, solta = aberta(e, 15)
+        elites = [t for t in solta['grupo'] if t in ('golem-incandescente', 'golem-cinzas')]
+        assert len(elites) == 1 and solta['grupo'].index(elites[0]) != solta['visita']['i'], solta
+        ganho = vence(e, herois)
+        if ganho.get('runa'):
+            break
+    assert ganho['runa'] == 'fogo' and e.salvo()['runas']['fogo'] == 1 and e.salvo()['elites']['3'] == 0, (ganho, e.salvo()['elites'])
+
+    g = entra('Ferro', infesta='ligada')  # o chefe da Mina: +1 guardado na luta, e a XP junto (700 x 3,34/3,16)
+    herois = g.campo(HIST)
+    assert g.salvo()['luta']['mais'] == 1
+    g.faz(('retomarLuta', {}))
+    g.campo(HIST)
+    assert g.salvo()['luta']['mais'] == 1
+    assert vence(g, herois)['xp'] == 740 and g.salvo()['infesta'] == 'ligada'  # caiu o primeiro: continua
+
+    d = entra('Duro', infesta='ligada', dificuldade='dificil')  # no Difícil o chefe não sobe, nem a XP
+    herois = d.campo(HIST)
+    assert 'mais' not in d.salvo()['luta']
+    d.faz(('mudarDificuldade', {'dificuldade': 'padrao'}))  # a luta guardada acompanha a troca
+    assert d.salvo()['luta']['mais'] == 1
+    d.faz(('mudarDificuldade', {'dificuldade': 'dificil'}))
+    assert 'mais' not in d.salvo()['luta']
+    assert vence(d, herois)['xp'] == 700 and d.salvo()['infesta'] == 'ligada'
+
+    x = entra('Fim', etapa=23, infesta='ligada', fim5Contado=True)
+    vence(x, x.campo(HIST))
+    assert (x.salvo()['etapa'], x.salvo()['infesta']) == (24, 'vencida'), x.salvo()['infesta']
+    x.recusa('regra', ('infestar', {}))
+    herois, solta = aberta(x, 15)
+    assert 'mais' not in solta and 'visita' not in solta, solta
+
+    sem = entra('Semela', etapa=23, fim5Contado=True)  # nunca teve: ao passar, fica 'acabada'
+    herois = sem.campo(HIST)
+    assert 'mais' not in sem.salvo()['luta']
+    vence(sem, herois)
+    assert sem.salvo()['infesta'] == 'acabada'
+    print('Infestação: ok')
+
+
+PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

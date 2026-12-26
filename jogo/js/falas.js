@@ -231,6 +231,17 @@ export function falaDe(quem, brasas) {
   return (brasas >= 3 && m.terceira) || (brasas >= 2 && m.segunda) || (brasas && m.depois) || m.antes;
 }
 
+// O Guarda na Infestação (aprovadas em 26/12/2026): enquanto dura, só a primeira; para quem a teve, a segunda vem antes da fala de sempre.
+export const GUARDA_INFESTACAO = {
+  ligada: 'O vento da serra desceu. Bicho que eu nunca vi quer entrar pelo portão.',
+  vencida: 'O vento parou de descer. Os bichos voltaram a ter medo de mim. Alguns.',
+};
+export function conversaDe(quem, brasas, infesta) {
+  if (quem === 'guarda' && infesta === 'ligada') return [[quem, GUARDA_INFESTACAO.ligada]];
+  const sempre = [quem, falaDe(quem, brasas)];
+  return quem === 'guarda' && infesta === 'vencida' && brasas >= 3 ? [[quem, GUARDA_INFESTACAO.vencida], sempre] : [sempre];
+}
+
 // Conversas que revelam a história, aprovadas em 24/12/2026: cada uma se ouve uma vez, a partir da primeira brasa (a Coveira repete).
 export const REVELAM = {
   taverneira: [

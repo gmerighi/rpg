@@ -81,7 +81,7 @@ else if (modo === 'medir') {
     else if (tipo === 'bando') {
       const b = um(P.bandosEm('ruinas'));
       ref = { tipo, cidade: 'ruinas', n: b.i, onde: [n(0, 900), n(0, 900)] };
-      cfg = { ...D.lutaSolta(b.grupo, 'ruinas'), bando: { cidade: 'ruinas', n: b.i } };
+      cfg = { ...P.lutaDaqui(b.grupo, 'ruinas'), bando: { cidade: 'ruinas', n: b.i } };
       foto = { n: b.i, cidade: 'ruinas', onde: ref.onde };
     } else if (tipo === 'solta') {
       const num = um([0, 1, 2, 3, 4, 5, 6, ...(J().etapa >= 4 ? [7, 8, 9, 10] : []), ...(aberta('ruinas') ? [11, 12, 13, 14] : []), ...(tudoAberto() ? [15, 18, 20, 25] : [])]);
@@ -92,30 +92,33 @@ else if (modo === 'medir') {
         20: 'skeleton-warrior temple-guard', 25: 'temple-guard skeleton-warrior temple-guard' };
       ref = { tipo, n: num };
       // a região do grupo no mapa, como o servidor: onde o lugar tem nível, os monstros e a XP sobem
-      base = D.lutaSolta(grupos[num].split(' '), regiaoEm(mapa.slimes[num].em));
+      base = P.lutaDaqui(grupos[num].split(' '), regiaoEm(mapa.slimes[num].em));
       foto = { n: num };
     } else {
       const monstros = [um(['green-slime', 'blue-slime']), um(['green-slime', 'blue-slime'])];
       ref = { tipo, regiao: 'vila', monstros };
-      base = { ...D.lutaSolta(monstros, 'vila'), emboscada: true };
+      base = { ...P.lutaDaqui(monstros, 'vila'), emboscada: true };
       foto = { emboscada: true };
     }
     const sorteia = tipo === 'solta' || tipo === 'emboscada';
-    const regiao = sorteia ? E.regiaoDe(base.inimigos) : -1, chave = JSON.stringify(ref);
-    const sortear = () => {
+    const regiao = sorteia ? E.regiaoDe(base.inimigos) : -1;
+    const sortear = () => { // como sortearDe e lutaDoSorteio de regras.mjs
       let g = sorteios[regiao];
       if (!g) {
-        const acaso = P.sorteio.elite, vistos = [];
-        P.sorteio.elite = () => vistos[vistos.push(acaso()) - 1];
+        const { elite, mistura } = P.sorteio, vistos = [], misturas = [];
+        P.sorteio.elite = () => vistos[vistos.push(elite()) - 1];
+        P.sorteio.mistura = () => misturas[misturas.push(mistura()) - 1];
         const luta = P.talvezElite(base);
-        P.sorteio.elite = acaso;
-        g = sorteios[regiao] = { chave, luta, surge: !!luta.elite, qual: vistos[1] ?? 0 };
-      } else if (g.chave !== chave) Object.assign(g, { chave, luta: g.surge ? E.lutaComElite(base, () => g.qual) : base });
-      cfg = g.luta;
+        Object.assign(P.sorteio, { elite, mistura });
+        g = sorteios[regiao] = { surge: !!luta.elite, qual: vistos[1] ?? 0, mistura: misturas };
+      }
+      let k = 0;
+      cfg = P.misturar(g.surge ? E.lutaComElite(base, () => g.qual) : base, () => (g.mistura[k++] ??= P.sorteio.mistura()));
     };
     const abrir = () => {
       if (sorteia) sempre('talvezElite', { luta: ref }, sortear);
-      sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }) }, tipo === 'torre'));
+      sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }),
+        ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre'));
     };
     abrir();
     const monstros = (cfg.inimigos ?? [cfg.tex]).map((t) => D.INIMIGOS[t]);
@@ -130,7 +133,8 @@ else if (modo === 'medir') {
     if (rnd() < 0.05) { // jogo fechado no meio: volta à foto e recomeça a mesma luta
       sempre('retomarLuta', {}, () => P.retomarLuta());
       if (sorteia) ops.push({ ato: 'talvezElite', dados: { luta: ref } });
-      sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }) }, tipo === 'torre'));
+      sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }),
+        ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre'));
     }
     const campo = P.emCampo({ historia: !foto, chefe: tipo === 'chefe' || tipo === 'torre' });
     const apoios = campo.flatMap((c) => D.apoiosDe(c, P.nivelDoHeroi(c))).filter((a) => D.DURAM.includes(a.id));
@@ -184,6 +188,7 @@ else if (modo === 'medir') {
       if (!fazer('receber', { cidade }, () => P.receber(cidade)) && rnd() < 0.05) fazer('desistir', { cidade }, () => P.desistir(cidade)); },
     () => { for (const [cidade, c] of Object.entries(C.CIDADES)) {
       if (!aberta(cidade)) continue;
+      if (cidade === 'montanha') fazer('infestar', {}, () => P.infestar());
       for (const quem of [...Object.keys(c.moradores), ...(c.chega ? [c.chega.quem] : [])]) {
         const m = P.missaoCom(quem);
         if (m) sempre('tratar', { quem, id: m.id, tipo: m.tipo }, () => P.tratar(m));

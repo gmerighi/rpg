@@ -57,7 +57,7 @@ export function trocarPorElite(inimigos, acaso = sorte) {
 // A luta (da história ou solta) com o elite: a XP dele entra em dobro, ou seja, soma mais uma vez a do monstro.
 export function lutaComElite(luta, acaso = sorte) {
   const { inimigos, elite: id } = trocarPorElite(luta.inimigos, acaso);
-  return id ? { ...luta, inimigos, elite: id, xp: luta.xp + xpDoMonstro(ELITES[id].base, luta.regiao) } : luta;
+  return id ? { ...luta, inimigos, elite: id, xp: luta.xp + xpDoMonstro(ELITES[id].base, luta.regiao, luta.mais) } : luta;
 }
 export const quedaDaPedra = (tex, acaso = sorte) => (Object.hasOwn(ELITES, tex) && acaso() < QUEDA_PEDRA ? ELITES[tex].pedra : null);
 

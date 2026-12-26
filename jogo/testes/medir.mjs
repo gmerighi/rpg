@@ -3,6 +3,8 @@
 // GRUPO=warrior,mage muda quem está em campo (sem isto, os primeiros da lista de classes).
 // ELITE=1 troca um monstro de cada luta por turnos pelo elite dele; ELITE=0 mede sem, com os mesmos casos (inclui as "Solta").
 // RUNAS=gelo,gelo,gelo põe essas pedras na arma de todos.
+// INFESTA=n mede só a Infestação (casos "Inf") com n níveis a mais em tudo, a Mina incluída; 0 é sem ela.
+// POCOES=pocao-vida:10,brasa-vida:2 dá essas poções a cada luta contra chefe; o atento as usa. MODOS=atento,distraído escolhe os jogadores.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 
@@ -59,12 +61,14 @@ registerHooks({ resolve(alvo, ctx, prox) {
 const { Turnos } = await import('../js/cenas/turnos.js');
 const { Tatico } = await import('../js/cenas/tatico.js');
 const { jogo } = await import('../js/progresso.js');
-const { CLASSES, NO_CAMPO, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, INIMIGOS, LUTAS, lutaSolta, ataquesDe, daTempo, ETAPAS } = await import('../js/dados.js');
+const { INFESTACAO, CLASSES, NO_CAMPO, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, INIMIGOS, LUTAS, lutaSolta, ataquesDe, daTempo, ETAPAS } = await import('../js/dados.js');
 const { ITENS, LUGARES_EM_USO } = await import('../js/itens.js');
 const { CIDADES } = await import('../js/cidades.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });
 const elites = process.env.ELITE === '1' ? await import('../js/elites.js') : null;
-const { sorteio } = await import('../js/progresso.js');
+const { sorteio, lutaDaqui } = await import('../js/progresso.js');
+const INFESTA = process.env.INFESTA === undefined ? null : +process.env.INFESTA;
+if (INFESTA !== null) Object.assign(INFESTACAO, { resto: INFESTA, mina: INFESTA, chefe: { facil: INFESTA, padrao: INFESTA, dificil: INFESTA } });
 sorteio.elite = () => 1; // o elite entra só por ELITE=1
 const { runicoPronto } = await import('../js/runas.js');
 
@@ -74,7 +78,8 @@ const INICIAL = { warrior: { arma: comum('espada-gasta') }, mage: { arma: comum(
 // quem vai a campo: os quatro de hoje, ou GRUPO=warrior,rogue,dwarf,priestess
 const EM_CAMPO = process.env.GRUPO?.split(',') ?? CLASSES.slice(0, 4);
 const montar = (etapa, xp, espada, roupas) => {
-  Object.assign(jogo, { liberados: [...CLASSES], grupo: [...EM_CAMPO], efeitos: {}, etapa, xp: Object.fromEntries(CLASSES.map((c) => [c, xp])), abates: {}, vida: {}, mp: {}, moedas: 100 }); // cada luta medida começa cheia, com o que roubar
+  Object.assign(jogo, { liberados: [...CLASSES], grupo: [...EM_CAMPO], efeitos: {}, etapa, xp: Object.fromEntries(CLASSES.map((c) => [c, xp])), abates: {}, vida: {}, mp: {}, moedas: 100, infesta: INFESTA ? 'ligada' : '' }); // cada luta medida começa cheia, com o que roubar
+  delete jogo.luta; // a anterior não passa o nível nem o grupo para esta
   for (const c of CLASSES) jogo.veste[c] = roupas?.[c] ?? { ...INICIAL[c] };
   if (espada && !roupas) jogo.veste.warrior.arma = comum('espada-aco');
   if (process.env.RUNAS) for (const c of CLASSES) jogo.veste[c] = { ...jogo.veste[c], arma: { ...jogo.veste[c].arma, runas: process.env.RUNAS.split(',') } };
@@ -156,9 +161,22 @@ async function turnos(atento, apoio, solta = null) {
   while (!s.fim) await respiro();
   return [s, vezes / s.herois.length];
 }
+// As poções na luta contra chefe, na ordem: ergue quem caiu, cura o grupo, cura o ferido ao alcance e repõe o MP. Devolve [poção, quem recebe].
+const BOLSA = Object.fromEntries((process.env.POCOES ?? '').split(',').filter(Boolean).map((p) => p.split(':')).map(([id, n]) => [id, +n]));
+function frasco(s, h) {
+  const tem = (id) => jogo.pocoes[id] > 0 && s.amigosPara(id), menor = (l, f) => [...l].sort((a, b) => f(a) - f(b))[0];
+  const parte = (o) => o.vida / o.max, mp = (o) => o.mp / o.mpMax;
+  if (tem('brasa-vida')?.length) return ['brasa-vida', s.amigosPara('brasa-vida')[0]];
+  if (tem('elixir-grupo')?.length && s.vivos(true).filter((o) => parte(o) < 0.6).length > 2) return ['elixir-grupo', h];
+  const ferido = menor((tem('pocao-vida') || []).filter((o) => parte(o) < 0.5), parte);
+  if (ferido) return ['pocao-vida', ferido];
+  const seco = menor((tem('pocao-mana') || []).filter((o) => mp(o) < 0.25), mp);
+  return seco ? ['pocao-mana', seco] : null;
+}
 // `apoio`: o Guerreiro protege quando não tem em quem bater, e provoca quando um amigo está fraco e ele aguenta.
 async function tatico(atento, apoio = atento, chefe) {
   const s = new Tatico();
+  Object.assign(jogo.pocoes, Object.fromEntries(Object.keys(jogo.pocoes).map((k) => [k, BOLSA[k] ?? 0])));
   s.create({ chefe });
   const d = (n, e) => { let m = 99; for (let i = 0; i < e.tam; i++) for (let j = 0; j < e.tam; j++) m = Math.min(m, Math.abs(n.c - e.c - i) + Math.abs(n.r - e.r - j)); return m; };
   while (!s.fim) {
@@ -166,6 +184,8 @@ async function tatico(atento, apoio = atento, chefe) {
     if (s.ocupado || s.fim) continue;
     const h = s.sel;
     if (h?.runico && runicoPronto(h.carga) && !s.mira) { s.mirarRunico(); if (s.mira?.runico) s.runico(h, s.alvos[0]); continue; }
+    const bebe = h && atento && !s.mira && !(s.naMarca(h.c, h.r) && !s.moveu) && frasco(s, h); // antes, sai da marca
+    if (bebe) { await s.beberPocao(...bebe); continue; }
     const cura = h && apoio && (favor(s, h) ?? curar(s, h));
     if (cura) { s.mirarApoio(cura[0]); if (s.mira?.um) s.tocarMira(cura[1].c, cura[1].r); else if (s.mira) s.confirmar(); continue; } // a Bênção pede a confirmação
     if (h && apoio && h.cls === 'mage' && !s.naMarca(h.c, h.r)) {
@@ -244,14 +264,20 @@ const niveis = [['Montanha', 'montanha', [16, 18]], ['Arcana', 'arcana', [21, 23
   [`Regiao ${onde} nv${nv}`, (a, b) => turnos(a, b, lutaSolta(['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], id)), 16, NV(nv), false, RARO]));
 // A Mina na história: fase 5 (golens) do nível 11 ao 13 e fase 6 (orcs) do 13 ao 15, com o que se junta farmando
 const fases = [['Fase5', 16, [11, 12, 13]], ['Fase6', 20, [13, 14, 15]]].flatMap(([onde, de, herois]) => [0, 1, 2].flatMap((i) => herois.map((nv) => [`${onde} ${i + 1} no nível ${nv}`, turnos, de + i, NV(nv), false, RARO])));
-for (const [nome, f, ...estado] of [...mina, ...emboscadas, ...soltas, ...soltasMina, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
+// Infestação: os dois chefes da Mina, três grupos soltos dela e uma luta típica de cada outra região, com heróis 14 e 16.
+const TIPICAS = [['vila', ['green-slime', 'blue-slime', 'green-slime']], ['floresta', ['goblin-scout', 'hopper-goblin', 'goblin-scout']],
+  ...['ruinas', 'montanha', 'arcana', 'vulcao'].map((r) => [r, ['skeleton-warrior', 'temple-guard', 'skeleton-warrior']]),
+  ['mina golens', ['stone-golem', 'moss-golem', 'stone-golem']], ['mina orcs 2', ['orc-warrior', 'orc-berserker']], ['mina orcs 3', ['orc-warrior', 'orc-berserker', 'orc-warrior']]];
+const infesta = INFESTA === null ? [] : (process.env.NIVEIS?.split(',').map(Number) ?? [14, 16]).flatMap((nv) => [['Golem', 19], ['Xama', 23]].map(([quem, etapa]) => [`Inf ${quem} nv${nv}`, tatico, etapa, NV(nv), false, RARO])
+  .concat(TIPICAS.map(([onde, g]) => [`Inf ${onde} nv${nv}`, (a, b) => turnos(a, b, lutaDaqui(g, onde.split(' ')[0])), 16, NV(nv), false, RARO])));
+for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...soltas, ...soltasMina, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
   ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5], ['Nível 10 Mago raro', tatico, 7, 3400, false, RARO], ['Nível 10 Slime raro', tatico, 3, 3400, false, RARO],
   ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases].filter(([n]) => !SO || n.startsWith(SO))) {
-  for (const [modo, atento, apoio] of [['atento', true, true], ['sem apoio', true, false], ['distraído', false, false]]) {
+  for (const [modo, atento, apoio] of [['atento', true, true], ['sem apoio', true, false], ['distraído', false, false]].filter(([m]) => !process.env.MODOS || process.env.MODOS.split(',').includes(m))) {
     let v = 0, vida = 0, pe = 0, rod = 0;
     for (let i = 0; i < N; i++) {
       montar(...estado);

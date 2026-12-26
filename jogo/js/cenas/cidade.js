@@ -1,8 +1,8 @@
 // As cidades: andar entre os moradores, conversar, pegar missão e entrar nas lojas. Chão e posições em CIDADES (cidades.js).
 import { INIMIGOS, lutaSolta } from '../dados.js';
 import { CIDADES, LOJAS, lojaAberta } from '../cidades.js';
-import { jogo, aOuvir, ouvir, missaoCom, tratar, emCurso, bandosEm, repeteDe } from '../progresso.js';
-import { REVELAM, falaDe, revelaDe } from '../falas.js';
+import { jogo, aOuvir, ouvir, missaoCom, tratar, emCurso, bandosEm, repeteDe, infestar, lutaDaqui } from '../progresso.js';
+import { REVELAM, conversaDe, revelaDe } from '../falas.js';
 import { L, A, COR } from '../cores.js';
 import { botao, conversar, trocarCena, entrar, texto, espera } from '../interface.js';
 import { contador, ponto, acompanhar } from '../pecas.js';
@@ -20,8 +20,8 @@ const MEMBROS = [[0, 0], [-34, -16], [32, -12]]; // onde fica cada um em volta d
 const fugidos = new Map(); // `cidade:n` -> quando se fugiu do bando
 
 // A luta contra o bando `n` da cidade, com o grupo em `onde` (o título a remonta para retomar).
-export const lutaDoBando = (cidade, n, onde) => ({
-  solta: { ...lutaSolta(CIDADES[cidade].bandos[n].grupo), bando: { cidade, n } }, n, cidade, onde,
+export const lutaDoBando = (cidade, n, onde, guardada) => ({
+  solta: { ...(guardada ? lutaSolta(guardada.grupo, cidade, guardada) : lutaDaqui(CIDADES[cidade].bandos[n].grupo, cidade)), bando: { cidade, n } }, n, cidade, onde,
   aoFugir: () => fugidos.set(`${cidade}:${n}`, Date.now()),
 });
 
@@ -34,6 +34,7 @@ export class Cidade extends Phaser.Scene {
     entrar(this);
     explorar();
     this.qual = cidade;
+    if (cidade === 'montanha') infestar(); // só começa com o nível e os chefes da Mina de pé (progresso.js)
     const cfg = this.cfg = CIDADES[cidade], acesa = jogo.brasas >= cfg.forja.brasa;
     clima(this, acesa ? 'forja' : cidade === 'vila' ? 'misterio' : cidade);
     this.alvo = null; this.falando = false; this.segurando = false; this.rumo = [];
@@ -202,7 +203,7 @@ export class Cidade extends Phaser.Scene {
     const loja = !fechada && lojaAberta(quem, jogo.brasas), revela = revelaDe(quem, jogo.brasas, jogo.ouvidas), nova = aOuvir(revela), missao = nova ? null : missaoCom(quem);
     if (loja && !nova && !missao) { trocarCena(this, 'Loja', { quem }); return; }
     this.falando = true;
-    await conversar(this, nova ? REVELAM[revela] : missao?.falas ?? [[quem, p.u ? repeteDe(quem) : falaDe(quem, jogo.brasas)]]);
+    await conversar(this, nova ? REVELAM[revela] : missao?.falas ?? (p.u ? [[quem, repeteDe(quem)]] : conversaDe(quem, jogo.brasas, jogo.infesta)));
     if (nova) ouvir(revela);
     const premio = missao && tratar(missao);
     this.sinalizar();

@@ -295,14 +295,25 @@ export const ETAPAS = [
 export const ETAPA_FLORESTA = 4; // a primeira da floresta: antes dela, a fase 1 acabou
 export const ETAPA_RUINAS = 8, ETAPA_TEMPLO = 12; // a primeira das Ruínas (fase 3) e a do templo enterrado (fase 4)
 export const ETAPA_MINA = 16, ETAPA_ORCS = 20; // a primeira contra os golens (fase 5) e contra os orcs (fase 6)
+export const ETAPA_POS_MINA = ETAPAS.findIndex((e) => e.chefe === CHEFES['orc-shaman']) + 1; // com o segundo chefe da Mina caído
 export const ETAPA_FIM = ETAPAS.length;
 
-// Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro; `aparar`: até quantos ms antes do golpe o toque vale. XP, moedas e itens não mudam.
+// Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro; `aparar`: até quantos ms antes do golpe o toque vale. XP, moedas e itens não mudam (só o chefe da Mina na Infestação, que no Difícil não sobe de nível, paga a XP sem o aumento).
 export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1, aparar: 240 }, padrao: { nome: 'Padrão', vida: 1.3, atk: 1.3, aparar: 180 }, dificil: { nome: 'Difícil', vida: 1.5, atk: 1.5, aparar: 130 } };
 
 // Luta contra os slimes soltos no mapa: XP de cada um; o que cai está em DROP (itens.js).
 // `regiao`: id da região em mapa.json, onde a luta acontece; só fica na luta quando o lugar tem nível.
-export const lutaSolta = (inimigos, regiao) => ({ inimigos, xp: inimigos.reduce((a, t) => a + xpDoMonstro(t, regiao), 0), solta: true, ...(nivelDoLugar(regiao) && { regiao }) });
+// `mais`: níveis da Infestação; `visita`: { i, era }, o monstro de outra região e o que ele tomou o lugar, de quem herda o nível.
+export function lutaSolta(inimigos, regiao, { mais, visita } = {}) {
+  const luta = { inimigos, solta: true, ...(nivelDoLugar(regiao) && { regiao }), ...(mais && { mais }), ...(visita && { visita }) };
+  return { ...luta, xp: inimigos.reduce((a, _, i) => a + xpNaLuta(luta, i), 0) };
+}
+
+// Infestação (aprovada em 26/12/2026): começa ao entrar na cidade da Montanha com a média do grupo em `nivel` ou mais, e acaba quando o
+// segundo chefe da Mina cai. Enquanto dura, as lutas soltas sobem `resto` níveis; as da Mina, `mina`; os `chefes` dela e quem eles chamam, `chefe`,
+// que depende da dificuldade: no Difícil eles já são duros sem nível a mais.
+export const INFESTACAO = { nivel: 14, resto: 10, mina: 5, chefe: { facil: 1, padrao: 1, dificil: 0 }, chefes: ['iron-golem', 'orc-shaman'] };
+export const maisDaInfestacao = (regiao) => (regiao === 'mina' ? INFESTACAO.mina : INFESTACAO.resto);
 
 // Cada nível a mais soma isto à vida e ao ataque: dos heróis (`atributos`) e dos monstros.
 export const POR_NIVEL = 0.18;
@@ -316,10 +327,20 @@ export function fatorDoNivel(tex, regiao, mais = 0) {
   return nivel ? forcaDoNivel(Math.max(nivel, nivelDoLugar(regiao)) + mais) / forcaDoNivel(nivel) : 1;
 }
 // A XP cresce junto, arredondada por monstro; o elite vale a do monstro base, as vezes que ele já valia.
-export function xpDoMonstro(tex, regiao) {
+const xpCom = (tex, fator) => {
   const m = INIMIGOS[tex], base = INIMIGOS[m.base ?? tex];
-  return Math.round(base.xp * fatorDoNivel(tex, regiao)) * (m.xp / base.xp);
+  return Math.round(base.xp * fator) * (m.xp / base.xp);
+};
+export const xpDoMonstro = (tex, regiao, mais = 0) => xpCom(tex, fatorDoNivel(tex, regiao, mais));
+// O nível do monstro `i` de uma luta: o do lugar (ou o dele, se maior), mais o da Infestação.
+export const nivelNaLuta = ({ inimigos, regiao, mais = 0, visita }, i) => Math.max(INIMIGOS[visita?.i === i ? visita.era : inimigos[i]].nivel ?? 0, nivelDoLugar(regiao)) + mais;
+export function fatorNaLuta(luta, i) {
+  const { nivel } = INIMIGOS[luta.inimigos[i]];
+  return nivel ? forcaDoNivel(nivelNaLuta(luta, i)) / forcaDoNivel(nivel) : 1;
 }
+const xpNaLuta = (luta, i) => xpCom(luta.inimigos[i], fatorNaLuta(luta, i));
+// O chefe não tem `nivel`: os níveis a mais contam a partir de `nivelBase`.
+export const fatorDoChefe = (tex, mais) => forcaDoNivel(CHEFES[tex].nivelBase + mais) / forcaDoNivel(CHEFES[tex].nivelBase);
 
 // Emboscada no mapa: depois de `folga` ms andando sem luta, a chance é constante, com `media` ms até pegar. De `min` a `max` monstros (o último só
 // com a média de níveis de quem está em campo a partir de `cheio`),

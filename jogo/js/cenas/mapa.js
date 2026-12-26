@@ -2,7 +2,7 @@
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_FIM, TORRE_NOSSA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, entregue, faltaMissao } from '../progresso.js';
+import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, entregue, faltaMissao, lutaDaqui } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { MISSOES, cumprida } from '../missoes.js';
 import { pedir } from '../conta.js';
@@ -26,9 +26,11 @@ const vencidos = new Map(); // índice do grupo -> quando foi vencido (só nesta
 const FOLGA = 5000; // ms em que o grupo de que se fugiu não pega de novo
 const fugidos = new Map(); // índice do grupo -> quando se fugiu dele
 // Os dados de uma luta solta: `n` é o índice do grupo em mapa.json (o título os remonta para retomar a luta).
-export const lutaDoMapa = (n, grupo, regiao) => ({ solta: lutaSolta(grupo, regiao), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
+// `guardada`: a da foto, ao retomar, que volta com o nível e o visitante com que começou.
+const daqui = (grupo, regiao, guardada) => (guardada ? lutaSolta(grupo, regiao, guardada) : lutaDaqui(grupo, regiao));
+export const lutaDoMapa = (n, grupo, regiao, guardada) => ({ solta: daqui(grupo, regiao, guardada), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
 // A emboscada não é grupo do mapa: sem `n`, não conta como bando para as missões.
-export const lutaDaEmboscada = (grupo, regiao) => ({ solta: { ...lutaSolta(grupo, regiao), emboscada: true, doMapa: regiao } }); // `doMapa`: a região, para o servidor
+export const lutaDaEmboscada = (grupo, regiao, guardada) => ({ solta: { ...daqui(grupo, regiao, guardada), emboscada: true, doMapa: regiao } }); // `doMapa`: a região, para o servidor
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
 export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
@@ -113,6 +115,8 @@ export class Mapa extends Phaser.Scene {
     fixos.forEach(fixar);
     acompanhar(this, emCurso());
 
+    this.neve = null; // a cena é reaproveitada
+    if (jogo.infesta === 'ligada') this.nevar();
     this.segurando = false;
     this.input.on('pointerdown', () => { if (this.camada) return; this.segurando = true; this.rumo = null; });
     this.input.on('pointerup', () => { this.segurando = false; });
@@ -158,6 +162,17 @@ export class Mapa extends Phaser.Scene {
     const voltar = botao(this, L / 2 + 160, 485, 300, 76, 'Voltar', () => this.fecharBau(), { tam: 34, prof: 8003 });
     const fundo = this.add.rectangle(0, 0, L, A, COR.noite, 0.82).setOrigin(0).setInteractive().setDepth(8000); // segura o toque
     this.camada = [fundo, painel(this, L / 2, 360, 760, 420).setDepth(8001), im.setDepth(8002), ...valores.map((o) => o.setDepth(8002)), agir, voltar].map(fixar);
+  }
+  // Neve leve enquanto a Infestação dura: um emissor preso na tela, com um floco desenhado aqui. Com "reduzir movimento", nada.
+  nevar() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!this.textures.exists('floco')) {
+      const t = this.textures.createCanvas('floco', 8, 8), c = t.getContext();
+      c.fillStyle = '#eef4ff'; c.beginPath(); c.arc(4, 4, 3.5, 0, Math.PI * 2); c.fill();
+      t.refresh();
+    }
+    this.neve = this.add.particles(0, 0, 'floco', { x: { min: 0, max: L + 240 }, y: -10, lifespan: 9000, advance: 9000, frequency: 160,
+      speedX: { min: -40, max: -10 }, speedY: { min: 75, max: 130 }, scale: { min: 0.4, max: 1 }, alpha: { min: 0.45, max: 0.85 } }).setScrollFactor(0).setDepth(5990);
   }
   marcasDaMina() {
     const g = this.add.graphics().setDepth(0), TINTA = 0x261c18;
