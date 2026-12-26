@@ -103,12 +103,12 @@ export function numero(scene, x, y, valor, heroi, critico, cor) {
 export async function ferir(scene, u, dano, critico = false) {
   if (!u.vivo) return;
   // `esquiva`: o golpe anunciado do chefe que a Fumaça fez errar (tatico.js); o herói se desvia e nada entra
-  if (scene.esquiva && u.heroi) { await tween(scene, { targets: u.spr, x: u.spr.x - 46, duration: 130, yoyo: true, hold: 90, ease: 'Quad.easeOut' }); return; }
+  if (scene.esquiva && u.heroi) { tocar(scene, 'erra'); await tween(scene, { targets: u.spr, x: u.spr.x - 46, duration: 130, yoyo: true, hold: 90, ease: 'Quad.easeOut' }); return; }
   dano = danoEm(u, dano * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0))); // `barreira`: a do Esqueleto Mago, enquanto houver esqueleto dele em pé
   u.vida = Math.max(0, u.vida - dano);
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, dano, u.heroi, critico);
   const corpo = !u.heroi && !!INIMIGOS[u.tex].corpo;
-  if (!u.estrutura) tocar(scene, u.heroi || corpo ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
+  if (!u.estrutura) tocar(scene, critico && !u.heroi ? 'critico' : u.heroi && u.defendendo ? 'defesa' : u.heroi || corpo ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
   u.spr.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff);
   scene.time.delayedCall(100, () => { u.spr.clearTint(); u.spr.setTintMode(Phaser.TintModes.MULTIPLY); if (u.heroi && (!u.vivo || u.agiu)) u.spr.setTint(u.vivo ? 0x8a8a9a : 0x666666); });
   if (u.estrutura) { // torre e barricada (torre.js) trocam o próprio desenho: não têm pose de dano nem respiração
@@ -158,27 +158,28 @@ export async function projetil(scene, nome, x0, y0, x1, y1, k = 1) {
 }
 
 // Bote de adaga do Ladino: a pose agachada, com as duas lâminas, avança e corta duas vezes; o dano entra no segundo corte.
-export async function adagar(scene, u, alvo, aoAcertar, avanco) {
+export async function adagar(scene, u, alvo, aoAcertar, avanco, som = null) {
   const { spr } = u, x0 = spr.x, y0 = spr.y, lado = spr.flipX ? -1 : 1;
   const x = alvo.spr.x, y = alvo.spr.y - alvo.alt / 2;
   spr.stop().setTexture('rogue-defend-1').setScale(u.esc);
   await tween(scene, { targets: spr, x: x0 - lado * 14, angle: -9 * lado, duration: 150, ease: 'Quad.easeOut' });
   await tween(scene, { targets: spr, x: x0 + avanco.dx, y: y0 + avanco.dy, angle: 13 * lado, duration: 90, ease: 'Quad.easeIn' });
-  tocar(scene, 'adaga');
+  if (som) som(); else tocar(scene, 'adaga');
   efeito(scene, 'warrior', x, y, 0.6);
   await espera(scene, 110);
   spr.setTexture('rogue-defend-2');
   await tween(scene, { targets: spr, angle: -7 * lado, duration: 70 });
-  tocar(scene, 'adaga');
+  if (!som) tocar(scene, 'adaga');
   efeito(scene, 'warrior', x + 12 * lado, y - 10, 0.75);
   await aoAcertar(alvo);
   await tween(scene, { targets: spr, x: x0, y: y0, angle: 0, duration: 130 });
   if (u.vivo) spr.play('rogue-idle');
 }
 
-const ACERTO = { mage: 'explosao', dwarf: 'martelo', priestess: 'sino-acerta', necromancer: 'explosao' }; // som de quando o golpe chega
+const ACERTO = { mage: 'explosao', rogue: 'flecha-acerta', dwarf: 'martelo', priestess: 'sino-acerta', necromancer: 'explosao' }; // som de quando o golpe chega
 // Golpe do herói nos quadros 1 a 6. Mago e Ladino atiram de onde estão; `avanco` faz o corpo a corpo dar o bote.
-export async function golpear(scene, u, alvos, aoAcertar, avanco = null) {
+// `som`: o da magia, no lugar dos dois do ataque comum (lançar e acertar).
+export async function golpear(scene, u, alvos, aoAcertar, avanco = null, som = null) {
   const { spr, cls } = u;
   const { esc } = u;
   const x0 = spr.x, y0 = spr.y, lado = spr.flipX ? -1 : 1;
@@ -191,12 +192,13 @@ export async function golpear(scene, u, alvos, aoAcertar, avanco = null) {
   if (avanco) await tween(scene, { targets: spr, x: x0 + avanco.dx, y: y0 + avanco.dy, duration: 90, ease: 'Quad.easeIn' });
   else await espera(scene, 90);
   q(5);
-  if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', priestess: 'sino-lanca', necromancer: 'fogo' }[cls]);
+  if (som) som();
+  else if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', priestess: 'sino-lanca', necromancer: 'lanterna' }[cls]);
   const golpes = alvos.map(async (a) => {
     const x = a.spr.x, y = a.spr.y - a.alt / 2;
     if (PROJETIL_DE[cls]) await projetil(scene, PROJETIL_DE[cls], spr.x + lado * SAIDA[cls].x * esc, spr.y - SAIDA[cls].y * esc, x, y, u.alt / 122);
     efeito(scene, cls, x, EFEITO_DE[cls].chao ? a.spr.y : y);
-    if (ACERTO[cls]) tocar(scene, ACERTO[cls]);
+    if (ACERTO[cls] && !som) tocar(scene, ACERTO[cls]);
     await aoAcertar(a);
   });
   await espera(scene, 130);

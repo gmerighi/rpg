@@ -5,7 +5,7 @@ import { POCAO } from './itens.js';
 import { jogo, gastarPocao, rende, degrauDe } from './progresso.js';
 import { casaItem, caber } from './pecas.js';
 import { espera, tween } from './interface.js';
-import { tocar } from './som.js';
+import { tocar, tocarMagia } from './som.js';
 import { ferir, golpear, adagar, efeito, numero, aDistancia, dispensar } from './combate.js';
 import { COLS, LINHAS, C, OX, OY, casas, dist } from './grade.js';
 import { textura } from './icones.js';
@@ -99,7 +99,7 @@ export function reanimar(h, volta) {
 // `u` lança em `alvos`. O primeiro pingo sai na hora; lançar de novo renova, sem somar. Muralha e Provocar ficam com cada cena.
 export async function lancar(scene, u, a, alvos) {
   u.spr.play(`${u.cls}-defend`);
-  tocar(scene, SOM_DA_MAGIA[a.id] ?? 'item', 0.7);
+  tocarMagia(scene, a.id);
   await tween(scene, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.12, duration: 160, yoyo: true });
   for (const o of alvos) {
     if (a.vezes) { // Último favor: fica no herói até o último golpe; `novo`: a vez em que foi chamado não conta
@@ -153,15 +153,19 @@ export function depoisDoGolpe(scene, u, m, e) {
 }
 // Luz: a mais em monstro de osso.
 export const noOsso = (m, e) => (m.osso && INIMIGOS[e.tex]?.osso ? m.osso : 1);
-// O som de cada magia, sempre um que já existe; as que não estão aqui ficam com o do golpe do herói ou, no apoio, o de item.
-export const SOM_DA_MAGIA = { 'quebra-guarda': 'marreta', meteoro: 'marreta', veneno: 'cuspe', abalo: 'marreta', terremoto: 'marreta',
-  casca: 'marreta', reforjar: 'martelo', marcar: 'flecha', fumaca: 'chiado' };
 
 // ---- a aura no chão do herói: uma só, a da última magia lançada que ainda vale ----
 const DE_AURA = { bencao: 'bencao', cura: 'cura', fonte: 'fonte', furia: 'furia', manto: 'manto', muralha: 'muralha', provocar: 'provocar', purificar: 'purificar',
   casca: 'muralha', reforjar: 'furia' };
 export const AURAS = [...new Set(Object.values(DE_AURA))].map((a) => `aura-${a}`);
 const FRACA = 0.55;
+// Auras em quadros: acendem, ficam em ciclo e apagam sozinhas; a transparência já vem na folha.
+export const ANIMADAS = { 'aura-furia': { largura: 196, altura: 220, entra: [0, 3], fica: [4, 15], sai: [16, 19] } };
+export function criarAuras(scene) {
+  for (const [k, a] of Object.entries(ANIMADAS)) for (const fase of ['entra', 'fica', 'sai']) {
+    scene.anims.create({ key: `${k}-${fase}`, frames: scene.anims.generateFrameNumbers(k, { start: a[fase][0], end: a[fase][1] }), duration: (a[fase][1] - a[fase][0] + 1) * 70, repeat: fase === 'fica' ? -1 : 0 });
+  }
+}
 export function marcarAura(u, id) {
   if (!Object.hasOwn(DE_AURA, id)) return;
   u.auras = [...(u.auras ?? []).filter((x) => x !== id), id];
@@ -181,16 +185,22 @@ export function pintarAura(scene, u) {
     const { im } = u.aura;
     u.aura = null;
     scene.tweens.killTweensOf(im);
-    scene.tweens.add({ targets: im, alpha: 0, duration: 250, onComplete: () => im.destroy() });
+    if (ANIMADAS[im.texture.key]) im.play(`${im.texture.key}-sai`).once('animationcomplete', () => im.destroy());
+    else scene.tweens.add({ targets: im, alpha: 0, duration: 250, onComplete: () => im.destroy() });
   }
   if (!id) return;
   if (!u.aura) {
-    const im = scene.add.image(u.spr.x, u.spr.y, `aura-${DE_AURA[id]}`).setOrigin(0.5, 0.83).setDepth(0.5), k = (u.alt * 1.45) / im.height;
+    const chave = `aura-${DE_AURA[id]}`, viva = !!ANIMADAS[chave], fica = viva ? 1 : FRACA;
+    const im = scene.add[viva ? 'sprite' : 'image'](u.spr.x, u.spr.y, chave).setOrigin(0.5, 0.83).setDepth(0.5), k = (u.alt * 1.45) / im.height;
     u.aura = { id, im };
     if (u.estouro === id) {
       im.setScale(k * 0.6).setAlpha(1);
-      scene.tweens.add({ targets: im, scale: k * 1.18, duration: 240, ease: 'Back.easeOut', onComplete: () => scene.tweens.add({ targets: im, scale: k, alpha: FRACA, duration: 320 }) });
-    } else im.setScale(k).setAlpha(FRACA);
+      scene.tweens.add({ targets: im, scale: k * 1.18, duration: 240, ease: 'Back.easeOut', onComplete: () => scene.tweens.add({ targets: im, scale: k, alpha: fica, duration: 320 }) });
+      if (viva) im.play(`${chave}-entra`).chain(`${chave}-fica`);
+    } else {
+      im.setScale(k).setAlpha(fica);
+      if (viva) im.play(`${chave}-fica`);
+    }
   }
   u.estouro = null;
   u.aura.im.setPosition(u.spr.x, u.spr.y);
@@ -365,7 +375,7 @@ export const habilidades = {
     u.mp -= a.custo;
     if (a.id === 'muralha' || a.id === 'provocar') {
       u.spr.play(`${u.cls}-defend`);
-      tocar(this, a.id === 'muralha' ? 'martelo' : 'espada', 0.7);
+      tocarMagia(this, a.id);
       await tween(this, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.12, duration: 160, yoyo: true });
       for (const o of alvos) {
         if (a.id === 'muralha') { o.armadura = { corte: a.corte, turnos: a.turnos }; marcarAura(o, a.id); }
@@ -418,7 +428,7 @@ export const habilidades = {
   },
 
   async usarHab(alvos, centro = null, hab = this.mira?.hab ?? magiaDeDano(this.sel)) {
-    const u = this.sel, { tipo } = HEROIS[u.cls], som = () => SOM_DA_MAGIA[hab.id] && tocar(this, SOM_DA_MAGIA[hab.id], 0.8);
+    const u = this.sel, { tipo } = HEROIS[u.cls], som = () => tocarMagia(this, hab.id);
     this.ocupado = true; this.mira = null; this.alcance = new Map(); this.alvos = [];
     u.mp -= hab.custo;
     if (centro) {
@@ -427,9 +437,8 @@ export const habilidades = {
       await golpear(this, u, [{ spr: p, alt: 0 }], async () => {
         efeito(this, u.cls, p.x, p.y, 1.9);
         this.cameras.main.shake(180, 0.006);
-        som();
         await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult) * (a.heroi ? 1 : rende(a.tex, tipo)))));
-      });
+      }, null, som);
     } else {
       for (let i = 0; i < hab.golpes; i++) {
         const outros = hab.outro && i ? this.noAlcance(u).filter((e) => e !== alvos[0]) : [];
@@ -440,11 +449,11 @@ export const habilidades = {
         const bater = (o, k = 1) => ferir(this, o, rolar(atkDe(u, hab), hab.mult) * k * noOsso(hab, o) * rende(o.tex, tipo), !!hab.certo);
         const perto = hab.respinga ? this.vivos(false).filter((o) => o !== a && casas(o).some(([x, y]) => Math.abs(x - u.c) <= 1 && Math.abs(y - u.r) <= 1)) : [];
         const antes = a.vida;
-        const acertar = (o) => { som(); return Promise.all([bater(o), ...perto.map((v) => bater(v, hab.respinga))]); };
+        const acertar = (o) => Promise.all([bater(o), ...perto.map((v) => bater(v, hab.respinga))]);
         const avanco = { dx: dx * 0.35, dy: dy * 0.35 };
         this.adaga = !!hab.perto; // golpe de perto: não derruba o arqueiro da torre
-        if (hab.perto) await adagar(this, u, a, acertar, avanco);
-        else await golpear(this, u, [a], acertar, aDistancia(u.cls) ? null : avanco);
+        if (hab.perto) await adagar(this, u, a, acertar, avanco, som);
+        else await golpear(this, u, [a], acertar, aDistancia(u.cls) ? null : avanco, i ? () => {} : som); // o som da magia já traz todos os golpes
         if (hab.dreno) drenar(this, u, antes - a.vida, hab.dreno);
         depoisDoGolpe(this, u, hab, a);
       }

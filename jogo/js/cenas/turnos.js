@@ -6,8 +6,8 @@ import { L, A, COR } from '../cores.js';
 import { vencerNaConta } from '../conta.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, numero, aDistancia, auraDeItem, posar, pararRespiro, sumir, dispensar } from '../combate.js';
-import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar, drenar, esqueleto, favorPronto, golpeDoFavor, herdar, pintarAura, marcarAura, doVeneno, passarMal, depoisDoGolpe, noOsso, SOM_DA_MAGIA } from '../habilidades.js';
-import { clima, tocar, botaoSom, musicaFinal } from '../som.js';
+import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar, drenar, esqueleto, favorPronto, golpeDoFavor, herdar, pintarAura, marcarAura, doVeneno, passarMal, depoisDoGolpe, noOsso } from '../habilidades.js';
+import { clima, tocar, tocarMagia, botaoSom, musicaFinal } from '../som.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { decidir, completar, tomaVez, prepara } from '../monstros.js';
 import { carregar, recarregar, desenharCargas } from '../cargas.js';
@@ -360,7 +360,7 @@ export class Turnos extends Phaser.Scene {
     u.mp -= a.custo;
     if (a.id === 'muralha' || a.id === 'provocar') {
       u.spr.play(`${u.cls}-defend`);
-      tocar(this, a.id === 'muralha' ? 'martelo' : 'espada', 0.7);
+      tocarMagia(this, a.id);
       await tween(this, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.12, duration: 160, yoyo: true });
       if (a.id === 'muralha') for (const h of this.vivos(true)) { h.armadura = { corte: a.corte, turnos: a.turnos, por: u }; marcarAura(h, a.id); }
       else for (const e of this.vivos(false)) {
@@ -398,7 +398,6 @@ export class Turnos extends Phaser.Scene {
     const acertar = async (a) => {
       const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe), fixo = a === alvos[0], perto = golpe.respinga ? outros() : [];
       if (golpe.derruba) a.escudo = false; // o escudo cai antes: o dano entra inteiro
-      if (SOM_DA_MAGIA[golpe.id]) tocar(this, SOM_DA_MAGIA[golpe.id], 0.8);
       const r = comRunas && fixo && u.runas?.length ? aplicarRunas(this, u, a, dano, outros(), { bater: (o, d, t) => this.golpearMonstro(o, d, t), atrasar: (o) => this.atrasar(o) }) : null;
       await Promise.all([...(r?.feitos ?? []), this.golpearMonstro(a, (dano + (r?.bonus ?? 0)) * noOsso(golpe, a) * rende(a.tex, tipo, fixo ? parte : null) * (fixo ? peso : 1), tipo, fixo ? parte : null, critico || !!golpe.certo),
         ...perto.map((e) => this.golpearMonstro(e, dano * golpe.respinga * rende(e.tex, tipo), tipo))]);
@@ -406,10 +405,11 @@ export class Turnos extends Phaser.Scene {
     const peso = parte ? PARTES[parte].mult * (alvos[0].fechadas.has(parte) ? FECHADA : 1) : 1;
     if (corpo) await this.caminhar(u, alvos[0].casa.x - 115, alvos[0].casa.y + 1);
     for (let i = 0; i < golpe.golpes; i++) {
+      const som = golpe.id ? () => { if (!i) tocarMagia(this, golpe.id); } : null; // o som da magia já traz todos os golpes
       const sorteado = golpe.outro && i ? Phaser.Utils.Array.GetRandom(outros()) : null, quem = sorteado ? [sorteado] : alvos.filter((a) => a.vivo);
       if (!quem.length) break;
-      if (u.cls === 'rogue' && golpe.perto) await adagar(this, u, alvos[0], acertar, avanco);
-      else await golpear(this, u, quem, acertar, corpo ? avanco : null);
+      if (u.cls === 'rogue' && golpe.perto) await adagar(this, u, alvos[0], acertar, avanco, som);
+      else await golpear(this, u, quem, acertar, corpo ? avanco : null, som);
     }
     if (corpo) { u.spr.setFlipX(true); await this.caminhar(u, u.casa.x, u.casa.y); u.spr.setFlipX(false); }
   }

@@ -64,6 +64,7 @@ function murchar(scene, u) {
 }
 // Quem escapa dá um passo para trás e volta.
 export async function desviar(scene, h) {
+  tocar(scene, 'erra');
   await tween(scene, { targets: h.spr, x: h.spr.x - 46, duration: 130, yoyo: true, hold: 90, ease: 'Quad.easeOut' });
 }
 

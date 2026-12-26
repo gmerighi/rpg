@@ -8883,7 +8883,43 @@ def livro_m_aura(p, pasta):
     t.fechar()
 
 
-PARTES.update({f.__name__.replace('_', '-'): f for f in (livro_m_menu, livro_m_quebra, livro_m_redemoinho, livro_m_terremoto, livro_m_fogo, livro_m_chuva, livro_m_veneno,
+def livro_m_sons(p, pasta):
+    """Cada magia toca o som dela uma vez, sem o do ataque comum; defesa, crítico, erro, lanterna e acerto da flecha têm o seu. A Fúria acende, arde em ciclo e apaga."""
+    t = luta_livro(p, pasta, {'warrior': {'golpe-forte': 0}, 'rogue': {'flecha-dupla': 0, 'sombras': 0}, 'mage': {'furia': 0}})
+    falta = t.pg.evaluate("""async () => { const { MAGIAS } = await import('/js/magias.js'), { tocarMagia } = await import('/js/som.js');
+      window.toques = []; const antes = S.sound.play; S.sound.play = (k, o) => { toques.push([k, o?.rate ?? 1]); return true; };
+      const falta = []; for (const id of Object.keys(MAGIAS)) { toques.length = 0; await new Promise((ok) => setTimeout(ok, 70)); tocarMagia(S, id); if (toques.length !== 1 || !S.cache.audio.exists(toques[0][0])) falta.push(id); }
+      for (const n of ['lanterna', 'flecha-acerta', 'defesa', 'critico', 'erra', 'melhorar', 'livro', 'comprar', 'equipar']) if (!S.cache.audio.exists('som-' + n)) falta.push(n);
+      return falta; }""")
+    assert falta == [], falta
+    ouvir = lambda f: t.pg.evaluate("async () => { await new Promise((ok) => setTimeout(ok, 90)); toques.length = 0; await " + f + "; return toques.map((x) => x[0].slice(4)); }")
+    r = ouvir("bater('warrior', 'golpe-forte')")
+    assert r.count('m-golpe-forte') == 1 and 'espada' not in r, r
+    r = ouvir("bater('rogue', 'flecha-dupla')")
+    assert r.count('m-flecha-dupla') == 1 and not {'flecha', 'flecha-acerta'} & set(r), r
+    r = ouvir("bater('rogue', 'sombras')")
+    assert r.count('m-sombras') == 1 and 'critico' in r and 'adaga' not in r, r  # acerto sempre crítico
+    r = ouvir("S.agir(vez('rogue'), [S.inimigos[0]], D.ataquesDe('rogue').find((a) => !a.perto), 'nucleo')")
+    assert 'flecha' in r and 'flecha-acerta' in r, r
+    golpe = "(async (d, erro) => { const { ferir } = await import('/js/combate.js'), { desviar } = await import('/js/golpes.js'); h.warrior.defendendo = d; await (erro ? desviar(S, h.warrior) : ferir(S, h.warrior, 5)); h.warrior.defendendo = false; })"
+    assert ouvir(golpe + '(true)') == ['defesa']
+    assert ouvir(golpe + '(false)') == ['tapa']
+    assert ouvir(golpe + '(false, true)') == ['erra']
+    t.pg.evaluate("acelerar(1); toques.length = 0; window.fases = []; { const criar = S.add.sprite; S.add.sprite = function (...a) { const im = criar.apply(this, a); im.on('animationstart', (an) => fases.push(an.key)); return im; }; } vez('mage'); S.apoiar(M('mage', 'furia')); 0")
+    fase = "h.warrior.aura?.im.anims?.currentAnim?.key ?? null"
+    t.pg.wait_for_function(f"() => ({fase}) === 'aura-furia-fica'", timeout=9000)
+    assert t.pg.evaluate("[fases[0], toques.map((x) => x[0])]") == ['aura-furia-entra', ['som-m-furia']]
+    t.pg.wait_for_timeout(500)
+    r = t.pg.evaluate("(() => { const im = h.warrior.aura.im; return [im.alpha, im.depth < h.warrior.spr.depth, Math.round(im.displayHeight / h.warrior.alt * 100)]; })()")
+    assert r == [1, True, 145], r
+    t.foto('livro-m-furia-turnos')
+    t.pg.evaluate("window.im = h.warrior.aura.im; delete h.warrior.efeitos.furia; S.update(S.time.now)")
+    assert t.pg.evaluate("[h.warrior.aura, im.anims.currentAnim.key]") == [None, 'aura-furia-sai']
+    t.pg.wait_for_function('() => !im.active', timeout=9000)  # apaga e sai da cena
+    t.fechar()
+
+
+PARTES.update({f.__name__.replace('_', '-'): f for f in (livro_m_sons, livro_m_menu, livro_m_quebra, livro_m_redemoinho, livro_m_terremoto, livro_m_fogo, livro_m_chuva, livro_m_veneno,
                livro_m_veneno_fim, livro_m_sombras, livro_m_marcar, livro_m_fumaca, livro_m_fumaca_tatico, livro_m_abalo, livro_m_luz, livro_m_casca, livro_m_reforjar, livro_m_forca, livro_m_aura)})
 
 

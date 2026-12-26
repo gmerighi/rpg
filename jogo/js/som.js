@@ -3,7 +3,11 @@ import { COR, L } from './cores.js';
 import { chapa } from './chapas.js';
 
 const CAMADAS = { misterio: 48, forja: 48, luta: 24 * 240 / 130, chefe: 48 * 240 / 150 }; // duração do laço, em s (compassos inteiros)
-const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir', 'chiado', 'sino-lanca', 'sino-acerta'];
+const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir', 'chiado', 'sino-lanca', 'sino-acerta', 'lanterna', 'flecha-acerta', 'defesa', 'critico', 'erra', 'melhorar', 'livro', 'comprar', 'equipar'];
+// Uma por magia (`som-m-<id>`); as que não têm arquivo próprio usam o de outra, em outro tom.
+const DAS_MAGIAS = ['golpe-forte', 'muralha', 'provocar', 'quebra-guarda', 'redemoinho', 'chama', 'lanca', 'manto', 'furia', 'meteoro', 'fumaca', 'flecha-dupla', 'veneno', 'sombras', 'marcar', 'chuva',
+  'martelada', 'casca', 'abalo', 'reforjar', 'terremoto', 'cura', 'levantar', 'luz', 'dreno'];
+const EMPRESTADO = { fonte: ['cura', 0.9], bencao: ['cura', 1.12], purificar: ['cura', 1.25], favor: ['dreno', 0.82] };
 const FINAIS = ['vitoria', 'derrota'], VERSOES = 3; // músicas da tela de resultado
 const REGIOES = { floresta: [72, 72, 72], ruinas: [68.57, 54.86, 54.86] }, VOLTAS = 2; // região com música própria: duração do laço de cada uma, em s, e quantas voltas até sortear outra
 const VOLUME = 0.5, FADE = 1400; // ms para uma camada entrar ou sair por completo
@@ -32,7 +36,7 @@ export function alternarSom(scene) {
 }
 
 export function carregarSons(scene) {
-  for (const n of [...Object.keys(CAMADAS), ...EFEITOS]) scene.load.audio(`som-${n}`, `som/${n}.mp3`);
+  for (const n of [...Object.keys(CAMADAS), ...EFEITOS, ...DAS_MAGIAS.map((m) => `m-${m}`)]) scene.load.audio(`som-${n}`, `som/${n}.mp3`);
   // estas ficam guardadas comprimidas e só abrem na hora de tocar: as seis abertas ocupariam uns 60 MB
   for (const n of FINAIS) for (let i = 1; i <= VERSOES; i++) scene.load.binary(`final-${n}-${i}`, `som/${n}-${i}.mp3`);
   for (const n of Object.keys(REGIOES)) for (let i = 1; i <= VERSOES; i++) scene.load.binary(`regiao-${n}-${i}`, `som/${n}-${i}.mp3`);
@@ -134,11 +138,16 @@ function pararFinal(scene) {
 export const finalTocando = () => (final?.som?.isPlaying ? final.nome : null);
 
 const ultimo = {};
-export function tocar(scene, nome, volume = 0.6) {
+export function tocar(scene, nome, volume = 0.6, tom = 1) {
   const agora = performance.now();
   if (agora - (ultimo[nome] ?? -1e9) < 60) return; // golpe em grupo acerta todos juntos: um som só
   ultimo[nome] = agora;
-  scene.sound.play(`som-${nome}`, { volume: volume * volumes.efeitos / NIVEIS, detune: ['nivel', 'item', 'derrota'].includes(nome) ? 0 : Math.random() * 240 - 120 });
+  scene.sound.play(`som-${nome}`, { volume: volume * volumes.efeitos / NIVEIS, rate: tom, detune: ['nivel', 'item', 'derrota'].includes(nome) ? 0 : Math.random() * 240 - 120 });
+}
+
+export function tocarMagia(scene, id) {
+  const [nome, tom] = EMPRESTADO[id] ?? [id, 1];
+  tocar(scene, `m-${nome}`, 0.7, tom);
 }
 
 export function desenharFalante(g, calado) {
