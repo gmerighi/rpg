@@ -3895,7 +3895,7 @@ def ouvir_tudo(t, foto=None, quais=range(1, 9)):
         assert len(falas) < 8, ('a conversa não andou', falas[-1])
         t.pg.wait_for_timeout(80)
         nome, frase, retrato, quem, pe = t.pg.evaluate("""(() => { const d = cena('Dialogo'); d.completar(); const l = d.linhas[d.i];
-          return [d.nome.text, d.corpo.text, d.retrato.texture.key, l[0], d.corpo.getBounds().bottom]; })()""")
+          return [d.nome.text, d.corpo.text, [d.retrato, d.semRosto].filter((o) => o.visible).map((o) => o.texture.key).join(), l[0], d.corpo.getBounds().bottom]; })()""")
         assert retrato == f'retrato-{quem}' and pe <= 700, (retrato, quem, pe, frase)
         falas.append((nome, frase))
         if foto and len(falas) in quais:
@@ -7102,6 +7102,52 @@ def fases_chefe(p, pasta, fase):
     t.fechar()
 
 
+def fases_historia(p, pasta, fase, cai):
+    """O chefe aberto pela história, no celular: a pé até ele, a conversa, a luta, e a vitória, que leva à etapa seguinte; com `cai`, a derrota e o "Tentar de novo"."""
+    etapa, chefe, brasas = (19, 'iron-golem', 2) if fase == 5 else (23, 'orc-shaman', 3)
+    t = Tela(p, pasta, salvo_fases(etapa, missoes={'pessoas': {**SEM_MISSOES['pessoas'], **RUINAS_FEITAS['pessoas'], **FEITAS_MINA}}), **CELULAR)
+    t.ir('Vila')
+    t.pg.wait_for_timeout(600)
+    n, x, y = t.pg.evaluate("[cena('Vila').n, ...cena('Vila').lugar.saida]")
+    assert n == etapa
+    t.pg.evaluate("acelerar(3)")
+    toque(t, x, y - 55)
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+    t.pg.evaluate("acelerar(1)")
+    assert [f for _, f in ouvir_tudo(t)] == t.pg.evaluate(CONVERSA_DE, f'f{fase}-chefe')
+    t.cena('Tatico')
+    t.pg.evaluate("window.S = cena('Tatico'); 0")
+    if fase == 5:
+        assert [f for _, f in ouvir_tudo(t)] == t.pg.evaluate(CONVERSA_DE, 'f5-brasas')
+    for vez in (1, 2) if cai else (2,):  # na primeira o grupo cai
+        if fase == 5:
+            t.pg.wait_for_function("() => S.escolha", timeout=9000)
+            assert not t.pg.evaluate("jogo.scene.isActive('Dialogo')")
+            t.pg.wait_for_timeout(300)
+            toque(t, 640 - 336, 348)
+            toque(t, 640, 532, 300)
+        t.pg.wait_for_function("() => !S.ocupado && !S.fim", timeout=9000)
+        assert t.pg.evaluate("[S.chefe.tex, S.etapa, S.vivos(true).length, S.portador?.cls ?? null]") == [chefe, etapa, 4, GRUPO[0] if fase == 5 else None]
+        t.foto(f'f-historia-{fase}-{vez}')
+        if vez == 1:
+            t.pg.evaluate("S.vivos(true).forEach((u) => { u.vivo = false; u.vida = 0; }); S.acabou(); 0")
+            t.pg.wait_for_function("() => S.children.list.some((o) => o.list?.[1]?.text === 'Tentar de novo')", timeout=9000)
+            assert t.dados()['etapa'] == etapa and t.dados()['brasas'] == 2, t.dados()
+            t.pg.wait_for_timeout(500)
+            toque(t, 640 - 180, 430)
+            t.pg.wait_for_function("() => !S.fim && S.chefe?.vivo && S.vivos(true).length === 4", timeout=9000)
+    if cai:
+        t.fechar()
+        return
+    t.pg.evaluate("S.chefe.vida = 0; S.chefe.vivo = false; S.acabou(); 0")
+    t.cena('Resultado', 12000)
+    d = t.dados()
+    assert (d['etapa'], d['brasas']) == (etapa + 1, brasas), d
+    t.pg.wait_for_timeout(1500)
+    t.foto(f'f-historia-{fase}-3')
+    t.fechar()
+
+
 def fases_forja(p, pasta, brasas):
     """Com a 3ª brasa a forja da Mina acende, o Fundidor atende e a Vila e as Ruínas passam à fala nova; a chamada das forjas muda."""
     etapa = 24 if brasas == 3 else 23
@@ -7656,7 +7702,7 @@ def silhueta(p, pasta, tam='1280'):
 
 PARTES = {
     'fases-salvo': fases_salvo, **{f'fases-luta-{e}': partial(fases_luta, etapa=e) for e in (16, 17, 18, 20, 21, 22)},
-    **{f'fases-chefe-{f}': partial(fases_chefe, fase=f) for f in (5, 6)}, **{f'fases-forja-{b}': partial(fases_forja, brasas=b) for b in (2, 3)}, 'fases-mapa1': fases_mapa1, 'fases-mapa2': fases_mapa2, 'fases-seta': fases_seta,
+    **{f'fases-chefe-{f}': partial(fases_chefe, fase=f) for f in (5, 6)}, **{f'fases-historia-{f}{n}': partial(fases_historia, fase=f, cai=c) for f in (5, 6) for n, c in (('', False), ('-derrota', True))}, **{f'fases-forja-{b}': partial(fases_forja, brasas=b) for b in (2, 3)}, 'fases-mapa1': fases_mapa1, 'fases-mapa2': fases_mapa2, 'fases-seta': fases_seta,
     'chefes-retrato': chefes_retrato, 'chefes-brasas-novo': chefes_brasas_novo,
     'chefes-brasas': chefes_brasas, 'chefes-brasas-um': chefes_brasas_um, 'chefes-golem': chefes_golem, 'chefes-golem-mira': chefes_golem_mira, 'chefes-xama': chefes_xama,
     'chefes-aro': partial(chefes_aro, chefe='goblin-mage'), 'chefes-aro-xama': partial(chefes_aro, chefe='orc-shaman'),
