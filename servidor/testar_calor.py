@@ -44,7 +44,7 @@ def sessao(p, host, fazer, **contexto):
 def rolar_e_clicar(pg, url):
     pg.goto(url)
     pg.wait_for_timeout(2300)
-    pg.evaluate("scrollTo(0, document.querySelector('#fases').offsetTop + document.querySelector('#fases').offsetHeight * .55)")
+    pg.evaluate("scrollTo(0, document.querySelector('#fases').offsetTop + document.querySelector('#fases').offsetHeight * .55 - innerHeight / 2)")
     pg.wait_for_timeout(2300)
     # o link não navega, para a página continuar aberta
     pg.evaluate("document.querySelector('footer a').addEventListener('click', (e) => e.preventDefault())")
