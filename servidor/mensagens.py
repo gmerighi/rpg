@@ -41,3 +41,29 @@ def boas_vindas(site, codigo):
     return montar('Boas-vindas ao mundo da Forja', 'Boas-vindas ao mundo da Forja',
                   ['O Ceifador partiu a última chama do mundo, e as forjas se apagaram, cidade por cidade.', 'Só quatro ainda têm fogo. E vão atrás de cada brasa.', 'A partir de agora, você recebe aqui as novidades do jogo.'],
                   'Jogar', f'{site}/jogar/', imagem=f'{site}/img/email-forja.jpg', rodape=('Cancelar inscrição', f'{site}/novidades.html#cancelar={codigo}'))
+
+
+# ---- contas (contas.py). PROPOSTA: estes textos só vão ao ar depois de aprovados.
+
+def conta_confirmar(site, token):
+    return montar('Confirme sua conta: A Última Forja', 'Confirme sua conta',
+                  ['Falta um passo para criar sua conta no jogo A Última Forja.', 'O link vale por 48 horas. Se não foi você, ignore este e-mail.'],
+                  'Confirmar', f'{site}/conta.html#confirmar={token}')
+
+
+def conta_ja_existe(site):
+    return montar('Você já tem uma conta: A Última Forja', 'Você já tem uma conta',
+                  ['Alguém pediu uma conta nova com este e-mail, e ele já tem uma. Nada mudou.', 'Se foi você e esqueceu a senha, peça a troca. Se não foi, ignore este e-mail.'],
+                  'Abrir minha conta', f'{site}/conta.html')
+
+
+def conta_senha(site, token):
+    return montar('Troque sua senha: A Última Forja', 'Troque sua senha',
+                  ['Recebemos um pedido para trocar a senha da sua conta.', 'O link vale por 1 hora e só funciona uma vez. Se não foi você, ignore este e-mail: a senha continua a mesma.'],
+                  'Trocar a senha', f'{site}/conta.html#senha={token}')
+
+
+def conta_apagar(site, token):
+    return montar('Apagar sua conta: A Última Forja', 'Apagar sua conta',
+                  ['Recebemos um pedido para apagar sua conta. O jogo salvo nela também será apagado, e não há como recuperar.', 'O link vale por 1 hora. Se não foi você, ignore este e-mail: nada será apagado.'],
+                  'Apagar a conta', f'{site}/conta.html#apagar={token}')

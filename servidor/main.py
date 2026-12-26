@@ -16,6 +16,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from calor import montar_calor
+from contas import montar_contas
 from mensagens import boas_vindas, confirmacao
 from partidas import montar
 
@@ -136,3 +137,4 @@ def cancelar(c: Chave):
 
 montar(app, abrir, modos=(*(f'luta-{n}' for n in (1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15)), 'chefe', 'chefe-2', 'chefe-3', 'chefe-4', 'chefe-torre', 'mapa'), fora=('explorar',))
 montar_calor(app, abrir)
+montar_contas(app, enviar, caixa_de, EMAIL)
