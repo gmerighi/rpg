@@ -22,9 +22,9 @@ const vencidos = new Map(); // índice do grupo -> quando foi vencido (só nesta
 const FOLGA = 5000; // ms em que o grupo de que se fugiu não pega de novo
 const fugidos = new Map(); // índice do grupo -> quando se fugiu dele
 // Os dados de uma luta solta: `n` é o índice do grupo em mapa.json (o título os remonta para retomar a luta).
-export const lutaDoMapa = (n, grupo) => ({ solta: lutaSolta(grupo), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
+export const lutaDoMapa = (n, grupo, regiao) => ({ solta: lutaSolta(grupo, regiao), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
 // A emboscada não é grupo do mapa: sem `n`, não conta como bando para as missões.
-export const lutaDaEmboscada = (grupo) => ({ solta: { ...lutaSolta(grupo), emboscada: true } });
+export const lutaDaEmboscada = (grupo, regiao) => ({ solta: { ...lutaSolta(grupo, regiao), emboscada: true } });
 // presa na tela: o clique dos filhos segue o fator de rolagem de cada um, e não só o do conjunto
 export const fixar = (o) => { o.setScrollFactor(0); o.list?.forEach(fixar); return o; };
 
@@ -161,7 +161,8 @@ export class Mapa extends Phaser.Scene {
   soltar({ em: [x, y], grupo }, i) {
     const maior = grupo.reduce((a, b) => (INIMIGOS[b].vida > INIMIGOS[a].vida ? b : a));
     const u = criarInimigo(this, maior, x, y, (INIMIGOS[maior].corpo ? 54 : 40) + grupo.length * 7);
-    const s = { u, i, grupo, casa: { x, y }, get x() { return u.spr.x; }, get y() { return u.spr.y; } };
+    const regiao = this.abertas.find((r) => r.terra.contains(x, y))?.id; // a do ponto dele, mesmo que a ronda passe da divisa
+    const s = { u, i, grupo, regiao, casa: { x, y }, get x() { return u.spr.x; }, get y() { return u.spr.y; } };
     this.soltos.push(s);
     this.rondar(s);
   }
@@ -221,8 +222,8 @@ export class Mapa extends Phaser.Scene {
 
   // Andando e sem mais nada no caminho, o grupo pode ser pego de surpresa. `dt` com o mesmo teto do passo (andar.js).
   tentarEmboscada(dt) {
-    const { x, y } = this.passeio, grupo = emboscar(Math.min(dt, 50), this.abertas.find((r) => r.terra.contains(x, y))?.id);
-    if (grupo) this.sair('Turnos', lutaDaEmboscada(grupo));
+    const { x, y } = this.passeio, regiao = this.abertas.find((r) => r.terra.contains(x, y))?.id, grupo = emboscar(Math.min(dt, 50), regiao);
+    if (grupo) this.sair('Turnos', lutaDaEmboscada(grupo, regiao));
   }
 
   sair(cena, dados) {
@@ -287,7 +288,7 @@ export class Mapa extends Phaser.Scene {
 
     this.trava = this.trava.filter((q) => eu.dist(q) < 120);
     const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q) && !(Date.now() - fugidos.get(q.i) < FOLGA));
-    if (s) { this.sair('Turnos', lutaDoMapa(s.i, s.grupo)); return; }
+    if (s) { this.sair('Turnos', lutaDoMapa(s.i, s.grupo, s.regiao)); return; }
     const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
     if (b) { this.abrir(b); return; }
     const acao = eu.acao();

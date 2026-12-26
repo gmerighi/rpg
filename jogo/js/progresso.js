@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
@@ -332,7 +332,7 @@ let feitos = {};
 export function marcar(que) { feitos[que] = (feitos[que] ?? 0) + 1; }
 
 // ---- foto de antes da luta ----
-// `luta`: { solta: null (a da história), { n, grupo } ou { emboscada, grupo }, vida, mp, pocoes, moedas, vela }. Existe só enquanto a luta não termina.
+// `luta`: { solta: null (a da história), { n, grupo } ou { emboscada, grupo } (com `regiao`, se o lugar tem nível), vida, mp, pocoes, moedas, vela }. Existe só enquanto a luta não termina.
 export function fotografarLuta(solta, torre = false) {
   feitos = {};
   semLuta = 0; // depois de qualquer luta, a emboscada espera a folga de novo
@@ -361,9 +361,10 @@ function conferirLuta(d, p) {
   if (!d || typeof d !== 'object') return null;
   let solta = null;
   if (d.solta) {
-    const { n, grupo, cidade, onde, emboscada } = d.solta, daVez = emboscada === true; // a emboscada não é grupo do mapa (`n`)
+    const { n, grupo, cidade, onde, emboscada, regiao } = d.solta, daVez = emboscada === true; // a emboscada não é grupo do mapa (`n`)
     if ((!daVez && (!Number.isInteger(n) || n < 0 || n >= 100)) || !Array.isArray(grupo) || !grupo.length || grupo.length > (daVez ? EMBOSCADA.max : 3) || !grupo.every((t) => Object.hasOwn(INIMIGOS, t))) return null;
     solta = daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
+    if (typeof regiao === 'string' && nivelDoLugar(regiao)) solta.regiao = regiao; // foto sem região (de antes) recomeça sem o nível do lugar
     if (cidade !== undefined) { // bando de uma cidade: tem de ser um dos declarados nela
       if (!Object.hasOwn(CIDADES, cidade) || CIDADES[cidade].bandos?.[n]?.grupo.join() !== grupo.join()) return null;
       solta.cidade = cidade;

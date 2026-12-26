@@ -65,24 +65,25 @@ export const cargasDe = (nivel) => Math.min(CARGAS.max, CARGAS.base + Math.floor
 // Fração da vida máxima com que volta quem caiu numa vitória, e com que o grupo acorda na vila depois de perder.
 export const VIDA_CAIDO = 0.25, VIDA_DERROTA = 0.5;
 
+// `nivel`: aquele em que a vida e o ataque daqui valem (`fatorDoNivel`); chefes, torre e barricada não têm.
 export const INIMIGOS = {
-  'green-slime': { nome: 'Slime Verde', xp: 8, moedas: 3, vida: 55, atk: 9, vel: 7, alt: 90, golpes: ['acido', 'chicote'], fracos: ['nucleo', 'fogo', 'perfuracao'], forte: 'impacto' },
-  'blue-slime': { nome: 'Slime Azul', xp: 14, moedas: 5, vida: 90, atk: 12, vel: 9, alt: 100, golpes: ['martelo', 'engolir'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'fogo' },
+  'green-slime': { nome: 'Slime Verde', nivel: 1, xp: 8, moedas: 3, vida: 55, atk: 9, vel: 7, alt: 90, golpes: ['acido', 'chicote'], fracos: ['nucleo', 'fogo', 'perfuracao'], forte: 'impacto' },
+  'blue-slime': { nome: 'Slime Azul', nivel: 2, xp: 14, moedas: 5, vida: 90, atk: 12, vel: 9, alt: 100, golpes: ['martelo', 'engolir'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'fogo' },
   'red-slime': { nome: 'Slime Vermelho', moedas: 40, vida: 500, atk: 17, vel: 7, alt: 150, chefe: true, forte: 'fogo' },
   // `corpo` (goblins e esqueletos): cai em vez de achatar, tem peito e pernas no lugar do núcleo e da base, e não se funde nem engole
-  'goblin-scout': { nome: 'Goblin Batedor', xp: 18, moedas: 6, vida: 75, atk: 13, vel: 10, alt: 108, golpes: ['facada', 'roubo'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'perfuracao', goblin: true, corpo: true },
-  'hopper-goblin': { nome: 'Goblin Saltador', xp: 22, moedas: 8, vida: 65, atk: 15, vel: 11, alt: 100, golpes: ['duplo', 'salto'], fracos: ['base', 'perfuracao', 'fogo'], forte: 'corte', goblin: true, corpo: true },
+  'goblin-scout': { nome: 'Goblin Batedor', nivel: 4, xp: 18, moedas: 6, vida: 75, atk: 13, vel: 10, alt: 108, golpes: ['facada', 'roubo'], fracos: ['cabeca', 'impacto', 'corte'], forte: 'perfuracao', goblin: true, corpo: true },
+  'hopper-goblin': { nome: 'Goblin Saltador', nivel: 5, xp: 22, moedas: 8, vida: 65, atk: 15, vel: 11, alt: 100, golpes: ['duplo', 'salto'], fracos: ['base', 'perfuracao', 'fogo'], forte: 'corte', goblin: true, corpo: true },
   'goblin-mage': { nome: 'Goblin Mago', moedas: 60, vida: 950, atk: 18, vel: 8, alt: 150, chefe: true, forte: 'fogo', goblin: true, corpo: true },
   // `osso`: cai em pedaços; tem peito e pernas como o goblin, e se levanta uma vez (GOLPES.levantar)
-  'skeleton-warrior': { nome: 'Esqueleto Guerreiro', xp: 30, moedas: 10, vida: 98, atk: 16, vel: 9, alt: 120, golpes: ['espadada', 'escudo'], fracos: ['base', 'impacto', 'fogo'], forte: 'perfuracao', osso: true, corpo: true },
-  'temple-guard': { nome: 'Guarda do Templo', xp: 38, moedas: 13, vida: 120, atk: 18, vel: 7, alt: 132, golpes: ['montante', 'varrida'], fracos: ['nucleo', 'impacto', 'corte'], forte: 'perfuracao', osso: true, corpo: true },
+  'skeleton-warrior': { nome: 'Esqueleto Guerreiro', nivel: 6, xp: 30, moedas: 10, vida: 98, atk: 16, vel: 9, alt: 120, golpes: ['espadada', 'escudo'], fracos: ['base', 'impacto', 'fogo'], forte: 'perfuracao', osso: true, corpo: true },
+  'temple-guard': { nome: 'Guarda do Templo', nivel: 8, xp: 38, moedas: 13, vida: 120, atk: 18, vel: 7, alt: 132, golpes: ['montante', 'varrida'], fracos: ['nucleo', 'impacto', 'corte'], forte: 'perfuracao', osso: true, corpo: true },
   'two-handed-skeleton': { nome: 'Esqueleto de Duas Mãos', moedas: 80, vida: 1138, atk: 26, vel: 7, alt: 185, chefe: true, forte: 'perfuracao', osso: true, corpo: true },
   'skeleton-mage': { nome: 'Esqueleto Mago', moedas: 100, vida: 1188, atk: 24, vel: 8, alt: 155, chefe: true, forte: 'fogo', osso: true, corpo: true },
   // os da Mina: só duas fraquezas e nenhum ponto forte. `furia`: com essa fração da vida ou menos, o ataque sobe
-  'orc-warrior': { nome: 'Orc Guerreiro', xp: 46, moedas: 16, vida: 150, atk: 21, vel: 9, alt: 136, golpes: ['machadada', 'grito'], fracos: ['cabeca', 'fogo'], corpo: true },
-  'orc-berserker': { nome: 'Orc Berserker', xp: 52, moedas: 18, vida: 130, atk: 24, vel: 11, alt: 132, golpes: ['machados'], fracos: ['base', 'perfuracao'], corpo: true, furia: { ferido: 0.5, atk: 1.3 } },
-  'stone-golem': { nome: 'Golem de Pedra', xp: 54, moedas: 19, vida: 210, atk: 20, vel: 6, alt: 140, golpes: ['soco', 'tremor'], fracos: ['nucleo', 'impacto'], corpo: true },
-  'moss-golem': { nome: 'Golem de Musgo', xp: 50, moedas: 18, vida: 180, atk: 19, vel: 6, alt: 138, golpes: ['cipo', 'musgo'], fracos: ['nucleo', 'fogo'], corpo: true },
+  'orc-warrior': { nome: 'Orc Guerreiro', nivel: 11, xp: 46, moedas: 16, vida: 150, atk: 21, vel: 9, alt: 136, golpes: ['machadada', 'grito'], fracos: ['cabeca', 'fogo'], corpo: true },
+  'orc-berserker': { nome: 'Orc Berserker', nivel: 12, xp: 52, moedas: 18, vida: 130, atk: 24, vel: 11, alt: 132, golpes: ['machados'], fracos: ['base', 'perfuracao'], corpo: true, furia: { ferido: 0.5, atk: 1.3 } },
+  'stone-golem': { nome: 'Golem de Pedra', nivel: 12, xp: 54, moedas: 19, vida: 210, atk: 20, vel: 6, alt: 140, golpes: ['soco', 'tremor'], fracos: ['nucleo', 'impacto'], corpo: true },
+  'moss-golem': { nome: 'Golem de Musgo', nivel: 11, xp: 50, moedas: 18, vida: 180, atk: 19, vel: 6, alt: 138, golpes: ['cipo', 'musgo'], fracos: ['nucleo', 'fogo'], corpo: true },
   // a torre da ponte e as barricadas dela (torre.js): não são bichos. `dobra`: o tipo de dano que rende o dobro nelas
   'torre-arco': { nome: 'Torre de arco', moedas: 100, vida: 1000, atk: 26, vel: 0, alt: 336, chefe: true, dobra: 'impacto' },
   barricada: { nome: 'Barricada', moedas: 0, vida: 60, atk: 0, vel: 0, alt: 66, dobra: 'impacto' },
@@ -254,7 +255,25 @@ export const ETAPA_FIM = ETAPAS.length;
 export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1, aparar: 240 }, padrao: { nome: 'Padrão', vida: 1.3, atk: 1.3, aparar: 180 }, dificil: { nome: 'Difícil', vida: 1.5, atk: 1.5, aparar: 130 } };
 
 // Luta contra os slimes soltos no mapa: XP de cada um; o que cai está em DROP (itens.js).
-export const lutaSolta = (inimigos) => ({ inimigos, xp: inimigos.reduce((a, t) => a + INIMIGOS[t].xp, 0), solta: true });
+// `regiao`: id da região em mapa.json, onde a luta acontece; só fica na luta quando o lugar tem nível.
+export const lutaSolta = (inimigos, regiao) => ({ inimigos, xp: inimigos.reduce((a, t) => a + xpDoMonstro(t, regiao), 0), solta: true, ...(nivelDoLugar(regiao) && { regiao }) });
+
+// Cada nível a mais soma isto à vida e ao ataque: dos heróis (`atributos`) e dos monstros.
+export const POR_NIVEL = 0.18;
+const forcaDoNivel = (nivel) => 1 + POR_NIVEL * (nivel - 1);
+// Regiões em que os monstros soltos sobem até o nível do lugar (até terem os delas); nas outras, cada um fica no `nivel` dele.
+export const NIVEL_DA_REGIAO = { montanha: 17, arcana: 22, vulcao: 27 };
+export const nivelDoLugar = (regiao) => (Object.hasOwn(NIVEL_DA_REGIAO, regiao) ? NIVEL_DA_REGIAO[regiao] : 0);
+// Quanto o monstro cresce nessa região: o lugar só sobe, nunca desce. `mais`: níveis a somar por cima. Sem `nivel`, 1.
+export function fatorDoNivel(tex, regiao, mais = 0) {
+  const { nivel } = INIMIGOS[tex];
+  return nivel ? forcaDoNivel(Math.max(nivel, nivelDoLugar(regiao)) + mais) / forcaDoNivel(nivel) : 1;
+}
+// A XP cresce junto, arredondada por monstro; o elite vale a do monstro base, as vezes que ele já valia.
+export function xpDoMonstro(tex, regiao) {
+  const m = INIMIGOS[tex], base = INIMIGOS[m.base ?? tex];
+  return Math.round(base.xp * fatorDoNivel(tex, regiao)) * (m.xp / base.xp);
+}
 
 // Emboscada no mapa: depois de `folga` ms andando sem luta, a chance é constante, com `media` ms até pegar. De `min` a `max` monstros (o último só
 // com a média de níveis de quem está em campo a partir de `cheio`),
@@ -267,7 +286,7 @@ export const XP_NIVEL = [0, 60, 130, 330, 600, 950, 1400, 1950, 2600, 3400, 4350
 export const nivelDe = (xp) => XP_NIVEL.filter((x) => xp >= x).length;
 // `veste`: o que o herói usa, { lugar: item }. `protecao` é a fração do dano que a armadura corta.
 export function atributos(cls, nivel, veste) {
-  const h = HEROIS[cls], k = 1 + 0.18 * (nivel - 1), base = Math.round(h.atk * k), armadura = somaDe(veste, 'Armadura');
+  const h = HEROIS[cls], k = forcaDoNivel(nivel), base = Math.round(h.atk * k), armadura = somaDe(veste, 'Armadura');
   const at = { vida: Math.round(h.vida * k), mp: h.mp + MP_POR_NIVEL * (nivel - 1) + somaDe(veste, 'MP'), atk: base + somaDe(veste, 'Ataque'), vel: h.vel, armadura, protecao: corteDe(armadura) };
   if (h.ataques) at.atkPerto = base + somaDe(veste, 'Ataque', true); // o golpe de perto usa a adaga, e não o arco
   return at;

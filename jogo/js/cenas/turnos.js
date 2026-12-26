@@ -1,6 +1,6 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
 // O esqueleto que cai e ainda pode levantar (`caido`) sai do alcance de todos, mas continua na ordem das vezes.
-import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, LUGARES, MP_DEFENDER, CARGAS, iconeDaParte, reveladas, atributos, rolar, rolarGolpe, ataquesDe, apoiosDe, acoesDe, daTempo, ataqueDe } from '../dados.js';
+import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, LUGARES, MP_DEFENDER, CARGAS, iconeDaParte, reveladas, atributos, rolar, rolarGolpe, ataquesDe, apoiosDe, acoesDe, daTempo, ataqueDe, fatorDoNivel, nivelDoLugar } from '../dados.js';
 import { jogo, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta, marcar, gastarVela, nivelDoHeroi, emCampo, mediaEmCampo, efeitosDe, talvezElite } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
@@ -50,7 +50,7 @@ export class Turnos extends Phaser.Scene {
     // orcs e golens lutam, por enquanto, no cenário das Ruínas
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : INIMIGOS[solta.inimigos[0]].goblin ? ETAPA_FLORESTA : INIMIGOS[solta.inimigos[0]].corpo ? ETAPA_RUINAS : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
-    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(cidade && { cidade, onde }) });
+    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(cidade && { cidade, onde }) });
     this.vela = this.luta.inimigos.some((t) => INIMIGOS[t].osso) && gastarVela(); // com a vela da Coveira, esqueleto que cai não se levanta
     clima(this, 'luta');
     this.palco = prepararPalco(this);
@@ -81,8 +81,11 @@ export class Turnos extends Phaser.Scene {
     this.agressivos = !!solta;
     const reforco = this.agressivos && this.luta.inimigos.length <= CARGAS.reforco.ate && mediaEmCampo() >= CARGAS.reforco.nivel;
     this.inimigos = this.luta.inimigos.map((t, i) => {
-      const u = this.completar(criarInimigo(this, t, lugares[i][0], lugares[i][1] + (reforco && i === 2 ? DESCE_COM_TRES : 0)), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * (this.luta.atk ?? 1) * forca.atk });
+      const nivel = fatorDoNivel(t, this.luta.regiao);
+      const u = this.completar(criarInimigo(this, t, lugares[i][0], lugares[i][1] + (reforco && i === 2 ? DESCE_COM_TRES : 0)), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * nivel * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * nivel * (this.luta.atk ?? 1) * forca.atk });
       u.acima = lugares === LUGAR_QUATRO;
+      // o nível, só onde o lugar o fez subir: ao lado das cargas, porque junto do nome a linha cobre o menu e o vizinho
+      if (this.luta.regiao) u.nv = texto(this, u.casa.x - 34, u.casa.y + 28, `Nv ${Math.max(INIMIGOS[t].nivel, nivelDoLugar(this.luta.regiao))}`, 19).setOrigin(1, 0.5).setDepth(5001);
       if (reforco) u.cargas = u.cargasMax = Math.max(u.cargasMax, CARGAS.reforco.cargas);
       this.add.zone(u.casa.x, u.casa.y - u.alt / 2, 180, u.alt + 30).setInteractive({ useHandCursor: true })
         .on('pointerdown', () => { if (u.vivo) this.aoEscolher?.(u); });
@@ -657,6 +660,7 @@ export class Turnos extends Phaser.Scene {
     for (const u of this.todos) {
       const some = !u.heroi && (!u.vivo || (this.alvo && this.alvo !== u)); // escolhendo a parte, só o alvo mostra a vida
       u.rotulo.setVisible(!some);
+      u.nv?.setVisible(!some);
       if (some) continue;
       iconesPocao(this, u, u.casa.x + 72, u.casa.y + 10, 27, 25, 0);
       barraVida(this.barras, u.casa.x - 55, u.casa.y + 8, 110, 10, u.vida / u.max, u.heroi);

@@ -1,5 +1,5 @@
 // Inimigos elite: quando surgem, quem são e o que soltam. Só regra; o sorteio recebe o acaso de fora, para o teste repetir.
-import { INIMIGOS, REGIOES } from './dados.js';
+import { INIMIGOS, REGIOES, xpDoMonstro } from './dados.js';
 import { RUNAS } from './runas.js';
 import { sorte } from './sorte.js';
 
@@ -55,7 +55,7 @@ export function trocarPorElite(inimigos, acaso = sorte) {
 // A luta (da história ou solta) com o elite: a XP dele entra em dobro, ou seja, soma mais uma vez a do monstro.
 export function lutaComElite(luta, acaso = sorte) {
   const { inimigos, elite: id } = trocarPorElite(luta.inimigos, acaso);
-  return id ? { ...luta, inimigos, elite: id, xp: luta.xp + INIMIGOS[ELITES[id].base].xp } : luta;
+  return id ? { ...luta, inimigos, elite: id, xp: luta.xp + xpDoMonstro(ELITES[id].base, luta.regiao) } : luta;
 }
 export const quedaDaPedra = (tex, acaso = sorte) => (Object.hasOwn(ELITES, tex) && acaso() < QUEDA_PEDRA ? ELITES[tex].pedra : null);
 
