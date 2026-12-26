@@ -43,7 +43,7 @@ def boas_vindas(site, codigo):
                   'Jogar', f'{site}/jogar/', imagem=f'{site}/img/email-forja.jpg', rodape=('Cancelar inscrição', f'{site}/novidades.html#cancelar={codigo}'))
 
 
-# ---- contas (contas.py). PROPOSTA: estes textos só vão ao ar depois de aprovados.
+# ---- contas (contas.py) ----
 
 def conta_confirmar(site, token):
     return montar('Confirme sua conta: A Última Forja', 'Confirme sua conta',

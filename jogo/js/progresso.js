@@ -781,3 +781,8 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre }, { her
   salvar();
   return { xp, ...ganho, herois: lutadores };
 }
+
+// ---- servidor (servidor/regras.mjs) ----
+// O que fica só na memória, fora do jogo salvo: o servidor guarda com a conta e repõe entre um pedido e outro.
+export const lerMemoria = () => ({ feitos: { ...feitos }, andado, semLuta });
+export function reporMemoria(m) { feitos = { ...m?.feitos }; andado = m?.andado ?? 0; semLuta = m?.semLuta ?? 0; }
