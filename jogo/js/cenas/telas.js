@@ -64,7 +64,7 @@ export class Titulo extends Phaser.Scene {
   copia(menu, temJogo) {
     const trocar = (d) => {
       if (!this.scene.isActive()) return; // o arquivo chega depois: a tela pode ter mudado
-      const aplicar = () => { trazer(d); this.scene.restart(); };
+      const aplicar = () => { if (!apelido()) trazer(d); this.scene.restart(); }; // e a conta pode ter aberto
       if (!temJogo) { aplicar(); return; }
       menu.forEach((b) => b.setVisible(false));
       texto(this, L / 2, 420, 'Trocar o jogo deste aparelho?', 34);

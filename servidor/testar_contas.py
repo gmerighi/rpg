@@ -330,6 +330,8 @@ print('bloqueio: ok')
 # trocar a senha pelo link, mesmo com o login segurado; links de outro tipo, vencidos e usados
 zerar_limites()
 passar(901)
+dona = cliente()  # já estava dentro, para se ver o que a troca faz com a sessão deste navegador
+assert post(dona, 'conta/entrar', {'email': 'bia@exemplo.com', 'senha': SENHA}).status_code == 200
 for _ in range(10):
     entra('bia@exemplo.com', OUTRA)
 assert entra('bia@exemplo.com', SENHA).status_code == 429
@@ -339,9 +341,11 @@ k_senha, k_apagar = link('esqueci', 'bia@exemplo.com'), link('pedir-exclusao', '
 assert caixa[-2][1] == 'senha' and caixa[-1][1] == 'apagar' and k_senha not in str(sql('SELECT * FROM links'))
 assert usa('nova-senha', k_apagar, senha=OUTRA) == 410 and usa('confirmar-exclusao', k_senha) == 410 and usa('confirmar', k_senha, senha=SENHA) == 410
 assert usa('nova-senha', k_senha, senha='bia@exemplo.com') == 422  # senha recusada não gasta o link
-dona = cliente()
-assert post(dona, 'conta/nova-senha', {'chave': k_senha, 'senha': OUTRA}).status_code == 200 and usa('nova-senha', k_senha, senha=SENHA) == 410
-assert dona.get('/api/conta').json()['email'] == 'bia@exemplo.com'  # já entra, com o login segurado ou não
+r = post(dona, 'conta/nova-senha', {'chave': k_senha, 'senha': OUTRA})
+assert r.status_code == 200 and usa('nova-senha', k_senha, senha=SENHA) == 410
+# não abre sessão: tira o cookie, derruba todas e solta o limite, e a dona entra com a senha nova
+assert 'Max-Age=0' in r.headers['set-cookie'] and not dona.cookies and dona.get('/api/conta').status_code == 401
+assert entra('bia@exemplo.com', OUTRA).status_code == 200
 assert b.get('/api/conta').status_code == 401  # todas as sessões caíram
 assert entra('bia@exemplo.com', SENHA).status_code == 401 and entra('bia@exemplo.com', OUTRA).status_code == 200
 zerar_limites()

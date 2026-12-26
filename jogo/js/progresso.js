@@ -21,10 +21,11 @@ const comum = (id) => ({ id, r: 'comum' });
 // Com a conta aberta o jogo salvo é outro (o deste aparelho sem conta fica como estava), cada ato sem sorteio é avisado a quem o manda
 // ao servidor, e nada se sorteia aqui. É um objeto, e não funções soltas: para o servidor, toda função exportada daqui é um ato ou só lê.
 const CHAVE_CONTA = 'a-ultima-forja-conta';
+let sobra = null; // o jogo da conta que não coube no aparelho: enquanto a página viver, é ele que vale, e não o antigo do armazenamento
 export const gancho = {
   conta: false, ato: null,
   doAparelho() { const era = gancho.conta; gancho.conta = false; const d = lerSalvo(); gancho.conta = era; return d; },
-  largar() { try { localStorage.removeItem(CHAVE_CONTA); } catch { /* sem armazenamento */ } },
+  largar() { sobra = null; try { localStorage.removeItem(CHAVE_CONTA); } catch { /* sem armazenamento */ } },
   // o que as cenas mudam sem passar por uma função do jogo
   mover(pos) {
     const mudou = String(jogo.mapa) !== String(pos);
@@ -196,6 +197,7 @@ function conferir(d) {
 
 export function lerSalvo() {
   try {
+    if (gancho.conta && sobra) return conferir(JSON.parse(sobra));
     for (const k of gancho.conta ? [CHAVE_CONTA] : [CHAVE, ...ANTIGAS]) {
       const d = conferir(JSON.parse(localStorage.getItem(k)));
       if (d) return d;
@@ -211,7 +213,11 @@ export function lerArquivo(texto) {
 export function trazer(d) { jogo = d; salvar(); mudouRoupa(); }
 export function salvar() {
   // navegação privada ou armazenamento cheio: o jogo segue, só não guarda
-  try { localStorage.setItem(gancho.conta ? CHAVE_CONTA : CHAVE, JSON.stringify(jogo)); } catch { /* sem armazenamento */ }
+  const texto = JSON.stringify(jogo);
+  try {
+    localStorage.setItem(gancho.conta ? CHAVE_CONTA : CHAVE, texto);
+    if (gancho.conta) sobra = null;
+  } catch { if (gancho.conta) sobra = texto; }
 }
 // Quem desenha os heróis (vestido.js) se inscreve aqui para saber que a roupa mudou: de um herói, ou de todos (sem argumento).
 let mudouRoupa = () => {};

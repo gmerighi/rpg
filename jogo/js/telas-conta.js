@@ -54,6 +54,7 @@ async function tentar(form, saida, pedido, feito) {
   saida.textContent = '';
   try {
     const r = await pedido();
+    if (r?.velha) return;
     if (!r || r.ok) feito(r);
     else saida.textContent = r.detalhe ?? (r.status === 429 ? 'Muitas tentativas. Espere alguns minutos.' : 'Pedido inválido');
   } catch (e) {
@@ -131,7 +132,10 @@ export async function telaConta() {
   uf.addEventListener('change', () => { if (ligado.checked) gravarRanking(); });
   const sairDaqui = async (e) => {
     e.target.disabled = true;
-    try { await sair(); fechar(); } catch { saida.textContent = TEXTOS.fora; e.target.disabled = false; }
+    saida.textContent = '';
+    const r = await sair();
+    if (r.ok) fechar();
+    else if (!r.velha) { saida.textContent = r.detalhe; e.target.disabled = false; }
   };
   corpo.append(el('p', { class: 'email' }, eu.dados.email),
     el('label', { class: 'caixa' }, ligado, el('span', {}, 'Aparecer no ranking')),
@@ -192,7 +196,7 @@ Object.assign(ui, {
       tentar(f, saida, levar, fechar);
     };
     abrir(el('p', { class: 'recado' }, 'Levar o progresso deste aparelho para a conta?'), el('p', {}, 'Só dá para fazer isto uma vez.'), saida,
-      el('div', { class: 'linha' }, botaoHtml('Levar', pedir, 'principal'), botaoHtml('Começar do zero', () => { fechar(); doZero(); })));
+      el('div', { class: 'linha' }, botaoHtml('Levar', pedir, 'principal'), botaoHtml('Começar do zero', (e) => tentar(e.target.closest('.quadro'), saida, doZero, fechar))));
   },
   entrar: () => { tirarRecado(); telaEntrar(); },
   lutando() {
@@ -206,6 +210,11 @@ Object.assign(ui, {
       // um quadro depois: parar e abrir na mesma volta deixa a cena sem câmera
       setTimeout(() => phaser.scene.start('Titulo', {}), 80);
     }
+  },
+  // outra aba mudou o jogo: a cena aberta está velha
+  mudouFora() {
+    if (phaser?.scene.isActive('Titulo')) this.renovarTitulo();
+    else this.paraTitulo();
   },
   renovarTitulo() {
     if (phaser?.scene.isActive('Titulo')) phaser.scene.getScene('Titulo').scene.restart();

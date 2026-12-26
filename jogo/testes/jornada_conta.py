@@ -80,6 +80,16 @@ def montar(T):
             con.close()
             if falha == 'perder':  # o servidor gravou; a resposta não chega
                 return self.cortar()
+            if falha == 'prender':  # o servidor já respondeu; a resposta só segue quando o teste soltar
+                m.presos += 1
+                m.solta.wait(20)
+                try:
+                    return self.entregar(r, dados)
+                except OSError:  # o jogo desistiu do pedido
+                    return self.cortar()
+            return self.entregar(r, dados)
+
+        def entregar(self, r, dados):
             self.send_response(r.status)
             for k, v in r.getheaders():
                 if k.lower() in ('content-type', 'set-cookie', 'retry-after', 'cache-control'):
@@ -99,6 +109,7 @@ def montar(T):
 
         def __init__(self, p, pasta):
             self.pasta, self.falhas, self.pedidos, self.aparelhos = pasta, [], [], []
+            self.presos, self.solta = 0, threading.Event()
             self.tmp = Path(tempfile.mkdtemp())
             self.porta = porta_livre()
             self.srv = T.Servidor(('127.0.0.1', 0), partial(Repassador, mundo=self))
@@ -128,6 +139,13 @@ def montar(T):
                     return f['modo']
             return None
 
+        def esperar_preso(self, pg, quantos=1):
+            for _ in range(200):
+                if self.presos >= quantos:
+                    return
+                pg.wait_for_timeout(25)
+            raise AssertionError('nenhum pedido ficou preso')
+
         def sql(self, q, *a):
             with closing(sqlite3.connect(self.tmp / 'contas.db', timeout=5)) as con, con:
                 return con.execute(q, a).fetchall()
@@ -145,8 +163,14 @@ def montar(T):
             return self.um("SELECT count(*) FROM atos WHERE ato = 'vencer'")
 
         def link(self, tipo):
-            linhas = (self.tmp / 'correio.jsonl').read_text().splitlines()
-            return [json.loads(x)['link'] for x in linhas if f'#{tipo}=' in x][-1]
+            arquivo = self.tmp / 'correio.jsonl'  # o e-mail sai depois da resposta
+            for _ in range(100):
+                linhas = arquivo.read_text().splitlines() if arquivo.exists() else []
+                achados = [json.loads(x)['link'] for x in linhas if f'#{tipo}=' in x]
+                if achados:
+                    return achados[-1]
+                time.sleep(0.05)
+            raise AssertionError(f'não saiu e-mail de {tipo}')
 
         def post(self, rota, corpo):
             r = urllib.request.Request(f'{self.site}/api/{rota}', json.dumps(corpo).encode(), {'Content-Type': 'application/json', 'Origin': self.site})
@@ -155,9 +179,11 @@ def montar(T):
 
         def conta(self, apelido='Brasa', email='brasa@exemplo.com'):
             """Uma conta já confirmada, sem passar pela tela."""
+            linhas = lambda: len((self.tmp / 'correio.jsonl').read_text().splitlines()) if (self.tmp / 'correio.jsonl').exists() else 0
+            antes = linhas()
             self.post('conta/criar', {'email': email, 'senha': SENHA, 'apelido': apelido, 'termos': '1', 'maior_de_13': True})
             for _ in range(100):
-                if (self.tmp / 'correio.jsonl').exists():
+                if linhas() > antes:
                     break
                 time.sleep(0.05)
             self.post('conta/confirmar', {'chave': self.link('confirmar').split('=')[1], 'senha': SENHA})
@@ -515,11 +541,15 @@ def montar(T):
         site.wait_for_selector('form', state='hidden')
         site.close()
         a.botao('Voltar')
-        a.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")  # o link deixou este navegador dentro da conta
-        a.pg.wait_for_timeout(300)
-        a.pg.reload()
-        a.preparar()
+        # trocar a senha pelo link não abre sessão: o jogo continua pedindo para entrar
+        assert m.um('SELECT count(*) FROM sessoes') == 0
+        a.recado('Entre na sua conta')
+        a.botao('Entrar')
+        a.pg.fill('.conta input[name=email]', 'brasa@exemplo.com')
+        a.pg.fill('.conta input[name=senha]', NOVA_SENHA)
+        a.pg.click('.conta button[type=submit]')
         a.quieto()
+        a.pg.wait_for_timeout(300)
         assert m.salvo()['pocoes']['pocao-vida'] == 1 and a.meu()['pocoes']['pocao-vida'] == 1, 'o que estava na fila se perdeu'
         a.js('await C.sair();')
         a.cena('Titulo')
@@ -681,8 +711,7 @@ def montar(T):
         assert m.premios() == 1 and m.salvo()['torre'] == 'caida' and a.meu()['torre'] == 'caida' and a.meu()['xp'] == m.salvo()['xp']
         m.fechar()
 
-    def historia_e_retomada(p, pasta):
-        """Luta da história perdida e repetida; aba fechada no meio e retomada pelo Continuar."""
+    def abrir_historia(p, pasta):
         m, a = com_conta(p, pasta)
         a.ir('Vila')
         a.pg.evaluate("() => { const s = cena('Vila'); jogo.scene.stop('Vila'); jogo.scene.start('Titulo'); }")
@@ -690,6 +719,11 @@ def montar(T):
         a.pg.evaluate("async () => { const I = await import('/jogar/js/interface.js'); I.trocarCena(cena('Titulo'), 'Turnos'); }")
         a.cena('Turnos')
         a.quieto()
+        return m, a
+
+    def historia_derrota(p, pasta):
+        """A luta da história perdida e tentada de novo."""
+        m, a = abrir_historia(p, pasta)
         a.pg.evaluate("() => { const s = cena('Turnos'); for (const h of s.herois) { h.vida = 0; h.vivo = false; } s.fim = false; s.encerrar(); }")
         a.pg.wait_for_timeout(700)
         a.quieto()
@@ -699,12 +733,18 @@ def montar(T):
         a.quieto()
         a.pg.wait_for_timeout(300)
         assert m.salvo()['luta'] and a.meu()['vida'] == m.salvo()['vida']
+        m.fechar()
+
+    def historia_e_retomada(p, pasta):
+        """A luta da história com o jogo fechado no meio: retoma, vence e a fase avança."""
+        m, a = abrir_historia(p, pasta)
         a.pg.close()
         a.abrir()
         a.quieto()
         a.clicar(640, 440)  # Continuar
         a.cena('Turnos')
-        a.pg.evaluate('() => { acelerar(8); autoTurnos(); }')
+        # monstros mais fracos: a luta inteira não é o assunto, e a parte tem de caber no tempo
+        a.pg.evaluate("() => { for (const e of cena('Turnos').inimigos) e.vida = Math.ceil(e.vida / 4); acelerar(8); autoTurnos(); }")
         a.resultado()
         assert m.premios() == 1 and m.salvo()['etapa'] == 3 and a.meu()['etapa'] == 3
         m.fechar()
@@ -822,30 +862,252 @@ def montar(T):
         site.close()
         m.fechar()
 
+    # ---- resposta atrasada, duas abas e saída ----
+    def local(a):
+        """O salvo sem conta, byte a byte (a chave de hoje e as antigas)."""
+        return a.pg.evaluate("k => JSON.stringify(k.map((c) => localStorage.getItem(c)))", [T.SALVO, T.SALVO_V4, T.SALVO_V3, T.SALVO_ANTIGO])
+
+    def intacto(m, a, antes):
+        m.solta.set()
+        a.pg.wait_for_timeout(1500)
+        assert local(a) == antes, 'a resposta atrasada gravou no jogo sem conta'
+
+    def voo_sair(p, pasta):
+        """Sair com a resposta de abrir presa, e depois com o envio preso: nada chega ao jogo sem conta."""
+        m, a = com_conta(p, pasta)
+        a.js('P.comprarPocao("pocao-vida");')
+        a.quieto()
+        antes = local(a)
+        m.falhar('prender', '/api/jogo/abrir', vezes=1)
+        a.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        m.esperar_preso(a.pg)
+        a.js('await C.sair();')
+        intacto(m, a, antes)
+        assert a.js(f"return [C.apelido(), P.gancho.conta, localStorage.getItem('{CHAVE_CONTA}')];") == [None, False, None]
+        assert a.js('return P.jogo.pocoes["pocao-vida"];') == 0
+        a.cena('Titulo')
+        a.pg.wait_for_timeout(350)
+        a.entrar()
+        a.entrou()
+        m.presos = 0
+        m.solta.clear()
+        m.falhar('prender', '/api/jogo/atos', vezes=1)
+        a.js('P.comprarPocao("pocao-mana");')
+        m.esperar_preso(a.pg)
+        a.js('window.saindo = C.sair(); return 1;')  # espera o envio em andamento
+        a.pg.wait_for_timeout(300)
+        assert a.js('return C.apelido();') == 'Brasa'
+        m.solta.set()
+        a.js('await window.saindo;')
+        intacto(m, a, antes)
+        assert m.um('SELECT count(*) FROM sessoes') == 0 and m.salvo()['pocoes']['pocao-mana'] == 1
+        m.fechar()
+
+    def voo_trocar(p, pasta):
+        """Entrar em outra conta com a resposta da primeira presa: ela não entra no jogo da segunda."""
+        m, a = com_conta(p, pasta)
+        m.conta('Cinza', 'cinza@exemplo.com')
+        antes = local(a)
+        m.falhar('prender', '/api/jogo/abrir', vezes=1)
+        a.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        m.esperar_preso(a.pg)
+        a.js(f'await C.entrar("cinza@exemplo.com", "{SENHA}");')
+        intacto(m, a, antes)
+        a.pg.wait_for_selector('text=Levar o progresso deste aparelho para a conta?', timeout=8000)
+        assert a.meu()['moedas'] != 500 and a.meu()['etapa'] != 2, 'o jogo da conta anterior entrou na nova'
+        m.fechar()
+
+    def voo_apagar(p, pasta):
+        """Apagar a conta com a resposta de abrir presa: ela não grava no aparelho."""
+        m, a = com_conta(p, pasta)
+        a.js('P.comprarPocao("pocao-vida");')
+        a.quieto()
+        antes = local(a)
+        m.falhar('prender', '/api/jogo/abrir', vezes=1)
+        a.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        m.esperar_preso(a.pg)
+        a.js(f'await C.apagar("{SENHA}");')
+        intacto(m, a, antes)
+        assert m.um('SELECT count(*) FROM contas') == 0 and a.js('return [C.apelido(), P.jogo.pocoes["pocao-vida"]];') == [None, 0]
+        m.fechar()
+
+    def voo_do_zero(p, pasta):
+        """"Começar do zero" com uma resposta presa e a conta apagada no meio: o jogo do aparelho não é trocado."""
+        m = Mundo(p, pasta)
+        m.conta()
+        a = m.aparelho(forte())
+        antes = local(a)
+        a.entrar()
+        a.pg.wait_for_selector('.conta.tela button:has-text("Levar")', timeout=8000)
+        m.falhar('prender', '/api/jogo/abrir', vezes=1)
+        a.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        m.esperar_preso(a.pg)
+        a.botao('Começar do zero')
+        a.pg.wait_for_function("() => !document.querySelector('.conta.tela')")
+        a.js(f'await C.apagar("{SENHA}");')
+        intacto(m, a, antes)
+        assert a.js(f"return localStorage.getItem('{CHAVE_CONTA}');") is None
+        m.fechar()
+
+    def pergunta_velha(p, pasta):
+        """A pergunta de levar ficou aberta e outro aparelho levou o progresso: "Começar do zero" não apaga o que foi levado."""
+        m = Mundo(p, pasta)
+        m.conta()
+        a = m.aparelho(forte())
+        a.entrar()
+        a.pg.wait_for_selector('.conta.tela button:has-text("Levar")', timeout=8000)
+        b = m.aparelho(forte())
+        b.entrar()
+        b.entrou(levar=True)
+        a.botao('Começar do zero')
+        a.pg.wait_for_function("() => !document.querySelector('.conta')", timeout=8000)
+        a.quieto()
+        assert m.salvo()['moedas'] == 500 and m.salvo()['etapa'] == 2 and a.meu()['moedas'] == 500
+        m.fechar()
+
+    def fila_de(pg):
+        e = json.loads(pg.evaluate("localStorage.getItem('forja-conta')"))
+        return [o['ato'] for o in e['filas']['Brasa']['ops']]
+
+    def duas_abas(a):
+        """Uma segunda aba no mesmo navegador."""
+        um = a.pg
+        a.abrir()
+        a.quieto()
+        dois = a.pg
+        a.pg = um
+        return um, dois
+
+    def abas_fila(p, pasta):
+        """Prêmio pendente numa aba, ato na outra: os dois ficam na fila, em ordem, e a que sobra envia depois de a primeira fechar."""
+        m, a = com_conta(p, pasta)
+        um, dois = duas_abas(a)
+        a.mapa()
+        m.falhar('cair', '/api/jogo/atos', ato='vencer')
+        a.lutar()
+        a.recado(PREMIO)
+        a.pg = dois
+        a.js('P.comprarPocao("pocao-vida");')
+        a.pg.wait_for_timeout(500)
+        ordem = fila_de(dois)
+        assert ordem[0] == 'vencer' and ordem[-1] == 'comprarPocao', ordem
+        um.close()
+        m.falhas.clear()
+        a.quieto()
+        # o prêmio pode trazer poção: o que se conta é o ato da segunda aba, uma vez
+        assert m.premios() == 1 and m.um("SELECT count(*) FROM atos WHERE ato = 'comprarPocao'") == 1, (m.premios(), m.salvo()['pocoes'])
+        assert m.salvo()['pocoes']['pocao-vida'] >= 1
+        a.pg.wait_for_timeout(500)
+        assert a.meu()['xp'] == m.salvo()['xp'] and a.js('return P.jogo.xp;') == m.salvo()['xp']
+        m.fechar()
+
+    def abas_progresso(p, pasta):
+        """O que uma aba faz aparece na outra, sem aviso; e sair numa tira a outra da conta sem tocar no jogo sem conta."""
+        m, a = com_conta(p, pasta)
+        um, dois = duas_abas(a)
+        antes = local(a)
+        a.js('P.comprarPocao("pocao-vida");')
+        dois.wait_for_function("async () => (await import('/jogar/js/progresso.js')).jogo.pocoes['pocao-vida'] === 1", timeout=8000)
+        a.pg = dois
+        a.js('P.comprarPocao("pocao-vida");')
+        um.wait_for_function("async () => (await import('/jogar/js/progresso.js')).jogo.pocoes['pocao-vida'] === 2", timeout=8000)
+        a.quieto()
+        assert m.salvo()['pocoes']['pocao-vida'] == 2 and not a.pg.evaluate("!!document.querySelector('.conta')") and not um.evaluate("!!document.querySelector('.conta')")
+        a.js('await C.sair();')
+        um.wait_for_function("async () => !(await import('/jogar/js/conta.js')).apelido()", timeout=8000)
+        a.pg = um
+        assert a.js(f"return [P.gancho.conta, P.jogo.pocoes['pocao-vida'], localStorage.getItem('{CHAVE_CONTA}')];") == [False, 0, None]
+        assert local(a) == antes, 'sair numa aba mexeu no jogo sem conta'
+        m.fechar()
+
+    def abas_outra_envia(p, pasta):
+        """A aba que lutou não consegue enviar; a outra envia, e o resultado chega a quem lutou."""
+        m, a = com_conta(p, pasta)
+        um, dois = duas_abas(a)
+        a.mapa()
+        um.route('**/api/jogo/atos', lambda r: r.abort())
+        a.lutar()
+        a.resultado(18000)
+        assert m.premios() == 1 and a.meu()['xp'] == m.salvo()['xp'] and a.meu()['moedas'] == m.salvo()['moedas']
+        um.unroute('**/api/jogo/atos')
+        a.erros.clear()
+        m.fechar()
+
+    def aba_parada(p, pasta):
+        """Uma aba segura a trava de envio e não solta (aparelho que congelou a aba): a outra toma a trava e envia."""
+        m, a = com_conta(p, pasta)
+        um, dois = duas_abas(a)
+        um.evaluate("() => { navigator.locks.request('forja-envio', () => new Promise(() => {})).catch(() => {}); return 1; }")
+        a.pg = dois
+        a.js('P.comprarPocao("pocao-vida");')
+        a.quieto(20000)
+        assert m.salvo()['pocoes']['pocao-vida'] == 1
+        m.fechar()
+
+    def saida_recusada(p, pasta):
+        """Sair com 503, 429 ou sem rede: a conta segue aberta, com o aviso; o botão tenta de novo e aí sai."""
+        m, a = com_conta(p, pasta)
+        a.clicar(170, 50)
+        a.pg.wait_for_selector('.conta .email')
+        for modo, texto in (('503', 'O servidor está ocupado. Tente de novo.'), ('429', 'Muitos pedidos seguidos. Espere um pouco.'), ('cair', FORA)):
+            m.falhar(modo, '/api/conta/sair', vezes=1)
+            a.botao('Sair')
+            a.pg.wait_for_selector(f'.conta .erro:text-is("{texto}")', timeout=8000)
+            assert a.js('return C.apelido();') == 'Brasa' and m.um('SELECT count(*) FROM sessoes') == 1
+        a.botao('Sair')
+        a.pg.wait_for_function("() => !document.querySelector('.conta')")
+        assert a.js('return C.apelido();') is None and m.um('SELECT count(*) FROM sessoes') == 0
+        m.fechar()
+
+    def saida_do_aviso(p, pasta):
+        """O "Sair" do aviso de entrar também pede ao servidor, e só desliga com a resposta."""
+        m, a = com_conta(p, pasta)
+        cookies = a.contexto.cookies()
+        m.sql('DELETE FROM sessoes')
+        a.js('P.comprarPocao("pocao-vida");')
+        a.recado('Entre na sua conta')
+        m.falhar('503', '/api/conta/sair', vezes=1)
+        a.botao('Sair')
+        a.recado('O servidor está ocupado. Tente de novo.')
+        assert cookies and a.js('return C.apelido();') == 'Brasa'
+        a.botao('Tentar de novo')
+        a.pg.wait_for_function("() => !document.querySelector('.conta')", timeout=8000)
+        assert a.js('return C.apelido();') is None and not a.contexto.cookies()
+        assert sum(r == '/api/conta/sair' for _, r, _ in m.pedidos) == 2
+        m.fechar()
+
+    def aparelho_cheio(p, pasta):
+        """Sem espaço para guardar: "Continuar" mostra o que veio do servidor, e não o que estava guardado antes."""
+        m, a = com_conta(p, pasta)
+        a.pg.evaluate("() => { Storage.prototype.setItem = function () { throw new DOMException('cheio', 'QuotaExceededError'); }; }")
+        a.mapa()
+        a.lutar()
+        a.resultado()
+        a.ir('Titulo')
+        a.pg.wait_for_timeout(500)
+        assert m.premios() == 1 and a.js('P.continuar(); return [P.jogo.xp, P.jogo.moedas];') == [m.salvo()['xp'], m.salvo()['moedas']]
+        m.fechar()
+
     partes = {'conta-criar': criar, 'conta-outro-aparelho': outro_aparelho, 'conta-premio-sem-rede': premio_sem_rede, 'conta-resposta-perdida': resposta_perdida,
               'conta-aba-fechada-gravado': partial(aba_fechada, modo='perder'), 'conta-aba-fechada-sem-gravar': partial(aba_fechada, modo='cair'),
               'conta-503': partial(ocupado, modo='503'), 'conta-429': partial(ocupado, modo='429'), 'conta-fora-da-luta': cai_fora_da_luta,
               'conta-meio-da-luta': meio_da_luta, 'conta-dois-aparelhos': dois_aparelhos, 'conta-dois-no-premio': dois_no_premio, 'conta-sessao': sessao,
               'conta-apagar-ranking': apagar_e_ranking, 'conta-apagada-em-outro': apagada_em_outro, 'conta-do-zero': do_zero, 'conta-atos': atos,
               'conta-salvo-antigo': salvo_antigo, 'conta-chefe': chefe, 'conta-historia-retomada': historia_e_retomada, 'conta-emboscada-fuga': emboscada_e_fuga,
-              'conta-sem-conta': sem_conta}
+              'conta-sem-conta': sem_conta, 'conta-historia-derrota': historia_derrota,
+              'conta-voo-sair': voo_sair, 'conta-voo-trocar': voo_trocar, 'conta-voo-apagar': voo_apagar, 'conta-voo-do-zero': voo_do_zero,
+              'conta-pergunta-velha': pergunta_velha, 'conta-abas-fila': abas_fila, 'conta-abas-progresso': abas_progresso,
+              'conta-abas-outra-envia': abas_outra_envia, 'conta-aba-parada': aba_parada, 'conta-saida-recusada': saida_recusada,
+              'conta-saida-do-aviso': saida_do_aviso, 'conta-aparelho-cheio': aparelho_cheio}
     partes.update({f'conta-telas-{w}': partial(telas, largura=w, altura=h) for w, h in ((667, 375), (844, 390), (1024, 768), (1280, 720))})
 
     def limpando(parte, p, pasta):
         try:
             return parte(p, pasta)
-        except Exception:
-            import traceback
-            traceback.print_exc()
-            for k, m in enumerate(abertos):
-                for j, a in enumerate(m.aparelhos):
-                    if not a.pg.is_closed():
-                        a.foto(f'dbg-{k}-{j}')
-                        print('DBG', j, a.pg.evaluate("[jogo.scene.getScenes(true).map((s) => s.scene.key), localStorage.getItem('forja-conta'), document.querySelector('.conta')?.textContent]"))
-                print(m.sql('SELECT n,ato FROM atos'), flush=True)
-            raise
         finally:  # parte que falhou não deixa o serviço de pé
             while abertos:
-                abertos.pop().servico.kill()
+                m = abertos.pop()
+                m.solta.set()
+                m.servico.kill()
 
     return {nome: partial(limpando, parte) for nome, parte in partes.items()}
