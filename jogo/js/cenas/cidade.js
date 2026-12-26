@@ -42,10 +42,15 @@ export class Cidade extends Phaser.Scene {
     const remendo = acesa ? cfg.forja.acesa : cfg.forja.apagada;
     if (remendo) this.add.image(...cfg.forja.em, remendo).setOrigin(0).setDepth(-9);
     const poligono = (p) => new Phaser.Geom.Polygon(p.flat());
-    const chao = poligono(cfg.chao), buracos = cfg.buracos.map(poligono);
+    const vizinhos = cfg.vizinhos && jogo.brasas >= cfg.vizinhos.brasas ? cfg.vizinhos : null;
+    const chao = poligono(cfg.chao), buracos = [...cfg.buracos, ...(vizinhos ? [vizinhos.buraco] : [])].map(poligono);
     this.livre = (x, y) => chao.contains(x / k, y / k) && !buracos.some((b) => b.contains(x / k, y / k));
 
-    this.pontos = Object.entries(cfg.moradores).map(([quem, [mx, my]]) => {
+    if (vizinhos) {
+      const [desenho, tx, ty, alto] = vizinhos.tenda, tenda = this.add.image(tx * k, ty * k, desenho).setOrigin(0.5, 1).setDepth(ty * k);
+      tenda.setScale(alto / tenda.height);
+    }
+    this.pontos = Object.entries({ ...cfg.moradores, ...vizinhos?.moradores }).map(([quem, [mx, my]]) => {
       const x = mx * k, y = my * k, spr = this.add.image(x, y, quem).setOrigin(0.5, 1).setDepth(y);
       spr.setScale(cfg.alt / ALTURA * (quem === 'menina' ? 0.8 : 1));
       return this.tocavel({ quem, x, y, spr, alt: spr.displayHeight });

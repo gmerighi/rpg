@@ -232,12 +232,15 @@ const { slimes } = JSON.parse(readFileSync(new URL('../dados/mapa.json', import.
 const mina = [10, 12].flatMap((nv) => [
   ...slimes.filter((s) => s.grupo.every((t) => MINA.includes(t))).map((s, i) => [`Mina ${i + 1} nv${nv}`, (a, b) => turnos(a, b, lutaSolta(s.grupo)), 16, NV(nv), false, RARO]),
   ...[2, 3, 4].map((n) => [`Mina emb x${n} nv${nv}`, (a, b) => turnos(a, b, { ...lutaSolta(sortear(MINA, n)), emboscada: true }), 16, NV(nv), false, RARO])]);
+// lutas soltas da Mina com o elite (ELITE=1) ou sem (ELITE=0), no nível das fases 5 e 6
+const soltasMina = process.env.ELITE === undefined ? [] : [12, 14].flatMap((nv) => slimes.filter((s) => s.grupo.every((t) => MINA.includes(t)))
+  .map((s, i) => [`Solta Mina ${i + 1} nv${nv}`, (a, b) => turnos(a, b, lutaSolta(s.grupo)), 16, NV(nv), false, RARO]));
 // Regiões com nível do lugar: três monstros das Ruínas, com o que se junta farmando. Ficam no fim, para não mudar o acaso dos outros casos.
 const niveis = [['Montanha', 'montanha', [16, 18]], ['Arcana', 'arcana', [21, 23]], ['Vulcao', 'vulcao', [26, 28]]].flatMap(([onde, id, herois]) => herois.map((nv) =>
   [`Regiao ${onde} nv${nv}`, (a, b) => turnos(a, b, lutaSolta(['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], id)), 16, NV(nv), false, RARO]));
 // A Mina na história: fase 5 (golens) do nível 11 ao 13 e fase 6 (orcs) do 13 ao 15, com o que se junta farmando
 const fases = [['Fase5', 16, [11, 12, 13]], ['Fase6', 20, [13, 14, 15]]].flatMap(([onde, de, herois]) => [0, 1, 2].flatMap((i) => herois.map((nv) => [`${onde} ${i + 1} no nível ${nv}`, turnos, de + i, NV(nv), false, RARO])));
-for (const [nome, f, ...estado] of [...mina, ...emboscadas, ...soltas, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
+for (const [nome, f, ...estado] of [...mina, ...emboscadas, ...soltas, ...soltasMina, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],

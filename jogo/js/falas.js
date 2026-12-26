@@ -210,6 +210,9 @@ export const MORADORES = {
   cervejeira: { nome: 'Cervejeira', antes: 'Cama tem. Cerveja acabou. Não me pergunte qual é pior.', depois: 'Chegou cevada no primeiro carro. O clã até sorriu.' },
   cristaleira: { nome: 'Cristaleira', antes: 'Os cristais ainda brilham. Só eles trabalham aqui.', depois: 'Forja quente, frasco novo. Vidro frio trinca.' },
   fundidor: { nome: 'Fundidor', antes: 'Forja fria e túnel fechado por golem. Encomenda, só depois.', depois: 'Aço do clã. Pode dizer onde comprou.' },
+  // Os orcs que ficam na Mina depois da brasa dela, com uma fala só.
+  'orc-fole': { nome: 'Orc do fole', antes: 'Anão ensinou fole. Anão gritou muito. Orc aprendeu.' },
+  filhote: { nome: 'Filhote', antes: 'Tio baixinho falou: não põe mão. Filhote pôs mão.' },
   sineiro: { nome: 'Sineiro', antes: 'Toco há quarenta dias. Ninguém chegou. Muita coisa respondeu.', depois: 'Caiu uma goteira. Quase parei o sino para ouvir.' },
   hospedeira: { nome: 'Hospedeira', antes: 'Lenha eu tenho. Primavera, não.', depois: 'Abri uma janela. Reclamaram do vento. Que saudade disso.' },
   ervanaria: { nome: 'Ervanária', antes: 'Erva não brota. Vendo o estoque e chamo de safra nova.', depois: 'Brotou uma coisa. Não sei o nome. Já botei preço.' },

@@ -86,6 +86,12 @@ export const CIDADES = {
     inicio: [480, 540], // do lado de dentro do portão
     moradores: { capataz: [462, 392], cervejeira: [350, 496], cristaleira: [918, 544], fundidor: [805, 342] },
     forja: { brasa: 3, em: [1185, 330], apagada: 'cidade-mina-forja-apagada' },
+    // Depois da brasa da Mina, dois orcs ficam junto à forja, sem loja. A tenda deles vai no canto do alto da praça, onde não há passagem.
+    // `tenda`: [desenho, pés x, pés y, altura no mundo]; `buraco`: a base dela.
+    vizinhos: {
+      brasas: 3, moradores: { 'orc-fole': [754, 394], filhote: [708, 376] },
+      tenda: ['tenda-orc', 646, 362, 138], buraco: [[606, 330], [688, 330], [688, 364], [606, 364]],
+    },
   },
   montanha: {
     arte: 'cidade-montanha', alt: 76, escala: 2,

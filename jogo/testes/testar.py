@@ -5824,7 +5824,7 @@ def vez_de(t, cls):
 def elite_sorteio(p, pasta):
     "Só a luta solta do mapa sorteia elite; a contagem por região sobe na vitória, a da história inclusive, e zera quando ele surge."
     t = com_runas(p, pasta, elites={'0': 5, '1': 'x', '2': 99})
-    assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.elites)") == {'0': 5, '1': 0, '2': 5}
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.elites)") == {'0': 5, '1': 0, '2': 5, '3': 0}
     r = t.pg.evaluate("""import('/js/progresso.js').then((m) => { sorteio.elite = () => 0.999; const l = { inimigos: ['goblin-scout'], xp: 1, solta: true };
       for (let i = 0; i < 2; i++) m.vencer(l); const solta = m.jogo.elites[1]; m.jogo.etapa = 4; m.vencer({ inimigos: ['goblin-scout'], xp: 1 });
       const historia = m.jogo.elites[1]; m.vencer({ ...l, inimigos: ['goblin-tormenta'] }); return [solta, historia, m.jogo.elites[1]]; })""")
@@ -6070,11 +6070,11 @@ def runa_salvo(p, pasta):
     t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=70))
     ler = "(d) => import('/js/progresso.js').then((m) => { const j = m.lerArquivo(JSON.stringify(d)); return [j.runas, j.elites, j.veste.warrior.arma, j.bolsa]; })"
     zero = {'fogo': 0, 'raio': 0, 'gelo': 0, 'sangue': 0, 'luz': 0}
-    assert t.pg.evaluate("import('/js/progresso.js').then((m) => [m.jogo.runas, m.jogo.elites])") == [zero, {'0': 0, '1': 0, '2': 0}]
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => [m.jogo.runas, m.jogo.elites])") == [zero, {'0': 0, '1': 0, '2': 0, '3': 0}]
     base = json.loads(salvo(versao=5, xp=todos(0), veste={'warrior': {'arma': it('espada-aco', runas=['fogo', 'x', 'raio'], abertos=0)}},
                             bolsa=[it('espadao', 'epico', runas=['gelo'] * 3, abertos=9), it('warrior-corpo-5', runas=['fogo'], abertos=2)]))
     r = t.pg.evaluate(ler, {**base, 'runas': {'fogo': 2, 'raio': -1, 'gelo': 500, 'agua': 3, 'luz': 'x'}})
-    assert r == [{**zero, 'fogo': 2, 'raio': 1, 'gelo': 99}, {'0': 0, '1': 0, '2': 0}, it('espada-aco', runas=['fogo']),
+    assert r == [{**zero, 'fogo': 2, 'raio': 1, 'gelo': 99}, {'0': 0, '1': 0, '2': 0, '3': 0}, it('espada-aco', runas=['fogo']),
                  [it('espadao', 'epico', runas=['gelo'] * 3), it('warrior-corpo-5')]], r
     t.fechar()
 
@@ -6826,9 +6826,9 @@ def mina_mapa(p, pasta):
     d = t.dados()
     assert d['abates'] == {'orc-warrior': 1, 'orc-berserker': 1}, d['abates']
     assert all(d['missoes']['pessoas'][k]['p'] in ({}, {'bandos': []}) for k in ('horta', 'aco', 'ronda')), d['missoes']['pessoas']
-    # a Mina não entra no Dano Mestre
+    # a Mina conta no Dano Mestre como as outras regiões
     n = t.pg.evaluate("import('/js/dados.js').then((m) => m.mestres(Object.fromEntries(Object.keys(m.INIMIGOS).map((k) => [k, 99]))))")
-    assert n == 3, n
+    assert n == 4, n
     # a emboscada lá é com os monstros de lá
     t.ir('Mapa')
     t.pg.wait_for_timeout(300)
@@ -7561,7 +7561,7 @@ def livro_poucos(p, pasta):
     # o verde: 19 e mais o de Geada, com as duas primeiras fraquezas reveladas e a terceira por vir
     assert d['textos'].count('20') == 1 and d['textos'].count('?') == 1 and 'Slime Verde' in d['textos'] and 'Ponto forte' in d['textos'], d
     assert not any(n in d['textos'] for n in ('Slime de Geada', 'Slime Vermelho')), d
-    assert d['regioes'] == [{'monstros': ['green-slime', 'blue-slime'], 'ganho': False}, {'monstros': ['goblin-scout'], 'ganho': False}] and '+0%' in d['textos'], d
+    assert d['regioes'] == [{'monstros': ['green-slime', 'blue-slime'], 'ganho': False}, {'monstros': ['goblin-scout'], 'ganho': False}, {'monstros': ['orc-warrior'], 'ganho': False}] and '+0%' in d['textos'], d
     barra = "(() => { const g = cena('Livro').ficha.list[0]; return g.commandBuffer.length; })()"
     assert t.pg.evaluate(barra) > 0
     t.foto('li-poucos')
@@ -7582,7 +7582,7 @@ def livro_todos(p, pasta):
     abrir_livro(t)
     d = t.pg.evaluate(LIVRO)
     assert d['casas'] == BASICOS + [None] * 2 and '1/1' not in d['textos'], d
-    assert [r['ganho'] for r in d['regioes']] == [True, True, False] and '+10%' in d['textos'], d
+    assert [r['ganho'] for r in d['regioes']] == [True, True, False, False] and '+10%' in d['textos'], d
     for i, tex in enumerate(BASICOS):
         t.clicar(126 + (i % 4) * 136, 182 + (i // 4) * 136, 80)
         r = t.pg.evaluate("""(async () => { const dd = await import('/js/dados.js'), { jogo } = await import('/js/progresso.js'), s = cena('Livro'), m = s.estado.foco;
@@ -7700,7 +7700,178 @@ def silhueta(p, pasta, tam='1280'):
     return f"dentro {m['dentro']:.0f}, fio {m['fio']:.2f}, {m['larg']:.2f} x {m['alt']:.2f}; com rosto: {ruim['dentro']:.0f} e {ruim['fio']:.2f}"
 
 
+# ---- Mina: elites (prefixo elitesmina-), cenários de luta (cenario-) e os orcs que ficam na cidade (orcs-) ----
+ELITES_MINA = {'orc-fornalha': 'orc-warrior', 'berserker-fogo': 'orc-berserker', 'golem-incandescente': 'stone-golem', 'golem-cinzas': 'moss-golem'}
+NOMES_MINA = ['Orc da Fornalha', 'Berserker de Fogo', 'Golem Incandescente', 'Golem de Cinzas']
+TELAS_MINA = {'667': (667, 375), '844': (844, 390), '844x340': (844, 340), '932': (932, 430), '1280': (1280, 720)}
+
+
+def ctx_mina(tam):
+    w, h = TELAS_MINA[tam]
+    return dict(viewport={'width': w, 'height': h}, **({} if tam == '1280' else {'has_touch': True, 'is_mobile': True, 'device_scale_factor': 2}))
+
+
+def elitesmina_regras(p, pasta):
+    "A 4ª região nos elites e nas pedras: salvo antigo começa em zero, o adulterado não dá nada, o Fogo pega nos outros e a Mina conta no Dano Mestre."
+    t = com_runas(p, pasta, elites={'0': 2, '1': 1, '2': 4})  # salvo de antes, sem a Mina
+    assert prog(t, "return m.jogo.elites") == {'0': 2, '1': 1, '2': 4, '3': 0}
+    r = t.pg.evaluate("""Promise.all([import('/js/elites.js'), import('/js/dados.js')]).then(([e, d]) => ({
+      podres: [{ 3: 99 }, { 3: -4 }, { 3: 'x' }, { 3: 1.5 }, null].map((v) => e.conferirContagem(v)[3]),
+      fichas: Object.entries(e.ELITES).slice(6).map(([id, x]) => { const b = d.INIMIGOS[x.base]; return [id, x.base, x.nome, x.regiao, x.pedra, x.vida / b.vida, x.atk / b.atk, x.xp / b.xp, x.moedas / b.moedas]; }),
+      fogo: (() => { const [a, b, c, caido] = [{ n: 'a' }, { n: 'b' }, { n: 'c' }, { n: 'd', vivo: false }]; return e.runaDoGolpe('orc-fornalha', 40, a, [a, b, c, caido]).espalha.map((s) => [s.alvo.n, s.dano]); })(),
+      outras: ['slime-geada', 'goblin-tormenta', 'guarda-sangrento'].map((x) => e.runaDoGolpe(x, 40, {}, [{}]).espalha.length),
+      queda: [0.249, 0.25].map((v) => e.quedaDaPedra('golem-cinzas', () => v)),
+      mestre: (() => { const todos = Object.fromEntries(d.REGIOES[3].monstros.map((m) => [m, 99])); return [d.mestres(todos), d.mestres({ ...todos, 'moss-golem': 0 })]; })(),
+      surge: e.sortearElite({ 3: 5 }, 3, () => 0.999) }))""")
+    assert r['podres'] == [5, 0, 0, 0, 0], r['podres']
+    assert r['fichas'] == [[i, b, n, 3, 'fogo', 2.5, 1.5, 2, 3] for (i, b), n in zip(ELITES_MINA.items(), NOMES_MINA)], r['fichas']
+    assert r['fogo'] == [['b', 10], ['c', 10]] and r['outras'] == [0, 0, 0], (r['fogo'], r['outras'])
+    assert r['queda'] == ['fogo', None] and r['mestre'] == [1, 0] and r['surge'] == {'surge': True, 'contagem': {'0': 0, '1': 0, '2': 0, '3': 0}}, r
+    t.fechar()
+
+
+def elitesmina_luta(p, pasta):
+    "Na luta solta o orc vira elite, luta no cenário dos orcs, o golpe dele queima os outros heróis e a vitória pode dar a pedra de Fogo."
+    t = com_runas(p, pasta, etapa=16, brasas=2)
+    t.pg.evaluate("sorteio.elite = () => 0; 0")
+    solta(t, ['orc-berserker', 'stone-golem'], elite=True)
+    d = t.pg.evaluate("(() => { const s = cena('Turnos'); return [s.inimigos.map((e) => e.tex), s.lugar, !!s.children.list.find((o) => o.texture?.key === 'mina-orcs')]; })()")
+    assert d == [['berserker-fogo', 'stone-golem'], 20, True], d  # o nome do elite não começa com "orc-"
+    t.foto('em-luta-berserker')
+    t.pg.evaluate("(async () => { const s = cena('Turnos'), e = s.inimigos[0]; s.esconder(); s.herois.forEach((h) => { h.vida = h.max = 999; h.armadura = null; }); e.golpe = { id: 'machados', alvo: s.herois[0] }; await s.executar(e, e.golpe); window.fim = 1; })(); 0")
+    t.pg.wait_for_function("() => window.fim", timeout=9000)
+    feridos = t.pg.evaluate("cena('Turnos').herois.map((h) => h.max - h.vida)")
+    assert feridos[0] > 0 and all(x > 0 for x in feridos), ('o fogo não pegou nos outros', feridos)
+    g = t.pg.evaluate("""import('/js/progresso.js').then((m) => { sorteio.pedra = () => 0; const antes = m.jogo.runas.fogo;
+      const r = m.vencer({ inimigos: ['golem-incandescente'], xp: 1, solta: true }); return [r.runa, m.jogo.runas.fogo - antes, m.jogo.abates['stone-golem'], m.jogo.elites[3]]; })""")
+    assert g == ['fogo', 1, 1, 0], g
+    t.fechar()
+
+
+def elitesmina_arte(p, pasta):
+    "Cada pose do elite do tamanho da do monstro base e sem sobra de magenta; a mesma medida reprova a folha crua."
+    t = com_runas(p, pasta)
+    medir = """(chaves) => chaves.map((k) => { const im = jogo.textures.get(k).getSourceImage(), c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data;
+      let rosa = 0, y0 = c.height, y1 = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] <= 60) continue; const y = Math.floor(i / 4 / c.width); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        if (Math.min(d[i], d[i + 2]) - d[i + 1] > 40) rosa++; }
+      return [y1 - y0 + 1, c.height - 1 - y1, rosa]; })"""
+    for elite, base in ELITES_MINA.items():
+        for pose in ('', '-armar', '-bater', '-caido', '-dano'):
+            (a, pe, rosa), (b, _, _) = t.pg.evaluate(medir, [elite + pose, base + pose])
+            teto = 1.09 if elite == 'berserker-fogo' else 1.04  # o moicano dele passa do base
+            assert rosa == 0 and pe <= 2 and 0.96 <= a / b <= teto, (elite + pose, a, b, pe, rosa)
+    ruim = t.pg.evaluate("""() => { const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.fillStyle = '#f0f'; g.fillRect(0, 0, 4, 4);
+      jogo.textures.addCanvas('ruim', c); return 0; }""") or t.pg.evaluate(medir, ['ruim'])
+    assert ruim[0][2] == 16, ruim
+    t.fechar()
+
+
+def elitesmina_livro(p, pasta, tam):
+    "O livro com as quatro regiões: cabe no painel, a Mina soma no Dano Mestre ao abrir e os elites não ganham casa."
+    abates = {m: 99 for m in BASICOS}
+    t = Tela(p, pasta, salvo(etapa=16, abates=abates), **ctx_mina(tam))
+    t.ir('Livro')
+    t.pg.wait_for_timeout(600)
+    d = t.pg.evaluate("((BICHOS) => { const s = cena('Livro'), ims = s.children.list.filter((o) => o.type === 'Image' && o.y > 570 && o.y < 660 && o.x > 640 && BICHOS.includes(o.texture.key)).map((o) => o.getBounds()); "
+                      "return [s.regioes.map((r) => [r.monstros.length, r.ganho]), Math.min(...ims.map((b) => b.x)), Math.max(...ims.map((b) => b.right)), Math.min(...ims.map((b) => b.y)), Math.max(...ims.map((b) => b.bottom)), "
+                      "ims.some((a, i) => ims.some((b, j) => i < j && Math.min(a.right, b.right) - Math.max(a.x, b.x) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y) > 2))]; })", BASICOS)
+    assert d[0] == [[2, True], [2, True], [2, True], [4, True]] and d[1] >= 805 and d[2] <= 1232 and d[3] >= 570 and d[4] <= 655 and not d[5], d
+    assert t.pg.evaluate("import('/js/cenas/livro.js').then((m) => m.vistos().length)") == 10
+    t.foto(f'em-livro-{tam}')
+    t.fechar()
+
+
+# Onde pisa quem luta (cenas/turnos.js) e as casas do tabuleiro (CAMPO), levados ao quadro do fundo, que entra ampliado a partir de baixo.
+PES_DA_MINA = """async (cru) => { const d = await import('/js/dados.js'), H = [[430, 270], [240, 350], [400, 482], [230, 575]], M = [[860, 300], [980, 420], [850, 540], [875, 300], [1105, 325], [875, 600], [1105, 605]];
+  const casas = []; for (let c = 0; c < d.CAMPO.cols; c++) for (let r = 0; r < d.CAMPO.linhas; r++) casas.push([d.CAMPO.ox + d.CAMPO.casa * (c + 0.5), d.CAMPO.oy + d.CAMPO.casa * r + 54]);
+  return d.LUGARES.slice(16, 24).map((l, i) => { const q = new Phaser.Geom.Polygon(l.chao.flat()), z = l.zoomLuta, fora = (x, y) => !q.contains((x - 640) / z + 640, (y - 720) / z + 720);
+    const gente = [...H.flatMap(([x, y]) => [[x - 28, y], [x, y], [x + 28, y]]), ...M.flatMap(([x, y]) => [[x - 30, y], [x, y], [x + 30, y]])];
+    return [i + 16, l.fundo, gente.filter((p) => fora(...p)).length, i % 4 === 3 || i % 4 === 0 ? casas.filter((p) => fora(...p)).length : 0]; }); }"""
+
+
+def cenario_chao(p, pasta):
+    "Nos oito lugares, ninguém pisa fora do chão limpo, na luta nem no tabuleiro dos chefes; sem o recorte, a mesma medida reprova."
+    t = com_runas(p, pasta)
+    r = t.pg.evaluate(PES_DA_MINA, False)
+    assert [x[1] for x in r] == ['mina', 'mina-2', 'mina-3', 'mina', 'mina-orcs', 'mina-orcs-2', 'mina-orcs-3', 'mina-orcs'], r
+    assert all(x[2] == 0 and x[3] == 0 for x in r), r
+    ruim = t.pg.evaluate("""import('/js/dados.js').then((d) => { for (const l of d.LUGARES.slice(16, 24)) l.zoomLuta = 1; return 0; })""")
+    ruim = t.pg.evaluate(PES_DA_MINA, True)
+    assert all(x[2] + x[3] > 0 for x in ruim), ruim
+    t.fechar()
+
+
+def cenario_fotos(p, pasta, tam, lugares):
+    "Uma foto de cada lugar da Mina com a luta montada: por turnos nos de luta, tabuleiro nos dos chefes."
+    t = Tela(p, pasta, salvo_fases(lugares[0]), **ctx_mina(tam))
+    for e in lugares:
+        chefe = e in (19, 23)
+        fundo = ('mina' if e < 20 else 'mina-orcs') + ('', '-2', '-3', '')[e % 4]
+        t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+        t.pg.wait_for_timeout(100)
+        t.pg.evaluate("([e, c]) => import('/js/progresso.js').then((m) => { m.apagarLuta(); m.jogo.etapa = e; setTimeout(() => { jogo.scene.start(c, {}); window.S = cena(c); }, 30); })", [e, 'Tatico' if chefe else 'Turnos'])
+        t.cena('Tatico' if chefe else 'Turnos')
+        t.pg.wait_for_timeout(500)
+        if e == 19:  # a conversa e a escolha das brasas vêm antes do tabuleiro
+            t.pg.evaluate("jogo.scene.getScene('Dialogo') && jogo.scene.stop('Dialogo'); 0")
+        assert t.pg.evaluate("([c, k]) => !!cena(c).children.list.find((o) => o.texture?.key === k)", ['Tatico' if chefe else 'Turnos', fundo]), (e, fundo)
+        if e == 23:
+            t.pg.wait_for_function("() => !S.ocupado", timeout=9000)
+        t.foto(f'cen-{tam}-{e}')
+    t.fechar()
+
+
+def orcs_cidade(p, pasta, brasas=3):
+    "Só com a 3ª brasa: os dois e a tenda junto à forja, a pé se chega neles e no Fundidor, cada um diz a sua fala com o retrato, e sem loja."
+    t = Tela(p, pasta, salvo_fases(24 if brasas == 3 else 23, brasas=brasas, fim6Contado=True))
+    t.ir('Vila')
+    t.pg.evaluate("jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: 'mina' }), 60); 0")
+    t.cena('Cidade')
+    t.pg.wait_for_timeout(400)
+    d = t.pg.evaluate("(() => { const s = cena('Cidade'); return [s.pontos.map((o) => o.quem).filter((q) => ['orc-fole', 'filhote'].includes(q)), !!s.children.list.find((o) => o.texture?.key === 'tenda-orc')]; })()")
+    assert d == ([['orc-fole', 'filhote'], True] if brasas == 3 else [[], False]), (brasas, d)
+    if brasas < 3:
+        t.fechar()
+        return
+    chega = t.pg.evaluate("""(() => { const s = cena('Cidade'); return ['orc-fole', 'filhote', 'fundidor', 'capataz', 'cervejeira', 'cristaleira'].map((q) => {
+      const m = s.pontos.find((o) => o.quem === q), rota = s.caminho(m.x, m.y), fim = rota.at(-1) ?? s.passeio;
+      return [q, Math.round(Math.hypot(fim.x - m.x, fim.y - m.y)), s.livre(m.x, m.y)]; }); })()""")
+    assert all(d < 95 and livre for _, d, livre in chega), chega
+    alt = t.pg.evaluate("(() => { const s = cena('Cidade'), a = (q) => s.pontos.find((o) => o.quem === q).spr.displayHeight; return [a('filhote'), a('orc-fole'), ...['warrior', 'mage', 'rogue', 'dwarf'].map((c) => s.passeio.altura(c))]; })()")
+    assert alt[0] < min(alt[2:]) and alt[1] > max(alt[2:]), alt
+    t.foto('orcs-praca')
+    for quem, nome, fala in (('orc-fole', 'Orc do fole', 'Anão ensinou fole. Anão gritou muito. Orc aprendeu.'), ('filhote', 'Filhote', 'Tio baixinho falou: não põe mão. Filhote pôs mão.')):
+        t.pg.evaluate("q => { const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", quem)
+        assert [f for _, f in ouvir_tudo(t, f'orcs-fala-{quem}', (1,))] == [fala]
+        t.pg.wait_for_timeout(500)
+        assert t.pg.evaluate("[jogo.scene.isActive('Loja'), cena('Cidade').falando]") == [False, False]
+    t.fechar()
+
+
+def orcs_telas(p, pasta, tam):
+    "A praça com os orcs em cada tamanho, tocando no Filhote."
+    t = Tela(p, pasta, salvo_fases(24, brasas=3, fim6Contado=True), **ctx_mina(tam))
+    t.ir('Vila')
+    t.pg.evaluate("jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: 'mina', n: [1020, 640] }), 60); 0")
+    t.cena('Cidade')
+    t.pg.wait_for_timeout(900)
+    t.foto(f'orcs-{tam}-praca')
+    t.pg.evaluate("(() => { acelerar(3); const s = cena('Cidade'), m = s.pontos.find((o) => o.quem === 'filhote'); s.alvo = m; s.ir(m.x, m.y); })()")
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+    t.pg.evaluate("acelerar(1); cena('Dialogo').completar(); 0")
+    t.pg.wait_for_timeout(300)
+    t.foto(f'orcs-{tam}-fala')
+    t.fechar()
+
+
 PARTES = {
+    'elitesmina-regras': elitesmina_regras, 'elitesmina-luta': elitesmina_luta, 'elitesmina-arte': elitesmina_arte,
+    'elitesmina-poses': partial(elite_poses, grupo=['orc-fornalha', 'berserker-fogo', 'golem-incandescente']), 'elitesmina-poses-2': partial(elite_poses, grupo=['golem-cinzas', 'golem-incandescente', 'orc-fornalha']),
+    **{f'elitesmina-livro-{t}': partial(elitesmina_livro, tam=t) for t in TELAS_MINA},
+    'cenario-chao': cenario_chao, **{f'cenario-fotos-{t}{s}': partial(cenario_fotos, tam=t, lugares=l) for t in TELAS_MINA for s, l in (('', range(16, 20)), ('-b', range(20, 24)))},
+    'orcs-cidade': orcs_cidade, 'orcs-antes': partial(orcs_cidade, brasas=2), **{f'orcs-telas-{t}': partial(orcs_telas, tam=t) for t in TELAS_MINA},
     'fases-salvo': fases_salvo, **{f'fases-luta-{e}': partial(fases_luta, etapa=e) for e in (16, 17, 18, 20, 21, 22)},
     **{f'fases-chefe-{f}': partial(fases_chefe, fase=f) for f in (5, 6)}, **{f'fases-historia-{f}{n}': partial(fases_historia, fase=f, cai=c) for f in (5, 6) for n, c in (('', False), ('-derrota', True))}, **{f'fases-forja-{b}': partial(fases_forja, brasas=b) for b in (2, 3)}, 'fases-mapa1': fases_mapa1, 'fases-mapa2': fases_mapa2, 'fases-seta': fases_seta,
     'chefes-retrato': chefes_retrato, 'chefes-brasas-novo': chefes_brasas_novo,

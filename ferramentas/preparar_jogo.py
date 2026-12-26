@@ -4,6 +4,7 @@ Golpes, efeitos, projéteis e poses saem com metade do tamanho: na tela eles apa
 Quando artes/cidades/cidade-1-niveis-01-05-vila.jpeg existir, ela vira jogo/img/cenarios/vila.webp e o recorte da forja apagada
 (ver CIDADES em jogo/js/cidades.js).
 """
+import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
@@ -136,13 +137,13 @@ def ruinas():
 
 
 def mina():
-    """A Mina (fases 5 e 6): a arte batalha-3 inteira e os mesmos dois recortes das Ruínas. Cada fase tem os seus nomes, para as artes
-    definitivas entrarem separadas, com o mesmo enquadramento."""
-    f = R / 'artes/batalhas/batalha-3-niveis-11-15-mina.jpeg'
-    for nome in ('mina', 'mina-orcs'):
-        yield cenario, f, f'cenarios/{nome}'
-        yield recorte, f, f'cenarios/{nome}-2', 0, 150, False, 960
-        yield recorte, f, f'cenarios/{nome}-3', 320, 150, True, 960
+    """A Mina: o túnel (fase 5, `mina*`) e a forja do clã (fase 6, `mina-orcs*`), três recortes de cada arte, o terceiro espelhado.
+    Os mesmos recortes estão em LUGARES, em jogo/js/dados.js. ARTES=<pasta> lê as artes de outro lugar."""
+    for nome, arq, cortes in (('mina', '3b-tunel', ((190, 110, 900), (140, 40, 1000), (210, 90, 1000))),
+                              ('mina-orcs', '3c-forja-do-cla', ((180, 120, 900), (140, 50, 1020), (200, 80, 980)))):
+        f = Path(os.environ.get('ARTES', R / 'artes')) / f'batalhas/batalha-{arq}.jpeg'
+        for i, (x, y, larg) in enumerate(cortes):
+            yield recorte, f, f'cenarios/{nome}' + ('', '-2', '-3')[i], x, y, i == 2, larg
 
 
 # medalhões do mapa das etapas 16 a 23: (cenário, caixa em fração da largura), como em mapa_mundi.py
