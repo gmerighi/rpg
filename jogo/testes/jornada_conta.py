@@ -2,6 +2,8 @@
 
 São partes do testar.py (`conta-...`). Entre o navegador e o serviço há um repassador, como o nginx: é nele, e só nele, que se simula a
 falha de rede, a resposta perdida, o 503 e o 429. O jogo é servido em /jogar/ e o site na raiz, como no ar."""
+import os
+import signal
 import http.client
 import json
 import shutil
@@ -117,7 +119,7 @@ def montar(T):
             self.site = f'http://127.0.0.1:{self.srv.server_port}'
             self.servico = subprocess.Popen(['uv', 'run', '-q', '--with-requirements', str(RAIZ / 'servidor/requirements.txt'), 'python',
                                              str(JOGO / 'testes/servico_conta.py'), str(self.tmp), self.site, str(self.porta)],
-                                            stdout=(self.tmp / 'servico.log').open('w'), stderr=subprocess.STDOUT)
+                                            stdout=(self.tmp / 'servico.log').open('w'), stderr=subprocess.STDOUT, start_new_session=True)  # grupo próprio: matar o uv não mata o filho
             abertos.append(self)
             for _ in range(200):
                 try:
@@ -1108,6 +1110,9 @@ def montar(T):
             while abertos:
                 m = abertos.pop()
                 m.solta.set()
-                m.servico.kill()
+                try:
+                    os.killpg(m.servico.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     return {nome: partial(limpando, parte) for nome, parte in partes.items()}
