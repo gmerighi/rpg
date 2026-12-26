@@ -6,6 +6,7 @@ import { fumaca } from './pecas.js';
 import { texto, espera, tween } from './interface.js';
 import { tocar } from './som.js';
 import { QUADROS, mexerParado } from './parado.js';
+import { FOLHAS, tocarFolha } from './folhas.js';
 
 export const POSES = { idle: 2, walk: 3, defend: 2 };
 // De onde sai o tiro no quadro 5 do golpe: x a partir do centro, y a partir dos pés (px da textura)
@@ -37,7 +38,7 @@ export function criarInimigo(scene, tex, x, y, alt = INIMIGOS[tex].alt) {
   const esc = alt / spr.height;
   spr.setScale(esc);
   const u = { tex, heroi: false, vivo: true, nome: INIMIGOS[tex].nome, spr, alt, esc };
-  mexerParado(spr, tex, INIMIGOS[tex].base ?? tex);
+  if (!tocarFolha(spr, tex, 'parado', true)) mexerParado(spr, tex, INIMIGOS[tex].base ?? tex);
   respirar(scene, u);
   return u;
 }
@@ -65,6 +66,8 @@ export function auraDeItem(scene, u, veste) {
 // Troca o desenho do slime. Sem nome, volta ao de descanso: parado, ou `u.base` enquanto segura o martelo ou alguém dentro.
 export function posar(u, pose = u.base) {
   if (!u.spr.active) return;
+  if (tocarFolha(u.spr, u.tex, pose || 'parado')) return; // feito no Synfig
+  if (FOLHAS[u.tex]) u.spr.setOrigin(0.5, 1); // a pose de dano e a de caído são imagens soltas, com os pés na borda
   const k = pose ? `${u.tex}-${pose}` : u.tex;
   const chave = u.spr.scene.textures.exists(k) ? k : `${u.tex}-boca`; // o Azul que se fundiu cospe com a boca dele
   u.spr.stop().setTexture(chave);

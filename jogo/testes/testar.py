@@ -8520,6 +8520,43 @@ PARTES.update({'infesta-comeco': infesta_comeco, 'infesta-fim': infesta_fim, 'in
                'infesta-continuar': infesta_continuar, 'infesta-chefe': infesta_chefe, 'infesta-falas': infesta_falas, 'infesta-neve': infesta_neve})
 
 
+def folha_orc(p, pasta):
+    "O Orc Berserker do Synfig: parado em 3 s, os dois cortes com as poses da folha, os pés no mesmo lugar, e dano e queda com as imagens de antes."
+    t = com_runas(p, pasta, etapa=16, brasas=2)
+    solta(t, ['orc-berserker', 'orc-warrior'])
+    r = t.pg.evaluate("""(() => { const e = cena('Turnos').inimigos[0], a = e.spr.anims; return [e.spr.texture.key, a.currentAnim.frames.reduce((s, f) => s + f.duration, 0), a.currentAnim.repeat,
+      cena('Turnos').inimigos[1].spr.texture.key]; })()""")
+    assert r[0] == 'folha-orc-berserker-parado' and 2950 < r[1] < 3050 and r[2] == -1 and r[3].startswith('orc-warrior'), r
+    volta = t.pg.evaluate("""() => new Promise((ok) => { const s = cena('Turnos').inimigos[0].spr; const zero = () => { const t0 = performance.now(); let antes = s.anims.currentFrame.index;
+      const v = () => { const i = s.anims.currentFrame.index; if (i < antes) ok(performance.now() - t0); else { antes = i; requestAnimationFrame(v); } }; v(); };
+      let a = s.anims.currentFrame.index; const espera = () => { const i = s.anims.currentFrame.index; if (i < a) zero(); else { a = i; requestAnimationFrame(espera); } }; espera(); })""")
+    assert 2700 < volta < 3500, ('o ciclo do parado não dura 3 s', volta)
+    t.foto('folha-orc-parado')
+    t.pg.evaluate("""(async () => { const s = cena('Turnos'), e = s.inimigos[0]; s.esconder(); s.herois.forEach((h) => { h.vida = h.max = 999; }); window.visto = []; window.fotos = []; window.casa = [e.spr.x, e.spr.y];
+      const olha = () => { const c = e.spr.texture.key + ':' + (e.spr.anims.currentAnim?.key ?? '') + ':' + e.spr.frame.name; if (visto.at(-1)?.[0] !== c) visto.push([c, Math.round(performance.now())]);
+        if (!window.fim) requestAnimationFrame(olha); }; olha();
+      const g = await import('/js/golpes.js'); let n = 0; const antes = performance.now(); window.tempos = [];
+      await g.machados(s, e, s.herois[0], async () => { n++; tempos.push(Math.round(performance.now() - antes)); }); window.golpes = n; window.fim = true; })(); 0""")
+    t.pg.wait_for_function("() => tempos.length === 1", timeout=9000)
+    t.foto('folha-orc-golpe')
+    t.pg.wait_for_function("() => window.fim", timeout=9000)
+    v = t.pg.evaluate("[visto, golpes, tempos]")
+    nomes = [x[0] for x in v[0]]
+    assert v[1] == 2 and sum(':folha-orc-berserker-golpe-armar:' in n for n in nomes) >= 3 and sum(':folha-orc-berserker-golpe-bater:' in n for n in nomes) >= 4, v
+    assert nomes[-1].startswith('folha-orc-berserker-parado'), nomes[-1]
+    assert t.pg.evaluate("(() => { const e = cena('Turnos').inimigos[0]; return Math.hypot(e.spr.x - casa[0], e.spr.y - casa[1]) < 1 && e.spr.originX === 0.5; })()"), 'não voltou para o lugar'
+    t.pg.evaluate("import('/js/combate.js').then((m) => { const s = cena('Turnos'); m.ferir(s, s.inimigos[0], 1); }); 0")
+    t.pg.wait_for_function("() => { const s = cena('Turnos').inimigos[0].spr; return s.texture.key === 'orc-berserker-dano' && s.originY === 1; }", timeout=3000)
+    t.pg.wait_for_function("() => { const s = cena('Turnos').inimigos[0].spr; return s.texture.key === 'folha-orc-berserker-parado' && s.originY < 1; }", timeout=3000)
+    t.pg.evaluate("import('/js/combate.js').then((m) => { const s = cena('Turnos'); m.ferir(s, s.inimigos[0], 99999); }); 0")
+    t.pg.wait_for_function("() => cena('Turnos').inimigos[0].spr.texture.key === 'orc-berserker-caido'", timeout=3000)
+    print('tempos dos cortes', v[2])
+    t.fechar()
+
+
+PARTES['folha-orc'] = folha_orc
+
+
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
