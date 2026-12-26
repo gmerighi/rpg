@@ -493,7 +493,8 @@ def turnos(p, pasta):
     assert t.volumes()[1] > 0, 'luta sem a música dela'
     t.mutar()
     assert t.pg.evaluate('jogo.sound.mute'), 'o botão de som não desligou'
-    t.pg.evaluate("cena('Turnos').inimigos.forEach((e) => { e.vida = Math.min(e.vida, 25); }); acelerar(8); autoTurnos()")
+    # ataque 1: nenhum herói cai por sorteio, porque quem cai não ganha a XP conferida no fim
+    t.pg.evaluate("cena('Turnos').inimigos.forEach((e) => { e.vida = Math.min(e.vida, 25); e.atk = 1; }); acelerar(8); autoTurnos()")
     t.pg.wait_for_function("() => jogo.scene.isActive('Resultado') || jogo.scene.getScene('Turnos').fim", timeout=9000)
     t.cena('Resultado')
     t.pg.wait_for_timeout(500)
