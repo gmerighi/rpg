@@ -27,6 +27,7 @@ canvas { display: block; touch-action: none; }
 .conta .linha { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 .conta button, .conta a.botao { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 20px; font: inherit; font-size: 18px;
   color: #f0e4cf; background: #2c2024; border: 1.5px solid #8a6a36; border-radius: 4px; text-decoration: none; cursor: pointer; }
+.conta .linha.juntos > * { padding-inline: 12px; } /* os quatro da tela da conta numa linha só, no celular deitado */
 .conta button.principal { background: #ff9438; border-color: #ff9438; color: #1a0d06; font-weight: 700; }
 .conta button.perigo { background: #5a1c16; border-color: #ff7d68; }
 .conta button:disabled { opacity: .5; }
