@@ -35,6 +35,11 @@ log = logging.getLogger('uvicorn.error')
 
 def abrir():
     con = sqlite3.connect(BANCO, timeout=5)
+    # WAL: quem lê não trava quem grava. Fica gravado no arquivo; a primeira troca pede o banco livre e, se não estiver, fica para o próximo pedido
+    try:
+        con.execute('PRAGMA journal_mode = WAL')
+    except sqlite3.OperationalError:
+        pass
     con.execute("CREATE TABLE IF NOT EXISTS inscritos (email TEXT PRIMARY KEY, codigo TEXT NOT NULL, criado_em TEXT NOT NULL DEFAULT (datetime('now')), cancelado_em TEXT)")
     tem = {c[1] for c in con.execute('PRAGMA table_info(inscritos)')}
     # banco criado antes da confirmação por e-mail

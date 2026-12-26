@@ -1,0 +1,50 @@
+# MODELO, não instalado: a forja.service com o que as contas com as regras no servidor pedem. NÃO TESTADO em Linux.
+# Mudou em relação à forja.service: --limit-concurrency, MemoryMax e as duas linhas Environment do Node.
+# Node: o serviço o chama como processo filho. Precisa de um `node` em /usr/bin ou /usr/local/bin (/opt, /home e /root ficam escondidos),
+# dos arquivos do jogo dentro de /var/www/forja-api (o resto de /var/www fica escondido) e de um package.json {"type": "module"} junto deles.
+# Não acrescente MemoryDenyWriteExecute: o Node compila na memória e não sobe com ela.
+[Unit]
+Description=A Última Forja: inscrições (FastAPI/uvicorn)
+After=network.target
+
+[Service]
+User=forja
+Group=forja
+StateDirectory=forja
+StateDirectoryMode=0700
+WorkingDirectory=/srv/forja
+# conta de envio: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM (640 root:forja, fora do git)
+EnvironmentFile=-/var/www/forja-api/.env
+BindReadOnlyPaths=/var/www/forja-api:/srv/forja
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# teto da memória do Node, para ele recolher o lixo antes de o systemd matar o serviço inteiro
+Environment=NODE_OPTIONS=--max-old-space-size=128
+# acima de 100 conexões ao mesmo tempo, responde 503: segura a memória (medido: 600 salvos grandes juntos passavam de 200 MB)
+ExecStart=/srv/forja/.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8131 --no-access-log --limit-concurrency 100
+Restart=always
+RestartSec=5
+MemoryMax=350M
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+UMask=0077
+InaccessiblePaths=-/var/www -/opt -/home
+
+[Install]
+WantedBy=multi-user.target
