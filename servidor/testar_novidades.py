@@ -101,6 +101,30 @@ ruins = {f'{n}@x.com' for n in ('a', 'b', 'c')}
 codigo, texto = roda('enviar', '--para', '5', edicao='1.1.0')
 assert codigo == 1 and 'Parei' in texto and not correio, texto
 assert roda('ver', edicao='1.1.0')[1].rstrip().endswith(': 2') and roda('ver', '--falhas', edicao='1.1.0')[1].rstrip().endswith(': 5')
+# quem cancela durante a pausa entre dois e-mails não recebe
+ruins, dorme = set(), novidades.time.sleep
+novidades.time.sleep = lambda s: sql("UPDATE inscritos SET cancelado_em = datetime('now') WHERE codigo = 'cod-b'")
+novidades.mandar.__defaults__ = (False, None, 1)
+assert roda('enviar', '--para', '5', edicao='1.2.0')[0] == 0 and foram() == ['a@x.com', 'c@x.com', 'd@x.com', 'saiu@x.com']
+assert not sql("SELECT 1 FROM novidades WHERE edicao = '1.2.0' AND codigo = 'cod-b'")
+novidades.time.sleep, novidades.mandar.__defaults__ = dorme, (False, None, 0)
+# dois envios ao mesmo tempo, até com --falhas: o segundo não começa
+juntos = []
+
+
+def outro(quem):
+    global ao_enviar
+    ao_enviar = None
+    juntos.append(roda('enviar', '--para', '4', '--falhas', edicao='1.3.0')[0])
+
+
+ao_enviar = outro
+assert roda('enviar', '--para', '4', edicao='1.3.0')[0] == 0 and 'em andamento' in juntos[0] and foram() == ['a@x.com', 'c@x.com', 'd@x.com', 'saiu@x.com']
+# sem a conta de envio nada começa, e ninguém fica marcado
+de = os.environ.pop('SMTP_FROM')
+assert 'conta de envio' in roda('enviar', '--para', '4', edicao='1.4.0')[0] and 'conta de envio' in roda('teste', 'eu@x.com')[0] and roda('ver', edicao='1.4.0')[0] == 0
+os.environ['SMTP_FROM'] = de
+assert not correio and not sql("SELECT 1 FROM novidades WHERE edicao = '1.4.0'")
 # nenhum endereço na tabela nova
 assert '@' not in str(sql('SELECT * FROM novidades'))
 print('novidades: ok')

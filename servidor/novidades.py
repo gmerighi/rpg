@@ -7,9 +7,13 @@
 edicao.json: {"edicao": "1.0.0", "assunto": "", "titulo": "", "paragrafos": [""], "botao": "Jogar"}. O botão abre o jogo.
 Interrompeu? Rode o `ver` e o `enviar` de novo: quem já recebeu essa edição não recebe outra vez. Quem deu erro fica de fora, porque o e-mail pode ter
 chegado mesmo assim; para tentar esses de novo, some --falhas ao `ver` e ao `enviar`. Nenhum endereço aparece na tela.
+
+Precisa de FORJA_BANCO, SMTP_HOST, SMTP_USER, SMTP_PASS e SMTP_FROM no ambiente, e do usuário do serviço (forja), dono do banco.
 """
 import argparse
+import fcntl
 import json
+import os
 import re
 import sys
 import time
@@ -50,11 +54,17 @@ def fila(con, edicao, falhas):
 
 def mandar(e, falhas=False, para=None, pausa=PAUSA):
     foram = erros = seguidas = 0
-    with closing(abrir()) as con:
+    with open(main.BANCO + '.novidades', 'w') as vez, closing(abrir()) as con:
+        try:
+            fcntl.flock(vez, fcntl.LOCK_EX | fcntl.LOCK_NB)  # solta sozinho quando o programa acaba, mesmo se cair
+        except OSError:
+            sys.exit('Já há um envio em andamento. Nada foi enviado.')
         quem = fila(con, e['edicao'], falhas)
         if len(quem) != para:
             sys.exit(f'A lista tem {len(quem)}, e não {para}. Nada foi enviado.')
         for i, codigo in enumerate(quem):
+            if i and pausa:
+                time.sleep(pausa)  # antes de conferir: quem cancelar durante a pausa não recebe
             with con:  # marca antes de enviar: se cair no meio, a pessoa não recebe duas vezes
                 con.execute('BEGIN IMMEDIATE')
                 dono = con.execute('SELECT email FROM ativos WHERE codigo = ?', (codigo,)).fetchone()  # pode ter cancelado agora há pouco
@@ -62,8 +72,6 @@ def mandar(e, falhas=False, para=None, pausa=PAUSA):
                     DO UPDATE SET situacao = 'enviando', em = datetime('now') WHERE situacao != 'foi' AND ?""", (e['edicao'], codigo, falhas)).rowcount
             if not novo:
                 continue
-            if i and pausa:
-                time.sleep(pausa)
             foi = main.enviar(dono[0], novidade(main.SITE, codigo, e))
             with con:
                 con.execute('UPDATE novidades SET situacao = ? WHERE edicao = ? AND codigo = ?', ('foi' if foi else 'falhou', e['edicao'], codigo))
@@ -84,6 +92,8 @@ def comando(argumentos=None):
     p.add_argument('--falhas', action='store_true')
     a = p.parse_args(argumentos)
     e = ler(a.arquivo)
+    if a.acao != 'ver' and not all(os.environ.get(v) for v in ('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM')):
+        sys.exit('Falta a conta de envio no ambiente. Nada foi enviado.')
     if a.acao == 'ver':
         with closing(abrir()) as con:
             n = len(fila(con, e['edicao'], a.falhas))
