@@ -33,7 +33,7 @@ export function jogarSozinho(s) {
   s.esconder();
   if (u.vida < u.max * AUTO.defende && vivos.some((e) => e.golpe?.alvo === u && !e.dentro)) return s.defender();
   if (u.runico && runicoPronto(u.carga)) return s.runico(u, vivos[0]);
-  const { hab } = HEROIS[u.cls], golpe = hab && daTempo(u, hab) && u.mp >= hab.custo && u.mp >= u.mpMax * AUTO.mp ? hab : ataquesDe(u.cls).at(-1);
+  const hab = u.magias.find((m) => m.id === HEROIS[u.cls].hab?.id), golpe = hab && daTempo(u, hab) && u.mp >= hab.custo && u.mp >= u.mpMax * AUTO.mp ? hab : ataquesDe(u.cls).at(-1);
   if (golpe.todos) return s.agir(u, vivos, golpe);
   const parte = Object.keys(PARTES).sort((a, b) => (b === 'nucleo') - (a === 'nucleo')).find((p) => !vivos[0].fechadas.has(p)) ?? 'nucleo';
   return s.agir(u, [vivos[0]], golpe, parte);

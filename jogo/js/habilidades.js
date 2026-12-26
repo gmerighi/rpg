@@ -1,18 +1,19 @@
 // Habilidades no modo tático: escolher o alvo ou a área, confirmar e aplicar. São métodos da cena Tatico (`this` é a cena).
-import { HEROIS, MAGIAS, rolar, acoesDe, daTempo } from './dados.js';
+import { HEROIS, INIMIGOS, MAGIAS, rolar, acoesDe, daTempo, magiaEm } from './dados.js';
+import { comDegrau } from './magias.js';
 import { POCAO } from './itens.js';
-import { jogo, gastarPocao, rende } from './progresso.js';
+import { jogo, gastarPocao, rende, degrauDe } from './progresso.js';
 import { casaItem, caber } from './pecas.js';
 import { espera, tween } from './interface.js';
 import { tocar } from './som.js';
-import { ferir, golpear, efeito, numero, aDistancia, dispensar } from './combate.js';
+import { ferir, golpear, adagar, efeito, numero, aDistancia, dispensar } from './combate.js';
 import { COLS, LINHAS, C, OX, OY, casas, dist } from './grade.js';
 import { textura } from './icones.js';
 import { recarregar } from './cargas.js';
 
 // ---- poções: valem nos dois modos; o efeito fica em `u.pocao[id]` e não passa para a próxima luta ----
 export const temPocao = () => Object.keys(POCAO).some((id) => jogo.pocoes[id] > 0);
-export const atkDe = (u, golpe) => (golpe?.perto && u.atkPerto !== undefined ? u.atkPerto : u.atk) * (u.pocao?.['pocao-forca']?.atk ?? 1) * (u.efeitos?.furia ? MAGIAS.furia.atk : 1);
+export const atkDe = (u, golpe) => (golpe?.perto && u.atkPerto !== undefined ? u.atkPerto : u.atk) * (u.pocao?.['pocao-forca']?.atk ?? 1) * Math.max(1, magiaEm(u, 'furia')?.atk ?? 1, magiaEm(u, 'reforjar')?.atk ?? 1); // Fúria e Reforjar não somam: vale a maior
 export const rapido = (u) => (u.pocao?.['pocao-rapidez'] ? 1 : 0);
 // Se a poção faz efeito nele agora: a de vida e a de mana não servem para quem está cheio.
 export const serve = (id, u) => (POCAO[id].cura ? u.vida < u.max : POCAO[id].mp ? u.mp < u.mpMax : true);
@@ -75,7 +76,7 @@ function pingar(scene, h, m) {
 export function pulsar(scene, h) {
   if (!h.vivo) return;
   for (const id of Object.keys(h.efeitos)) {
-    const m = MAGIAS[id];
+    const m = magiaEm(h, id);
     if (!m.cura && !m.mp) continue;
     pingar(scene, h, m);
     if ((h.efeitos[id] -= 1) <= 0) delete h.efeitos[id];
@@ -83,14 +84,14 @@ export function pulsar(scene, h) {
 }
 // Em quem a magia de apoio pode cair agora. `scene.levantou`: Levantar já foi usada nesta luta.
 export function alvosDe(scene, u, a) {
-  if (a.em === 'inimigos') return scene.vivos(false);
-  if (a.em === 'si') return u.favor ? [] : [u]; // um esqueleto por vez
+  if (a.em === 'inimigos' || a.em === 'inimigo') return scene.vivos(false);
+  if (a.em === 'si') return a.vezes && u.favor ? [] : [u]; // um esqueleto por vez
   if (a.em === 'caido') return scene.levantou ? [] : scene.todos.filter((h) => h.heroi && !h.vivo);
   return a.em === 'amigos' ? scene.vivos(true) : scene.vivos(true).filter((h) => !h.preso && !(a.outro && h === u));
 }
 // O caído volta limpo, sem nada do que tinha.
 export function reanimar(h, volta) {
-  Object.assign(h, { vivo: true, vida: Math.max(1, Math.round(h.max * volta)), acido: null, atordoado: false, preso: null, defendendo: false, pocao: {}, efeitos: {} });
+  Object.assign(h, { vivo: true, vida: Math.max(1, Math.round(h.max * volta)), acido: null, atordoado: false, preso: null, defendendo: false, pocao: {}, efeitos: {}, forca: {}, auras: [] });
   h.novos.clear();
   recarregar(h);
   h.spr.setAlpha(1).clearTint().play(`${h.cls}-idle`);
@@ -98,10 +99,10 @@ export function reanimar(h, volta) {
 // `u` lança em `alvos`. O primeiro pingo sai na hora; lançar de novo renova, sem somar. Muralha e Provocar ficam com cada cena.
 export async function lancar(scene, u, a, alvos) {
   u.spr.play(`${u.cls}-defend`);
-  tocar(scene, 'item', 0.7);
+  tocar(scene, SOM_DA_MAGIA[a.id] ?? 'item', 0.7);
   await tween(scene, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.12, duration: 160, yoyo: true });
   for (const o of alvos) {
-    if (a.em === 'si') { // Último favor: fica no herói até o último golpe; `novo`: a vez em que foi chamado não conta
+    if (a.vezes) { // Último favor: fica no herói até o último golpe; `novo`: a vez em que foi chamado não conta
       o.favor = { resta: a.vezes, novo: true, a, spr: scene.erguerFavor?.(o) ?? null };
       continue;
     }
@@ -111,7 +112,11 @@ export async function lancar(scene, u, a, alvos) {
       numero(scene, o.spr.x, o.spr.y - o.alt - 10, o.vida, true, false, '#8ee07a');
       continue;
     }
+    if (a.sofre) { o.sofre = { mult: a.sofre, turnos: a.turnos }; continue; } // Marcar alvo: no monstro
+    if (a.erro) { o.fumaca = { chance: a.erro, turnos: a.turnos }; continue; } // Fumaça: idem
     if (a.id === 'purificar') { o.acido = null; o.atordoado = false; }
+    (o.forca ??= {})[a.id] = a; // com a força do livro de quem lançou (magiaEm)
+    marcarAura(o, a.id);
     const pingo = !!(a.cura || a.mp);
     if (pingo) pingar(scene, o, a);
     o.efeitos[a.id] = a.turnos - (pingo ? 1 : 0);
@@ -126,6 +131,69 @@ export function drenar(scene, u, entrou, fracao) {
   if (ganho <= 0) return;
   u.vida += ganho;
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, ganho, true, false, '#8ee07a');
+}
+
+// ---- o que as magias deixam no monstro: `veneno`, `sofre` (Marcar alvo) e `fumaca`. Somem com a luta. ----
+export function doVeneno(e) {
+  const { dano } = e.veneno;
+  if ((e.veneno.vezes -= 1) <= 0) e.veneno = null;
+  return dano;
+}
+// Fim de uma vez do monstro.
+export function passarMal(e) {
+  for (const k of ['sofre', 'fumaca']) if (e[k] && (e[k].turnos -= 1) <= 0) e[k] = null;
+}
+// Se a Fumaça faz este golpe errar: um sorteio por golpe.
+export const erra = (e) => !!e.fumaca && Math.random() < e.fumaca.chance;
+// O que a magia de dano faz no monstro além de ferir.
+export function depoisDoGolpe(scene, u, m, e) {
+  if (!e.vivo) return;
+  if (m.atrasa) scene.atrasar(e);
+  if (m.veneno) e.veneno = { dano: Math.round(atkDe(u) * m.veneno.mult), vezes: m.veneno.vezes }; // lançar de novo renova
+}
+// Luz: a mais em monstro de osso.
+export const noOsso = (m, e) => (m.osso && INIMIGOS[e.tex]?.osso ? m.osso : 1);
+// O som de cada magia, sempre um que já existe; as que não estão aqui ficam com o do golpe do herói ou, no apoio, o de item.
+export const SOM_DA_MAGIA = { 'quebra-guarda': 'marreta', meteoro: 'marreta', veneno: 'cuspe', abalo: 'marreta', terremoto: 'marreta',
+  casca: 'marreta', reforjar: 'martelo', marcar: 'flecha', fumaca: 'chiado' };
+
+// ---- a aura no chão do herói: uma só, a da última magia lançada que ainda vale ----
+const DE_AURA = { bencao: 'bencao', cura: 'cura', fonte: 'fonte', furia: 'furia', manto: 'manto', muralha: 'muralha', provocar: 'provocar', purificar: 'purificar',
+  casca: 'muralha', reforjar: 'furia' };
+export const AURAS = [...new Set(Object.values(DE_AURA))].map((a) => `aura-${a}`);
+const FRACA = 0.55;
+export function marcarAura(u, id) {
+  if (!Object.hasOwn(DE_AURA, id)) return;
+  u.auras = [...(u.auras ?? []).filter((x) => x !== id), id];
+  u.estouro = id;
+}
+// Como o herói entra na luta: o que sobrou da anterior vale com a força atual dos livros.
+export function herdar(u) {
+  const ids = u.heroi ? Object.keys(u.efeitos) : [];
+  u.forca = Object.fromEntries(ids.map((id) => [id, comDegrau(MAGIAS[id], degrauDe(id))]));
+  u.auras = ids.filter((id) => Object.hasOwn(DE_AURA, id));
+}
+const valendo = (scene, u, id) => (id === 'muralha' ? !!u.armadura : id === 'provocar' ? scene.todos.some((e) => e.vivo && e.provocado?.por === u) : !!u.efeitos[id]);
+// A cada quadro. Fica abaixo dos anéis (1) e dos sprites: não cobre ninguém.
+export function pintarAura(scene, u) {
+  const id = u.vivo ? u.auras?.findLast((i) => valendo(scene, u, i)) : undefined;
+  if (u.aura && (u.aura.id !== id || u.estouro === id)) {
+    const { im } = u.aura;
+    u.aura = null;
+    scene.tweens.killTweensOf(im);
+    scene.tweens.add({ targets: im, alpha: 0, duration: 250, onComplete: () => im.destroy() });
+  }
+  if (!id) return;
+  if (!u.aura) {
+    const im = scene.add.image(u.spr.x, u.spr.y, `aura-${DE_AURA[id]}`).setOrigin(0.5, 0.83).setDepth(0.5), k = (u.alt * 1.45) / im.height;
+    u.aura = { id, im };
+    if (u.estouro === id) {
+      im.setScale(k * 0.6).setAlpha(1);
+      scene.tweens.add({ targets: im, scale: k * 1.18, duration: 240, ease: 'Back.easeOut', onComplete: () => scene.tweens.add({ targets: im, scale: k, alpha: FRACA, duration: 320 }) });
+    } else im.setScale(k).setAlpha(FRACA);
+  }
+  u.estouro = null;
+  u.aura.im.setPosition(u.spr.x, u.spr.y);
 }
 
 // ---- o esqueleto do Último favor: não é alvo, não conta como vivo e não está em `todos` ----
@@ -168,20 +236,19 @@ export function fileiraPocoes(scene, y, lado, cb, pode) {
 }
 // Um ícone por efeito ativo, a partir de (x, y), andando (dx, dy) a cada um.
 export function iconesPocao(scene, u, x, y, lado, dx, dy) {
-  const ids = u.vivo ? [...Object.keys(u.pocao), ...Object.keys(u.efeitos ?? {}), ...(u.favor && !u.favor.spr ? ['favor'] : [])] : [], icones = (u.icones ??= new Map());
+  const males = [u.veneno && 'veneno', u.sofre && 'marcar', u.fumaca && 'fumaca'].filter(Boolean); // no monstro
+  const ids = u.vivo ? [...Object.keys(u.pocao), ...Object.keys(u.efeitos ?? {}), ...(u.favor && !u.favor.spr ? ['favor'] : []), ...males] : [], icones = (u.icones ??= new Map());
   for (const [id, im] of icones) if (!ids.includes(id)) { im.destroy(); icones.delete(id); }
   ids.forEach((id, i) => {
     if (!icones.has(id)) icones.set(id, caber(scene.add.image(0, 0, MAGIAS[id] ? textura(MAGIAS[id].icone) : id === 'favor' ? textura(u.favor.a.icone) : id), lado).setDepth(5001));
-    icones.get(id).setPosition(x + i * dx, y + i * dy);
+    icones.get(id).setPosition(x + i * dx, y + i * dy).setVisible(true);
   });
 }
 
-// As magias do herói numa lista só, na ordem do menu: a habilidade (`golpe`) e os apoios já liberados (`apoio`).
-export function magiasDe(u) {
-  const { hab, tipo } = HEROIS[u.cls];
-  const golpe = hab ? [{ nome: hab.nome, custo: hab.custo, acoes: acoesDe(hab), icone: tipo, golpe: hab }] : []; // a Sacerdotisa só tem apoio
-  return [...golpe, ...u.apoios.map((a) => ({ nome: a.nome, custo: a.custo, acoes: acoesDe(a), icone: a.icone ?? a.id, apoio: a }))];
-}
+// As magias que o herói leva (`u.magias`, de magiasEmUso), na ordem do menu: a de dano em `golpe`, a de apoio em `apoio`.
+export const magiasDe = (u) => u.magias.map((m) => ({ nome: m.nome, custo: m.custo, acoes: acoesDe(m), icone: m.icone ?? m.id, [m.em ? 'apoio' : 'golpe']: m }));
+// A primeira de dano: a que vale quando ninguém diz qual.
+export const magiaDeDano = (u) => u?.magias.find((m) => !m.em);
 
 export const habilidades = {
   // Segundo nível do menu: a lista de magias do herói escolhido.
@@ -190,11 +257,11 @@ export const habilidades = {
     this.alcance = new Map(); this.alvos = [];
     this.mira = { magias: true };
   },
-  podeMagia(u, m) { return m.apoio ? this.podeApoio(u, m.apoio) : this.podeHab(u); },
+  podeMagia(u, m) { return m.apoio ? this.podeApoio(u, m.apoio) : this.podeHab(u, m.golpe); },
   usarMagia(i) {
     if (!this.sel) return;
     const m = magiasDe(this.sel)[i];
-    if (m.apoio) this.mirarApoio(m.apoio); else this.mirarHab();
+    if (m.apoio) this.mirarApoio(m.apoio); else this.mirarHab(m.golpe);
   },
   mirarPocoes() {
     if (this.ocupado || this.fim || !this.sel || !temPocao()) return;
@@ -232,24 +299,26 @@ export const habilidades = {
     for (let c = 0; c < COLS; c++) for (let r = 0; r < LINHAS; r++) if (Math.abs(c - u.c) + Math.abs(r - u.r) <= u.alc) out.push([c, r]);
     return out;
   },
-  // Todos os que estão na área, dos dois lados.
-  naArea(u, [c, r]) {
-    const { raio } = HEROIS[u.cls].hab.tatico;
-    return this.todos.filter((o) => o.vivo && casas(o).some(([x, y]) => Math.abs(x - c) <= raio && Math.abs(y - r) <= raio));
+  // Todos os que estão na área, dos dois lados. Na área em volta (`si`), quem lança fica de fora.
+  naArea(u, [c, r], hab = this.mira?.hab ?? magiaDeDano(u)) {
+    const { raio, area } = hab.tatico;
+    return this.todos.filter((o) => o.vivo && !(area === 'si' && o === u) && casas(o).some(([x, y]) => Math.abs(x - c) <= raio && Math.abs(y - r) <= raio));
   },
-  podeHab(u) {
-    const hab = u && HEROIS[u.cls].hab;
-    if (!hab || u.mp < hab.custo || !daTempo(u, hab)) return false;
-    if (!HEROIS[u.cls].hab.tatico) return this.noAlcance(u).length > 0;
-    return this.centros(u).some((p) => this.naArea(u, p).some((o) => !o.heroi));
+  // Os alvos de uma magia de um só: a de perto pede o monstro encostado.
+  alvosDoGolpe(u, hab) { return hab.perto ? this.noAlcance(u).filter((e) => dist(u, e) === 1) : this.noAlcance(u); },
+  podeHab(u, hab = magiaDeDano(u)) {
+    if (!u || !hab || u.mp < hab.custo || !daTempo(u, hab)) return false;
+    if (!hab.tatico) return this.alvosDoGolpe(u, hab).length > 0;
+    const centros = hab.tatico.area === 'si' ? [[u.c, u.r]] : this.centros(u);
+    return centros.some((p) => this.naArea(u, p, hab).some((o) => !o.heroi));
   },
-  mirarHab() {
+  mirarHab(hab = magiaDeDano(this.sel)) {
     const u = this.sel;
-    if (this.ocupado || this.fim || !this.podeHab(u)) return;
-    const t = HEROIS[u.cls].hab.tatico;
+    if (this.ocupado || this.fim || !this.podeHab(u, hab)) return;
+    const t = hab.tatico, emVolta = t?.area === 'si'; // em volta de quem lança: não se escolhe casa, só se confirma
     this.alcance = new Map();
-    this.alvos = t ? [] : this.noAlcance(u);
-    this.mira = { magia: true, area: !!t, centros: t ? this.centros(u) : [], centro: null };
+    this.alvos = t ? [] : this.alvosDoGolpe(u, hab);
+    this.mira = { magia: true, hab, area: !!t, centros: t && !emVolta ? this.centros(u) : [], centro: emVolta ? [u.c, u.r] : null };
   },
   // Um passo só: do alvo de uma magia para a lista; do resto, para o herói escolhido.
   largarMira() {
@@ -265,12 +334,12 @@ export const habilidades = {
     const m = this.mira;
     if (m.pocoes || m.magias) return; // fileira ou lista aberta: o tabuleiro não anda nem ataca
     if (m.frasco) { const h = m.amigos.find((o) => o === u || (o.c === c && o.r === r)); if (h) this.beberPocao(m.frasco, h); return; } // o caído não está em `u`
-    if (m.um) { const h = m.amigos.find((o) => o.c === c && o.r === r); if (h) this.usarApoio(m.apoio, [h]); return; } // o caído não está em `u`
+    if (m.um) { const h = m.amigos.find((o) => o === u || (o.c === c && o.r === r)); if (h) this.usarApoio(m.apoio, [h]); return; } // o caído não está em `u`
     if (m.apoio) { if (u && this.alvosApoio(m.apoio).includes(u)) this.confirmar(); return; }
     if (m.runico) { if (this.alvos.includes(u)) this.runico(this.sel, u); return; }
     if (!m.area) { if (this.alvos.includes(u)) this.usarHab([u]); return; }
     if (m.centro && m.centro[0] === c && m.centro[1] === r) { this.confirmar(); return; } // segundo toque na mesma casa
-    if (HEROIS[this.sel.cls].hab.tatico.area === 'mira' && m.centros.some(([x, y]) => x === c && y === r)) m.centro = [c, r];
+    if (m.hab.tatico.area === 'mira' && m.centros.some(([x, y]) => x === c && y === r)) m.centro = [c, r];
   },
   miraVale() { return !!this.mira?.apoio || !!this.mira?.centro && this.naArea(this.sel, this.mira.centro).some((o) => !o.heroi); },
   confirmar() {
@@ -285,7 +354,7 @@ export const habilidades = {
   mirarApoio(a) {
     if (this.ocupado || this.fim || !this.sel || !this.podeApoio(this.sel, a)) return;
     this.alcance = new Map(); this.alvos = [];
-    if (a.em !== 'amigo' && a.em !== 'caido') { this.mira = { magia: true, area: true, apoio: a, centros: [], centro: null }; return; }
+    if (!['amigo', 'caido', 'inimigo'].includes(a.em)) { this.mira = { magia: true, area: true, apoio: a, centros: [], centro: null }; return; }
     const amigos = this.alvosApoio(a);
     if (amigos.length < 2) this.usarApoio(a, amigos); // com um só, vai direto
     else this.mira = { magia: true, um: true, apoio: a, amigos };
@@ -299,9 +368,10 @@ export const habilidades = {
       tocar(this, a.id === 'muralha' ? 'martelo' : 'espada', 0.7);
       await tween(this, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.12, duration: 160, yoyo: true });
       for (const o of alvos) {
-        if (a.id === 'muralha') o.armadura = { corte: a.corte, turnos: a.turnos };
+        if (a.id === 'muralha') { o.armadura = { corte: a.corte, turnos: a.turnos }; marcarAura(o, a.id); }
         else o.provocado = { por: u, turnos: a.turnos };
       }
+      if (a.id === 'provocar') marcarAura(u, a.id);
       await espera(this, 420);
       u.spr.setScale(u.esc).play(`${u.cls}-idle`);
     } else await lancar(this, u, a, alvos);
@@ -325,7 +395,10 @@ export const habilidades = {
   provocador(e) { return e.provocado?.por.vivo ? e.provocado.por : null; },
   // Fim da vez dos inimigos: cada efeito perde um turno e some no zero.
   passarEfeitos() {
-    for (const u of this.todos) for (const k of ['armadura', 'provocado']) if (u[k] && (u[k].turnos -= 1) <= 0) u[k] = null;
+    for (const u of this.todos) {
+      for (const k of ['armadura', 'provocado']) if (u[k] && (u[k].turnos -= 1) <= 0) u[k] = null;
+      passarMal(u);
+    }
   },
   // Escudo em quem está com a Muralha e exclamação em quem foi provocado, ao lado da barra de vida.
   desenharEfeitos(g) {
@@ -344,8 +417,8 @@ export const habilidades = {
     }
   },
 
-  async usarHab(alvos, centro = null) {
-    const u = this.sel, hab = HEROIS[u.cls].hab;
+  async usarHab(alvos, centro = null, hab = this.mira?.hab ?? magiaDeDano(this.sel)) {
+    const u = this.sel, { tipo } = HEROIS[u.cls], som = () => SOM_DA_MAGIA[hab.id] && tocar(this, SOM_DA_MAGIA[hab.id], 0.8);
     this.ocupado = true; this.mira = null; this.alcance = new Map(); this.alvos = [];
     u.mp -= hab.custo;
     if (centro) {
@@ -354,7 +427,8 @@ export const habilidades = {
       await golpear(this, u, [{ spr: p, alt: 0 }], async () => {
         efeito(this, u.cls, p.x, p.y, 1.9);
         this.cameras.main.shake(180, 0.006);
-        await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult) * (a.heroi ? 1 : rende(a.tex, HEROIS[u.cls].tipo)))));
+        som();
+        await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult) * (a.heroi ? 1 : rende(a.tex, tipo)))));
       });
     } else {
       for (let i = 0; i < hab.golpes; i++) {
@@ -363,11 +437,16 @@ export const habilidades = {
         if (!a.vivo) break;
         const dx = a.spr.x - u.spr.x, dy = a.spr.y - u.spr.y;
         if (dx) u.spr.setFlipX(dx < 0);
-        const bater = (o, k = 1) => ferir(this, o, rolar(atkDe(u), hab.mult) * k * rende(o.tex, HEROIS[u.cls].tipo));
+        const bater = (o, k = 1) => ferir(this, o, rolar(atkDe(u, hab), hab.mult) * k * noOsso(hab, o) * rende(o.tex, tipo), !!hab.certo);
         const perto = hab.respinga ? this.vivos(false).filter((o) => o !== a && casas(o).some(([x, y]) => Math.abs(x - u.c) <= 1 && Math.abs(y - u.r) <= 1)) : [];
         const antes = a.vida;
-        await golpear(this, u, [a], (o) => Promise.all([bater(o), ...perto.map((v) => bater(v, hab.respinga))]), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
+        const acertar = (o) => { som(); return Promise.all([bater(o), ...perto.map((v) => bater(v, hab.respinga))]); };
+        const avanco = { dx: dx * 0.35, dy: dy * 0.35 };
+        this.adaga = !!hab.perto; // golpe de perto: não derruba o arqueiro da torre
+        if (hab.perto) await adagar(this, u, a, acertar, avanco);
+        else await golpear(this, u, [a], acertar, aDistancia(u.cls) ? null : avanco);
         if (hab.dreno) drenar(this, u, antes - a.vida, hab.dreno);
+        depoisDoGolpe(this, u, hab, a);
       }
     }
     this.ocupado = false;
@@ -376,7 +455,7 @@ export const habilidades = {
 
   // Casas onde dá para centrar, a área escolhida e quem está nela.
   desenharMira(casa, pulso) {
-    for (const o of this.mira?.amigos ?? []) casa(o.c, o.r, 0x57c25a, pulso + 0.1);
+    for (const o of this.mira?.amigos ?? []) for (const [c, r] of casas(o)) casa(c, r, o.heroi ? 0x57c25a : 0xff9a3c, pulso + 0.1);
     if (!this.mira?.area) return;
     if (this.mira.apoio) {
       const a = this.mira.apoio;
@@ -385,7 +464,7 @@ export const habilidades = {
     }
     for (const [c, r] of this.mira.centros) casa(c, r, 0xb06bff, 0.22);
     if (this.mira.centro) {
-      const [cc, cr] = this.mira.centro, { raio } = HEROIS[this.sel.cls].hab.tatico;
+      const [cc, cr] = this.mira.centro, { raio } = this.mira.hab.tatico;
       for (let c = cc - raio; c <= cc + raio; c++) for (let r = cr - raio; r <= cr + raio; r++) if (c >= 0 && r >= 0 && c < COLS && r < LINHAS) casa(c, r, 0xb06bff, pulso + 0.1);
       // quem vai ser atingido, amigo ou inimigo, fica com a casa vermelha
       for (const o of this.naArea(this.sel, this.mira.centro)) for (const [c, r] of casas(o)) casa(c, r, 0xff3b3b, pulso + 0.15);

@@ -8520,6 +8520,373 @@ PARTES.update({'infesta-comeco': infesta_comeco, 'infesta-fim': infesta_fim, 'in
                'infesta-continuar': infesta_continuar, 'infesta-chefe': infesta_chefe, 'infesta-falas': infesta_falas, 'infesta-neve': infesta_neve})
 
 
+# ---- as magias dos livros nas lutas (prefixo livro-m-) ----
+# O dano sai no meio do sorteio (só em `rolar`); `window.sorte` fixa o sorteio de errar (turnos: `executar`; tabuleiro: `erra`).
+LIVRO_AJUDA = """async () => { const { jogo, rende } = await import('/js/progresso.js'), d = await import('/js/dados.js'), acaso = Math.random;
+  window.sorte = null;
+  Math.random = () => { const pilha = new Error().stack; if (/\\brolar\\b/.test(pilha)) return 0.5; if (sorte !== null && /\\b(executar|erra)\\b/.test(pilha)) return sorte; return acaso(); };
+  window.jogo_ = jogo; window.D = d;
+  window.esp = (atk, mult, e, tipo, parte = null, mais = 1) => Math.max(1, Math.round(Math.max(1, Math.round(atk * mult)) * mais * rende(e.tex, tipo, parte)));
+  window.M = (cls, id) => h[cls].magias.find((x) => x.id === id);
+}"""
+PREPARAR = """(s) => { window.S = s; window.h = Object.fromEntries(s.todos.filter((u) => u.heroi).map((u) => [u.cls, u]));
+  s.todos.forEach((u) => { u.vida = u.max = 9000; if (u.heroi) u.mp = u.mpMax = 200; }); }"""
+# em turnos a vez não passa sozinha; `vez` dá as cargas ao herói
+TURNOS_L = "(() => { const s = cena('Turnos'); (" + PREPARAR + """)(s); s.proximo = () => {};
+  window.vez = (c) => { s.esconder(); s.ativo = h[c]; h[c].cargas = h[c].cargasMax; return h[c]; };
+  window.bater = async (c, id, i = 0, parte = 'nucleo') => { const u = vez(c), m = M(c, id), v = s.inimigos.map((e) => e.vida), mp = u.mp, cargas = u.cargas;
+    if (m.todos) { // pelo mesmo caminho do menu: quem escolhe os alvos é a cena
+      const agir = s.agir; let feito; s.agir = (...a) => (feito = agir.apply(s, a)); s.mirar(m); s.agir = agir; await feito;
+    } else await s.agir(u, [s.inimigos[i]], m, parte);
+    return { dano: s.inimigos.map((e, k) => v[k] - e.vida), mp: mp - u.mp, acoes: cargas - u.cargas }; }; })()"""
+# chefe em (5,2), ocupando até (6,3); `por` leva alguém a uma casa
+TATICO_L = "(() => { const s = cena('Tatico'); (" + PREPARAR + """)(s);
+  window.por = (u, c, r) => { u.c = c; u.r = r; const p = s.pe(u, c, r); u.spr.setPosition(p.x, p.y).setDepth(p.y); };
+  por(s.chefe, 5, 2); por(h.warrior, 4, 3); por(h.dwarf, 5, 4); por(h.mage, 2, 2); por(h.rogue, 7, 4); s.chefe.cargas = s.chefe.cargasMax;
+  window.vidas = () => [s.chefe.vida, h.warrior.vida, h.mage.vida, h.rogue.vida, h.dwarf.vida];
+  window.usar = async (c, id, centro = null) => { const u = h[c], m = M(c, id); s.sel = u; u.agiu = false; u.cargas = u.cargasMax; const v = vidas(), mp = u.mp, cargas = u.cargas;
+    s.mirarHab(m); if (!s.mira) return null; if (centro && s.mira.centros.length) s.mira.centro = centro;
+    if (s.mira.area) { s.confirmar(); } else s.tocarMira(s.chefe.c, s.chefe.r, s.chefe);
+    while (s.ocupado) await new Promise((ok) => setTimeout(ok, 30));
+    return { dano: vidas().map((x, k) => v[k] - x), mp: mp - u.mp, acoes: cargas - u.cargas }; }; })()"""
+
+
+def luta_livro(p, pasta, livros, monstros=('skeleton-warrior',) * 3, **k):
+    """Abre o jogo com os livros comprados ({classe: {magia: degrau}}) e os heróis no nível 14, e começa a luta em turnos."""
+    t = Tela(p, pasta, salvo(versao=5, etapa=3, xp=todos(NIVEL_14), **k))
+    t.pg.evaluate(LIVRO_AJUDA)
+    t.pg.evaluate("(l) => { jogo_.magias = Object.fromEntries(Object.entries(l).map(([c, v]) => [c, { livros: v, uso: [] }])); }", livros)
+    if monstros:
+        t.pg.evaluate("async (g) => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); await new Promise((ok) => setTimeout(ok, 80)); jogo.scene.start('Turnos', { solta: D.lutaSolta(g) }); }", list(monstros))
+        t.cena('Turnos')
+        t.pg.wait_for_timeout(150)
+        t.pg.evaluate(TURNOS_L)
+        t.pg.evaluate('acelerar(6)')
+    return t
+
+
+def tabuleiro(t):
+    t.pg.evaluate('acelerar(1)')
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate(TATICO_L)
+    t.pg.evaluate('acelerar(6)')
+
+
+def livro_m_menu(p, pasta):
+    """A lista sai de magiasEmUso, até cinco, na ordem e com a força do livro, nas duas lutas; u.apoios sai dela; o Auto fica na do nível."""
+    t = luta_livro(p, pasta, {'warrior': {'quebra-guarda': 0, 'redemoinho': 2}, 'priestess': {'luz': 0}})
+    nomes = "h.warrior.magias.map((m) => m.id)"
+    assert t.pg.evaluate(nomes) == ['golpe-forte', 'muralha', 'provocar', 'quebra-guarda', 'redemoinho']
+    assert t.pg.evaluate("[h.warrior.apoios.map((a) => a.id), M('warrior', 'redemoinho').mult, M('warrior', 'redemoinho').tatico.mult]") == [['muralha', 'provocar'], 2.1, 2.1]
+    t.pg.evaluate("h.warrior.mp = 9; vez('warrior'); S.menu()")
+    t.comando('bs[3]', 700)
+    assert t.pg.evaluate("S.bMagias.filter((b) => b.visible).map((b) => [b.list[2].text, b.ligado])") == [
+        ['Golpe forte 6 MP', True], ['Muralha 8 MP', True], ['Provocar 4 MP', True], ['Quebra-guarda 8 MP', True], ['Redemoinho 10 MP', False]]
+    t.foto('livro-m-menu-turnos')
+    tabuleiro(t)
+    t.pg.evaluate("S.sel = h.warrior; S.listarMagias()")
+    t.pg.wait_for_timeout(200)
+    assert t.pg.evaluate("S.bLista.filter((b) => b.visible).map((b) => b.list[1].text)") == ['Golpe forte 6 MP', 'Muralha 8 MP', 'Provocar 4 MP', 'Quebra-guarda 8 MP', 'Redemoinho 10 MP']
+    t.foto('livro-m-menu-tatico')
+    t.fechar()
+
+
+def livro_m_quebra(p, pasta):
+    """Quebra-guarda: derruba o escudo erguido antes do dano, que entra inteiro; no tabuleiro é só o dano. Não carrega o golpe rúnico."""
+    t = luta_livro(p, pasta, {'warrior': {'quebra-guarda': 0}})
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[0]; e.escudo = true; h.warrior.runico = { id: 'fogo', nome: 'Explosão', runas: ['fogo', 'fogo', 'fogo'] }; const r = await bater('warrior', 'quebra-guarda');
+      return [r, esp(h.warrior.atk, 2.4, e, 'corte', 'nucleo'), e.escudo, h.warrior.carga]; })()""")
+    assert r[0] == {'dano': [r[1], 0, 0], 'mp': 8, 'acoes': 2} and r[2:] == [False, 0], r
+    tabuleiro(t)
+    r = t.pg.evaluate("(async () => [await usar('warrior', 'quebra-guarda'), esp(h.warrior.atk, 2.4, S.chefe, 'corte')])()")
+    assert r[0] == {'dano': [r[1], 0, 0, 0, 0], 'mp': 8, 'acoes': 2}, r
+    t.fechar()
+
+
+def livro_m_redemoinho(p, pasta):
+    """Redemoinho: todos os monstros em fila; no tabuleiro, as oito casas em volta, com confirmação, ferindo o amigo e não quem lança."""
+    t = luta_livro(p, pasta, {'warrior': {'redemoinho': 0}})
+    r = t.pg.evaluate("(async () => [await bater('warrior', 'redemoinho'), esp(h.warrior.atk, 1.5, S.inimigos[0], 'corte')])()")
+    assert r[0] == {'dano': [r[1]] * 3, 'mp': 10, 'acoes': 2}, r
+    tabuleiro(t)
+    t.pg.evaluate('acelerar(1)')
+    t.clicar(*CASA(4, 3), 150)
+    t.clicar(640, 680, 150)  # Magias
+    t.clicar(120, 596, 200)  # Redemoinho, a última das quatro
+    assert t.pg.evaluate("[S.mira.centro, S.mira.centros.length, S.bOk.visible, S.bOk.ligado]") == [[4, 3], 0, True, True]
+    r = t.pg.evaluate("[S.naArea(S.sel, S.mira.centro).map((o) => o.cls ?? o.tex).sort(), S.alvos.length, [...S.alcance.keys()], S.ameaca?.casas ?? null, S.marca?.area ? [...S.marca.area] : null, S.sel.cls]")
+    assert r == [['dwarf', 'red-slime'], 0, [], None, None, 'warrior'], r  # quem lança fica fora da área
+    t.foto('livro-m-redemoinho-tabuleiro')
+    t.clicar(*CASA(2, 2), 100)  # outra casa não muda o centro
+    assert t.pg.evaluate("S.mira.centro") == [4, 3]
+    antes = t.pg.evaluate('vidas()')
+    esperado = t.pg.evaluate("[esp(h.warrior.atk, 1.5, S.chefe, 'corte'), Math.round(h.warrior.atk * 1.5)]")
+    t.clicar(510, 680, 100)  # Confirmar
+    t.pg.wait_for_function('() => !S.ocupado', timeout=6000)
+    d = [a - b for a, b in zip(antes, t.pg.evaluate('vidas()'))]
+    assert d[0] == esperado[0] and d[1:4] == [0, 0, 0] and d[4] > 0, (d, esperado)  # chefe e Anão; o Guerreiro não
+    assert t.pg.evaluate('[200 - h.warrior.mp, h.warrior.cargas]') == [10, 1]
+    t.fechar()
+
+
+def livro_m_terremoto(p, pasta):
+    """Terremoto: todos em fila; no tabuleiro, raio 2 em volta."""
+    t = luta_livro(p, pasta, {'dwarf': {'terremoto': 0}})
+    r = t.pg.evaluate("(async () => [await bater('dwarf', 'terremoto'), esp(h.dwarf.atk, 1.6, S.inimigos[0], 'impacto')])()")
+    assert r[0] == {'dano': [r[1]] * 3, 'mp': 12, 'acoes': 2}, r
+    tabuleiro(t)
+    r = t.pg.evaluate("(async () => [await usar('dwarf', 'terremoto'), esp(h.dwarf.atk, 1.6, S.chefe, 'impacto')])()")
+    d = r[0]['dano']
+    assert d[0] == r[1] and d[1] > 0 and d[2] == 0 and d[3] > 0 and d[4] == 0, r  # Mago longe; o Anão lança
+    t.fechar()
+
+
+def livro_m_fogo(p, pasta):
+    """Lança de fogo (um só, com o degrau do livro) e Meteoro (três ações, área na casa escolhida, fere o amigo)."""
+    t = luta_livro(p, pasta, {'mage': {'lanca': 2, 'meteoro': 0}})
+    r = t.pg.evaluate("(async () => [await bater('mage', 'lanca'), esp(h.mage.atk, 3.6 * 1.4, S.inimigos[0], 'fogo', 'nucleo')])()")
+    assert r[0] == {'dano': [r[1], 0, 0], 'mp': 9, 'acoes': 2}, r
+    r = t.pg.evaluate("(async () => [await bater('mage', 'meteoro'), esp(h.mage.atk, 2.7, S.inimigos[0], 'fogo')])()")
+    assert r[0] == {'dano': [r[1]] * 3, 'mp': 16, 'acoes': 3}, r
+    tabuleiro(t)
+    r = t.pg.evaluate("(async () => [await usar('mage', 'meteoro', [4, 2]), esp(h.mage.atk, 2.7, S.chefe, 'fogo')])()")
+    d = r[0]['dano']
+    assert d[0] == r[1] and d[1] > 0 and d[2:] == [0, 0, 0] and r[0]['mp'] == 16 and r[0]['acoes'] == 3, r
+    t.fechar()
+
+
+def livro_m_chuva(p, pasta):
+    """Chuva de flechas: todos em fila; no tabuleiro, área na casa escolhida."""
+    t = luta_livro(p, pasta, {'rogue': {'chuva': 0}}, monstros=('goblin-scout',) * 3)
+    r = t.pg.evaluate("(async () => [await bater('rogue', 'chuva'), esp(h.rogue.atk, 1.5, S.inimigos[0], 'perfuracao')])()")
+    assert r[0] == {'dano': [r[1]] * 3, 'mp': 12, 'acoes': 2}, r
+    tabuleiro(t)
+    r = t.pg.evaluate("(async () => [await usar('rogue', 'chuva', [5, 3]), esp(h.rogue.atk, 1.5, S.chefe, 'perfuracao')])()")
+    d = r[0]['dano']
+    assert d[0] == r[1] and d[1] > 0 and d[4] > 0 and d[2] == 0 and d[3] == 0, r
+    t.fechar()
+
+
+def livro_m_veneno(p, pasta):
+    """Flecha envenenada: 0,6x do ataque nas três vezes seguintes, sem somar ao renovar; pode matar, e o esqueleto ainda se levanta."""
+    t = luta_livro(p, pasta, {'rogue': {'veneno': 0}})
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[0]; e.golpe = null; S.anunciar = () => {};
+      const a = await bater('rogue', 'veneno'), flecha = esp(h.rogue.atk, 1.5, e, 'perfuracao', 'nucleo'), dano = Math.round(h.rogue.atk * 0.6);
+      await bater('rogue', 'veneno'); const renovado = { ...e.veneno }, icone = () => (S.update(S.time.now), !!e.icones.get('veneno'));
+      const tinha = icone(), ticks = [];
+      for (let i = 0; i < 4; i++) { const v = e.vida; e.golpe = null; S.ativo = e; await S.vezDoInimigo(e); ticks.push(v - e.vida); }
+      return { a, flecha, dano, renovado, tinha, ticks, depois: icone() }; })()""")
+    assert r['a'] == {'dano': [r['flecha'], 0, 0], 'mp': 7, 'acoes': 2} and r['renovado'] == {'dano': r['dano'], 'vezes': 3}, r
+    assert r['ticks'] == [r['dano']] * 3 + [0] and r['tinha'] and not r['depois'], r
+    # o veneno mata: cai, e na vez seguinte se levanta, já sem veneno
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[1]; e.veneno = { dano: 50, vezes: 3 }; e.vida = 10; e.golpe = null; S.ativo = e; await S.vezDoInimigo(e);
+      const caiu = [e.vivo, e.caido, e.veneno]; S.ativo = e; await S.vezDoInimigo(e); return [caiu, e.vivo, e.vida > 10]; })()""")
+    assert r == [[False, True, None], True, True], r
+    tabuleiro(t)
+    r = t.pg.evaluate("""(async () => { const a = await usar('rogue', 'veneno'), dano = Math.round(h.rogue.atk * 0.6), ticks = [];
+      h.warrior.vida = h.mage.vida = h.rogue.vida = h.dwarf.vida = 9000;
+      for (let i = 0; i < 4; i++) { const v = S.chefe.vida; S.marca = S.fogo = null; await S.vezDosInimigos(); ticks.push(v - S.chefe.vida); }
+      return { a, dano, ticks, flecha: esp(h.rogue.atk, 1.5, S.chefe, 'perfuracao') }; })()""")
+    assert r['a']['dano'][0] == r['flecha'] and r['ticks'] == [r['dano']] * 3 + [0], r
+    # no chefe, o veneno que mata encerra a luta antes de qualquer golpe
+    r = t.pg.evaluate("(async () => { S.chefe.veneno = { dano: 50, vezes: 3 }; S.chefe.vida = 10; const v = vidas().slice(1); await S.vezDosInimigos(); return [S.fim, S.chefe.vivo, String(v) === String(vidas().slice(1))]; })()")
+    assert r == [True, False, True], r
+    t.cena('Resultado')
+    t.fechar()
+
+
+def livro_m_veneno_fim(p, pasta):
+    """Em turnos, o veneno derruba o último monstro e a luta acaba; do herói só saem os efeitos de DURAM."""
+    t = luta_livro(p, pasta, {'dwarf': {'casca': 0}}, monstros=('green-slime',))
+    t.pg.evaluate("h.dwarf.efeitos = { casca: 2, furia: 2 }; const e = S.inimigos[0]; e.veneno = { dano: 50, vezes: 3 }; e.vida = 10; e.golpe = null; S.ativo = e; S.vezDoInimigo(e); 0")
+    t.cena('Resultado')
+    assert t.pg.evaluate("jogo_.efeitos.dwarf") == {'furia': 2}
+    t.fechar()
+
+
+def livro_m_sombras(p, pasta):
+    """Golpe das sombras: a adaga a 3,2x, número de crítico; no tabuleiro, só em alvo encostado."""
+    t = luta_livro(p, pasta, {'rogue': {'sombras': 0}}, monstros=('goblin-scout',) * 3)
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[0]; h.rogue.atkPerto = h.rogue.atk + 7; const grandes = [], antes = S.add.text.bind(S.add);
+      S.add.text = (...a) => { const o = antes(...a); if (parseInt(o.style.fontSize, 10) === 64) grandes.push(o.text); return o; };
+      const a = await bater('rogue', 'sombras'); return [a, esp(h.rogue.atk + 7, 3.2, e, 'perfuracao', 'nucleo'), grandes]; })()""")
+    assert r[0] == {'dano': [r[1], 0, 0], 'mp': 7, 'acoes': 2} and r[2] == [str(r[1])], r
+    tabuleiro(t)
+    r = t.pg.evaluate("""(async () => { h.rogue.atkPerto = h.rogue.atk + 7; S.sel = h.rogue; const longe = [S.podeHab(h.rogue, M('rogue', 'sombras')), await usar('rogue', 'sombras')];
+      por(h.rogue, 7, 3); const a = await usar('rogue', 'sombras'); return [longe, a, esp(h.rogue.atk + 7, 3.2, S.chefe, 'perfuracao')]; })()""")
+    assert r[0] == [False, None] and r[1] == {'dano': [r[2], 0, 0, 0, 0], 'mp': 7, 'acoes': 2}, r
+    t.fechar()
+
+
+def livro_m_marcar(p, pasta):
+    """Marcar alvo: toca no monstro; ele sofre 20% a mais de qualquer herói por duas vezes dele."""
+    t = luta_livro(p, pasta, {'rogue': {'marcar': 0}})
+    t.pg.evaluate("vez('rogue'); S.anunciar = () => {}; S.menu()")
+    t.pg.evaluate('acelerar(1)')
+    t.comando('bs[3]', 700)
+    t.comando('bMagias[1]', 500)
+    assert t.pg.evaluate("[!!S.aoEscolher, S.bVoltar.visible]") == [True, True]
+    t.comando('bVoltar', 700)  # volta para a lista
+    assert t.pg.evaluate("[S.bMagias[1].visible, h.rogue.mp]") == [True, 200]
+    t.comando('bMagias[1]', 500)
+    t.monstro(1, 1200)
+    assert t.pg.evaluate("[S.inimigos.map((e) => e.sofre?.turnos ?? 0), 200 - h.rogue.mp, h.rogue.cargasMax - h.rogue.cargas]") == [[0, 2, 0], 6, 1]
+    t.pg.evaluate('acelerar(6)')
+    r = t.pg.evaluate("""(async () => { const e = S.inimigos[1], dano = [], icone = []; S.update(S.time.now); icone.push(!!e.icones.get('marcar'));
+      for (let i = 0; i < 3; i++) { const u = vez('warrior'), v = e.vida; await S.agir(u, [e], D.ataquesDe('warrior')[0], 'nucleo'); dano.push(v - e.vida); e.golpe = null; S.ativo = e; await S.vezDoInimigo(e); }
+      S.update(S.time.now); icone.push(!!e.icones.get('marcar'));
+      return [dano, esp(h.warrior.atk, 1, e, 'corte', 'nucleo'), esp(h.warrior.atk, 1, e, 'corte', 'nucleo', 1.2), icone]; })()""")
+    dano, normal, marcado, icone = r
+    assert dano == [marcado, marcado, normal] and marcado > normal and icone == [True, False], r
+    tabuleiro(t)
+    r = t.pg.evaluate("""(async () => { const e = S.inimigo('green-slime', 8, 0, 1, 3); e.vida = e.max = 9000; S.sel = h.rogue; h.rogue.cargas = 3; S.mirarApoio(M('rogue', 'marcar'));
+      const pede = S.mira.um; S.tocarMira(6, 3, S.chefe); while (S.ocupado) await new Promise((ok) => setTimeout(ok, 30));
+      const marcado = [S.chefe.sofre?.turnos, e.sofre ?? null, h.rogue.cargas]; const a = await usar('warrior', 'golpe-forte');
+      S.passarEfeitos(); const um = S.chefe.sofre?.turnos; S.passarEfeitos();
+      return [pede, marcado, a.dano[0], Math.round(esp(h.warrior.atk, 3, S.chefe, 'corte') * 1.2), um, S.chefe.sofre]; })()""")
+    assert r[0] is True and r[1] == [2, None, 2] and abs(r[2] - r[3]) <= 1 and r[4:] == [1, None], r
+    t.fechar()
+
+
+def livro_m_fumaca(p, pasta):
+    """Fumaça em turnos: cada monstro erra com 40% na próxima vez dele; com o golpe na cabeça, vale a maior chance, sem somar."""
+    t = luta_livro(p, pasta, {'mage': {'fumaca': 0}}, monstros=('green-slime',) * 3)
+    r = t.pg.evaluate("""(async () => { S.anunciar = () => {}; const u = vez('mage'), mp = u.mp; await S.apoiar(M('mage', 'fumaca'));
+      return [S.inimigos.map((e) => e.fumaca), mp - u.mp, u.cargasMax - u.cargas, h.mage.efeitos]; })()""")
+    assert r == [[{'chance': 0.4, 'turnos': 1}] * 3, 10, 1, {}], r
+    t.pg.evaluate("S.update(S.time.now)")
+    t.foto('livro-m-fumaca-turnos')
+    assert t.pg.evaluate("S.inimigos.every((e) => !!e.icones.get('fumaca'))")
+    golpe = """async ([i, sorte_, tonto]) => { const e = S.inimigos[i]; window.sorte = sorte_; e.tonto = tonto; h.warrior.vida = 9000; e.golpe = { id: 'chicote', alvo: h.warrior }; e.depois = []; e.cargas = 1;
+      S.ativo = e; await S.vezDoInimigo(e); window.sorte = null; return [h.warrior.vida < 9000, e.fumaca]; }"""
+    assert t.pg.evaluate(golpe, [0, 0.39, False]) == [False, None]  # errou, e a fumaça acabou
+    assert t.pg.evaluate(golpe, [0, 0.39, False]) == [True, None]  # a vez seguinte acerta
+    assert t.pg.evaluate(golpe, [1, 0.41, False]) == [True, None]  # fora dos 40%
+    t.pg.evaluate("S.inimigos[2].fumaca = { chance: 0.4, turnos: 1 }")
+    assert t.pg.evaluate(golpe, [2, 0.6, True]) == [True, None]  # somadas dariam 85%
+    t.pg.evaluate("S.inimigos[2].fumaca = { chance: 0.4, turnos: 1 }")
+    assert t.pg.evaluate(golpe, [2, 0.43, True]) == [False, None]  # vale a da cabeça, 45%
+    t.fechar()
+
+
+def livro_m_fumaca_tatico(p, pasta):
+    """Fumaça no tabuleiro: o golpe comum e o anunciado do chefe erram; na vez seguinte, sem ela, acertam."""
+    t = luta_livro(p, pasta, {'mage': {'fumaca': 0}}, monstros=None)
+    tabuleiro(t)
+    r = t.pg.evaluate("""(async () => { S.sel = h.mage; h.mage.cargas = 3; S.mirarApoio(M('mage', 'fumaca')); S.confirmar(); while (S.ocupado) await new Promise((ok) => setTimeout(ok, 30));
+      const posta = { ...S.chefe.fumaca }, marca = () => { S.fogo = null; S.marca = { tipo: 'fogo', area: new Set(['4,3', '5,4']), passo: null, c: 4, r: 3 }; };
+      window.sorte = 0.1; marca(); let golpes = 0; const bater = S.bater.bind(S); S.bater = (...a) => { golpes++; return bater(...a); };
+      const v = String(vidas()); await S.vezDosInimigos(); const errou = String(vidas()) === v, n = golpes, sumiu = S.chefe.fumaca;
+      marca(); const w = h.warrior.vida; await S.vezDosInimigos(); return [posta, errou, n > 0, sumiu, h.warrior.vida < w, S.esquiva]; })()""")
+    assert r == [{'chance': 0.4, 'turnos': 1}, True, True, None, True, False], r
+    t.fechar()
+
+
+def livro_m_abalo(p, pasta):
+    """Abalo: fere e joga a vez do monstro para o fim, nas duas lutas."""
+    t = luta_livro(p, pasta, {'dwarf': {'abalo': 0}}, monstros=('green-slime',) * 3)
+    r = t.pg.evaluate("""(async () => { const [a, b, c] = S.inimigos; S.fila = [a, b, c]; const g = await bater('dwarf', 'abalo', 0, 'cabeca'); return [g, esp(h.dwarf.atk, 1.5, a, 'impacto', 'cabeca', 0.9), S.fila.map((e) => S.inimigos.indexOf(e))]; })()""")
+    assert r[0] == {'dano': [r[1], 0, 0], 'mp': 8, 'acoes': 2} and r[2] == [1, 2, 0], r
+    tabuleiro(t)
+    r = t.pg.evaluate("""(async () => { por(h.dwarf, 4, 2); const a = await usar('dwarf', 'abalo'); return [a, esp(h.dwarf.atk, 1.5, S.chefe, 'impacto'), S.chefe.atrasado]; })()""")
+    assert r[0]['dano'][0] == r[1] and r[0]['mp'] == 8 and r[2] is True, r
+    t.fechar()
+
+
+def livro_m_luz(p, pasta):
+    """Luz: 3x, e 1,3x a mais em monstro de osso."""
+    t = luta_livro(p, pasta, {'priestess': {'luz': 0}}, monstros=('skeleton-warrior', 'green-slime'), grupo=['warrior', 'mage', 'priestess', 'dwarf'])
+    r = t.pg.evaluate("""(async () => { const [o, s] = S.inimigos; return [await bater('priestess', 'luz', 0), esp(h.priestess.atk, 3, o, 'impacto', 'nucleo', 1.3),
+      await bater('priestess', 'luz', 1), esp(h.priestess.atk, 3, s, 'impacto', 'nucleo')]; })()""")
+    assert r[0] == {'dano': [r[1], 0], 'mp': 12, 'acoes': 2} and r[2]['dano'] == [0, r[3]], r
+    t.pg.evaluate('acelerar(1)')
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(300)
+    r = t.pg.evaluate("""(async () => { const s = cena('Tatico'), u = s.vivos(true).find((x) => x.cls === 'priestess'), e = s.inimigo('skeleton-warrior', u.c + 1, u.r, 1, 3);
+      e.vida = e.max = 9000; u.mp = 100; s.sel = u; u.cargas = 3; await s.usarHab([e], null, u.magias.find((m) => m.id === 'luz')); return [9000 - e.vida, esp(u.atk, 3, e, 'impacto', null, 1.3), 100 - u.mp]; })()""")
+    assert r[0] == r[1] and r[2] == 12, r
+    t.fechar()
+
+
+def livro_m_casca(p, pasta):
+    """Casca de pedra: metade do dano por duas vezes dele, com a força do livro e o teto de 60%; aura da muralha, que some no fim."""
+    t = luta_livro(p, pasta, {'dwarf': {'casca': 3}})
+    r = t.pg.evaluate("""(async () => { const u = vez('dwarf'); u.protecao = 0; const mp = u.mp; await S.apoiar(M('dwarf', 'casca')); S.update(S.time.now);
+      const dano = [D.danoEm(u, 100)], aura = [u.aura?.id, u.aura?.im.texture.key], turnos = [u.efeitos.casca], gasto = [mp - u.mp, u.cargasMax - u.cargas];
+      const P = await import('/js/habilidades.js'); for (let i = 0; i < 3; i++) { P.passarPocoes(u); turnos.push(u.efeitos.casca ?? 0); } dano.push(D.danoEm(u, 100)); S.update(S.time.now);
+      return { dano, aura, turnos, gasto, depois: u.aura }; })()""")
+    assert r == {'dano': [40, 100], 'aura': ['casca', 'aura-muralha'], 'turnos': [2, 2, 1, 0], 'gasto': [5, 1], 'depois': None}, r
+    tabuleiro(t)
+    r = t.pg.evaluate("""(async () => { jogo_.magias.dwarf.livros.casca = 0; const u = h.dwarf; u.protecao = 0; S.sel = u; u.cargas = 3; S.mirarApoio(M('dwarf', 'casca')); const confirma = S.mira.area; S.confirmar();
+      while (S.ocupado) await new Promise((ok) => setTimeout(ok, 30)); return [confirma, D.danoEm(u, 100), u.efeitos.casca, u.cargas]; })()""")
+    assert r == [True, 40, 2, 2], r
+    t.fechar()
+
+
+def livro_m_reforjar(p, pasta):
+    """Reforjar: outro herói ataca com 1,3x por duas vezes dele; com a Fúria, vale a maior, sem somar."""
+    t = luta_livro(p, pasta, {'dwarf': {'reforjar': 0}})
+    r = t.pg.evaluate("""(async () => { const H = await import('/js/habilidades.js'), w = h.warrior, atk = () => H.atkDe(w) / w.atk, fora = S.alvosApoio === null;
+      vez('dwarf'); const quem = S.alvosApoio(M('dwarf', 'reforjar')).map((x) => x.cls), mp = h.dwarf.mp; await S.apoiar(M('dwarf', 'reforjar'), w);
+      const fatores = [atk()]; w.efeitos.furia = 3; fatores.push(atk()); delete w.efeitos.furia; const turnos = [w.efeitos.reforjar];
+      const g = await bater('warrior', 'golpe-forte'), esperado = esp(w.atk * 1.3, 3, S.inimigos[0], 'corte', 'nucleo');
+      for (let i = 0; i < 2; i++) { H.passarPocoes(w); turnos.push(w.efeitos.reforjar ?? 0); } fatores.push(atk()); w.efeitos.furia = 3; fatores.push(atk());
+      return { quem, gasto: mp - h.dwarf.mp, fatores, turnos, dano: g.dano[0], esperado }; })()""")
+    assert 'dwarf' not in r['quem'] and 'warrior' in r['quem'] and r['gasto'] == 8 and r['turnos'] == [2, 1, 0], r
+    assert [round(x, 3) for x in r['fatores']] == [1.3, 1.3, 1, 1.25] and r['dano'] == r['esperado'], r
+    tabuleiro(t)
+    r = t.pg.evaluate("""(async () => { const u = h.dwarf; S.sel = u; u.cargas = 3; S.mirarApoio(M('dwarf', 'reforjar')); const pede = S.mira.um; S.tocarMira(4, 3, h.warrior);
+      while (S.ocupado) await new Promise((ok) => setTimeout(ok, 30)); const a = await usar('warrior', 'golpe-forte');
+      return [pede, h.warrior.efeitos.reforjar, a.dano[0], esp(h.warrior.atk * 1.3, 3, S.chefe, 'corte')]; })()""")
+    assert r[0] is True and r[2] == r[3], r
+    t.fechar()
+
+
+def livro_m_forca(p, pasta):
+    """Os apoios que já existiam valem com a força do livro, também os que vieram da luta anterior."""
+    t = luta_livro(p, pasta, {'mage': {'furia': 2, 'manto': 5}, 'priestess': {'cura': 1}}, grupo=['warrior', 'mage', 'priestess', 'dwarf'], efeitos={'warrior': {'furia': 2}})
+    r = t.pg.evaluate("""(async () => { const H = await import('/js/habilidades.js'), w = h.warrior; const herdada = H.atkDe(w) / w.atk;
+      vez('mage'); await S.apoiar(M('mage', 'manto')); w.protecao = 0; const manto = D.danoEm(w, 100); delete w.efeitos.furia; vez('mage'); await S.apoiar(M('mage', 'furia'));
+      vez('priestess'); w.vida = 100; await S.apoiar(M('priestess', 'cura'), w); const primeiro = w.vida - 100; H.pulsar(S, w);
+      return [herdada, manto, H.atkDe(w) / w.atk, primeiro, w.vida - 100 - primeiro, Math.round(w.max * 0.3)]; })()""")
+    assert [round(r[0], 3), r[1], round(r[2], 3)] == [1.35, 50, 1.35] and r[3] == r[4] == r[5], r
+    t.fechar()
+
+
+def livro_m_aura(p, pasta):
+    """Uma aura por herói, a da última magia que ainda vale: estouro, fraca, e some no fim. Não fica sobre o herói nem sobre o anel."""
+    t = luta_livro(p, pasta, {}, efeitos={'warrior': {'manto': 2}})
+    t.pg.evaluate("acelerar(1); S.update(S.time.now)")
+    aura = "[h.warrior.aura?.id ?? null, h.warrior.aura?.im.texture.key ?? null]"
+    assert t.pg.evaluate(aura) == ['manto', 'aura-manto']  # veio da luta anterior
+    t.pg.evaluate("vez('warrior'); S.apoiar(M('warrior', 'muralha')); 0")
+    t.pg.wait_for_timeout(1100)
+    assert t.pg.evaluate(aura) == ['muralha', 'aura-muralha']
+    r = t.pg.evaluate("(() => { const u = h.warrior, im = u.aura.im; return [im.depth < 1 && im.depth < u.spr.depth, Math.abs(im.alpha - 0.55) < 0.01, S.herois.filter((x) => x.aura).length]; })()")
+    assert r == [True, True, 4], r
+    t.pg.evaluate("S.menu()")
+    t.pg.wait_for_timeout(500)
+    t.foto('livro-m-aura-turnos')
+    t.pg.evaluate("h.warrior.armadura = null; S.update(S.time.now)")
+    assert t.pg.evaluate(aura) == ['manto', 'aura-manto']  # a anterior ainda vale
+    t.pg.evaluate("delete h.warrior.efeitos.manto; S.update(S.time.now)")
+    assert t.pg.evaluate(aura) == [None, None]
+    t.pg.evaluate("vez('warrior'); S.apoiar(M('warrior', 'provocar')); 0")
+    t.pg.wait_for_timeout(900)
+    assert t.pg.evaluate(aura) == ['provocar', 'aura-provocar']
+    tabuleiro(t)
+    t.pg.evaluate("acelerar(1); S.sel = h.warrior; h.warrior.cargas = 3; S.mirarApoio(M('warrior', 'muralha')); S.confirmar(); 0")
+    t.pg.wait_for_timeout(1100)
+    assert t.pg.evaluate(aura) == ['muralha', 'aura-muralha']
+    t.foto('livro-m-aura-tabuleiro')
+    t.fechar()
+
+
+PARTES.update({f.__name__.replace('_', '-'): f for f in (livro_m_menu, livro_m_quebra, livro_m_redemoinho, livro_m_terremoto, livro_m_fogo, livro_m_chuva, livro_m_veneno,
+               livro_m_veneno_fim, livro_m_sombras, livro_m_marcar, livro_m_fumaca, livro_m_fumaca_tatico, livro_m_abalo, livro_m_luz, livro_m_casca, livro_m_reforjar, livro_m_forca, livro_m_aura)})
+
+
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 

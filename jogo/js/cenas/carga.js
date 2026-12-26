@@ -11,6 +11,7 @@ import { quadrosParado, TAXA } from '../parado.js';
 import { FX_MONSTROS, POSES_MONSTROS } from '../golpes.js';
 import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
+import { AURAS } from '../habilidades.js';
 import { guardarParaOffline } from '../aparelho.js';
 import { MORADORES } from '../falas.js';
 import { CIDADES } from '../cidades.js';
@@ -40,7 +41,7 @@ export class Carga extends Phaser.Scene {
     img('mapa', 'mapa', 'torre-nossa', ...['floresta', 'ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `veu-${r}`), ...LUGARES.map((l, i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...(POSES_MONSTROS[m] ?? []).map((p) => `${m}-${p}`)]));
     img('inimigos', 'arqueiro-torre', 'arqueiro-torre-atirar', 'arqueiro-torre-caido');
-    img('efeitos', 'flecha-torre', 'chuva-flechas', 'flechas-chao', 'torre-fogo', 'aro');
+    img('efeitos', 'flecha-torre', 'chuva-flechas', 'flechas-chao', 'torre-fogo', 'aro', ...AURAS);
     img('itens', 'vela', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas').map((i) => i.img)), ...Object.values(ITENS).filter((i) => i.de === 'necromancer' && i.tipo === 'Armas').map((i) => `${i.img}-mao`));
     img('itens', ...Object.keys(RUNAS).map((r) => `runa-${r}`));
     img('efeitos', ...Object.keys(GOLPES_RUNICOS).map((g) => `runico-${g}`));

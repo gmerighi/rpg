@@ -102,7 +102,9 @@ export function numero(scene, x, y, valor, heroi, critico, cor) {
 // Tira vida, mostra o número, a reação e a queda.
 export async function ferir(scene, u, dano, critico = false) {
   if (!u.vivo) return;
-  dano = danoEm(u, dano * (1 - (u.barreira ?? 0))); // `barreira`: a do Esqueleto Mago, enquanto houver esqueleto dele em pé
+  // `esquiva`: o golpe anunciado do chefe que a Fumaça fez errar (tatico.js); o herói se desvia e nada entra
+  if (scene.esquiva && u.heroi) { await tween(scene, { targets: u.spr, x: u.spr.x - 46, duration: 130, yoyo: true, hold: 90, ease: 'Quad.easeOut' }); return; }
+  dano = danoEm(u, dano * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0))); // `barreira`: a do Esqueleto Mago, enquanto houver esqueleto dele em pé
   u.vida = Math.max(0, u.vida - dano);
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, dano, u.heroi, critico);
   const corpo = !u.heroi && !!INIMIGOS[u.tex].corpo;

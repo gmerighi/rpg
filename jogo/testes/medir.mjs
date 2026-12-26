@@ -5,6 +5,7 @@
 // RUNAS=gelo,gelo,gelo põe essas pedras na arma de todos.
 // INFESTA=n mede só a Infestação (casos "Inf") com n níveis a mais em tudo, a Mina incluída; 0 é sem ela.
 // POCOES=pocao-vida:10,brasa-vida:2 dá essas poções a cada luta contra chefe; o atento as usa. MODOS=atento,distraído escolhe os jogadores.
+// LIVROS=redemoinho:0,meteoro:2 dá essas magias dos livros, com o degrau da cidade; o atento passa a escolher a de dano que mais rende por ação.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 
@@ -20,7 +21,7 @@ const spr = (x, y) => new Proxy({ x, y }, { get: (o, k) => (k in o ? o[k] : q) }
 export const criarHeroi = (s, cls, x, y, alt = 1) => ({ cls, heroi: true, vivo: true, spr: spr(x, y), alt });
 export const criarInimigo = (s, tex, x, y, alt = 1) => ({ tex, heroi: false, vivo: true, spr: spr(x, y), alt });
 export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
-export const ferir = async (s, u, d) => { if (!u.vivo) return; u.vida = Math.max(0, u.vida - danoEm(u, d * (1 - (u.barreira ?? 0)))); u.vivo = u.vida > 0; if (!u.vivo) u.favor = null; u.estrutura?.(); };
+export const ferir = async (s, u, d) => { if (!u.vivo || (s.esquiva && u.heroi)) return; u.vida = Math.max(0, u.vida - danoEm(u, d * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0)))); u.vivo = u.vida > 0; if (!u.vivo) u.favor = null; u.estrutura?.(); };
 export const pararRespiro = q, sumir = q;
 export const dispensar = (u) => { u.favor = null; };
 export const numero = q, auraDeItem = q, PROJETEIS = q;
@@ -61,7 +62,7 @@ registerHooks({ resolve(alvo, ctx, prox) {
 const { Turnos } = await import('../js/cenas/turnos.js');
 const { Tatico } = await import('../js/cenas/tatico.js');
 const { jogo } = await import('../js/progresso.js');
-const { INFESTACAO, CLASSES, NO_CAMPO, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, INIMIGOS, LUTAS, lutaSolta, ataquesDe, daTempo, ETAPAS } = await import('../js/dados.js');
+const { MAGIAS, acoesDe, INFESTACAO, CLASSES, NO_CAMPO, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, INIMIGOS, LUTAS, lutaSolta, ataquesDe, daTempo, ETAPAS } = await import('../js/dados.js');
 const { ITENS, LUGARES_EM_USO } = await import('../js/itens.js');
 const { CIDADES } = await import('../js/cidades.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });
@@ -72,13 +73,20 @@ if (INFESTA !== null) Object.assign(INFESTACAO, { resto: INFESTA, mina: INFESTA,
 sorteio.elite = () => 1; // o elite entra só por ELITE=1
 const { runicoPronto } = await import('../js/runas.js');
 
+const LIVROS = (process.env.LIVROS ?? '').split(',').filter(Boolean).map((p) => p.split(':'));
+// os livros de cada herói, como o jogo salva: { classe: { livros: { id: degrau }, uso: [] } }
+const magiasDoLivro = () => LIVROS.reduce((m, [id, degrau]) => {
+  if (!Object.hasOwn(MAGIAS, id)) throw new Error(`LIVROS: magia desconhecida: ${id}`);
+  ((m[MAGIAS[id].cls] ??= { livros: {}, uso: [] }).livros)[id] = Number(degrau) || 0;
+  return m;
+}, {});
 // `roupas`: o que cada herói veste, as mãos incluídas; sem ele, só as armas iniciais (e a espada de aço, se `espada`).
 const comum = (id) => ({ id, r: 'comum' });
 const INICIAL = { warrior: { arma: comum('espada-gasta') }, mage: { arma: comum('cajado-galho') }, rogue: { arma: comum('arco-simples'), apoio: comum('adaga-gasta') }, dwarf: { arma: comum('martelo-pedra') }, priestess: { arma: comum('cetro-ferro') }, necromancer: { arma: comum('lanterna-mina') } };
 // quem vai a campo: os quatro de hoje, ou GRUPO=warrior,rogue,dwarf,priestess
 const EM_CAMPO = process.env.GRUPO?.split(',') ?? CLASSES.slice(0, 4);
 const montar = (etapa, xp, espada, roupas) => {
-  Object.assign(jogo, { liberados: [...CLASSES], grupo: [...EM_CAMPO], efeitos: {}, etapa, xp: Object.fromEntries(CLASSES.map((c) => [c, xp])), abates: {}, vida: {}, mp: {}, moedas: 100, infesta: INFESTA ? 'ligada' : '' }); // cada luta medida começa cheia, com o que roubar
+  Object.assign(jogo, { liberados: [...CLASSES], grupo: [...EM_CAMPO], efeitos: {}, etapa, xp: Object.fromEntries(CLASSES.map((c) => [c, xp])), abates: {}, vida: {}, mp: {}, moedas: 100, infesta: INFESTA ? 'ligada' : '', ...(LIVROS.length && { magias: magiasDoLivro() }) }); // cada luta medida começa cheia, com o que roubar
   delete jogo.luta; // a anterior não passa o nível nem o grupo para esta
   for (const c of CLASSES) jogo.veste[c] = roupas?.[c] ?? { ...INICIAL[c] };
   if (espada && !roupas) jogo.veste.warrior.arma = comum('espada-aco');
@@ -117,6 +125,21 @@ function curar(s, u) {
 // O Necromante chama o esqueleto quando há luta para ao menos dois golpes dele (os monstros aguentam uma rodada do grupo), e usa o Dreno também quando está machucado.
 const favor = (s, u) => { if (s.vivos(false).reduce((t, e) => t + e.vida, 0) < 2 * s.vivos(true).reduce((t, h) => t + HEROIS[h.cls].atk, 0)) return null; const a = u.apoios.find((x) => x.id === 'favor'); return a && !u.favor && u.mp >= a.custo && daTempo(u, a) ? [a] : null; };
 const drena = (u) => !!HEROIS[u.cls].hab?.dreno && u.vida < u.max * 0.75;
+// Com LIVROS: o que a magia rende por ação, em ataques comuns, acertando `n`. Só vale a que passa de 1.
+const porAcao = (u, m, n, mult = m.mult) => (mult * (m.golpes ?? 1) * (m.todos ? n : 1) + (m.respinga ?? 0) * (n - 1) + (m.veneno ? m.veneno.mult * m.veneno.vezes : 0))
+  * (m.perto ? (u.atkPerto ?? u.atk) / u.atk : 1) / acoesDe(m);
+const deDano = (u) => u.magias.filter((m) => !m.em && u.mp >= m.custo && daTempo(u, m));
+// As de apoio dos livros, com um critério simples cada. Devolve [magia, alvo] ou null. `mirado`: há golpe vindo nele.
+function doLivro(s, u, mirado) {
+  if (!LIVROS.length) return null;
+  const de = (id) => u.apoios.find((a) => a.id === id && u.mp >= a.custo && daTempo(u, a)), monstros = s.vivos(false);
+  if (de('casca') && !u.efeitos.casca && u.vida < u.max * 0.7 && mirado) return [de('casca')];
+  if (de('fumaca') && monstros.length > 1 && !monstros.some((e) => e.fumaca)) return [de('fumaca')];
+  const forte = monstros.filter((e) => !e.estrutura).sort((a, b) => b.vida - a.vida)[0];
+  if (de('marcar') && forte && !forte.sofre && forte.vida > u.atk * 6) return [de('marcar'), forte];
+  const amigo = s.vivos(true).filter((h) => h !== u && !h.preso && !h.efeitos.reforjar && !h.efeitos.furia && h.cls !== 'priestess').sort((a, b) => b.atk - a.atk)[0];
+  return de('reforjar') && monstros.length > 1 && amigo ? [de('reforjar'), amigo] : null;
+}
 // Se a habilidade rende mais que os ataques comuns que ela custa, acertando `n`: com duas ações, a de um alvo só perde para atacar duas vezes.
 const vale = (hab, n, mult = hab.mult) => (hab.acoes ?? 1) === 1 || mult * (hab.golpes ?? 1) * (hab.todos || hab.tatico ? n : 1) + (hab.respinga ?? 0) * (n - 1) > hab.acoes || !!process.env.SEMPRE; // SEMPRE: o robô antigo, que usa a habilidade sempre que pode
 async function turnos(atento, apoio, solta = null) {
@@ -132,20 +155,25 @@ async function turnos(atento, apoio, solta = null) {
       const armado = v.find((e) => aberta(e, 'base') && e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme), urgente = nucleo ?? armado;
       const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'montante', 'soco', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
       if (!urgente && u.cargas === 1 && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
-      const cura = apoio && !urgente && (favor(s, u) ?? curar(s, u));
+      const cura = apoio && !urgente && (favor(s, u) ?? curar(s, u) ?? doLivro(s, u, alvejado.length));
       if (cura) { s.apoiar(...cura); return; }
       if (!urgente && apoio && u.cls === 'mage') { // Manto contra dois ou mais monstros, depois a Fúria
         const a = v.length > 1 && ['manto', 'furia'].map((id) => u.apoios.find((x) => x.id === id)).find((x) => x && u.mp >= x.custo && daTempo(u, x) && !u.efeitos[x.id]);
         if (a) { s.apoiar(a); return; }
       }
       if (!urgente && apoio && u.cls === 'warrior' && u.apoios.length) { // Muralha com três golpes à vista; Provocar quando um amigo fraco está na mira e o Guerreiro aguenta
-        const [muralha, provocar] = u.apoios, mirados = v.filter((e) => e.golpe?.alvo && e.golpe.alvo !== u);
-        const a = provocar && u.mp >= provocar.custo && daTempo(u, provocar) && u.vida > u.max * 0.6 && mirados.some((e) => e.golpe.alvo.vida < e.golpe.alvo.max * 0.4) ? provocar : u.mp >= muralha.custo && daTempo(u, muralha) && !u.armadura && v.length > 1 ? muralha : null;
+        const muralha = u.apoios.find((x) => x.id === 'muralha'), provocar = u.apoios.find((x) => x.id === 'provocar'), mirados = v.filter((e) => e.golpe?.alvo && e.golpe.alvo !== u);
+        const a = provocar && u.mp >= provocar.custo && daTempo(u, provocar) && u.vida > u.max * 0.6 && mirados.some((e) => e.golpe.alvo.vida < e.golpe.alvo.max * 0.4) ? provocar : muralha && u.mp >= muralha.custo && daTempo(u, muralha) && !u.armadura && v.length > 1 ? muralha : null;
         if (a) { s.apoiar(a); return; }
       }
-      if (!urgente && u.cls === 'mage' && tem && v.length > 1) { s.mirar(HEROIS.mage.hab); return; }
+      const melhor = LIVROS.length && deDano(u).sort((a, b) => porAcao(u, b, v.length) - porAcao(u, a, v.length))[0];
+      const usa = melhor && (porAcao(u, melhor, v.length) > 1 || (melhor.dreno && u.vida < u.max * 0.75));
+      if (LIVROS.length) {
+        if (usa && !urgente && melhor.todos) { s.mirar(melhor); return; }
+      } else if (!urgente && u.cls === 'mage' && tem && v.length > 1) { s.mirar(HEROIS.mage.hab); return; }
       const alvo = urgente ?? v[0], ordem = urgente ? [nucleo ? 'nucleo' : 'base'] : alvo.escudo ? ['base', 'nucleo', 'cabeca'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
-      s.mirar(tem && u.cls !== 'mage' && (vale(hab, v.length) || drena(u)) ? hab : lista.at(-1));
+      if (LIVROS.length) s.mirar(usa && !melhor.todos ? melhor : lista.at(-1));
+      else s.mirar(tem && u.cls !== 'mage' && (vale(hab, v.length) || drena(u)) ? hab : lista.at(-1));
       s.aoEscolher(alvo);
       s.escolherParte(ordem.find((p) => aberta(alvo, p)) ?? 'nucleo');
       return;
@@ -186,19 +214,35 @@ async function tatico(atento, apoio = atento, chefe) {
     if (h?.runico && runicoPronto(h.carga) && !s.mira) { s.mirarRunico(); if (s.mira?.runico) s.runico(h, s.alvos[0]); continue; }
     const bebe = h && atento && !s.mira && !(s.naMarca(h.c, h.r) && !s.moveu) && frasco(s, h); // antes, sai da marca
     if (bebe) { await s.beberPocao(...bebe); continue; }
-    const cura = h && apoio && (favor(s, h) ?? curar(s, h));
+    const cura = h && apoio && (favor(s, h) ?? curar(s, h) ?? (s.naMarca(h.c, h.r) && !s.moveu ? null : doLivro(s, h, s.moveu && !s.alvos.length)));
     if (cura) { s.mirarApoio(cura[0]); if (s.mira?.um) s.tocarMira(cura[1].c, cura[1].r); else if (s.mira) s.confirmar(); continue; } // a Bênção pede a confirmação
     if (h && apoio && h.cls === 'mage' && !s.naMarca(h.c, h.r)) {
       const a = ['manto', 'furia'].map((id) => h.apoios.find((x) => x.id === id)).find((x) => x && s.podeApoio(h, x) && !h.efeitos[x.id]);
       if (a) { s.mirarApoio(a); s.confirmar(); continue; }
     }
     if (h && apoio && h.cls === 'warrior' && h.apoios.length) {
-      const [muralha, provocar] = h.apoios, fraco = s.vivos(true).some((x) => x !== h && x.vida < x.max * 0.45);
+      const muralha = h.apoios.find((x) => x.id === 'muralha'), provocar = h.apoios.find((x) => x.id === 'provocar'), fraco = s.vivos(true).some((x) => x !== h && x.vida < x.max * 0.45);
       const livre = s.moveu && !s.alvos.length;
-      const a = s.podeApoio(h, provocar) && h.vida > h.max * 0.5 && (fraco || (livre && h.armadura)) ? provocar : s.podeApoio(h, muralha) && livre ? muralha : null;
+      const a = provocar && s.podeApoio(h, provocar) && h.vida > h.max * 0.5 && (fraco || (livre && h.armadura)) ? provocar : muralha && s.podeApoio(h, muralha) && livre ? muralha : null;
       if (a) { s.mirarApoio(a); s.confirmar(); continue; }
     }
-    if (h && atento && s.podeHab(h) && !(s.naMarca(h.c, h.r) && !s.moveu)) { // usa a habilidade se não pegar nenhum amigo
+    if (LIVROS.length && h && atento && !(s.naMarca(h.c, h.r) && !s.moveu)) {
+      // a que mais rende por ação, contando os da área; a área só sai sem amigo dentro
+      let melhor = null;
+      for (const m of deDano(h).filter((x) => s.podeHab(h, x))) {
+        if (!m.tatico) { const v = porAcao(h, m, 1); if (v > (melhor?.v ?? 1) || (!melhor && m.dreno && drena(h))) melhor = { m, v }; continue; }
+        for (const p of m.tatico.area === 'si' ? [[h.c, h.r]] : s.centros(h)) {
+          const a = s.naArea(h, p, m), v = porAcao(h, m, a.length, m.tatico.mult);
+          if (a.length && a.every((o) => !o.heroi) && v > (melhor?.v ?? 1)) melhor = { m, v, p };
+        }
+      }
+      if (melhor) {
+        s.mirarHab(melhor.m);
+        if (!melhor.p) s.usarHab([s.alvos.sort((x, y) => x.vida - y.vida)[0]]); else { s.mira.centro = melhor.p; s.confirmar(); }
+        continue;
+      }
+    }
+    if (!LIVROS.length && h && atento && s.podeHab(h) && !(s.naMarca(h.c, h.r) && !s.moveu)) { // usa a habilidade se não pegar nenhum amigo
       const hab = HEROIS[h.cls].hab;
       if (!hab.tatico && (vale(hab, 1) || drena(h))) { s.mirarHab(); s.usarHab([s.alvos[0]]); continue; }
       const bom = hab.tatico && s.centros(h).find((p) => { const a = s.naArea(h, p); return a.some((o) => !o.heroi) && a.every((o) => !o.heroi) && vale(hab, a.length, hab.tatico.mult); });
