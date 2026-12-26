@@ -882,11 +882,13 @@ def mestre(p, pasta):
     t.pg.wait_for_timeout(700)
     escrito = lambda c: t.pg.evaluate("(c) => cena(c).children.list.map((o) => o.text ?? '').find((x) => x.startsWith('Dano Mestre'))", c)
     assert escrito('Resultado') == 'Dano Mestre\n+15%', escrito('Resultado')
-    t.pg.evaluate("Promise.all([import('/js/progresso.js'), import('/js/dados.js')]).then(([m, d]) => { d.REGIOES.forEach((r) => r.monstros.forEach((x) => { m.jogo.abates[x] = 999; })); })")
+    t.pg.evaluate("Promise.all([import('/js/progresso.js'), import('/js/dados.js')]).then(([m, d]) => { d.REGIOES.slice(0, 3).forEach((r) => r.monstros.forEach((x) => { m.jogo.abates[x] = 999; })); })")
     t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 3; })")
     t.ir('Tatico')
     t.pg.wait_for_timeout(500)
     assert escrito('Tatico') == 'Dano Mestre +15%', escrito('Tatico')
+    # com a Mina, a quarta, 20%
+    assert t.pg.evaluate("Promise.all([import('/js/progresso.js'), import('/js/dados.js')]).then(([m, d]) => { d.REGIOES[3].monstros.forEach((x) => { m.jogo.abates[x] = 999; }); return [d.REGIOES.length, d.textoMestre(d.mestres(m.jogo.abates))]; })") == [4, '+20%']
     t.foto('83-mestre-no-chefe')
     t.fechar()
 
@@ -4216,7 +4218,7 @@ def ruinas_lojas(p, pasta):
       const ruinas = m.abrirBanca('ruinas'), vila = m.abrirBanca('vila'), n = ruinas.length;
       const so10 = Array.from({ length: 200 }, () => i.sortearBanca('ruinas')).flat().every((x) => i.ITENS[x.id].n === 10);
       return [i.ARMAS_DE_LOJA.length, i.ARMAS_DE_LOJA.some((id) => vistos.has(id)), so10, n, m.comprarPeca(vila[0], 'ruinas'), m.comprarPeca(ruinas[0], 'ruinas'), m.jogo.bancaRuinas.itens.length, m.jogo.banca.itens.length, m.comprarArma('espadao')]; })""")
-    assert r == [5, False, True, 6, False, True, 5, 6, False], r
+    assert r == [6, False, True, 6, False, True, 5, 6, False], r  # seis armas: uma de cada herói
     t.fechar()
 
 
@@ -6906,8 +6908,9 @@ def niveis_regras(p, pasta):
         mais: [r2(m.fatorDoNivel('orc-warrior', 'mina', 5)), r2(m.fatorDoNivel('skeleton-warrior', 'montanha', 10))],
       }; })""")
     ossos = {'skeleton-warrior': 6, 'temple-guard': 8, 'esqueleto-rubro': 6, 'guarda-sangrento': 8}
+    elites_mina = {'orc-fornalha': 11, 'berserker-fogo': 12, 'golem-incandescente': 12, 'golem-cinzas': 11}
     assert r['niveis'] == {'green-slime': 1, 'blue-slime': 2, 'goblin-scout': 4, 'hopper-goblin': 5, 'orc-warrior': 11, 'orc-berserker': 12, 'stone-golem': 12, 'moss-golem': 11,
-                           'slime-geada': 1, 'slime-glacial': 2, 'goblin-tormenta': 4, 'saltador-trovao': 5, **ossos}, r['niveis']
+                           'slime-geada': 1, 'slime-glacial': 2, 'goblin-tormenta': 4, 'saltador-trovao': 5, **ossos, **elites_mina}, r['niveis']
     assert r['xp'] == [61 + 65, 75 + 80, 90 + 96], r['xp']
     assert all(l == {'inimigos': OSSOS, 'xp': 68, 'solta': True} and um for l, um in r['iguais']), r['iguais']
     assert r['nuncaDesce'] and r['semNivel'] == [1, 1, 1] and r['mais'] == [round(3.7 / 2.8, 3), round(5.68 / 1.9, 3)], r
@@ -7196,8 +7199,15 @@ def falar(t, cidade, quem):
     return frases
 
 
-def fases_mapa1(p, pasta):
-    """A primeira folha, do pedido à entrega: só a partir da etapa 20, e conta três bandos diferentes de slimes sem acerto no núcleo."""
+def mapa_em_curso(missao, **p):
+    """As missões com essa em andamento, como a parte anterior a deixou."""
+    prontas = {'mapa1': FEITAS_MINA['mapa1'], 'derruba': {'p': {}, 'feita': True}} if missao == 'mapa2' else {}
+    return {'missoes': {'pessoas': {**SEM_MISSOES['pessoas'], **RUINAS_FEITAS['pessoas'], **prontas, missao: {'p': p, 'feita': False}}}}
+
+
+# A primeira folha em três partes: cada uma começa com o que a anterior confere no fim.
+def fases_mapa1_pede(p, pasta):
+    """A primeira folha: só a partir da etapa 20."""
     t = Tela(p, pasta, salvo_fases(19))
     assert prog(t, "return [m.missaoCom('aprendiz'), m.missaoCom('ferreira')];") == [None, None]
     t.fechar()
@@ -7207,6 +7217,13 @@ def fases_mapa1(p, pasta):
     assert frases == ['Varrendo, achei um baú do baixinho. Sem ferragem: slime comeu.', 'Deixei aí quando saí. Tinha um canudo de ferro com uma folha da mina.',
                       'Comeram com folha e tudo. O Ancião viu para onde foram.', 'Batam onde quiser, menos no núcleo. Furou o núcleo, furou a folha.'], frases
     assert t.pg.evaluate("cena('Cidade').curso.map((o) => o.text)")[0] == 'A primeira folha 0/4'
+    assert t.dados()['missoes']['pessoas']['mapa1'] == {'p': {}, 'feita': False}, t.dados()['missoes']
+    t.fechar()
+
+
+def fases_mapa1_conta(p, pasta):
+    """O Ancião conta dos bandos, e valem três diferentes de slimes, sem acerto no núcleo."""
+    t = Tela(p, pasta, salvo_fases(20, **mapa_em_curso('mapa1')))
     assert falar(t, 'vila', 'anciao') == ['Três bandos puxando um canudo. Um levou. Qual, eu não sei.', 'Diga ao baixinho que gaveta existe. Slime não abre gaveta.']
     vencer = lambda inimigos, n=0, solta=True, **f: t.pg.evaluate(VENCER, [inimigos, solta, n, f, True])['pessoas']['mapa1']['p']
     assert vencer(['green-slime'], n=1, nucleo=1) == {'passo': 1, 'bandos': []}  # acertou o núcleo
@@ -7217,6 +7234,12 @@ def fases_mapa1(p, pasta):
     assert v == {'passo': 1, 'bandos': [3, 4]}, v
     assert prog(t, "return m.missaoCom('aprendiz');") is None
     assert vencer(['blue-slime'], n=5) == {'passo': 1, 'bandos': [3, 4, 5]}
+    t.fechar()
+
+
+def fases_mapa1_entrega(p, pasta):
+    """Com os três bandos, o Aprendiz recebe a folha e paga."""
+    t = Tela(p, pasta, salvo_fases(20, **mapa_em_curso('mapa1', passo=1, bandos=[3, 4, 5])))
     antes = t.dados()
     assert falar(t, 'vila', 'aprendiz') == ['Está inteira. Babada, mas inteira.', 'É a porta da frente do clã. O resto está na segunda folha, que ficou lá.',
                                             'Um mineiro fugido disse que pagou um conserto nas Ruínas com papel velho.']
@@ -7225,12 +7248,19 @@ def fases_mapa1(p, pasta):
     t.fechar()
 
 
-def fases_mapa2(p, pasta):
-    """O túnel de serviço: pede depois da primeira folha e conta aparo só em luta com orc, a da história incluída."""
+def fases_mapa2_pede(p, pasta):
+    """O túnel de serviço: a Ferreira pede depois da primeira folha."""
     t = Tela(p, pasta, salvo_fases(20, missoes={'pessoas': {**SEM_MISSOES['pessoas'], 'mapa1': FEITAS_MINA['mapa1'], 'derruba': {'p': {}, 'feita': True}}}))
     frases = falar(t, 'ruinas', 'ferreira')
     assert frases == ['Papel de mineiro? Calça a minha bigorna. A boca do túnel virou graxa.', 'Túnel do entulho. Nunca usei. Carregar entulho era serviço dos outros.',
                       'Orc amola onde acha pedra. Aparem seis golpes e me tragam o aço marcado.'], frases
+    assert t.dados()['missoes']['pessoas']['mapa2'] == {'p': {}, 'feita': False}, t.dados()['missoes']
+    t.fechar()
+
+
+def fases_mapa2_conta(p, pasta):
+    """Conta aparo só em luta com orc, a da história incluída."""
+    t = Tela(p, pasta, salvo_fases(20, **mapa_em_curso('mapa2')))
     vencer = lambda inimigos, solta=True, **f: t.pg.evaluate(VENCER, [inimigos, solta, 0, f, True])['pessoas']['mapa2']['p']
     assert vencer(['stone-golem'], aparos=4) == {} and vencer(['green-slime'], aparos=4) == {}
     assert vencer(['orc-warrior', 'orc-berserker'], solta=False, aparos=2) == {'aparos': 2}
@@ -7238,6 +7268,12 @@ def fases_mapa2(p, pasta):
     assert t.pg.evaluate(VENCER_ETAPA.replace('m.vencer(', "m.fotografarLuta(null); for (let i = 0; i < 3; i++) m.marcar('aparos'); m.vencer("))[0] == 22
     assert t.dados()['missoes']['pessoas']['mapa2']['p'] == {'aparos': 5}, t.dados()['missoes']  # a luta da história conta
     assert vencer(['orc-warrior'], aparos=9) == {'aparos': 6}
+    t.fechar()
+
+
+def fases_mapa2_entrega(p, pasta):
+    """Com os seis aparos, a Ferreira marca o túnel na folha e paga."""
+    t = Tela(p, pasta, salvo_fases(22, **mapa_em_curso('mapa2', aparos=6)))
     antes = t.dados()
     assert falar(t, 'ruinas', 'ferreira') == ['Lasca cinza, veio branco. É a pedreira de baixo, atrás dos trilhos.', 'Volto para casa e entro pela porta do lixo.',
                                               'Marquei na folha. Agora me arrumem outra coisa para calçar a bigorna.']
@@ -7246,20 +7282,30 @@ def fases_mapa2(p, pasta):
     t.fechar()
 
 
-def fases_seta(p, pasta):
+def fases_seta(p, pasta, metade):
     """Na etapa 23 sem o mapa: a seta leva à Vila ou às Ruínas, some com a missão em curso, e o Xamã só aparece com a segunda folha entregue."""
     t = Tela(p, pasta, salvo_fases(23), **CELULAR)
     ver = """(() => { const m = cena('Mapa'), o = m.objetivo(); return { vai: o ? o.cidade ?? o.i : null, seta: m.seta.visible, marcas: m.marcas,
       xama: !!m.children.list.find((c) => c.texture?.key === 'lugar-mapa-23'), aberto: m.lugares[23].aberto }; })()"""
     feita, cumprida1 = {'p': {}, 'feita': True}, {'p': {'passo': 1, 'bandos': [1, 2, 3]}, 'feita': False}
-    for i, (pessoas, vai, marcas) in enumerate((({}, 0, []), ({'mapa1': {'p': {'passo': 1}, 'feita': False}}, None, []), ({'mapa1': cumprida1}, 0, []),
+    casos = (({}, 0, []), ({'mapa1': {'p': {'passo': 1}, 'feita': False}}, None, []), ({'mapa1': cumprida1}, 0, []),
                                                 ({'mapa1': feita}, 'ruinas', ['porta']), ({'mapa1': feita, 'mapa2': {'p': {'aparos': 2}, 'feita': False}}, None, ['porta']),
-                                                ({'mapa1': feita, 'mapa2': {'p': {'aparos': 6}, 'feita': False}}, 'ruinas', ['porta']), ({'mapa1': feita, 'mapa2': feita}, 23, ['porta', 'tunel']))):
+                                                ({'mapa1': feita, 'mapa2': {'p': {'aparos': 6}, 'feita': False}}, 'ruinas', ['porta']), ({'mapa1': feita, 'mapa2': feita}, 23, ['porta', 'tunel']))
+    assert len(casos) == 7
+    for i, (pessoas, vai, marcas) in list(enumerate(casos))[:4] if metade == 1 else list(enumerate(casos))[4:]:
         prog(t, "m.jogo.missoes.pessoas = %s; return 0;" % json.dumps(pessoas))
         t.ir('Mapa')
         t.pg.wait_for_timeout(250)
         r = t.pg.evaluate(ver)
         assert r == {'vai': vai, 'seta': vai is not None, 'marcas': marcas, 'xama': vai == 23, 'aberto': vai == 23}, (i, pessoas, r)
+    t.fechar()
+
+
+def fases_seta_lugares(p, pasta):
+    """Os oito lugares da Mina no mapa, com o mapa já inteiro."""
+    t = Tela(p, pasta, salvo_fases(23, missoes={'pessoas': dict(FEITAS_MINA)}), **CELULAR)
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(250)
     # os oito lugares novos: em chão que se pisa, longe um do outro e do alcance de quem anda solto
     assert t.pg.evaluate("""(() => { const m = cena('Mapa'), l = m.lugares.slice(16), casas = m.cache.json.get('mapa').slimes.map((s) => s.em);
       return l.length === 8 && l.every((a) => m.livre(a.x, a.y) && l.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 110)
@@ -7267,6 +7313,12 @@ def fases_seta(p, pasta):
     t.pg.evaluate("(() => { const m = cena('Mapa'), c = m.cameras.main; m.soltos = []; c.stopFollow(); c.centerOn(1750, 330); })()")
     t.pg.wait_for_timeout(300)
     t.foto('f-mapa-mina')
+    t.fechar()
+
+
+def fases_seta_leva(p, pasta):
+    """Sem o mapa não há chefe no lugar dele, e a seta, tocada, leva até a Vila."""
+    t = Tela(p, pasta, salvo_fases(23), **CELULAR)
     prog(t, "m.jogo.missoes.pessoas = {}; return 0;")
     t.ir('Vila')  # sem o mapa não há chefe esperando no lugar
     assert t.pg.evaluate("[cena('Vila').n, cena('Vila').pontos.length]") == [23, 0]
@@ -7886,7 +7938,9 @@ PARTES = {
     'cenario-chao': cenario_chao, **{f'cenario-fotos-{t}{s}': partial(cenario_fotos, tam=t, lugares=l) for t in TELAS_MINA for s, l in (('', range(16, 20)), ('-b', range(20, 24)))},
     'orcs-cidade': orcs_cidade, 'orcs-antes': partial(orcs_cidade, brasas=2), **{f'orcs-telas-{t}': partial(orcs_telas, tam=t) for t in TELAS_MINA},
     'fases-salvo': fases_salvo, **{f'fases-luta-{e}': partial(fases_luta, etapa=e) for e in (16, 17, 18, 20, 21, 22)},
-    **{f'fases-chefe-{f}': partial(fases_chefe, fase=f) for f in (5, 6)}, **{f'fases-historia-{f}{n}': partial(fases_historia, fase=f, cai=c) for f in (5, 6) for n, c in (('', False), ('-derrota', True))}, **{f'fases-forja-{b}': partial(fases_forja, brasas=b) for b in (2, 3)}, 'fases-mapa1': fases_mapa1, 'fases-mapa2': fases_mapa2, 'fases-seta': fases_seta,
+    **{f'fases-chefe-{f}': partial(fases_chefe, fase=f) for f in (5, 6)}, **{f'fases-historia-{f}{n}': partial(fases_historia, fase=f, cai=c) for f in (5, 6) for n, c in (('', False), ('-derrota', True))}, **{f'fases-forja-{b}': partial(fases_forja, brasas=b) for b in (2, 3)}, **{f'fases-mapa{n}-{q}': f for n, q, f in ((1, 'pede', fases_mapa1_pede), (1, 'conta', fases_mapa1_conta), (1, 'entrega', fases_mapa1_entrega),
+                                               (2, 'pede', fases_mapa2_pede), (2, 'conta', fases_mapa2_conta), (2, 'entrega', fases_mapa2_entrega))},
+    'fases-seta-1': partial(fases_seta, metade=1), 'fases-seta-2': partial(fases_seta, metade=2), 'fases-seta-lugares': fases_seta_lugares, 'fases-seta-leva': fases_seta_leva,
     'chefes-retrato': chefes_retrato, 'chefes-brasas-novo': chefes_brasas_novo,
     'chefes-brasas': chefes_brasas, 'chefes-brasas-um': chefes_brasas_um, 'chefes-golem': chefes_golem, 'chefes-golem-mira': chefes_golem_mira, 'chefes-xama': chefes_xama,
     'chefes-aro': partial(chefes_aro, chefe='goblin-mage'), 'chefes-aro-xama': partial(chefes_aro, chefe='orc-shaman'),

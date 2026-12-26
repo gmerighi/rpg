@@ -75,9 +75,10 @@ caso('golpe rúnico e carga', () => {
   assert.equal(c, 3);
   assert.equal(usarRunico(c), 0);
 });
-caso('os seis elites', () => {
+caso('os dez elites', () => {
   assert.deepEqual(Object.values(ELITES).map((e) => [e.nome, e.base, e.pedra]), [['Slime de Geada', 'green-slime', 'gelo'], ['Slime Glacial', 'blue-slime', 'gelo'],
-    ['Goblin da Tormenta', 'goblin-scout', 'raio'], ['Saltador do Trovão', 'hopper-goblin', 'raio'], ['Esqueleto Rubro', 'skeleton-warrior', 'sangue'], ['Guarda Sangrento', 'temple-guard', 'sangue']]);
+    ['Goblin da Tormenta', 'goblin-scout', 'raio'], ['Saltador do Trovão', 'hopper-goblin', 'raio'], ['Esqueleto Rubro', 'skeleton-warrior', 'sangue'], ['Guarda Sangrento', 'temple-guard', 'sangue'],
+    ['Orc da Fornalha', 'orc-warrior', 'fogo'], ['Berserker de Fogo', 'orc-berserker', 'fogo'], ['Golem Incandescente', 'stone-golem', 'fogo'], ['Golem de Cinzas', 'moss-golem', 'fogo']]);
   for (const e of Object.values(ELITES)) {
     const b = INIMIGOS[e.base];
     assert.deepEqual([e.vida, e.atk, e.xp, e.moedas], [Math.round(b.vida * 2.5), b.atk * 1.5, b.xp * 2, b.moedas * 3]);
@@ -88,15 +89,15 @@ caso('os seis elites', () => {
 });
 caso('chance e contagem por região', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(chanceDeElite), [0.05, 0.05, 0.05, 0.6, 0.8, 1, 1]);
-  assert.deepEqual(conferirContagem({ 0: -1, 1: 2.5, 2: 99, 7: 3 }), { 0: 0, 1: 0, 2: 5 });
-  assert.deepEqual(conferirContagem('x'), { 0: 0, 1: 0, 2: 0 });
+  assert.deepEqual(conferirContagem({ 0: -1, 1: 2.5, 2: 99, 7: 3 }), { 0: 0, 1: 0, 2: 5, 3: 0 });
+  assert.deepEqual(conferirContagem('x'), { 0: 0, 1: 0, 2: 0, 3: 0 });
   let c = contarVitoria(contarVitoria({}, 1), 1);
-  assert.deepEqual(c, { 0: 0, 1: 2, 2: 0 });
+  assert.deepEqual(c, { 0: 0, 1: 2, 2: 0, 3: 0 });
   assert.equal(sortearElite(c, 1, nunca).surge, false);
-  assert.deepEqual(sortearElite(c, 1, sempre), { surge: true, contagem: { 0: 0, 1: 0, 2: 0 } });
+  assert.deepEqual(sortearElite(c, 1, sempre), { surge: true, contagem: { 0: 0, 1: 0, 2: 0, 3: 0 } });
   assert.equal(sortearElite({ 2: 5 }, 2, nunca).surge, true);
   assert.equal(sortearElite(c, 9, sempre).surge, false);
-  assert.deepEqual(contarVitoria({ 1: 0 }, 1, true), { 0: 0, 1: 0, 2: 0 });
+  assert.deepEqual(contarVitoria({ 1: 0 }, 1, true), { 0: 0, 1: 0, 2: 0, 3: 0 });
 });
 caso('troca no grupo, XP e chefe', () => {
   assert.deepEqual(trocarPorElite(['green-slime', 'blue-slime'], nunca), { inimigos: ['green-slime', 'slime-glacial'], elite: 'slime-glacial', posicao: 1 });
@@ -117,8 +118,9 @@ caso('golpe do elite', () => {
   assert.equal(runaDoGolpe('goblin-tormenta', 20, a, [a], sempre).salto, null);
   assert.equal(runaDoGolpe('slime-geada', 20, a, [a, b], sempre).atrasa, true);
   assert.equal(runaDoGolpe('esqueleto-rubro', 20, a, [a, b], sempre).cura, 3);
-  assert.deepEqual(runaDoGolpe('green-slime', 20, a, [a, b], sempre), { salto: null, atrasa: false, cura: 0 });
-  assert.deepEqual(runaDoGolpe('slime-geada', 0, a, [a, b], sempre), { salto: null, atrasa: false, cura: 0 });
+  assert.deepEqual(runaDoGolpe('golem-cinzas', 20, a, [a, caido, b], sempre).espalha, [{ alvo: b, dano: 5 }]); // o Fogo pega nos outros de pé
+  assert.deepEqual(runaDoGolpe('green-slime', 20, a, [a, b], sempre), { espalha: [], salto: null, atrasa: false, cura: 0 });
+  assert.deepEqual(runaDoGolpe('slime-geada', 0, a, [a, b], sempre), { espalha: [], salto: null, atrasa: false, cura: 0 });
 });
 caso('frequência em simulação: um elite a cada 4,1 lutas, uma pedra a cada 16 ou 17', () => {
   const acaso = semente(11), lutas = 400000;
