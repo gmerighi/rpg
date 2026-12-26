@@ -43,6 +43,12 @@ def boas_vindas(site, codigo):
                   'Jogar', f'{site}/jogar/', imagem=f'{site}/img/email-forja.jpg', rodape=('Cancelar inscrição', f'{site}/novidades.html#cancelar={codigo}'))
 
 
+def novidade(site, codigo, e):
+    """Uma edição das novidades (novidades.py): o texto vem do arquivo aprovado."""
+    return montar(e['assunto'], e['titulo'], e['paragrafos'], e['botao'], f'{site}/jogar/', imagem=f'{site}/img/email-forja.jpg',
+                  rodape=('Cancelar inscrição', f'{site}/novidades.html#cancelar={codigo}'))
+
+
 # ---- contas (contas.py) ----
 
 def conta_confirmar(site, token):
