@@ -22,7 +22,7 @@ from pathlib import Path
 JOGO = Path(__file__).resolve().parent.parent
 RAIZ = JOGO.parent
 SENHA, NOVA_SENHA = 'cavalo-bateria-7', 'grampo-correto-9'
-CHAVE_CONTA, CHAVE_LOCAL = 'a-ultima-forja-conta', 'a-ultima-forja-5'
+CHAVE_CONTA, CHAVE_LOCAL = 'a-ultima-forja-conta', 'a-ultima-forja-6'
 PREMIO = 'Sem conexão. Seu prêmio está guardado.'
 FORA = 'Sem conexão. Com a conta aberta, o jogo precisa de internet.'
 OUTRO = 'Sua conta foi usada em outro aparelho. O progresso foi atualizado.'
@@ -715,7 +715,7 @@ def montar(T):
         a.entrar()
         a.entrou(levar=True)
         s = m.salvo()
-        assert s['versao'] == 5 and s['xp']['mage'] == 120 and s['etapa'] == 1 and a.meu()['versao'] == 5
+        assert s['versao'] == 6 and s['xp']['mage'] == 120 and s['etapa'] == 1 and a.meu()['versao'] == 6
         m.fechar()
 
     def chefe(p, pasta):
@@ -934,7 +934,7 @@ def montar(T):
     # ---- resposta atrasada, duas abas e saída ----
     def local(a):
         """O salvo sem conta, byte a byte (a chave de hoje e as antigas)."""
-        return a.pg.evaluate("k => JSON.stringify(k.map((c) => localStorage.getItem(c)))", [T.SALVO, T.SALVO_V4, T.SALVO_V3, T.SALVO_ANTIGO])
+        return a.pg.evaluate("k => JSON.stringify(k.map((c) => localStorage.getItem(c)))", [T.SALVO, T.SALVO_V5, T.SALVO_V4, T.SALVO_V3, T.SALVO_ANTIGO])
 
     def intacto(m, a, antes):
         m.solta.set()

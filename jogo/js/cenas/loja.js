@@ -1,6 +1,6 @@
 // As lojas das cidades. Quem atende aparece à esquerda; o que cada uma faz está em LOJAS (cidades.js) e as regras do negócio, em progresso.js.
 import { jogo, gancho, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, diferenca, acenderVela, quadro, listaDe, bandosEm, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
-import { ITENS, POCAO, PRECO, MAX_MELHORIA, ARMAS_DE_LOJA, valorDe, nomeDe, efeitoDe, maxDe } from '../itens.js';
+import { ITENS, POCAO, PRECO, precoDeMelhorar, tetoDoFerreiro, ARMAS_DE_LOJA, valorDe, nomeDe, efeitoDe, maxDe } from '../itens.js';
 import { LISTA, feitoDe, totalDe, cumprida } from '../missoes.js';
 import { CIDADES, LOJAS } from '../cidades.js';
 import { HEROIS, lugarDaEtapa, atributos, exclusivoDe, NO_CAMPO } from '../dados.js';
@@ -191,7 +191,7 @@ export class Loja extends Phaser.Scene {
     if (dono) this.linha(562, y + 36, dono, 24);
     const v = this.linha(562, meio, `${it.dado} ${valorDe(foco)}`), dif = diferenca(foco); // comparado com o que o herói veste
     if (dif) this.linha(562 + v.width + 14, meio, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
-    this.por(casaItem(this, 940, y, { lado: 72, img: `retrato-${it.de}` }));
+    if (it.de) this.por(casaItem(this, 940, y, { lado: 72, img: `retrato-${it.de}` }));
     if (s.vendendo) this.pago(1110, y, 230, 'Vender', PRECO.venda[foco.r], true, () => this.feito(vender(foco)), 0);
     else this.pago(1110, y, 230, 'Comprar', PRECO.peca[foco.r], true, () => this.feito(comprarPeca(foco, this.cidade)));
   }
@@ -204,7 +204,8 @@ export class Loja extends Phaser.Scene {
       this.por(casaItem(this, 600, y, { lado: 98, img: it.img, raridade: a.r }));
       this.linha(668, y - 22, nomeDe(a), 29, { titulo: true, color: RARIDADE[a.r].cor });
       this.linha(668, y + 22, `${it.dado} ${valorDe(a)}`);
-      this.pago(1110, y, 240, 'Melhorar', PRECO.melhorar, (a.m ?? 0) < MAX_MELHORIA, () => this.feito(melhorar(c), 'martelo'));
+      const preco = precoDeMelhorar(a); // no teto da raridade o botão apagado fica com o preço do último nível
+      this.pago(1110, y, 240, 'Melhorar', preco ?? precoDeMelhorar({ ...a, m: a.m - 1 }), preco !== null && (a.m ?? 0) < tetoDoFerreiro(this.cidade), () => this.feito(melhorar(c, 'arma', this.cidade), 'martelo'));
     });
   }
 
@@ -245,14 +246,14 @@ export class Loja extends Phaser.Scene {
   armas() {
     if (this.estado.melhorando || this.estado.runas) { this.ferreiro(); return; }
     // só as de quem já entrou, na mesma ordem e página dos heróis
-    this.pagina(665).map((c) => ARMAS_DE_LOJA.find((id) => ITENS[id].de === c && (ITENS[id].so ?? this.quem) === this.quem)).filter(Boolean).forEach((id, i) => {
+    this.pagina(665).map((c) => ARMAS_DE_LOJA.find((id) => ITENS[id].de === c && ITENS[id].cidade === this.cidade)).filter(Boolean).forEach((id, i) => {
       const y = 228 + i * 122, it = ITENS[id], item = { id, r: 'comum' }, dif = diferenca(item);
       this.por(casaItem(this, 500, y, { lado: 80, img: `retrato-${it.de}` }));
       this.por(casaItem(this, 600, y, { lado: 98, img: it.img, raridade: 'comum' }));
       this.linha(668, y - 22, it.nome, 29, { titulo: true, color: RARIDADE.comum.cor });
       const v = this.linha(668, y + 22, `${it.dado} ${valorDe(item)}`);
       if (dif) this.linha(668 + v.width + 14, y + 22, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
-      this.pago(1110, y, 240, 'Comprar', PRECO.armaDeLoja, true, () => this.feito(comprarArma(id)));
+      this.pago(1110, y, 240, 'Comprar', it.preco, true, () => this.feito(comprarArma(id)));
     });
   }
 

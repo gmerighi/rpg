@@ -25,8 +25,8 @@ import jornada_conta
 
 JOGO = Path(__file__).resolve().parent.parent
 GRUPO = ['warrior', 'mage', 'rogue', 'dwarf']
-SALVO, SALVO_V4, SALVO_V3, SALVO_ANTIGO = 'a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'  # a 0.9.0 gravava na segunda, a 0.5.0 na terceira; até a 0.4.2, na quarta
-LER_SALVO = f"localStorage.getItem('{SALVO}') ?? localStorage.getItem('{SALVO_V4}') ?? localStorage.getItem('{SALVO_V3}') ?? localStorage.getItem('{SALVO_ANTIGO}')"
+SALVO, SALVO_V5, SALVO_V4, SALVO_V3, SALVO_ANTIGO = 'a-ultima-forja-6', 'a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'  # a 0.9.0 gravava na segunda, a 0.5.0 na terceira; até a 0.4.2, na quarta
+LER_SALVO = f"localStorage.getItem('{SALVO}') ?? localStorage.getItem('{SALVO_V5}') ?? localStorage.getItem('{SALVO_V4}') ?? localStorage.getItem('{SALVO_V3}') ?? localStorage.getItem('{SALVO_ANTIGO}')"
 
 # Acelera o relógio de todas as cenas e oferece jogadores automáticos que usam as mesmas funções dos botões.
 AJUDA = """
@@ -141,7 +141,7 @@ class Tela:
         self.url = f'http://127.0.0.1:{self.srv.server_port}/'
         if progresso is not None:  # grava antes de abrir o jogo, numa página leve do mesmo endereço
             self.pg.goto(self.url + 'js/falas.js')
-            self.pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [SALVO if '"versao": 5' in progresso else SALVO_V4 if '"versao": 4' in progresso else SALVO_V3 if '"versao": 3' in progresso else SALVO_ANTIGO, progresso])
+            self.pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [SALVO if '"versao": 6' in progresso else SALVO_V5 if '"versao": 5' in progresso else SALVO_V4 if '"versao": 4' in progresso else SALVO_V3 if '"versao": 3' in progresso else SALVO_ANTIGO, progresso])
         self.pg.on('pageerror', lambda e: self.erros.append(str(e)))
         self.pg.on('console', lambda m: self.erros.append(f"{m.text} {m.location.get('url', '')}") if m.type == 'error' else None)
         self.pg.on('requestfailed', lambda r: self.erros.append('falhou ' + r.url))
@@ -707,7 +707,7 @@ def telas(p, pasta):
     t.clicar(820, 430, 700)  # "Continuar", ao lado de "Tentar de novo"
     t.cena('Cidade')
     for ruim in ('{estragado', '{"versao":1,"xp":-5,"etapa":99,"grupo":["x"],"armas":7}', 'null'):
-        t.pg.evaluate("([ks, v]) => ks.forEach((k) => localStorage.setItem(k, v))", [[SALVO, SALVO_V4, SALVO_V3, SALVO_ANTIGO], ruim])
+        t.pg.evaluate("([ks, v]) => ks.forEach((k) => localStorage.setItem(k, v))", [[SALVO, SALVO_V5, SALVO_V4, SALVO_V3, SALVO_ANTIGO], ruim])
         t.pg.reload()
         t.preparar()
     t.fechar()
@@ -812,7 +812,7 @@ def salvo_antigo(p, pasta):
     """Quem jogou até a 0.2.0 mantém nível, armas e a arma escolhida, que viram itens comuns; item inventado some."""
     t = Tela(p, pasta, salvo(etapa=2, xp=130, itens=['espada-aco', 'martelo-ferro', 'x'], armas={'warrior': 'espada-aco'}))
     j = t.pg.evaluate("import('/js/progresso.js').then((m) => { m.salvar(); return m.jogo; })")
-    assert (j['versao'], j['etapa'], j['xp']) == (5, 2, todos(130)), j
+    assert (j['versao'], j['etapa'], j['xp']) == (6, 2, todos(130)), j
     assert j['veste']['warrior'] == {'arma': {'id': 'espada-aco', 'r': 'comum'}}, j
     assert j['veste']['rogue']['apoio'] == {'id': 'adaga-gasta', 'r': 'comum'}, j
     assert sorted(i['id'] for i in j['bolsa']) == ['espada-gasta', 'martelo-ferro', 'varinha-galho'], j
@@ -1256,7 +1256,7 @@ def recursos(p, pasta):
     t = Tela(p, pasta, salvo(versao=2, etapa=1, xp=70, pocoes={'pocao-mana': 3}))
     ler = "import('/js/progresso.js').then((m) => { m.salvar(); return m.jogo; })"
     j = t.pg.evaluate(ler)
-    assert (j['versao'], j['vida'], j['mp'], j['moedas'], j['xp']) == (5, {}, {}, 0, todos(70)), j
+    assert (j['versao'], j['vida'], j['mp'], j['moedas'], j['xp']) == (6, {}, {}, 0, todos(70)), j
     luta = lambda: (t.pg.evaluate("delete cena('Turnos').proximo"),  # a cena é reaproveitada: tira a trava da luta anterior
                     t.ir('Turnos'), t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000),
                     t.pg.evaluate("window.S = cena('Turnos'); window.h = Object.fromEntries(S.herois.map((u) => [u.cls, u])); 0"))
@@ -1551,7 +1551,7 @@ def lojas(p, pasta):
     prog = lambda js: t.pg.evaluate("import('/js/progresso.js').then((m) => { " + js + " })")
     j = t.pg.evaluate(ler)
     assert j['veste']['warrior']['arma'] == i('espada-aco', 'raro', m=2) and 'm' not in j['veste']['mage']['arma'] and j['veste']['dwarf']['arma']['m'] == 3, j['veste']
-    assert j['bolsa'][3] == i('warrior-pes-5', 'raro') and j['bolsa'][4] == i('martelo-ferro', 'raro', m=1), j['bolsa']
+    assert j['bolsa'][3] == i('warrior-pes-5', 'raro', m=2) and j['bolsa'][4] == i('martelo-ferro', 'raro', m=1), j['bolsa']
     assert j['banca'] == {'itens': [], 'resta': 0} and j['brasas'] == 1, j['banca']
     assert t.pg.evaluate("import('/js/itens.js').then((m) => [m.valorDe({ id: 'espada-aco', r: 'raro', m: 2 }), m.nomeDe({ id: 'espada-aco', r: 'raro', m: 2 })])") == [8, 'Espada de aço +2']
 
@@ -1655,7 +1655,7 @@ def lojas(p, pasta):
     t.foto('l9-grupo')
     t.ir('Mochila')
     t.pg.wait_for_timeout(300)
-    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = s.boneco && Object.values(JSON.parse(localStorage.getItem('a-ultima-forja-5') ?? localStorage.getItem('a-ultima-forja-4')).veste.warrior)[0]; })()")
+    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = s.boneco && Object.values(JSON.parse(localStorage.getItem('a-ultima-forja-6') ?? localStorage.getItem('a-ultima-forja-4')).veste.warrior)[0]; })()")
     t.clicar(*ARMA_NO_BONECO)
     assert t.pg.evaluate("cena('Mochila').ficha.list.some((o) => o.text === 'Espada de aço +3')")
     t.foto('l10-mochila-arma')
@@ -1712,9 +1712,9 @@ def maos_salvo(p, pasta):
         t.pg.reload()
         t.preparar()
         j = prog(t, "m.continuar(); m.salvar(); return m.jogo;")
-        assert j['versao'] == 5 and j['xp'] == todos(130) and j['veste']['rogue']['apoio'] == adaga and [i['id'] for i in j['bolsa']] == bolsa, j
+        assert j['versao'] == 6 and j['xp'] == todos(130) and j['veste']['rogue']['apoio'] == adaga and [i['id'] for i in j['bolsa']] == bolsa, j
         assert t.pg.evaluate("k => localStorage.getItem(k)", chave) == registro, 'mexeu no registro antigo'
-        assert t.pg.evaluate("k => JSON.parse(localStorage.getItem(k)).versao", SALVO) == 5
+        assert t.pg.evaluate("k => JSON.parse(localStorage.getItem(k)).versao", SALVO) == 6
         if 'mage' in json.loads(registro).get('veste', {}):
             assert j['veste']['mage'] == {'arma': it('cajado-cristal', 'raro')}, j
         if chave == SALVO_V3:
@@ -1822,7 +1822,7 @@ def maos_tela(p, pasta):
     assert t.pg.evaluate("cena('Mochila').boneco.casas.apoio.list.find((o) => o.texture?.key.startsWith('arma-')).alpha") < 0.5
     t.clicar(*APOIO_NO_BONECO, 250)
     assert t.pg.evaluate("cena('Mochila').estado.foco.id") == 'espadao' and botoes() == [], 'a arma principal só se troca'
-    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = JSON.parse(localStorage.getItem('a-ultima-forja-5') ?? localStorage.getItem('a-ultima-forja-4')).bolsa[0]; })()")
+    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = JSON.parse(localStorage.getItem('a-ultima-forja-6') ?? localStorage.getItem('a-ultima-forja-4')).bolsa[0]; })()")
     t.clicar(225, 150, 250)  # o Mago
     t.clicar(620, 244)  # o livro
     t.clicar(1130, 628, 300)
@@ -1862,7 +1862,7 @@ def exclusivo(p, pasta):
     escudo = it('mage-escudo-5', 'raro')
     t = Tela(p, pasta, salvo(versao=4, etapa=1, xp=30, moedas=500, veste={'mage': {'arma': it('varinha-galho')}}, bolsa=[escudo], banca={'itens': [it('dwarf-escudo-10')], 'resta': 5}))
     com = t.pg.evaluate("Promise.all([import('/js/dados.js'), import('/js/itens.js')]).then(([d, i]) => Object.fromEntries(Object.keys(i.ITENS).map((k) => [k, d.exclusivoDe(k)]).filter(([, v]) => v)))")
-    assert com == {f'{c}-escudo-{n}': f'Exclusivo do {nome}' for c, nome in (('warrior', 'Guerreiro'), ('mage', 'Mago'), ('dwarf', 'Anão')) for n in (5, 10)}, com
+    assert com == {f'{c}-escudo-{n}': f'Exclusivo do {nome}' for c, nome in (('warrior', 'Guerreiro'), ('mage', 'Mago'), ('dwarf', 'Anão')) for n in (5, 10, 15, 20, 25, 30)}, com
     ve = lambda cena, x: t.pg.evaluate("([c, x]) => { const tudo = (l) => l.flatMap((o) => [o, ...tudo(o.list ?? [])]); return tudo(cena(c).children.list).some((o) => o.text?.includes(x)); }", [cena, x])
     abrir = lambda nome, dados: (t.pg.evaluate("([n, d]) => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start(n, d), 80); }", [nome, dados]), t.cena(nome), t.pg.wait_for_timeout(500))
     abrir('Mochila', {'cls': 'mage'})
@@ -2106,7 +2106,7 @@ def floresta_salvo(p, pasta):
     """Registro da etapa 4: com o fim contado abre no mapa, com a seta na floresta; sem ele, conta antes o fim na vila."""
     t = Tela(p, pasta, salvo(versao=3, etapa=4, xp=210))
     j = t.pg.evaluate(LER)
-    assert (j['versao'], j['etapa'], j['fim2Contado']) == (5, 4, False), j
+    assert (j['versao'], j['etapa'], j['fim2Contado']) == (6, 4, False), j
     t.clicar(640, 440)
     t.cena('Mapa')
     t.pg.wait_for_timeout(400)
@@ -2444,12 +2444,12 @@ def c_progresso(p, pasta):
             t.clicar(180, 674)
         c.value.set_files(arquivo)
         t.pg.wait_for_timeout(700)
-    registros = lambda: t.pg.evaluate("ks => ks.map((k) => localStorage.getItem(k))", [SALVO, SALVO_V4, SALVO_V3, SALVO_ANTIGO])
+    registros = lambda: t.pg.evaluate("ks => ks.map((k) => localStorage.getItem(k))", [SALVO, SALVO_V5, SALVO_V4, SALVO_V3, SALVO_ANTIGO])
     # aparelho sem jogo (o armazenamento apagado): entra direto
     t.pg.evaluate("localStorage.clear()")
     t.pg.reload()
     t.preparar()
-    assert registros() == [None] * 4
+    assert registros() == [None] * 5
     trazer(copia)
     t.cena('Titulo')
     assert t.dados() == original, t.dados()
@@ -4219,7 +4219,7 @@ def ruinas_lojas(p, pasta):
       const ruinas = m.abrirBanca('ruinas'), vila = m.abrirBanca('vila'), n = ruinas.length;
       const so10 = Array.from({ length: 200 }, () => i.sortearBanca('ruinas')).flat().every((x) => i.ITENS[x.id].n === 10);
       return [i.ARMAS_DE_LOJA.length, i.ARMAS_DE_LOJA.some((id) => vistos.has(id)), so10, n, m.comprarPeca(vila[0], 'ruinas'), m.comprarPeca(ruinas[0], 'ruinas'), m.jogo.bancaRuinas.itens.length, m.jogo.banca.itens.length, m.comprarArma('espadao')]; })""")
-    assert r == [6, False, True, 6, False, True, 5, 6, False], r  # seis armas: uma de cada herói
+    assert r == [30, False, True, 6, False, True, 5, 6, False], r  # seis armas de cada um dos níveis 10, 15, 20, 25 e 30
     t.fechar()
 
 
@@ -4665,7 +4665,7 @@ def xp_salvo(p, pasta):
     """A experiência única de antes vai para os quatro; no salvo de agora, cada número é conferido sozinho."""
     t = Tela(p, pasta, salvo(versao=4, etapa=2, xp=700, vida={'warrior': 9999}))
     j = t.pg.evaluate(LER)
-    assert (j['versao'], j['xp'], j['vida']) == (5, todos(700), {'warrior': 103}), j  # nível 5
+    assert (j['versao'], j['xp'], j['vida']) == (6, todos(700), {'warrior': 103}), j  # nível 5
     abrir = lambda xp, **k: (t.pg.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, v); }", [SALVO, salvo(versao=5, etapa=2, xp=xp, **k)]),
                              t.pg.evaluate("import('/js/progresso.js').then((m) => m.lerSalvo())"))[1]
     # a vida se confere com o nível de cada um
@@ -4673,7 +4673,7 @@ def xp_salvo(p, pasta):
     assert (j['xp'], j['vida']) == ({**todos(0), 'warrior': 600}, {'warrior': 103, 'mage': 38}), j
     for ruim, fica in (({'warrior': -1, 'mage': 1.5, 'rogue': '9', 'dwarf': 80, 'x': 5}, {**todos(0), 'dwarf': 80}), (500, todos(0)), (None, todos(0)), ('cem', todos(0)), ([1, 2], todos(0))):
         j = abrir(ruim)
-        assert j['versao'] == 5 and j['xp'] == fica, (ruim, j['xp'])
+        assert j['versao'] == 6 and j['xp'] == fica, (ruim, j['xp'])
     for v4 in (-5, 'x', None):
         t.pg.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, v); }", [SALVO_V4, salvo(versao=4, xp=v4)])
         assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.lerSalvo().xp)") == todos(0), v4
@@ -6276,13 +6276,13 @@ def missoes_cidades_celular(p, pasta):
 
 
 def lojas_cidades(p, pasta):
-    """As três bancas só vendem o conjunto 10, são independentes e voltam do salvo; descanso, poção e ferreiro."""
+    """Cada banca vende os níveis da cidade, são independentes e voltam do salvo; descanso, poção e ferreiro."""
     t = Tela(p, pasta, salvo_08(brasas=2, etapa=16, moedas=5000, vida={'warrior': 10}))
     r = t.pg.evaluate("""Promise.all([import('/js/itens.js'), import('/js/progresso.js'), import('/js/cidades.js')]).then(([i, m, c]) => {
-      const nomes = ['mina', 'montanha', 'arcana'], so10 = nomes.every((n) => Array.from({ length: 200 }, () => i.sortearBanca(n)).flat().every((x) => i.ITENS[x.id].n === 10 && !i.ITENS[x.id].deLoja));
+      const nomes = ['mina', 'montanha', 'arcana'], ate = { mina: 15, montanha: 20, arcana: 25 }, naFaixa = nomes.every((n) => Array.from({ length: 200 }, () => i.sortearBanca(n)).flat().every((x) => i.ITENS[x.id].n >= 10 && i.ITENS[x.id].n <= ate[n] && !i.ITENS[x.id].deLoja));
       const b = nomes.map((n) => m.abrirBanca(n)), tam = b.map((x) => x.length), comprou = m.comprarPeca(b[0][0], 'mina'), alheia = m.comprarPeca(b[1][0], 'arcana');
       m.jogo.bancaArcana.resta = 2; m.salvar();
-      return [so10, tam, comprou, alheia, [...nomes.map((n) => m.abrirBanca(n).length), m.jogo.banca.itens.length, m.jogo.bancaRuinas.itens.length],
+      return [naFaixa, tam, comprou, alheia, [...nomes.map((n) => m.abrirBanca(n).length), m.jogo.banca.itens.length, m.jogo.bancaRuinas.itens.length],
         ['fundidor', 'armeira', 'cuteleiro'].map((q) => c.lojaAberta(q, 2)), JSON.stringify([m.jogo.bancaMina, m.jogo.bancaMontanha, m.jogo.bancaArcana]) === JSON.stringify((({ bancaMina: x, bancaMontanha: y, bancaArcana: z }) => [x, y, z])(m.lerSalvo()))]; })""")
     assert r == [True, [6, 6, 6], True, False, [5, 6, 6, 0, 0], [False] * 3, True], r
     # a vitória conta para todas, e a que zera renova ao abrir
