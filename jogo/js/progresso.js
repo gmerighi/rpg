@@ -234,6 +234,11 @@ export function mudarDificuldade(d) {
   const salvo = lerSalvo();
   if (salvo) { jogo = salvo; mudouRoupa(); }
   jogo.dificuldade = d;
+  if (jogo.luta && !jogo.luta.solta && !jogo.luta.torre) { // a luta guardada com o chefe da Mina recomeça com o nível da dificuldade nova
+    delete jogo.luta.mais;
+    const mais = maisDoChefe();
+    if (mais) jogo.luta.mais = mais;
+  }
   if (salvo) salvar();
   feito('mudarDificuldade', { dificuldade: d });
 }
@@ -428,7 +433,7 @@ function conferirLuta(d, p) {
   } else if (d.torre === true ? ['caida', 'nossa'].includes(p.torre) : !ETAPAS[p.etapa]) return null;
   const foto = { solta, vida: {}, mp: {}, pocoes: {}, moedas: Number.isInteger(d.moedas) && d.moedas >= 0 ? Math.min(999999, d.moedas) : p.moedas, vela: d.vela === true }; // foto de antes da 0.7.0 não tem moedas
   if (d.torre === true && !solta) foto.torre = true;
-  else if (!solta && d.mais === INFESTACAO.chefe) foto.mais = d.mais;
+  else if (!solta && d.mais && Object.values(INFESTACAO.chefe).includes(d.mais)) foto.mais = d.mais;
   for (const c of CLASSES) {
     const at = atributos(c, nivelDe(p.xp[c]), p.veste[c]), vida = d.vida?.[c], mp = d.mp?.[c];
     if (Number.isInteger(vida) && vida > 0) foto.vida[c] = Math.min(at.vida, vida);
@@ -715,7 +720,7 @@ export function misturar(luta, acaso = sorteio.mistura) {
   const { regiao, mais } = luta, visita = { i, era: luta.inimigos[i] };
   return { ...luta, ...lutaSolta(luta.inimigos.map((t, n) => (n === i ? novo : t)), regiao, { mais, visita }) };
 }
-const maisDoChefe = () => (jogo.infesta === 'ligada' && INFESTACAO.chefes.includes(ETAPAS[jogo.etapa]?.chefe?.tex) ? INFESTACAO.chefe : 0);
+const maisDoChefe = () => (jogo.infesta === 'ligada' && INFESTACAO.chefes.includes(ETAPAS[jogo.etapa]?.chefe?.tex) ? INFESTACAO.chefe[jogo.dificuldade] : 0);
 
 // ---- emboscada: conta só o tempo andando no mapa, e não vai para o salvo ----
 let semLuta = 0; // ms andados desde a última luta, ou desde que o jogo abriu

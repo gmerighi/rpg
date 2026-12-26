@@ -309,8 +309,9 @@ export function lutaSolta(inimigos, regiao, { mais, visita } = {}) {
 }
 
 // Infestação (aprovada em 26/12/2026): começa ao entrar na cidade da Montanha com a média do grupo em `nivel` ou mais, e acaba quando o
-// segundo chefe da Mina cai. Enquanto dura, as lutas soltas sobem `resto` níveis; as da Mina, `mina`; os `chefes` dela e quem eles chamam, `chefe`.
-export const INFESTACAO = { nivel: 14, resto: 10, mina: 5, chefe: 1, chefes: ['iron-golem', 'orc-shaman'] };
+// segundo chefe da Mina cai. Enquanto dura, as lutas soltas sobem `resto` níveis; as da Mina, `mina`; os `chefes` dela e quem eles chamam, `chefe`,
+// que depende da dificuldade: no Difícil eles já são duros sem nível a mais.
+export const INFESTACAO = { nivel: 14, resto: 10, mina: 5, chefe: { facil: 1, padrao: 1, dificil: 0 }, chefes: ['iron-golem', 'orc-shaman'] };
 export const maisDaInfestacao = (regiao) => (regiao === 'mina' ? INFESTACAO.mina : INFESTACAO.resto);
 
 // Cada nível a mais soma isto à vida e ao ataque: dos heróis (`atributos`) e dos monstros.

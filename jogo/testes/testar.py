@@ -8393,7 +8393,7 @@ def infesta_continuar(p, pasta):
 
 
 def infesta_chefe(p, pasta):
-    """O Golem de Ferro e o Orc Xamã entram um nível acima, o clã chamado também; retomado, o chefe mantém o nível."""
+    """O Golem de Ferro e o Orc Xamã entram um nível acima, o clã chamado também; retomado, o chefe mantém o nível. No Difícil, nada a mais."""
     t = Tela(p, pasta, salvo_infesta(19))
     ver = """(() => { const s = cena('Tatico'); return [s.chefe.max, Math.round(s.chefe.atk * 100) / 100, s.nomeChefe.text]; })()"""
     def abre():
@@ -8412,6 +8412,12 @@ def infesta_chefe(p, pasta):
     abre()
     clan = t.pg.evaluate("(() => { const s = cena('Tatico'), u = s.inimigo('orc-warrior', 0, 0, 1, 3); return [u.max, s.chefe.alc]; })()")[0]
     assert clan == round(150 * (1 + 0.18 * 11) / (1 + 0.18 * 10)), clan
+    # trocar a dificuldade no título com a luta guardada: ela recomeça com o nível da nova; os dois chefes, sem nada a mais no Difícil
+    assert prog(t, "m.salvar(); m.mudarDificuldade('dificil'); const a = m.jogo.luta.mais ?? 0; m.mudarDificuldade('facil'); return [a, m.jogo.luta.mais];") == [0, 1]
+    prog(t, "m.apagarLuta(); m.mudarDificuldade('dificil'); return 0;")
+    for etapa, nome in ((19, 'Golem de Ferro'), (23, 'Orc Xamã')):
+        prog(t, f"m.apagarLuta(); m.jogo.etapa = {etapa}; return 0;")
+        assert abre()[2] == nome and prog(t, "return m.jogo.luta.mais ?? 0;") == 0, nome
     t.fechar()
 
 

@@ -3,7 +3,8 @@
 // GRUPO=warrior,mage muda quem está em campo (sem isto, os primeiros da lista de classes).
 // ELITE=1 troca um monstro de cada luta por turnos pelo elite dele; ELITE=0 mede sem, com os mesmos casos (inclui as "Solta").
 // RUNAS=gelo,gelo,gelo põe essas pedras na arma de todos.
-// INFESTA=n mede só a Infestação (casos "Inf") com n níveis a mais em tudo, a Mina incluída; 0 é sem ela. MODOS=atento,distraído escolhe os jogadores.
+// INFESTA=n mede só a Infestação (casos "Inf") com n níveis a mais em tudo, a Mina incluída; 0 é sem ela.
+// POCOES=pocao-vida:10,brasa-vida:2 dá essas poções a cada luta contra chefe; o atento as usa. MODOS=atento,distraído escolhe os jogadores.
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
 
@@ -67,7 +68,7 @@ const respiro = () => new Promise((r) => { setImmediate(r); });
 const elites = process.env.ELITE === '1' ? await import('../js/elites.js') : null;
 const { sorteio, lutaDaqui } = await import('../js/progresso.js');
 const INFESTA = process.env.INFESTA === undefined ? null : +process.env.INFESTA;
-if (INFESTA !== null) Object.assign(INFESTACAO, { resto: INFESTA, mina: INFESTA, chefe: INFESTA });
+if (INFESTA !== null) Object.assign(INFESTACAO, { resto: INFESTA, mina: INFESTA, chefe: { facil: INFESTA, padrao: INFESTA, dificil: INFESTA } });
 sorteio.elite = () => 1; // o elite entra só por ELITE=1
 const { runicoPronto } = await import('../js/runas.js');
 
@@ -160,9 +161,22 @@ async function turnos(atento, apoio, solta = null) {
   while (!s.fim) await respiro();
   return [s, vezes / s.herois.length];
 }
+// As poções na luta contra chefe, na ordem: ergue quem caiu, cura o grupo, cura o ferido ao alcance e repõe o MP. Devolve [poção, quem recebe].
+const BOLSA = Object.fromEntries((process.env.POCOES ?? '').split(',').filter(Boolean).map((p) => p.split(':')).map(([id, n]) => [id, +n]));
+function frasco(s, h) {
+  const tem = (id) => jogo.pocoes[id] > 0 && s.amigosPara(id), menor = (l, f) => [...l].sort((a, b) => f(a) - f(b))[0];
+  const parte = (o) => o.vida / o.max, mp = (o) => o.mp / o.mpMax;
+  if (tem('brasa-vida')?.length) return ['brasa-vida', s.amigosPara('brasa-vida')[0]];
+  if (tem('elixir-grupo')?.length && s.vivos(true).filter((o) => parte(o) < 0.6).length > 2) return ['elixir-grupo', h];
+  const ferido = menor((tem('pocao-vida') || []).filter((o) => parte(o) < 0.5), parte);
+  if (ferido) return ['pocao-vida', ferido];
+  const seco = menor((tem('pocao-mana') || []).filter((o) => mp(o) < 0.25), mp);
+  return seco ? ['pocao-mana', seco] : null;
+}
 // `apoio`: o Guerreiro protege quando não tem em quem bater, e provoca quando um amigo está fraco e ele aguenta.
 async function tatico(atento, apoio = atento, chefe) {
   const s = new Tatico();
+  Object.assign(jogo.pocoes, Object.fromEntries(Object.keys(jogo.pocoes).map((k) => [k, BOLSA[k] ?? 0])));
   s.create({ chefe });
   const d = (n, e) => { let m = 99; for (let i = 0; i < e.tam; i++) for (let j = 0; j < e.tam; j++) m = Math.min(m, Math.abs(n.c - e.c - i) + Math.abs(n.r - e.r - j)); return m; };
   while (!s.fim) {
@@ -170,6 +184,8 @@ async function tatico(atento, apoio = atento, chefe) {
     if (s.ocupado || s.fim) continue;
     const h = s.sel;
     if (h?.runico && runicoPronto(h.carga) && !s.mira) { s.mirarRunico(); if (s.mira?.runico) s.runico(h, s.alvos[0]); continue; }
+    const bebe = h && atento && !s.mira && !(s.naMarca(h.c, h.r) && !s.moveu) && frasco(s, h); // antes, sai da marca
+    if (bebe) { await s.beberPocao(...bebe); continue; }
     const cura = h && apoio && (favor(s, h) ?? curar(s, h));
     if (cura) { s.mirarApoio(cura[0]); if (s.mira?.um) s.tocarMira(cura[1].c, cura[1].r); else if (s.mira) s.confirmar(); continue; } // a Bênção pede a confirmação
     if (h && apoio && h.cls === 'mage' && !s.naMarca(h.c, h.r)) {

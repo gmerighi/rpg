@@ -827,6 +827,15 @@ def infesta():
     assert g.salvo()['luta']['mais'] == 1
     assert vence(g, herois)['xp'] == 740 and g.salvo()['infesta'] == 'ligada'  # caiu o primeiro: continua
 
+    d = entra('Duro', infesta='ligada', dificuldade='dificil')  # no Difícil o chefe não sobe, nem a XP
+    herois = d.campo(HIST)
+    assert 'mais' not in d.salvo()['luta']
+    d.faz(('mudarDificuldade', {'dificuldade': 'padrao'}))  # a luta guardada acompanha a troca
+    assert d.salvo()['luta']['mais'] == 1
+    d.faz(('mudarDificuldade', {'dificuldade': 'dificil'}))
+    assert 'mais' not in d.salvo()['luta']
+    assert vence(d, herois)['xp'] == 700 and d.salvo()['infesta'] == 'ligada'
+
     x = entra('Fim', etapa=23, infesta='ligada', fim5Contado=True)
     vence(x, x.campo(HIST))
     assert (x.salvo()['etapa'], x.salvo()['infesta']) == (24, 'vencida'), x.salvo()['infesta']
