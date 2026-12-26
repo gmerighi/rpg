@@ -272,6 +272,17 @@ export const REVELAM = {
     ['rogue', 'Quanto eu devo?'],
     ['coveira', 'Nada. Volte de vez em quando.'],
   ],
+  coveira3: [
+    ['coveira', 'Passou aqui um rapaz de chama azul. Deitava morto meu e não cobrava.'],
+    ['coveira', 'Foi para a Mina. Disse que lá não tem coveiro.'],
+    ['rogue', 'Ele acorda gente?'],
+    ['coveira', 'Se acordasse, eu já era sócia dele.'],
+  ],
 };
-// A conversa de cada morador, em REVELAM. A da Coveira muda com a segunda brasa.
-export const revelaDe = (quem, brasas) => (quem === 'coveira' ? (brasas >= 2 ? 'coveira2' : 'coveira1') : quem);
+// A conversa de cada morador, em REVELAM. A da Coveira muda com a segunda e a terceira brasa.
+// A terceira dela só vem com a 3ª brasa e depois de ouvida a segunda.
+export const revelaDe = (quem, brasas, ouvidas = []) => {
+  if (quem !== 'coveira') return quem;
+  if (brasas >= 3 && ouvidas.includes('coveira2')) return 'coveira3';
+  return brasas >= 2 ? 'coveira2' : 'coveira1';
+};

@@ -92,6 +92,7 @@ export const CIDADES = {
       brasas: 3, moradores: { 'orc-fole': [754, 394], filhote: [708, 376] },
       tenda: ['tenda-orc', 646, 362, 138], buraco: [[606, 330], [688, 330], [688, 364], [606, 364]],
     },
+    chega: { quem: 'necromancer', em: [760, 500] },
   },
   montanha: {
     arte: 'cidade-montanha', alt: 76, escala: 2,

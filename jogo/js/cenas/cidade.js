@@ -104,7 +104,7 @@ export class Cidade extends Phaser.Scene {
   // Ponto dourado em quem tem o que contar, pedir ou receber.
   sinalizar() {
     for (const p of this.pontos) {
-      const tem = aOuvir(revelaDe(p.quem, jogo.brasas)) || missaoCom(p.quem);
+      const tem = aOuvir(revelaDe(p.quem, jogo.brasas, jogo.ouvidas)) || missaoCom(p.quem);
       if (tem && !p.sinal) p.sinal = ponto(this, p.x, p.y - p.alt - 14).setDepth(6000);
       else if (!tem && p.sinal) { p.sinal.destroy(); p.sinal = null; }
     }
@@ -199,7 +199,7 @@ export class Cidade extends Phaser.Scene {
   // Um assunto por vez: primeiro o que revela a história, depois a missão, depois a fala de sempre. Quem tem loja a abre em seguida.
   async agir(p) {
     const { quem } = p, fechada = bandosEm(this.qual).length > 0 && LOJAS[quem]?.tipo !== 'descanso'; // cidade tomada: só a estalagem atende
-    const loja = !fechada && lojaAberta(quem, jogo.brasas), revela = revelaDe(quem, jogo.brasas), nova = aOuvir(revela), missao = nova ? null : missaoCom(quem);
+    const loja = !fechada && lojaAberta(quem, jogo.brasas), revela = revelaDe(quem, jogo.brasas, jogo.ouvidas), nova = aOuvir(revela), missao = nova ? null : missaoCom(quem);
     if (loja && !nova && !missao) { trocarCena(this, 'Loja', { quem }); return; }
     this.falando = true;
     await conversar(this, nova ? REVELAM[revela] : missao?.falas ?? [[quem, p.u ? repeteDe(quem) : falaDe(quem, jogo.brasas)]]);

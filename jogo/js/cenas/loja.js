@@ -245,7 +245,7 @@ export class Loja extends Phaser.Scene {
   armas() {
     if (this.estado.melhorando || this.estado.runas) { this.ferreiro(); return; }
     // só as de quem já entrou, na mesma ordem e página dos heróis
-    this.pagina(665).map((c) => ARMAS_DE_LOJA.find((id) => ITENS[id].de === c)).filter(Boolean).forEach((id, i) => {
+    this.pagina(665).map((c) => ARMAS_DE_LOJA.find((id) => ITENS[id].de === c && (ITENS[id].so ?? this.quem) === this.quem)).filter(Boolean).forEach((id, i) => {
       const y = 228 + i * 122, it = ITENS[id], item = { id, r: 'comum' }, dif = diferenca(item);
       this.por(casaItem(this, 500, y, { lado: 80, img: `retrato-${it.de}` }));
       this.por(casaItem(this, 600, y, { lado: 98, img: it.img, raridade: 'comum' }));

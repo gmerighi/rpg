@@ -5,7 +5,7 @@ import { jogo, gastarPocao, rende } from './progresso.js';
 import { casaItem, caber } from './pecas.js';
 import { espera, tween } from './interface.js';
 import { tocar } from './som.js';
-import { ferir, golpear, efeito, numero, aDistancia } from './combate.js';
+import { ferir, golpear, efeito, numero, aDistancia, dispensar } from './combate.js';
 import { COLS, LINHAS, C, OX, OY, casas, dist } from './grade.js';
 import { textura } from './icones.js';
 import { recarregar } from './cargas.js';
@@ -84,6 +84,7 @@ export function pulsar(scene, h) {
 // Em quem a magia de apoio pode cair agora. `scene.levantou`: Levantar já foi usada nesta luta.
 export function alvosDe(scene, u, a) {
   if (a.em === 'inimigos') return scene.vivos(false);
+  if (a.em === 'si') return u.favor ? [] : [u]; // um esqueleto por vez
   if (a.em === 'caido') return scene.levantou ? [] : scene.todos.filter((h) => h.heroi && !h.vivo);
   return a.em === 'amigos' ? scene.vivos(true) : scene.vivos(true).filter((h) => !h.preso && !(a.outro && h === u));
 }
@@ -100,6 +101,10 @@ export async function lancar(scene, u, a, alvos) {
   tocar(scene, 'item', 0.7);
   await tween(scene, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.12, duration: 160, yoyo: true });
   for (const o of alvos) {
+    if (a.em === 'si') { // Último favor: fica no herói até o último golpe; `novo`: a vez em que foi chamado não conta
+      o.favor = { resta: a.vezes, novo: true, a, spr: scene.erguerFavor?.(o) ?? null };
+      continue;
+    }
     if (a.em === 'caido') {
       scene.levantou = true;
       scene.reerguer(o, a.volta);
@@ -115,6 +120,44 @@ export async function lancar(scene, u, a, alvos) {
   await espera(scene, 420);
   u.spr.setScale(u.esc).play(`${u.cls}-idle`);
 }
+// Dreno: parte do dano que entrou vira vida de quem golpeou.
+export function drenar(scene, u, entrou, fracao) {
+  const ganho = u.vivo ? Math.min(u.max - u.vida, Math.round(entrou * fracao)) : 0;
+  if (ganho <= 0) return;
+  u.vida += ganho;
+  numero(scene, u.spr.x, u.spr.y - u.alt - 10, ganho, true, false, '#8ee07a');
+}
+
+// ---- o esqueleto do Último favor: não é alvo, não conta como vivo e não está em `todos` ----
+export function esqueleto(scene, x, y, alt = 96) {
+  const spr = scene.add.sprite(x, y, 'skeleton-warrior').setOrigin(0.5, 1).setDepth(y - 1).setFlipX(true).setTint(0x8fd4ff).setAlpha(0);
+  spr.setScale(alt / spr.height);
+  scene.tweens.add({ targets: spr, alpha: 0.9, duration: 260 });
+  return spr;
+}
+// Se o favor tem golpe a dar no fim desta vez: a da magia não conta (nela o golpe sai na hora do chamado).
+export function favorPronto(u) {
+  const f = u.favor;
+  if (!u.vivo || !f) return false;
+  if (f.novo) { f.novo = false; return false; }
+  return true;
+}
+// O golpe: o esqueleto vai até ao lado do alvo, corta e volta. No último, some.
+export async function golpeDoFavor(scene, u, spr, alvo, bater) {
+  const de = { x: spr.x, y: spr.y }, chave = (p) => (scene.textures?.exists(`skeleton-warrior-${p}`) ? `skeleton-warrior-${p}` : 'skeleton-warrior');
+  spr.setTexture(chave('armar')).setDepth(alvo.spr.y + 1);
+  await tween(scene, { targets: spr, x: alvo.spr.x - Math.max(60, alvo.alt * 0.55), y: alvo.spr.y + 2, duration: 220 });
+  spr.setTexture(chave('bater'));
+  tocar(scene, 'espada', 0.7);
+  efeito(scene, 'warrior', alvo.spr.x, alvo.spr.y - alvo.alt / 2);
+  await bater(rolar(atkDe(u), u.favor.a.mult) * rende(alvo.tex, 'corte'));
+  if (!u.favor) { spr.destroy(); return; } // o Necromante caiu no meio
+  if ((u.favor.resta -= 1) <= 0) { dispensar(u); return; }
+  spr.setTexture('skeleton-warrior');
+  await tween(scene, { targets: spr, x: de.x, y: de.y, duration: 200 });
+  spr.setDepth(de.y - 1);
+}
+
 // As poções que há, lado a lado e centradas junto com o "Voltar"; `voltar` é o x onde a cena põe o botão dela.
 // `pode`: as que não servem para ninguém ficam apagadas.
 export function fileiraPocoes(scene, y, lado, cb, pode) {
@@ -125,10 +168,10 @@ export function fileiraPocoes(scene, y, lado, cb, pode) {
 }
 // Um ícone por efeito ativo, a partir de (x, y), andando (dx, dy) a cada um.
 export function iconesPocao(scene, u, x, y, lado, dx, dy) {
-  const ids = u.vivo ? [...Object.keys(u.pocao), ...Object.keys(u.efeitos ?? {})] : [], icones = (u.icones ??= new Map());
+  const ids = u.vivo ? [...Object.keys(u.pocao), ...Object.keys(u.efeitos ?? {}), ...(u.favor && !u.favor.spr ? ['favor'] : [])] : [], icones = (u.icones ??= new Map());
   for (const [id, im] of icones) if (!ids.includes(id)) { im.destroy(); icones.delete(id); }
   ids.forEach((id, i) => {
-    if (!icones.has(id)) icones.set(id, caber(scene.add.image(0, 0, MAGIAS[id] ? textura(MAGIAS[id].icone) : id), lado).setDepth(5001));
+    if (!icones.has(id)) icones.set(id, caber(scene.add.image(0, 0, MAGIAS[id] ? textura(MAGIAS[id].icone) : id === 'favor' ? textura(u.favor.a.icone) : id), lado).setDepth(5001));
     icones.get(id).setPosition(x + i * dx, y + i * dy);
   });
 }
@@ -262,6 +305,7 @@ export const habilidades = {
       await espera(this, 420);
       u.spr.setScale(u.esc).play(`${u.cls}-idle`);
     } else await lancar(this, u, a, alvos);
+    if (a.id === 'favor') { await this.favorGolpe(u); if (this.acabou()) { this.ocupado = false; return; } }
     this.ocupado = false;
     this.usar(u, acoesDe(a));
   },
@@ -321,7 +365,9 @@ export const habilidades = {
         if (dx) u.spr.setFlipX(dx < 0);
         const bater = (o, k = 1) => ferir(this, o, rolar(atkDe(u), hab.mult) * k * rende(o.tex, HEROIS[u.cls].tipo));
         const perto = hab.volta ? this.vivos(false).filter((o) => o !== a && casas(o).some(([x, y]) => Math.abs(x - u.c) <= 1 && Math.abs(y - u.r) <= 1)) : [];
+        const antes = a.vida;
         await golpear(this, u, [a], (o) => Promise.all([bater(o), ...perto.map((v) => bater(v, hab.volta))]), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
+        if (hab.dreno) drenar(this, u, antes - a.vida, hab.dreno);
       }
     }
     this.ocupado = false;
@@ -334,7 +380,7 @@ export const habilidades = {
     if (!this.mira?.area) return;
     if (this.mira.apoio) {
       const a = this.mira.apoio;
-      for (const o of this.alvosApoio(a)) for (const [c, r] of casas(o)) casa(c, r, a.em === 'amigos' ? 0x57c25a : 0xff9a3c, pulso + 0.1);
+      for (const o of this.alvosApoio(a)) for (const [c, r] of casas(o)) casa(c, r, a.em === 'amigos' || a.em === 'si' ? 0x57c25a : 0xff9a3c, pulso + 0.1);
       return;
     }
     for (const [c, r] of this.mira.centros) casa(c, r, 0xb06bff, 0.22);

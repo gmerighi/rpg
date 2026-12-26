@@ -144,7 +144,8 @@ function conferir(d) {
   if (Object.hasOwn(DIFICULDADES, d.dificuldade)) p.dificuldade = d.dificuldade;
   // registro sem `liberados` (até a 0.9.0): são os do grupo
   const entrou = Array.isArray(d.liberados) ? d.liberados : Array.isArray(d.grupo) ? d.grupo : [];
-  p.liberados = CLASSES.filter((c) => c === 'warrior' || entrou.includes(c));
+  const cedo = (c) => c === 'necromancer' && !(Number.isInteger(d.brasas) && d.brasas >= 3 && d.brasas <= 6); // só entra depois da 3ª brasa
+  p.liberados = CLASSES.filter((c) => c === 'warrior' || (entrou.includes(c) && !cedo(c)));
   const emCampoSalvo = p.liberados.filter((c) => Array.isArray(d.grupo) && d.grupo.includes(c)).slice(0, NO_CAMPO);
   if (emCampoSalvo.length) p.grupo = emCampoSalvo;
   if (Number.isInteger(d.vagas) && d.vagas >= 0 && d.vagas <= LUGARES_EXTRAS.length) p.vagas = d.vagas;
@@ -242,7 +243,8 @@ export const fimPendente = () => faseAcabou()?.chave ?? null;
 export const lugarAtual = () => faseAcabou()?.lugar ?? Math.min(jogo.etapa, ETAPA_FIM - 1);
 
 // Conversa que revela a história: ainda falta ouvir?
-export const aOuvir = (nome) => jogo.brasas > 0 && Object.hasOwn(REVELAM, nome) && !jogo.ouvidas.includes(nome);
+export const aOuvir = (nome) => jogo.brasas > 0 && Object.hasOwn(REVELAM, nome) && !jogo.ouvidas.includes(nome)
+  && (nome !== 'coveira3' || (jogo.brasas >= 3 && jogo.ouvidas.includes('coveira2')));
 export function ouvir(nome) {
   if (!aOuvir(nome)) return;
   jogo.ouvidas.push(nome);
@@ -761,6 +763,7 @@ export function missaoCom(quem) {
     const s = jogo.missoes.pessoas[id];
     if (s?.feita) return [];
     if (!s) return m.quem === quem && jogo.brasas >= m.brasas && jogo.etapa >= (m.etapa ?? 0) && (!m.requer || entregue(m.requer)) && !tomada(quem) ? [{ id, tipo: 'pede', falas: m.pede }] : [];
+    if (m.traz && jogo.brasas < m.brasas) return []; // salvo mexido: ninguém entra antes da hora
     const muda = jogo.brasas >= 3 ? m.tresBrasas : null;
     if (m.quem === quem && cumprida(m, s.p)) return [{ id, tipo: 'entrega', falas: muda?.entrega ?? m.entrega }];
     const passo = m.passos?.[s.p.passo ?? 0];
@@ -790,7 +793,7 @@ export function emCurso(cidade) {
   const ver = (m, p, de, quem = m.quem) => ({ nome: m.nome, feito: feitoDe(m, p), total: totalDe(m), quem, de });
   const daLista = (c) => Object.keys(LOJAS).find((q) => LOJAS[q].missoes && LOJAS[q].cidade === c);
   const todas = [...listas().flatMap(({ ativa: a }) => (a ? [ver(LISTA[a.id], a.p, cidadeDaLista(a.id), daLista(cidadeDaLista(a.id)))] : [])),
-    ...Object.entries(jogo.missoes.pessoas).filter(([, s]) => !s.feita).map(([id, s]) => ver(MISSOES[id], s.p, cidadeDe(MISSOES[id].quem) ?? 'ruinas'))]; // sem casa: a heroína da praça
+    ...Object.entries(jogo.missoes.pessoas).filter(([, s]) => !s.feita).map(([id, s]) => ver(MISSOES[id], s.p, cidadeDe(MISSOES[id].quem) ?? Object.keys(CIDADES).find((c) => CIDADES[c].chega?.quem === MISSOES[id].quem)))]; // sem casa: quem espera na praça
   return cidade ? todas.sort((a, b) => (b.de === cidade) - (a.de === cidade)) : todas;
 }
 function contarMissoes(v) {

@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -484,7 +484,7 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 31  # semente em que os 2.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 39  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
@@ -644,9 +644,9 @@ def niveis():
 
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
-    # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida, as antigas (30, 1000) deixavam três de fora
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '31', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '31', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida ou um herói a mais, as antigas deixam atos de fora
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '39', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '39', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -727,7 +727,46 @@ def mina():
     print('Mina: ok')
 
 
-PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina)}
+def necro():
+    """O Necromante no servidor: antes da 3ª brasa não entra (nem por salvo mexido); com ela, a missão anda na ordem, paga uma vez e a lanterna de prata se compra."""
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    feitas = {k: {'p': {}, 'feita': True} for k in ('horta', 'aco', 'carga', 'ronda', 'pintinho', 'cova', 'ferramentas', 'sono', 'vermelho', 'derruba', 'tonico', 'cerveja', 'subida', 'fermento', 'chamada')}
+    base = {'versao': 5, 'liberados': turma, 'grupo': turma, 'etapa': 24, 'torre': 'aberta', 'bandos': {'ruinas': [0, 1, 2], 'mina': [0, 1, 2]}, 'moedas': 900,
+            'fim4Contado': True, 'fim5Contado': True, 'fim6Contado': True, 'xp': {c: 9950 for c in turma}}
+    trata = lambda q, tipo: ('tratar', {'quem': q, 'id': 'largar', 'tipo': tipo})
+
+    a = Jogador('Cedo')
+    mexido = {**base, 'brasas': 2, 'liberados': turma + ['necromancer'], 'grupo': turma[:3] + ['necromancer'], 'missoes': {'pessoas': {**feitas, 'largar': {'p': {'passo': 2}, 'feita': False}}}}
+    assert a.post('salvo', {'salvo': mexido}).status_code == 200
+    assert 'necromancer' not in a.salvo()['liberados'] and 'necromancer' not in a.salvo()['grupo'], a.salvo()['liberados']
+    a.recusa('regra', ('alternarNoGrupo', {'cls': 'necromancer'}))
+    a.recusa('regra', trata('necromancer', 'entrega'))
+    a.recusa('regra', ('ouvir', {'nome': 'coveira3'}))
+
+    b = Jogador('Brasa3')
+    assert b.post('salvo', {'salvo': {**base, 'brasas': 3, 'missoes': {'pessoas': feitas}}}).status_code == 200
+    b.recusa('regra', ('ouvir', {'nome': 'coveira3'}))  # falta a segunda
+    b.faz(('ouvir', {'nome': 'coveira2'}))
+    b.faz(('ouvir', {'nome': 'coveira3'}))
+    b.recusa('regra', trata('necromancer', 'entrega'))
+    b.faz(trata('necromancer', 'pede'))
+    b.recusa('regra', trata('capataz', 'passo'))  # primeiro a Coveira
+    b.faz(trata('coveira', 'passo'))
+    b.faz(trata('capataz', 'passo'))
+    moedas = b.salvo()['moedas']
+    b.faz(trata('necromancer', 'entrega'))
+    j = b.salvo()
+    assert 'necromancer' in j['liberados'] and 'necromancer' not in j['grupo'] and j['moedas'] == moedas + 20, (j['liberados'], j['grupo'], j['moedas'])
+    b.recusa('regra', trata('necromancer', 'entrega'))  # a outra aba não recebe de novo
+    b.faz(('alternarNoGrupo', {'cls': 'mage'}), ('alternarNoGrupo', {'cls': 'necromancer'}))
+    assert sorted(b.salvo()['grupo']) == sorted(['warrior', 'necromancer', 'rogue', 'dwarf'])
+    compra = ('comprarArma', {'id': 'lanterna-prata'})
+    b.faz(compra)
+    assert b.salvo()['moedas'] < moedas + 20
+    print('Necromante: ok')
+
+
+PARTES = {f.__name__: f for f in (pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

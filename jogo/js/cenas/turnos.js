@@ -5,8 +5,8 @@ import { jogo, gancho, vencer, perder, condicao, rende, furtar, recuperar, forca
 import { L, A, COR } from '../cores.js';
 import { vencerNaConta } from '../conta.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
-import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, numero, aDistancia, auraDeItem, posar, pararRespiro, sumir } from '../combate.js';
-import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar } from '../habilidades.js';
+import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, numero, aDistancia, auraDeItem, posar, pararRespiro, sumir, dispensar } from '../combate.js';
+import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar, drenar, esqueleto, favorPronto, golpeDoFavor } from '../habilidades.js';
 import { clima, tocar, botaoSom, musicaFinal } from '../som.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { decidir, completar, tomaVez, prepara } from '../monstros.js';
@@ -259,7 +259,8 @@ export class Turnos extends Phaser.Scene {
       u.atordoado = false;
       this.seta.setVisible(false);
       await espera(this, 450);
-      this.proximo();
+      u.cargas = 0; // vez perdida também é vez: o esqueleto do Necromante golpeia
+      if (u.favor) await this.encerrar(); else this.proximo();
       return;
     }
     this.menu();
@@ -332,7 +333,7 @@ export class Turnos extends Phaser.Scene {
     this.ativo.mp = Math.min(this.ativo.mpMax, this.ativo.mp + MP_DEFENDER);
     this.ativo.spr.play(`${this.ativo.cls}-defend`);
     await espera(this, 500);
-    this.proximo();
+    if (this.ativo.favor) await this.encerrar(); else this.proximo();
   }
 
   // Muralha, Provocar e as que duram (habilidades.js). A Muralha conta pelas vezes de quem a ergueu, para cobrir a vez de todos os monstros; o Provocar, pela vez de cada monstro.
@@ -355,6 +356,7 @@ export class Turnos extends Phaser.Scene {
       await espera(this, 420);
       u.spr.setScale(u.esc).play(`${u.cls}-idle`);
     } else await lancar(this, u, a, alvo ? [alvo] : this.alvosApoio(a));
+    if (a.id === 'favor') await this.favorGolpe(u);
     await this.encerrar();
   }
   reerguer(h, volta) { reanimar(h, volta); }
@@ -367,7 +369,9 @@ export class Turnos extends Phaser.Scene {
     const comum = golpe !== HEROIS[u.cls].hab;
     if (!comum) u.mp -= golpe.custo;
     else if (u.runico) u.carga = carregarRunico(u.carga);
+    const antes = alvos[0].vida;
     await this.bater(u, alvos, golpe, parte, comum && !golpe.perto); // as pedras são da arma: a adaga do Ladino não as usa
+    if (golpe.dreno) drenar(this, u, antes - alvos[0].vida, golpe.dreno);
     await this.sentir(alvos[0], parte);
     await this.encerrar();
   }
@@ -585,7 +589,18 @@ export class Turnos extends Phaser.Scene {
     }
   }
 
+  // O esqueleto corta o monstro mais perto: na hora do chamado e ao fim das vezes seguintes dele. Fica atrás do Necromante; nos lugares
+  // do fundo, à frente dele, porque atrás a câmera do menu o cortaria.
+  erguerFavor(u) { return esqueleto(this, u.casa.x + (u.casa.x < 300 ? 70 : -78), u.casa.y - 12); }
+  async favorAgir(u) {
+    if (favorPronto(u)) await this.favorGolpe(u);
+  }
+  async favorGolpe(u) {
+    const perto = (e) => Math.hypot(e.casa.x - u.casa.x, e.casa.y - u.casa.y), alvo = this.vivos(false).sort((a, b) => perto(a) - perto(b))[0];
+    if (alvo) await golpeDoFavor(this, u, u.favor.spr, alvo, (dano) => this.golpearMonstro(alvo, dano, 'corte'));
+  }
   async encerrar() {
+    if (this.ativo?.heroi && this.ativo.cargas <= 0) await this.favorAgir(this.ativo);
     for (const e of this.inimigos) if (!e.vivo) { desfazerMartelo(this, e); this.devolverMoedas(e); await this.soltar(e); }
     // o esqueleto que acabou de cair fica no chão, se ainda houver alguém de pé; sem ninguém de pé, a luta acaba na hora
     const dePe = this.vivos(false).length;
@@ -600,12 +615,13 @@ export class Turnos extends Phaser.Scene {
     await espera(this, 180);
     if (!this.vivos(false).length) {
       this.fim = true;
+      this.herois.forEach(dispensar);
       terminarLuta('vitoria');
       // com a conta o prêmio é o do servidor: o pedido sai já, durante a animação
       const [ganho] = await Promise.all([gancho.conta ? vencerNaConta({ herois: this.herois }) : vencer(this.luta, { herois: this.herois }), espera(this, 500)]);
       this.volta.aoVencer?.();
       trocarCena(this, 'Resultado', { ganho, lugar: this.lugar, volta: this.volta.cidade });
-    } else if (!this.vivos(true).length) { this.fim = true; derrota(this); } else this.seguir();
+    } else if (!this.vivos(true).length) { this.fim = true; this.herois.forEach(dispensar); derrota(this); } else this.seguir();
   }
 
   // Golpe anunciado de cada monstro e estados dos dois lados.

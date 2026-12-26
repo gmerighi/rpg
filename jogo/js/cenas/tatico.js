@@ -7,10 +7,10 @@ import { jogo, gancho, vencer, condicao, rende, forcaDosMonstros, fotografarLuta
 import { vencerNaConta } from '../conta.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
-import { criarHeroi, criarInimigo, posar, pular, ferir, numero, golpear, adagar, projetil, efeito, aDistancia, auraDeItem } from '../combate.js';
+import { criarHeroi, criarInimigo, posar, pular, ferir, numero, golpear, adagar, projetil, efeito, aDistancia, auraDeItem, dispensar } from '../combate.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { COLS, LINHAS, C, OX, OY, chave, casas, dist } from '../grade.js';
-import { habilidades, temPocao, atkDe, rapido, passarPocoes, pulsar, iconesPocao, magiasDe } from '../habilidades.js';
+import { habilidades, temPocao, atkDe, rapido, passarPocoes, pulsar, iconesPocao, magiasDe, esqueleto, favorPronto, golpeDoFavor } from '../habilidades.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { chicotear, erguerMartelo, martelar, punho, chover, soprar, facada, erguerCajado, atirarFogo, montante, girar, correr, convocar, fogoDe, socar, pisar } from '../golpes.js';
 import { icone, porIcone } from '../icones.js';
@@ -328,13 +328,34 @@ export class Tatico extends Phaser.Scene {
     if (this.moveu && this.semAcao(u)) this.gastar(u);
   }
   // Encerra a vez do herói; a carga que sobrou se perde.
-  gastar(u) {
+  async gastar(u) {
     u.agiu = true; u.cargas = 0; u.spr.setTint(0x8a8a9a);
     passarPocoes(u);
     this.soltar();
+    if (u.favor) { // sem o favor nada espera, e a vez passa na hora
+      this.ocupado = true;
+      await this.favorAgir(u);
+      this.ocupado = false;
+      if (this.acabou()) return;
+      if (this.sel) { this.alvos = this.noAlcance(this.sel); if (!this.moveu) this.alcance = this.alcancar(this.sel); } // quem já foi escolhido no meio-tempo
+    }
     if (this.vivos(true).every((h) => h.agiu)) this.vezDosInimigos();
   }
 
+  // Último favor: o esqueleto não ocupa casa. Surge ao lado do monstro mais perto do Necromante, até 4 casas, bate e some.
+  // Sem ninguém no alcance, o golpe não é gasto.
+  async favorAgir(u) {
+    if (favorPronto(u)) await this.favorGolpe(u);
+  }
+  async favorGolpe(u) {
+    const alvo = this.vivos(false).filter((e) => dist(u, e) <= 4).sort((a, b) => dist(u, a) - dist(u, b))[0];
+    if (!alvo) return;
+    const spr = esqueleto(this, alvo.spr.x - 70, alvo.spr.y + 2, 80);
+    this.adaga = true; // corte de perto: não derruba o arqueiro da torre
+    await golpeDoFavor(this, u, spr, alvo, (dano) => ferir(this, alvo, dano));
+    this.adaga = false;
+    if (spr.scene) spr.destroy();
+  }
   async andar(u, mapa, c, r) {
     const passos = [];
     for (let n = mapa.get(chave(c, r)); n?.pai; n = n.pai) passos.unshift(n);
@@ -368,8 +389,10 @@ export class Tatico extends Phaser.Scene {
   async vezDosInimigos() {
     this.soltar();
     this.desarmarFim();
-    this.vivos(true).filter((h) => !h.agiu).forEach(passarPocoes); // quem não agiu também gastou a vez
+    const parados = this.vivos(true).filter((h) => !h.agiu);
+    parados.forEach(passarPocoes); // quem não agiu também gastou a vez
     this.ocupado = true; this.bFim.ligar(false);
+    for (const h of parados.filter((x) => x.favor)) { await this.favorAgir(h); if (this.acabou()) return; }
     this.rodada += 1;
     this.aviso = '';
     await espera(this, 300);
@@ -562,7 +585,8 @@ export class Tatico extends Phaser.Scene {
   acabou() {
     if (this.fim) return true;
     if (!this.chefe.vivo) {
-      this.fim = true; this.soltar(); this.marca = this.fogo = null; this.aviso = ''; this.bFim.setVisible(false);
+      this.fim = true; this.soltar(); this.marca = this.fogo = null;
+      this.todos.forEach(dispensar); this.aviso = ''; this.bFim.setVisible(false);
       const derrotados = this.todos.filter((u) => !u.heroi && !u.vivo).map((u) => u.tex); // os que sobraram somem, sem dar moedas
       this.vivos(false).filter((e) => !e.estrutura).forEach((e) => { e.vivo = false; e.respiro?.remove(); this.tweens.add({ targets: e.spr, alpha: 0, duration: 400 }); });
       terminarLuta('vitoria');
