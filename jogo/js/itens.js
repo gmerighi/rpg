@@ -23,7 +23,7 @@ export const ITENS = {
   'adaga-gasta': mao('rogue', 'apoio', 'Adaga gasta', 0, 'adaga-1', { perto: true }), 'adaga-aco': mao('rogue', 'apoio', 'Adaga de aço', 4, 'adaga-5', { perto: true }),
 };
 for (const de of ['warrior', 'mage', 'dwarf']) {
-  for (const [n, nome, v] of [[5, 'Escudo de aço', 4], [10, 'Escudo ornado', 7]]) ITENS[`${de}-escudo-${n}`] = mao(de, 'apoio', nome, v, `escudo-${n}`, { n, dado: 'Armadura', deFrente: true });
+  for (const [n, nome, v] of [[5, 'Escudo de aço', 8], [10, 'Escudo ornado', 13]]) ITENS[`${de}-escudo-${n}`] = mao(de, 'apoio', nome, v, `escudo-${n}`, { n, dado: 'Armadura', deFrente: true });
 }
 // Quem pode levar uma segunda arma de uma mão na outra mão.
 export const DUAS_ARMAS = ['warrior', 'dwarf'];
@@ -81,7 +81,7 @@ export function aoVestir(veste, bolsa, item, mao) {
 // A arma da mão principal e a adaga do Ladino só se trocam: ninguém luta de mãos vazias.
 export const fixo = (item, lugar) => lugar === 'arma' || !!ITENS[item.id].perto;
 // Cada ponto de armadura corta 1% do dano, até o teto.
-export const TETO_ARMADURA = 0.4;
+export const TETO_ARMADURA = 0.5;
 export const corteDe = (armadura) => Math.min(TETO_ARMADURA, armadura / 100);
 
 // Usar uma poção gasta a vez de quem usa e vale para ele mesmo. `turnos`: duração em vezes dele.

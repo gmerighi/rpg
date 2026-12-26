@@ -1748,17 +1748,17 @@ def maos_equipar(p, pasta):
     passos = [
         ('espada-aco', None, True, 'warrior', 'espada-aco', None, 17, 0, 16),
         ('espada-gasta', 'apoio', True, 'warrior', 'espada-aco', 'espada-gasta', 17, 0, 16),
-        ('warrior-escudo-5', None, True, 'warrior', 'espada-aco', 'warrior-escudo-5', 17, 4, 16),
+        ('warrior-escudo-5', None, True, 'warrior', 'espada-aco', 'warrior-escudo-5', 17, 8, 16),
         ('espadao', None, True, 'warrior', 'espadao', None, 20, 0, 16),
         ('espada-aco', 'apoio', False, 'warrior', 'espadao', None, 20, 0, 16),  # segunda arma não entra com duas mãos
-        ('warrior-escudo-5', None, True, 'warrior', 'espada-aco', 'warrior-escudo-5', 17, 4, 16),  # traz a melhor arma de uma mão
-        ('espada-gasta', 'arma', True, 'warrior', 'espada-gasta', 'warrior-escudo-5', 12, 4, 16),
+        ('warrior-escudo-5', None, True, 'warrior', 'espada-aco', 'warrior-escudo-5', 17, 8, 16),  # traz a melhor arma de uma mão
+        ('espada-gasta', 'arma', True, 'warrior', 'espada-gasta', 'warrior-escudo-5', 12, 8, 16),
         ('espada-aco', 'apoio', True, 'warrior', 'espada-gasta', 'espada-aco', 15, 0, 16),  # metade de 5, arredondada para cima
         ('martelo-ferro', 'arma', True, 'dwarf', 'martelo-ferro', None, 15, 0, 16),
         ('martelo-pedra', 'apoio', True, 'dwarf', 'martelo-ferro', 'martelo-pedra', 15, 0, 16),
         ('martelo-guerra', None, True, 'dwarf', 'martelo-guerra', None, 17, 0, 16),
-        ('dwarf-escudo-5', None, True, 'dwarf', 'martelo-ferro', 'dwarf-escudo-5', 15, 4, 16),
-        ('mage-escudo-10', None, True, 'mage', 'varinha-cristal', 'mage-escudo-10', 13, 7, 30),  # entra a melhor varinha
+        ('dwarf-escudo-5', None, True, 'dwarf', 'martelo-ferro', 'dwarf-escudo-5', 15, 8, 16),
+        ('mage-escudo-10', None, True, 'mage', 'varinha-cristal', 'mage-escudo-10', 13, 13, 30),  # entra a melhor varinha
         ('orbe', None, True, 'mage', 'varinha-cristal', 'orbe', 16, 0, 30),
         ('varinha-galho', None, True, 'mage', 'varinha-galho', 'orbe', 12, 0, 30),
         ('livro-magia', None, True, 'mage', 'varinha-galho', 'livro-magia', 9, 0, 40),
@@ -1880,8 +1880,8 @@ def maos_mercado(p, pasta):
     t = Tela(p, pasta, salvo(versao=4, moedas=500, veste={'warrior': {'arma': it('espada-aco'), 'apoio': it('warrior-escudo-5')}},
                              bolsa=[it('espada-gasta')], banca={'itens': [it('espadao'), it('warrior-escudo-10'), it('livro-magia', 'raro'), it('adaga-aco')], 'resta': 5}))
     difs = prog(t, "return m.jogo.banca.itens.map((i) => m.diferenca(i));")
-    # espadão: 20 - 17; escudo ornado: 7 - 4; livro sem arma de uma mão na bolsa: não compara; adaga: 4
-    assert difs == [3, 3, 0, 4], difs
+    # espadão: 20 - 17; escudo ornado: 13 - 8; livro sem arma de uma mão na bolsa: não compara; adaga: 4
+    assert difs == [3, 5, 0, 4], difs
     t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
     t.pg.wait_for_timeout(80)
     t.pg.evaluate("() => { jogo.scene.start('Loja', { quem: 'mercadora' }); }")
