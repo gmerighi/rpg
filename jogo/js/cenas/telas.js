@@ -152,7 +152,8 @@ export class Dialogo extends Phaser.Scene {
     this.linhas = Array.isArray(chave) ? chave : CONVERSAS[chave]; this.fim = fim; this.i = -1; this.digitando = null;
     this.input.enabled = true;
     painel(this, L / 2, A - 110, L - 80, 180);
-    this.semRosto = this.add.rectangle(170, A - 40, 210, 150, COR.noite, 0.6).setOrigin(0.5, 1).setStrokeStyle(2, COR.ouroN, 0.5); // o quadro vazio de quem não tem rosto
+    this.semRosto = this.add.image(170, A - 32, 'retrato-voz').setOrigin(0.5, 1); // a silhueta de quem não tem rosto
+    this.semRosto.setScale(250 / this.semRosto.height);
     this.retrato = this.add.image(170, A - 32, 'retrato-warrior').setOrigin(0.5, 1);
     this.nome = texto(this, 320, A - 170, '', 28, { titulo: true, color: COR.ouro }).setOrigin(0, 0.5);
     this.corpo = texto(this, 320, A - 142, '', 32, { wordWrap: { width: 850 }, align: 'left' }).setOrigin(0, 0);

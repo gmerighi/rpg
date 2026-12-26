@@ -7470,6 +7470,190 @@ def chefes_celular(p, pasta, alto, nome):
     t.fechar()
 
 
+# O livro dos monstros: o que está escrito e desenhado nele (os botões entram pelo rótulo).
+LIVRO = """(() => { const s = cena('Livro'), todos = (l) => l.flatMap((o) => o.list ? todos(o.list) : [o]), o = todos(s.children.list);
+  return { textos: o.filter((x) => x.type === 'Text').map((x) => x.text), pagina: s.estado.pagina, foco: s.estado.foco, regioes: s.regioes,
+    casas: s.casas.list.filter((c) => c.type === 'Container' && !c.rotular).map((c) => c.list.find((x) => x.type === 'Image' && !x.texture.key.startsWith('chapa'))?.texture.key ?? null)
+      .filter((k, i) => i < 12) }; })()"""
+# retângulo do desenho na tela e o menor lado, em pontos, das áreas de toque da cena
+TOQUES = """(nome) => { const c = document.querySelector('canvas').getBoundingClientRect(), k = c.width / 1280, todos = (l) => l.flatMap((o) => [o, ...(o.list ? todos(o.list) : [])]);
+  return todos(cena(nome).children.list).filter((o) => o.input?.enabled).map((o) => Math.min(o.input.hitArea.width, o.input.hitArea.height) * k); }"""
+TAMANHOS = {'667': (667, 375), '844': (844, 390), '932': (932, 430), '1280': (1280, 720), 'iphone': (750, 342)}  # o último é o Safari deitado, com as barras
+# tudo o que já caiu: todas as fraquezas dos slimes e dos goblins reveladas, o resto pela metade
+ABATIDOS = {'green-slime': 34, 'blue-slime': 30, 'red-slime': 1, 'goblin-scout': 30, 'hopper-goblin': 31, 'skeleton-warrior': 17, 'temple-guard': 4,
+            'orc-warrior': 12, 'orc-berserker': 5, 'stone-golem': 20, 'moss-golem': 1, 'goblin-mage': 1}
+BASICOS = ['green-slime', 'blue-slime', 'goblin-scout', 'hopper-goblin', 'skeleton-warrior', 'temple-guard', 'orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem']
+
+
+def abrir_livro(t):
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(450)
+    t.clicar(420, 42)
+    t.cena('Livro')
+    t.pg.wait_for_timeout(450)
+
+
+def livro_vazio(p, pasta):
+    """Sem nada derrotado: só o título, o botão e o Dano Mestre zerado, sem monstro, região ou legenda."""
+    t = Tela(p, pasta, salvo(etapa=0))
+    abrir_livro(t)
+    d = t.pg.evaluate(LIVRO)
+    assert sorted(d['textos']) == sorted(['Monstros', 'Voltar', 'Dano Mestre', '+0%']), d
+    assert d['casas'] == [None] * 12 and d['regioes'] == [] and d['foco'] is None, d
+    t.foto('li-vazio')
+    t.fechar()
+
+
+def livro_poucos(p, pasta):
+    """Só o que já caiu aparece; o número e as fraquezas saem de `jogo.abates`, e o elite vencido soma no monstro base."""
+    t = Tela(p, pasta, salvo(etapa=5, abates={'green-slime': 19, 'blue-slime': 3, 'red-slime': 1, 'goblin-scout': 25, 'orc-warrior': 12}))
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.vencer({ xp: 1, solta: true, inimigos: ['slime-geada'] }); }); 0")
+    t.pg.wait_for_timeout(100)
+    abrir_livro(t)
+    d = t.pg.evaluate(LIVRO)
+    assert d['casas'][:4] == ['green-slime', 'blue-slime', 'goblin-scout', 'orc-warrior'] and d['casas'][4:] == [None] * 8, d
+    # o verde: 19 e mais o de Geada, com as duas primeiras fraquezas reveladas e a terceira por vir
+    assert d['textos'].count('20') == 1 and d['textos'].count('?') == 1 and 'Slime Verde' in d['textos'] and 'Ponto forte' in d['textos'], d
+    assert not any(n in d['textos'] for n in ('Slime de Geada', 'Slime Vermelho')), d
+    assert d['regioes'] == [{'monstros': ['green-slime', 'blue-slime'], 'ganho': False}, {'monstros': ['goblin-scout'], 'ganho': False}] and '+0%' in d['textos'], d
+    barra = "(() => { const g = cena('Livro').ficha.list[0]; return g.commandBuffer.length; })()"
+    assert t.pg.evaluate(barra) > 0
+    t.foto('li-poucos')
+    for i, (tex, n, fracas, proximas) in enumerate((('blue-slime', '3', 0, 3), ('goblin-scout', '25', 2, 1), ('orc-warrior', '12', 1, 1))):
+        t.clicar(126 + (i + 1) * 136, 182, 200)
+        d = t.pg.evaluate(LIVRO)
+        icones = t.pg.evaluate("cena('Livro').ficha.list.filter((o) => o.texture?.key.startsWith('luta-')).map((o) => o.texture.key)")
+        assert d['foco'] == tex and n in d['textos'] and d['textos'].count('?') == proximas, (tex, d)
+        forte = 0 if tex == 'orc-warrior' else 1  # os da Mina não têm ponto forte
+        assert len(icones) == fracas + forte and ('Ponto forte' in d['textos']) == bool(forte), (tex, icones, d)
+    t.foto('li-mina')
+    t.fechar()
+
+
+def livro_todos(p, pasta):
+    """Todos derrotados: os dez, sem chefe, as regiões ganhas batendo com o Dano Mestre; com mais de doze, páginas."""
+    t = Tela(p, pasta, salvo(etapa=16, abates=ABATIDOS))
+    abrir_livro(t)
+    d = t.pg.evaluate(LIVRO)
+    assert d['casas'] == BASICOS + [None] * 2 and '1/1' not in d['textos'], d
+    assert [r['ganho'] for r in d['regioes']] == [True, True, False] and '+10%' in d['textos'], d
+    for i, tex in enumerate(BASICOS):
+        t.clicar(126 + (i % 4) * 136, 182 + (i // 4) * 136, 80)
+        r = t.pg.evaluate("""(async () => { const dd = await import('/js/dados.js'), { jogo } = await import('/js/progresso.js'), s = cena('Livro'), m = s.estado.foco;
+          return [m, String(jogo.abates[m]), dd.reveladas(jogo.abates, m).length, dd.INIMIGOS[m].fracos.length, s.ficha.list.filter((o) => o.text === '?').length, s.ficha.list.some((o) => o.text === String(jogo.abates[m]))]; })()""")
+        assert r[0] == tex and r[1] == str(ABATIDOS[tex]) and r[4] == r[3] - r[2] and r[5], r
+    t.foto('li-todos')
+    # monstros de mentira, só para passar de uma página
+    t.pg.evaluate("""(async () => { const dd = await import('/js/dados.js'), { jogo } = await import('/js/progresso.js');
+      for (let i = 0; i < 4; i++) { const k = `teste-${i}`; dd.INIMIGOS[k] = { ...dd.INIMIGOS['blue-slime'], nome: k }; jogo.abates[k] = 1; jogo_tex(k); }
+      function jogo_tex(k) { window.jogo.textures.addImage(k, window.jogo.textures.get('blue-slime').getSourceImage()); } })()""")
+    abrir_livro(t)
+    d = t.pg.evaluate(LIVRO)
+    assert '1/2' in d['textos'] and d['casas'] == (BASICOS + ['teste-0', 'teste-1'])[:12], d
+    t.clicar(480, 628, 200)
+    d = t.pg.evaluate(LIVRO)
+    assert '2/2' in d['textos'] and d['pagina'] == 1 and d['casas'] == ['teste-2', 'teste-3'] + [None] * 10 and d['foco'] == 'teste-2', d
+    t.foto('li-pagina-2')
+    t.clicar(180, 628, 200)
+    assert t.pg.evaluate(LIVRO)['pagina'] == 0
+    t.fechar()
+
+
+def livro_volta(p, pasta):
+    """Ir ao livro e voltar mantém o herói, a aba, a página e o item da Mochila, e o destino do Voltar dela."""
+    i = lambda id, r='comum': {'id': id, 'r': r}
+    t = Tela(p, pasta, salvo(versao=2, etapa=1, abates=ABATIDOS, veste={'warrior': {'arma': i('espada-gasta')}, 'mage': {'arma': i('cajado-galho')}},
+                             bolsa=[i('mage-corpo-10', 'raro')] * 22))
+    t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); jogo.scene.start('Mochila', { de: 'Grupo', cls: 'mage', volta: { de: 'Mapa' } }); }")
+    t.cena('Mochila')
+    t.pg.wait_for_timeout(450)
+    t.clicar(975, 145)  # aba Roupas
+    t.clicar(1010, 540)  # segunda página
+    t.clicar(732, 244)  # o segundo item dela
+    estado = "(() => { const s = cena('Mochila'), e = s.estado; return [e.cls, e.tipo, e.pagina, s.lista().findIndex((x) => x.chave === e.foco)]; })()"
+    antes = t.pg.evaluate(estado)
+    assert antes == ['mage', 'Roupas', 1, 19], antes
+    for _ in range(3):
+        t.clicar(420, 42)
+        t.cena('Livro')
+        t.pg.wait_for_timeout(450)
+        t.clicar(1170, 42)
+        t.cena('Mochila')
+        t.pg.wait_for_timeout(450)
+        assert t.pg.evaluate(estado) == antes, t.pg.evaluate(estado)
+    # fechado, o livro não deixa objeto nem animação
+    assert t.pg.evaluate("(() => { const s = cena('Livro'); return [s.children.length, s.tweens.getTweens().length, s.sys.updateList.length]; })()") == [0, 0, 0]
+    t.foto('li-volta')
+    t.clicar(1170, 42)
+    t.cena('Grupo')
+    assert t.pg.evaluate("cena('Grupo').volta.de") == 'Mapa'
+    t.fechar()
+
+
+def livro_telas(p, pasta, tam):
+    """O livro e a Mochila por toque em cada tamanho: cabem na tela, o botão novo e o livro têm 44 pontos no iPhone, e os quadros por segundo."""
+    w, h = TAMANHOS[tam]
+    t = Tela(p, pasta, salvo(etapa=16, abates=ABATIDOS), viewport={'width': w, 'height': h}, has_touch=True, is_mobile=True, device_scale_factor=2)
+
+    def tocar(x, y):
+        q = t.pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x, r.y, r.width]; })()")
+        t.pg.touchscreen.tap(q[0] + x * q[2] / 1280, q[1] + y * q[2] / 1280)
+        t.pg.wait_for_timeout(500)
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(500)
+    t.foto(f'li-{tam}-mochila')
+    tocar(420, 66)  # perto da borda de baixo da área de toque, fora do desenho do botão
+    t.cena('Livro')
+    t.pg.wait_for_timeout(500)
+    t.foto(f'li-{tam}-livro')
+    tocar(126 + 136, 182 + 136 * 1)
+    assert t.pg.evaluate("cena('Livro').estado.foco") == 'temple-guard'
+    toques = t.pg.evaluate(TOQUES, 'Livro')
+    assert len(toques) == 11 and min(toques) >= 44, toques
+    fps = t.pg.evaluate("new Promise((ok) => { let n = 0, t0; const f = (t) => { t0 ??= t; if (++n > 60) ok(60000 / (t - t0)); else requestAnimationFrame(f); }; requestAnimationFrame(f); })")
+    tocar(1170, 42)
+    t.cena('Mochila')
+    t.fechar()
+    return f'toque mínimo {min(toques):.0f} pt, {fps:.0f} quadros/s'
+
+
+# Mede o retrato: `dentro` é o ponto mais claro longe da borda (rosto ou olhos passariam de 90), `fio` é a fração das linhas com borda clara.
+MEDE_RETRATO = """(chave) => { const im = jogo.textures.get(chave).getSourceImage(), c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data;
+  const a = (x, y) => (x < 0 || y < 0 || x >= c.width || y >= c.height ? 0 : d[(y * c.width + x) * 4 + 3]), lum = (x, y) => { const i = (y * c.width + x) * 4; return 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; };
+  let dentro = 0, linhas = 0, claras = 0, x0 = c.width, x1 = 0, y0 = c.height, y1 = 0;
+  for (let y = 0; y < c.height; y++) { let primeiro = -1;
+    for (let x = 0; x < c.width; x++) { if (a(x, y) < 200) continue;
+      if (primeiro < 0) primeiro = x; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      if (y < c.height - 8 && [[-8, 0], [8, 0], [0, -8], [0, 8]].every(([i, j]) => a(x + i, y + j) > 250)) dentro = Math.max(dentro, lum(x, y)); }
+    if (primeiro >= 0) { linhas++; if ([0, 1, 2].some((k) => lum(primeiro + k, y) > 90)) claras++; } }
+  return { dentro, fio: claras / linhas, larg: (x1 - x0 + 1) / c.width, alt: (y1 - y0 + 1) / c.height, lado: [c.width, c.height] }; }"""
+
+
+def silhueta(p, pasta, tam='1280'):
+    """A Voz na conversa de f4-chefe: capuz escuro, sem rosto, do tamanho dos outros retratos; quem tem rosto volta com o retrato."""
+    w, h = TAMANHOS[tam]
+    t = Tela(p, pasta, salvo(etapa=15), viewport={'width': w, 'height': h}, **({} if tam == '1280' else {'has_touch': True, 'is_mobile': True, 'device_scale_factor': 2}))
+    t.pg.evaluate("() => { cena('Titulo').scene.launch('Dialogo', { chave: 'f4-chefe', fim: () => {} }); cena('Titulo').scene.bringToTop('Dialogo'); }")
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')")
+    t.pg.wait_for_timeout(2000)
+    d = t.pg.evaluate("(() => { const d = cena('Dialogo'), s = d.semRosto; return [d.nome.text, d.retrato.visible, s.visible, s.texture?.key, Math.round(s.displayHeight)]; })()")
+    assert d == ['Voz', False, True, 'retrato-voz', 250], d
+    t.foto(f'li-voz-{tam}')
+    m = t.pg.evaluate(MEDE_RETRATO, 'retrato-voz')
+    assert m['dentro'] < 90 and m['fio'] > 0.95 and m['larg'] > 0.75 and m['alt'] > 0.85 and m['lado'] == [280, 280], m
+    # a mesma medida reprova um retrato com olhos e sem o fio
+    ruim = t.pg.evaluate(MEDE_RETRATO, 'retrato-skeleton-mage')
+    assert ruim['dentro'] > 150 and ruim['fio'] < 0.8, ruim
+    # a frase já está inteira: um toque passa à fala do Ladino
+    x, y = t.pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x + r.width * 0.7, r.y + r.height * 0.9]; })()")
+    t.clicar(x, y, 250)
+    d = t.pg.evaluate("(() => { const d = cena('Dialogo'); return [d.i, d.retrato.visible, d.semRosto.visible]; })()")
+    assert d == [1, True, False], d
+    t.fechar()
+    return f"dentro {m['dentro']:.0f}, fio {m['fio']:.2f}, {m['larg']:.2f} x {m['alt']:.2f}; com rosto: {ruim['dentro']:.0f} e {ruim['fio']:.2f}"
+
+
 PARTES = {
     'fases-salvo': fases_salvo, **{f'fases-luta-{e}': partial(fases_luta, etapa=e) for e in (16, 17, 18, 20, 21, 22)},
     **{f'fases-chefe-{f}': partial(fases_chefe, fase=f) for f in (5, 6)}, **{f'fases-forja-{b}': partial(fases_forja, brasas=b) for b in (2, 3)}, 'fases-mapa1': fases_mapa1, 'fases-mapa2': fases_mapa2, 'fases-seta': fases_seta,
@@ -7477,6 +7661,8 @@ PARTES = {
     'chefes-brasas': chefes_brasas, 'chefes-brasas-um': chefes_brasas_um, 'chefes-golem': chefes_golem, 'chefes-golem-mira': chefes_golem_mira, 'chefes-xama': chefes_xama,
     'chefes-aro': partial(chefes_aro, chefe='goblin-mage'), 'chefes-aro-xama': partial(chefes_aro, chefe='orc-shaman'),
     'chefes-celular': partial(chefes_celular, alto=390, nome='celular'), 'chefes-celular-safari': partial(chefes_celular, alto=340, nome='safari'),
+    'livro-vazio': livro_vazio, 'livro-poucos': livro_poucos, 'livro-todos': livro_todos, 'livro-volta': livro_volta,
+    **{f'livro-telas-{t}': partial(livro_telas, tam=t) for t in TAMANHOS}, **{f'silhueta-{t}': partial(silhueta, tam=t) for t in TAMANHOS},
     **{f'niveis-{f.__name__[7:]}': f for f in (niveis_regras, niveis_iguais, niveis_mapa, niveis_emboscada, niveis_elite, niveis_salvo)},
     'niveis-fotos': partial(emboscada_fotos, nome='nivel', regiao='vulcao'), 'niveis-celular': partial(emboscada_fotos, nome='nivel-celular', regiao='vulcao', **CELULAR),
     'niveis-celular-trio': partial(niveis_trio, **CELULAR),

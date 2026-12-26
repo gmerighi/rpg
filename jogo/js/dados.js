@@ -161,7 +161,7 @@ export const LUTAS = [
   { inimigos: ['temple-guard', 'temple-guard'], xp: 280, vida: 3.06, atk: 2.89 },
   { inimigos: ['temple-guard', 'skeleton-warrior', 'temple-guard'], xp: 310, vida: 2.34, atk: 2.55 },
   { inimigos: ['temple-guard', 'temple-guard', 'temple-guard'], xp: 350, vida: 1.89, atk: 2.72 },
-  // Mina: fase 5, os golens, e fase 6, os orcs (números propostos em 26/12/2026, esperam o ok)
+  // Mina: fase 5, os golens, e fase 6, os orcs (números medidos e aprovados em 26/12/2026)
   { inimigos: ['stone-golem', 'moss-golem'], xp: 400, vida: 3.45, atk: 4.05 },
   { inimigos: ['moss-golem', 'stone-golem', 'moss-golem'], xp: 440, vida: 2.45, atk: 2.75 },
   { inimigos: ['stone-golem', 'moss-golem', 'stone-golem'], xp: 480, vida: 2.65, atk: 3.05 },

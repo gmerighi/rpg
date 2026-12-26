@@ -142,7 +142,7 @@ def cancelar(c: Chave):
     return {'ok': True}
 
 
-montar(app, abrir, modos=(*(f'luta-{n}' for n in (1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15)), 'chefe', 'chefe-2', 'chefe-3', 'chefe-4', 'chefe-torre', 'mapa'), fora=('explorar',))
+montar(app, abrir, modos=(*(f'luta-{n}' for n in (1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 17, 18, 19, 21, 22, 23)), 'chefe', 'chefe-2', 'chefe-3', 'chefe-4', 'chefe-5', 'chefe-6', 'chefe-torre', 'mapa'), fora=('explorar',))
 montar_calor(app, abrir)
 montar_contas(app, enviar, caixa_de, EMAIL)
 montar_atos(app)
