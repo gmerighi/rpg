@@ -7220,9 +7220,263 @@ def fases_seta(p, pasta):
     t.fechar()
 
 
+# ---- os chefes da Mina: Golem de Ferro e Orc Xamã ----
+SEM_FALTA = "S.children.list.every((o) => o.texture?.key !== '__MISSING')"
+ANDA = "window.pronto = 0; %s.then((x) => { window.res = x; pronto = 1; }); 0"
+CAI = ANDA % "(async () => { const antes = S.vivos(true).map((u) => u.vida), dentro = S.vivos(true).map((u) => S.marca.area.has(u.c + ',' + u.r)); await S.cuspir(); return [dentro, S.vivos(true).map((u, i) => u.vida < antes[i])]; })()"
+TEM = "(p) => S.children.list.some((o) => o.visible && o.texture?.key.startsWith(p))"
+
+
+def na_mina(p, pasta, chefe, grupo=GRUPO, **ctx):
+    "O jogo com o grupo no nível 14, já na luta do chefe."
+    t = Tela(p, pasta, salvo(versao=4, etapa=15, xp=9950, mapa=None, grupo=grupo), **ctx)
+    abrir_chefe(t, chefe)
+    return t
+
+
+def abrir_chefe(t, chefe):
+    t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); }")
+    t.pg.wait_for_timeout(80)
+    t.pg.evaluate("(chefe) => { jogo.scene.start('Tatico', { chefe }); window.S = jogo.scene.getScene('Tatico'); }", chefe)
+    t.cena('Tatico')
+
+
+def toque(t, x, y, ms=200):
+    "Toca no ponto `x`, `y` do jogo, onde quer que o quadro esteja no aparelho."
+    r = t.pg.evaluate("(() => { const r = jogo.canvas.getBoundingClientRect(); return [r.x, r.y, r.width / 1280]; })()")
+    t.pg.touchscreen.tap(r[0] + x * r[2], r[1] + y * r[2])
+    t.pg.wait_for_timeout(ms)
+
+
+def levar_brasas(t, i=0, n=4, foto=None):
+    "Ouve a conversa e leva as brasas com o herói `i` de `n`."
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+    t.conversa()
+    t.pg.wait_for_function("() => cena('Tatico').escolha", timeout=5000)
+    t.pg.wait_for_timeout(200)
+    t.clicar(640 - (n - 1) * 112 + i * 224, 348)
+    if foto:
+        t.foto(foto)
+    t.clicar(640, 532, 300)
+    assert t.pg.evaluate("[cena('Tatico').escolha, cena('Tatico').ocupado]") == [None, False]
+
+
+def chefes_brasas(p, pasta):
+    "A conversa, a tela com um retrato por herói, o portador batendo mais forte; na repetição, só a tela."
+    t = na_mina(p, pasta, 'iron-golem')
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+    assert t.pg.evaluate("[cena('Dialogo').linhas.map((l) => l[0]), S.ocupado, S.escolha]") == [['mage', 'rogue'], True, None]
+    t.foto('mina-brasas-1-conversa')
+    t.conversa()
+    t.pg.wait_for_function("() => S.escolha", timeout=5000)
+    t.pg.wait_for_timeout(200)
+    r = t.pg.evaluate("[S.escolha.titulo.text, S.escolha.cartas.map((c) => c.retrato.texture.key), S.escolha.levar.list[1].text, S.escolha.levar.ligado]")
+    assert r == ['Quem leva as brasas?', [f'retrato-{c}' for c in GRUPO], 'Levar', False], r
+    t.foto('mina-brasas-2-tela')
+    t.clicar(640, 532, 300)  # sem escolher, não leva
+    t.clicar(240 + 64 * 2.5, 176 + 64 * 2.5)  # nem o tabuleiro por baixo responde
+    assert t.pg.evaluate("[!!S.escolha, S.sel, S.portador]") == [True, None, None]
+    t.clicar(640 + 1.5 * 224, 348)
+    t.foto('mina-brasas-3-escolhido')
+    t.clicar(640, 532, 400)
+    forca = "Promise.all([import('/js/dados.js'), import('/js/progresso.js')]).then(([d, p]) => S.vivos(true).map((u) => u.atk / d.atributos(u.cls, p.nivelDoHeroi(u.cls), p.jogo.veste[u.cls]).atk))"
+    assert t.pg.evaluate("[S.portador.cls, S.escolha, S.ocupado]") == ['dwarf', None, False]
+    assert [round(x, 3) for x in t.pg.evaluate(forca)] == [1, 1, 1, 1.25]
+    t.pg.wait_for_timeout(300)
+    t.foto('mina-brasas-4-brilho')
+    assert t.pg.evaluate("S.brilho.commandBuffer.length > 0")
+    abrir_chefe(t, 'iron-golem')  # o "Tentar de novo"
+    t.pg.wait_for_function("() => S.escolha || jogo.scene.isActive('Dialogo')", timeout=5000)
+    assert t.pg.evaluate("[jogo.scene.isActive('Dialogo'), !!S.escolha, S.portador]") == [False, True, None]
+    assert t.pg.evaluate("S.reabrir") == {'chefe': 'iron-golem'}
+    t.fechar()
+
+
+def chefes_brasas_um(p, pasta):
+    "Com um herói só: sem conversa e sem tela, ele é o portador."
+    t = na_mina(p, pasta, 'iron-golem', grupo=['warrior'])
+    t.pg.wait_for_function("() => S.portador", timeout=5000)
+    t.pg.wait_for_timeout(400)
+    r = t.pg.evaluate("Promise.all([import('/js/dados.js'), import('/js/progresso.js')]).then(([d, p]) => { const u = S.portador, a = d.atributos('warrior', p.nivelDoHeroi('warrior'), p.jogo.veste.warrior); return [u.cls, S.vivos(true).length, jogo.scene.isActive('Dialogo'), S.escolha, S.ocupado, +(u.atk / a.atk).toFixed(3)]; })")
+    assert r == ['warrior', 1, False, None, False, 1.25], r
+    t.fechar()
+
+
+def chefes_retrato(p, pasta):
+    "O Golem de Ferro fala com o retrato dele, no iPhone deitado."
+    t = Tela(p, pasta, salvo(versao=4, etapa=15, mapa=None), user_agent=IPHONE, **CELULAR)
+    t.ir('Vila')
+    t.pg.evaluate("import('/js/interface.js').then((m) => { m.conversar(jogo.scene.getScene('Vila'), [['iron-golem', 'Mestre saiu. Guardo o lugar.']]); }); 0")
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo') && cena('Dialogo').seta?.visible", timeout=9000)
+    r = t.pg.evaluate("(() => { const d = cena('Dialogo'); return [d.retrato.texture.key, d.retrato.visible, Math.round(d.retrato.displayHeight), d.nome.text]; })()")
+    assert r == ['retrato-iron-golem', True, 250, 'Golem de Ferro'], r
+    t.foto('mina-retrato-golem')
+    t.fechar()
+
+
+def chefes_brasas_novo(p, pasta):
+    "Sem recarregar a página, um jogo novo e o jogo trazido de outra conta ouvem a conversa das brasas."
+    t = na_mina(p, pasta, 'iron-golem')
+    levar_brasas(t)
+    ouve = "() => S.escolha || jogo.scene.isActive('Dialogo')"
+    abrir_chefe(t, 'iron-golem')
+    t.pg.wait_for_function(ouve, timeout=5000)
+    assert not t.pg.evaluate("jogo.scene.isActive('Dialogo')"), 'o mesmo jogo não repete a conversa'
+    for como in ("m.comecarNovo()", "m.trazer(m.lerArquivo(JSON.stringify(m.jogo)))"):
+        t.ir('Titulo')
+        t.pg.evaluate("(grupo) => import('/js/progresso.js').then((m) => { %s; Object.assign(m.jogo, { liberados: [...grupo], grupo: [...grupo] }); })" % como, GRUPO)
+        abrir_chefe(t, 'iron-golem')
+        t.pg.wait_for_function(ouve, timeout=5000)
+        assert t.pg.evaluate("jogo.scene.isActive('Dialogo')"), como
+        levar_brasas(t)
+    assert not [k for k in t.dados() if 'ouvi' in k.lower() and k != 'ouvidas'] and t.dados()['ouvidas'] == []
+    t.fechar()
+
+
+def chefes_golem(p, pasta):
+    "Punho de ferro, Pisão e Queda de pedras: a área anunciada é a que fere, com os desenhos do golem."
+    t = na_mina(p, pasta, 'iron-golem')
+    levar_brasas(t)
+    t.pg.evaluate(B_CHEFE)
+    assert t.pg.evaluate("[S.chefe.tex, S.chefe.tam, S.nomeChefe.text]") == ['iron-golem', 2, 'Golem de Ferro']
+    t.pg.evaluate("por(S.chefe, 8, 2); por(h.warrior, 2, 2); por(h.mage, 8, 0); por(h.rogue, 0, 6); por(h.dwarf, 8, 5)")
+    for i, (tipo, nome, casas, sinal) in enumerate((('punho', 'Punho de ferro', 16, 'fx-punho-ferro'), ('giro', 'Pisão', 20, None), ('chuva', 'Queda de pedras', None, 'fx-pedra'))):
+        r = t.pg.evaluate("(i) => { S.marcadas = i; S.marcar(); return [S.marca.tipo, S.marca.area.size]; }", i)
+        assert r[0] == tipo and (casas is None or r[1] == casas), r
+        t.pg.wait_for_timeout(200)
+        assert t.pg.evaluate("S.nomeMarca.text") == nome
+        t.foto(f'mina-golem-{i}-marca')
+        y = t.pg.evaluate("S.chefe.spr.y")
+        t.pg.evaluate(CAI)
+        if sinal:
+            t.pg.wait_for_function(TEM, arg=sinal, timeout=4000)
+        else:
+            t.pg.wait_for_function("(y) => S.chefe.spr.y < y - 20", arg=y, timeout=4000)  # o pulo do pisão
+        assert t.pg.evaluate(SEM_FALTA) and not t.pg.evaluate(TEM, 'fx-brasa') and not t.pg.evaluate(TEM, 'fx-punho-1')
+        t.foto(f'mina-golem-{i}-golpe')
+        t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+        dentro, feriu = t.pg.evaluate('window.res')
+        assert dentro == feriu and any(dentro), (tipo, dentro, feriu)
+    r = t.pg.evaluate("(async () => { h.mage.vida = 900; await S.bater(S.chefe, h.mage); return [900 - h.mage.vida > 0, S.chefe.spr.texture.key]; })()")
+    assert r[0] and r[1].startswith('iron-golem'), r
+    assert t.pg.evaluate(SEM_FALTA)
+    t.fechar()
+
+
+def chefes_golem_mira(p, pasta):
+    "O golem persegue e bate em quem leva as brasas; Provocar vence; com o portador caído, volta ao alvo comum."
+    t = na_mina(p, pasta, 'iron-golem')
+    levar_brasas(t, 3)
+    t.pg.evaluate(B_CHEFE)
+    t.pg.evaluate("acelerar(3); window.vez = async () => { S.marca = null; S.rodada = 1; const v = Object.values(h).map((u) => u.vida); await S.vezDosInimigos(); return Object.values(h).filter((u, i) => u.vida < v[i]).map((u) => u.cls); }; 0")
+    perto = "por(S.chefe, 6, 2); por(h.warrior, 5, 2); por(h.dwarf, 5, 3); por(h.mage, 0, 0); por(h.rogue, 0, 6); h.warrior.vida = 300; h.dwarf.vida = 900"
+    assert t.pg.evaluate(f"(async () => {{ {perto}; return vez(); }})()") == ['dwarf'], 'com os dois ao alcance, bate no portador, e não no mais fraco'
+    assert t.pg.evaluate(f"(async () => {{ {perto}; S.chefe.provocado = {{ por: h.warrior, turnos: 1 }}; return vez(); }})()") == ['warrior']
+    marca = "(() => { S.marcadas = 0; S.marcar(); const m = [S.marca.c, S.marca.r]; S.marca = null; return m; })()"
+    longe = "por(S.chefe, 7, 0); por(h.dwarf, 1, 5); por(h.warrior, 10, 5); por(h.mage, 0, 0); por(h.rogue, 11, 6)"
+    assert t.pg.evaluate(f"(() => {{ {longe}; return {marca}; }})()") == [1, 5], 'a marca vai no portador'
+    assert t.pg.evaluate(f"(() => {{ S.chefe.provocado = {{ por: h.warrior, turnos: 1 }}; const m = {marca}; S.chefe.provocado = null; return m; }})()") == [10, 5]
+    d = "(u) => Math.min(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => Math.abs(S.chefe.c + i - u.c) + Math.abs(S.chefe.r + j - u.r)))"
+    antes, depois = t.pg.evaluate(f"(async () => {{ {longe}; const d = {d}, a = d(h.dwarf); await vez(); return [a, d(h.dwarf)]; }})()")
+    assert depois == antes - 3, (antes, depois)  # anda 3 casas
+    antes, depois, brilho = t.pg.evaluate(f"(async () => {{ {longe}; h.dwarf.vivo = false; const d = {d}, a = d(h.warrior); await vez(); return [a, d(h.warrior), S.brilho.commandBuffer.length]; }})()")
+    assert depois < antes and brilho == 0, (antes, depois, brilho)
+    assert t.pg.evaluate("(async () => { por(S.chefe, 6, 2); por(h.warrior, 5, 2); por(h.mage, 5, 3); h.warrior.vida = 900; h.mage.vida = 200; return vez(); })()") == ['mage']
+    t.fechar()
+
+
+def chefes_xama(p, pasta):
+    "Fogo verde, Chamar o clã e a Fogueira do clã: queima quem é herói e cura o orc parado nela, inclusive o Xamã."
+    t = na_mina(p, pasta, 'orc-shaman')
+    t.pg.evaluate(B_CHEFE)
+    assert t.pg.evaluate("[S.chefe.tex, S.chefe.alc, S.chefe.tam, S.nomeChefe.text, S.portador]") == ['orc-shaman', 4, 1, 'Orc Xamã', None]
+    t.pg.evaluate("por(S.chefe, 8, 3); por(h.warrior, 3, 3); por(h.mage, 0, 0); por(h.rogue, 0, 6); por(h.dwarf, 2, 2); S.chefe.provocado = { por: h.warrior, turnos: 9 }; 0")
+    assert t.pg.evaluate("(() => { S.marcadas = 0; S.marcar(); return [S.marca.tipo, S.marca.area.size]; })()") == ['bola', 9]
+    t.pg.wait_for_timeout(200)
+    assert t.pg.evaluate("S.nomeMarca.text") == 'Fogo verde'
+    t.pg.evaluate(CAI)
+    t.pg.wait_for_function(TEM, arg='fx-bola-verde', timeout=4000)
+    t.foto('mina-xama-1-fogo')
+    assert not t.pg.evaluate(TEM, 'fx-bola-de-fogo')
+    t.pg.wait_for_function(TEM, arg='fx-explosao-verde', timeout=4000)
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    dentro, feriu = t.pg.evaluate('window.res')
+    assert dentro == feriu == [True, False, False, True], (dentro, feriu)
+    t.pg.evaluate("S.marcadas = 1; S.marcar()")
+    t.pg.wait_for_function("() => S.batedores() === 2", timeout=8000)
+    assert t.pg.evaluate("[S.aviso, S.vivos(false).filter((u) => u.tex === 'orc-warrior').length]") == ['Chamar o clã', 2]
+    t.pg.wait_for_timeout(900)
+    assert t.pg.evaluate("(() => { S.marcadas = 2; S.marcar(); return [S.marca.tipo, S.marca.area.size]; })()") == ['fogueira', 9]
+    t.pg.wait_for_timeout(200)
+    assert t.pg.evaluate("S.nomeMarca.text") == 'Fogueira do clã'
+    t.pg.evaluate(CAI)
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    dentro, feriu = t.pg.evaluate('window.res')
+    assert dentro == feriu and any(dentro), (dentro, feriu)
+    assert t.pg.evaluate("[S.fogo.turnos, S.fogo.area.size, S.fogo.cura]") == [2, 9, 0.06]
+    t.pg.wait_for_timeout(300)
+    assert t.pg.evaluate("S.labaredas.length === 27 && S.labaredas.every((o) => o.texture.key.startsWith('fx-chama-verde') && o.anims.isPlaying)")
+    queima = "(async () => { const [um, outro] = S.vivos(false).filter((u) => u.tex === 'orc-warrior'); por(um, 3, 2); por(outro, 11, 6); por(S.chefe, 4, 4); for (const u of [um, outro, S.chefe]) { u.max = 1000; u.vida = 500; } for (const u of Object.values(h)) u.vida = 900; await S.queimar(); return [um.vida, outro.vida, S.chefe.vida, Object.values(h).map((u) => u.vida < 900), S.fogo?.turnos ?? 0]; })()"
+    assert t.pg.evaluate(queima) == [560, 500, 560, [True, False, False, True], 1]
+    t.foto('mina-xama-2-fogueira')
+    assert t.pg.evaluate("(async () => { S.chefe.vida = 990; await S.queimar(); return [S.chefe.vida, S.fogo]; })()") == [1000, None]
+    t.pg.wait_for_timeout(200)
+    assert t.pg.evaluate("S.labaredas.length") == 0 and t.pg.evaluate(SEM_FALTA)
+    t.fechar()
+
+
+def chefes_aro(p, pasta, chefe):
+    "O mago cai, o corpo fica com o cajado no chão, o aro queimado aparece nele e chia."
+    t = na_mina(p, pasta, chefe)
+    t.pg.evaluate(B_CHEFE)
+    t.pg.evaluate("window.sons = []; const tocar = S.sound.play.bind(S.sound); S.sound.play = (k, c) => { sons.push(k); return tocar(k, c); }; 0")
+    assert t.pg.evaluate("S.aro ?? null") is None
+    t.pg.evaluate("import('/js/combate.js').then(async (m) => { await m.ferir(S, S.chefe, 99999); S.acabou(); }); 0")
+    t.pg.wait_for_function("() => S.fim && S.aro", timeout=5000)
+    t.pg.wait_for_timeout(1300)
+    r = t.pg.evaluate("[S.aro.texture.key, S.aro.alpha, S.chefe.spr.alpha, S.chefe.spr.texture.key, sons.filter((k) => k === 'som-chiado').length]")
+    assert r == ['aro', 1, 1, f'{chefe}-caido', 1], r
+    t.foto(f'mina-aro-{chefe}')
+    t.cena('Resultado')
+    t.fechar()
+
+
+def chefes_celular(p, pasta, alto, nome):
+    "A escolha e as duas lutas no iPhone deitado: nada cortado e botão com área de toque."
+    t = na_mina(p, pasta, 'iron-golem', user_agent=IPHONE, **{**CELULAR, 'viewport': {'width': 844, 'height': alto}})
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+    for _ in range(6):
+        if not t.pg.evaluate("jogo.scene.isActive('Dialogo')"):
+            break
+        toque(t, 160, 690, 120)
+    t.pg.wait_for_function("() => S.escolha", timeout=5000)
+    t.pg.wait_for_timeout(300)
+    r = t.pg.evaluate("(() => { const k = jogo.canvas.getBoundingClientRect().width / 1280, q = jogo.canvas.getBoundingClientRect(); const c = S.escolha.cartas[0].carta; return [q.x >= -1 && q.y >= -1 && q.right <= innerWidth + 1 && q.bottom <= innerHeight + 1, c.displayWidth * k, c.displayHeight * k, 84 * k]; })()")
+    assert r[0] and r[1] >= 90 and r[2] >= 100 and r[3] >= 39, r
+    toque(t, 640 - 3 * 112, 348)
+    t.foto(f'mina-{nome}-1-escolha')
+    toque(t, 640, 532 + 38, 500)  # na beirada de baixo do botão
+    t.pg.wait_for_function("() => S.portador", timeout=3000)
+    t.pg.evaluate("S.marcadas = 2; S.marcar()")
+    t.pg.wait_for_timeout(500)
+    t.foto(f'mina-{nome}-2-golem')
+    abrir_chefe(t, 'orc-shaman')
+    t.pg.wait_for_timeout(700)
+    t.pg.evaluate("S.marcadas = 2; S.marcar(); 0")
+    t.pg.evaluate("S.cuspir().then(() => { S.marcadas = 1; S.marcar(); }); 0")
+    t.pg.wait_for_function("() => S.batedores() === 2", timeout=8000)
+    t.pg.wait_for_timeout(900)
+    t.foto(f'mina-{nome}-3-xama')
+    t.fechar()
+
+
 PARTES = {
     'fases-salvo': fases_salvo, **{f'fases-luta-{e}': partial(fases_luta, etapa=e) for e in (16, 17, 18, 20, 21, 22)},
     **{f'fases-chefe-{f}': partial(fases_chefe, fase=f) for f in (5, 6)}, **{f'fases-forja-{b}': partial(fases_forja, brasas=b) for b in (2, 3)}, 'fases-mapa1': fases_mapa1, 'fases-mapa2': fases_mapa2, 'fases-seta': fases_seta,
+    'chefes-retrato': chefes_retrato, 'chefes-brasas-novo': chefes_brasas_novo,
+    'chefes-brasas': chefes_brasas, 'chefes-brasas-um': chefes_brasas_um, 'chefes-golem': chefes_golem, 'chefes-golem-mira': chefes_golem_mira, 'chefes-xama': chefes_xama,
+    'chefes-aro': partial(chefes_aro, chefe='goblin-mage'), 'chefes-aro-xama': partial(chefes_aro, chefe='orc-shaman'),
+    'chefes-celular': partial(chefes_celular, alto=390, nome='celular'), 'chefes-celular-safari': partial(chefes_celular, alto=340, nome='safari'),
     **{f'niveis-{f.__name__[7:]}': f for f in (niveis_regras, niveis_iguais, niveis_mapa, niveis_emboscada, niveis_elite, niveis_salvo)},
     'niveis-fotos': partial(emboscada_fotos, nome='nivel', regiao='vulcao'), 'niveis-celular': partial(emboscada_fotos, nome='nivel-celular', regiao='vulcao', **CELULAR),
     'niveis-celular-trio': partial(niveis_trio, **CELULAR),

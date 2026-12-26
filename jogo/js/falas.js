@@ -120,6 +120,11 @@ export const CONVERSAS = {
     ['dwarf', 'Por que não disse antes?'],
     ['rogue', 'Vim saber se ele estava andando. Está.'],
   ],
+  // Antes do Golem de Ferro, a escolha de quem leva as brasas (brasas.js): aprovadas em 26/12/2026.
+  'f5-brasas': [
+    ['mage', 'Duas brasas juntas esquentam o braço. Quem levar bate mais forte.'],
+    ['rogue', 'E vira o preferido dele. Não olhem para mim.'],
+  ],
   'f4-chefe': [
     ['voz', 'Fique, Ladino, e ele acorda de verdade.'],
     ['rogue', 'Ele já foi. Eu é que demorei.'],

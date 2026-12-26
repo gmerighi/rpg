@@ -33,7 +33,7 @@ export const facada = bate, saltar = bate, duplo = async (s, u, alvo, f) => { aw
 export const agachar = nada, moedas = nada, erguerCajado = nada, atirarFogo = nada;
 export const erguerMartelo = nada, desfazerMartelo = nada, devolver = nada, fundir = nada, desviar = nada, punho = nada, respingar = nada, chover = nada, soprar = nada;
 export const montante = bate, varrida = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); };
-export const erguerEscudo = nada, erguerDoChao = nada, girar = nada, correr = nada, convocar = nada;
+export const erguerEscudo = nada, erguerDoChao = nada, girar = nada, correr = nada, convocar = nada, pisar = nada;
 export const machadada = bate, machados = async (s, u, alvo, f) => { await f(alvo); await f(alvo); }, socar = bate, enredar = bate;
 export const tremer = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); }, gritar = nada, brotar = nada;
 export const fogoDe = () => ({});
@@ -50,6 +50,8 @@ registerHooks({ resolve(alvo, ctx, prox) {
   if (/\/(interface|combate)\.js$/.test(alvo)) return { url: `data:text/javascript,${encodeURIComponent(VISUAL)}`, shortCircuit: true };
   if (alvo.endsWith('/comando.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const prepararPalco = q, comando = q, emLeque = q, ordemDaLuta = q, anelDoGolpe = q;', shortCircuit: true };
   if (alvo.endsWith('/golpes.js')) return { url: `data:text/javascript,${encodeURIComponent(GOLPES)}`, shortCircuit: true };
+  // quem leva as brasas: PORTADOR=warrior|mage|rogue|dwarf; sem isto, o primeiro em campo
+  if (alvo.endsWith('/brasas.js')) return { url: 'data:text/javascript,export const escolherPortador = async (s, g) => (g.includes(process.env.PORTADOR) ? process.env.PORTADOR : g[0]);', shortCircuit: true };
   if (alvo.endsWith('/som.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const clima = q, tocar = q, botaoSom = q, musicaFinal = q, temMusica = q;', shortCircuit: true };
   return prox(alvo, ctx);
 } });
@@ -212,6 +214,9 @@ const floresta = [4, 5, 6].flatMap((etapa, i) => [4, 5].map((nv) => [`Floresta $
 const NV = (nv) => XP_NIVEL[nv - 1], C5R = traje('raro', [5]);
 const ruinas = [['Ruinas', [8, 9, 10], [6, 7], C5R], ['Templo', [12, 13, 14], [8, 9], RARO]].flatMap(([onde, etapas, niveis, roupa]) => etapas.flatMap((etapa, i) => niveis.map((nv) => [`${onde} ${i + 1} no nível ${nv}`, turnos, etapa, NV(nv), false, roupa])));
 const guardioes = [[6, 11, C5R, 'Duas Maos'], [7, 11, C5R, 'Duas Maos'], [8, 15, RARO, 'Esq Mago'], [9, 15, RARO, 'Esq Mago']].map(([nv, etapa, roupa, quem]) => [`${quem} no nível ${nv}`, tatico, etapa, NV(nv), false, roupa]);
+// os chefes da Mina, abertos pelo nome (como a torre)
+const chefesMina = [[13, 'iron-golem', 'Golem de Ferro'], [14, 'iron-golem', 'Golem de Ferro'], [14, 'orc-shaman', 'Orc Xama'], [15, 'orc-shaman', 'Orc Xama']]
+  .map(([nv, chefe, quem]) => [`${quem} no nível ${nv}`, (a, b) => tatico(a, b, chefe), 15, NV(nv), false, RARO]);
 // lutas soltas das regiões depois da vila (os grupos de mapa.json), no nível e com a roupa das da história
 const soltas = process.env.ELITE === undefined ? [] : [['floresta', 4, 4, C5, [['goblin-scout', 'hopper-goblin'], ['goblin-scout', 'hopper-goblin', 'goblin-scout'], ['hopper-goblin', 'goblin-scout', 'hopper-goblin']]],
   ['ruinas', 8, 6, C5R, [['skeleton-warrior', 'skeleton-warrior'], ['skeleton-warrior', 'temple-guard']]], ['templo', 12, 8, RARO, [['temple-guard', 'temple-guard'], ['skeleton-warrior', 'temple-guard', 'skeleton-warrior']]]]
@@ -232,7 +237,7 @@ const niveis = [['Montanha', 'montanha', [16, 18]], ['Arcana', 'arcana', [21, 23
   [`Regiao ${onde} nv${nv}`, (a, b) => turnos(a, b, lutaSolta(['skeleton-warrior', 'temple-guard', 'skeleton-warrior'], id)), 16, NV(nv), false, RARO]));
 // A Mina na história: fase 5 (golens) do nível 11 ao 13 e fase 6 (orcs) do 13 ao 15, com o que se junta farmando
 const fases = [['Fase5', 16, [11, 12, 13]], ['Fase6', 20, [13, 14, 15]]].flatMap(([onde, de, herois]) => [0, 1, 2].flatMap((i) => herois.map((nv) => [`${onde} ${i + 1} no nível ${nv}`, turnos, de + i, NV(nv), false, RARO])));
-for (const [nome, f, ...estado] of [...mina, ...emboscadas, ...soltas, ...ruinas, ...guardioes, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
+for (const [nome, f, ...estado] of [...mina, ...emboscadas, ...soltas, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],

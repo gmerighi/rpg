@@ -1,5 +1,7 @@
-"""Sons dos golpes dos slimes, feitos por síntese. Uso: uv run --with numpy python ferramentas/sons_monstros.py (precisa do ffmpeg)."""
+"""Sons dos golpes dos monstros, feitos por síntese. Uso: uv run --with numpy python ferramentas/sons_monstros.py [nome ...] (precisa do ffmpeg).
+Sem nomes, grava todos."""
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -44,7 +46,14 @@ marreta = 1.2 * tom(48 + 95 * np.exp(-t * 24)) * np.exp(-t * 8) + 0.6 * chiado(t
 t = tempo(0.7)
 engolir = tom(260 - 190 * np.clip(t / 0.3, 0, 1)) * np.exp(-((t - 0.17) / 0.12) ** 2) + 0.8 * tom(95 + 130 * np.clip((t - 0.36) / 0.16, 0, 1)) * np.exp(-((t - 0.45) / 0.09) ** 2) + 0.35 * bolhas(t, 12, 180, 420)
 
-for nome, y in dict(cuspe=cuspe, chicote=chicote, marreta=marreta, engolir=engolir).items():
+# o aro que esquenta o cajado: metal quente na água (vem por último, para não mudar o acaso dos de cima)
+t = tempo(1.1)
+chiar = np.diff(sorte.standard_normal(len(t)), prepend=0.0)  # só o agudo
+chiado = chiar / np.abs(chiar).max() * np.clip(t / 0.02, 0, 1) * np.exp(-t * 3.2) * (0.8 + 0.2 * np.sin(2 * np.pi * 23 * t)) + 0.35 * bolhas(t, 26, 900, 2600) * np.exp(-t * 4)
+
+for nome, y in dict(cuspe=cuspe, chicote=chicote, marreta=marreta, engolir=engolir, chiado=chiado).items():
+    if sys.argv[1:] and nome not in sys.argv[1:]:
+        continue
     n = int(TAXA * 0.02)
     y[-n:] *= np.linspace(1, 0, n)
     pcm = (y / np.abs(y).max() * 0.8 * 32767).astype('<i2').tobytes()
