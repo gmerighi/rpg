@@ -364,9 +364,9 @@ export const habilidades = {
         const dx = a.spr.x - u.spr.x, dy = a.spr.y - u.spr.y;
         if (dx) u.spr.setFlipX(dx < 0);
         const bater = (o, k = 1) => ferir(this, o, rolar(atkDe(u), hab.mult) * k * rende(o.tex, HEROIS[u.cls].tipo));
-        const perto = hab.volta ? this.vivos(false).filter((o) => o !== a && casas(o).some(([x, y]) => Math.abs(x - u.c) <= 1 && Math.abs(y - u.r) <= 1)) : [];
+        const perto = hab.respinga ? this.vivos(false).filter((o) => o !== a && casas(o).some(([x, y]) => Math.abs(x - u.c) <= 1 && Math.abs(y - u.r) <= 1)) : [];
         const antes = a.vida;
-        await golpear(this, u, [a], (o) => Promise.all([bater(o), ...perto.map((v) => bater(v, hab.volta))]), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
+        await golpear(this, u, [a], (o) => Promise.all([bater(o), ...perto.map((v) => bater(v, hab.respinga))]), aDistancia(u.cls) ? null : { dx: dx * 0.35, dy: dy * 0.35 });
         if (hab.dreno) drenar(this, u, antes - a.vida, hab.dreno);
       }
     }

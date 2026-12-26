@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // A pasta do jogo: a do repositório ou, na VPS, a cópia em FORJA_JOGO. A cópia leva estes arquivos e um package.json com {"type": "module"},
 // sem o qual o Node 20 não os carrega como módulo. testar_atos.py monta uma cópia assim e confere a lista.
-export const ARQUIVOS = ['js/cidades.js', 'js/dados.js', 'js/elites.js', 'js/falas.js', 'js/itens.js', 'js/missoes.js', 'js/progresso.js', 'js/runas.js',
+export const ARQUIVOS = ['js/cidades.js', 'js/dados.js', 'js/elites.js', 'js/falas.js', 'js/itens.js', 'js/magias.js', 'js/missoes.js', 'js/progresso.js', 'js/runas.js',
   'js/sorte.js', 'dados/mapa.json'];
 const PASTA = resolve(process.env.FORJA_JOGO || fileURLToPath(new URL('../jogo/', import.meta.url)));
 const faltam = ARQUIVOS.filter((a) => !existsSync(resolve(PASTA, a)));
@@ -369,7 +369,7 @@ export const ATOS = {
 };
 // As funções de progresso.js que não são ato: só leem, ou o servidor as usa por dentro. Função nova entra numa das duas listas (testar_atos.py).
 export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
-  'nivelDoHeroi', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
+  'nivelDoHeroi', 'degrauDe', 'magiasEmUso', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
   'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'hoje', 'rendeTorre', 'emboscar', 'podeInfestar', 'lutaDaqui', 'misturar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria'];
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',

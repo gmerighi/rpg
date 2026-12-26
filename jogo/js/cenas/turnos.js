@@ -380,10 +380,10 @@ export class Turnos extends Phaser.Scene {
     const { tipo } = HEROIS[u.cls], outros = () => this.vivos(false).filter((e) => e !== alvos[0]);
     // a parte escolhida só vale no alvo escolhido
     const acertar = async (a) => {
-      const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe), fixo = a === alvos[0], perto = golpe.volta ? outros() : [];
+      const { dano, critico } = rolarGolpe(atkDe(u, golpe), golpe), fixo = a === alvos[0], perto = golpe.respinga ? outros() : [];
       const r = comRunas && fixo && u.runas?.length ? aplicarRunas(this, u, a, dano, outros(), { bater: (o, d, t) => this.golpearMonstro(o, d, t), atrasar: (o) => this.atrasar(o) }) : null;
       await Promise.all([...(r?.feitos ?? []), this.golpearMonstro(a, (dano + (r?.bonus ?? 0)) * rende(a.tex, tipo, fixo ? parte : null) * (fixo ? peso : 1), tipo, fixo ? parte : null, critico),
-        ...perto.map((e) => this.golpearMonstro(e, dano * golpe.volta * rende(e.tex, tipo), tipo))]);
+        ...perto.map((e) => this.golpearMonstro(e, dano * golpe.respinga * rende(e.tex, tipo), tipo))]);
     };
     const peso = parte ? PARTES[parte].mult * (alvos[0].fechadas.has(parte) ? FECHADA : 1) : 1;
     if (corpo) await this.caminhar(u, alvos[0].casa.x - 115, alvos[0].casa.y + 1);

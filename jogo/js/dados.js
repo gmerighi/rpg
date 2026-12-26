@@ -1,5 +1,7 @@
 // Números e configuração da fase 1. Balanceamento se mexe aqui; o dos itens, em itens.js.
 import { ITENS, somaDe, corteDe } from './itens.js';
+import { MAGIAS, DURAM, TETO_MAGIA, doHeroi } from './magias.js';
+export { MAGIAS, DURAM };
 
 export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer'];
 // Quantos heróis lutam de cada vez, e o preço dos lugares a mais, em ordem, que só valem contra chefe.
@@ -11,53 +13,37 @@ export const CHEGAM_DEPOIS = ['priestess', 'necromancer'];
 // Camadas que o herói não tem na arte: o manto cobre as mãos e as pernas do Mago; a Sacerdotisa usa túnica e o Necromante, casaco.
 export const SEM_PECA = { mage: ['maos', 'pernas'], priestess: ['pernas'], necromancer: ['pernas'] };
 
-// Magias de apoio que duram: `turnos` são as vezes de quem tem o efeito (no chefe, a rodada). `cura` e `mp`: fração do máximo por turno,
-// o primeiro na hora. `em`: 'amigo' (um, à escolha), 'amigos' (todos) ou 'caido'. `outro`: não vale em quem usa. `icone`: nome em icones.js.
-export const MAGIAS = {
-  cura: { id: 'cura', nome: 'Cura', nivel: 1, custo: 8, em: 'amigo', turnos: 3, cura: 0.25, icone: 'pocao-vida' },
-  fonte: { id: 'fonte', nome: 'Fonte', nivel: 3, custo: 10, em: 'amigo', turnos: 3, mp: 0.25, outro: true, icone: 'pocao-mana' },
-  levantar: { id: 'levantar', nome: 'Levantar', nivel: 5, custo: 14, em: 'caido', volta: 0.25, icone: 'levantar' }, // uma vez por luta
-  bencao: { id: 'bencao', nome: 'Bênção', nivel: 7, custo: 14, em: 'amigos', turnos: 3, cura: 0.1, icone: 'pocao-vida' },
-  purificar: { id: 'purificar', nome: 'Purificar', nivel: 9, custo: 6, em: 'amigo', turnos: 3, icone: 'defender' }, // tira ácido e atordoamento e impede
-  manto: { id: 'manto', nome: 'Manto de brasa', nivel: 5, custo: 10, em: 'amigos', turnos: 3, corte: 0.25, icone: 'barreira' },
-  furia: { id: 'furia', nome: 'Fúria da brasa', nivel: 7, custo: 12, em: 'amigos', turnos: 3, atk: 1.25, icone: 'fogo' },
-};
-// As que seguem valendo depois da luta, andando no mapa (progresso.js); a cada `TURNO_NO_MAPA` ms passa um turno.
-export const DURAM = ['cura', 'fonte', 'bencao', 'manto', 'furia'];
+// As magias ficam em magias.js. A cada `TURNO_NO_MAPA` ms andando no mapa passa um turno das que duram.
 export const TURNO_NO_MAPA = 4000;
 
 // vida/atk no nível 1; vel decide a ordem dos turnos; alc e mov valem no modo tático (em casas)
-// `hab.tatico`: a habilidade em área na luta do chefe, que acerta amigos também. `mira`: escolhe a casa.
-// `apoio`: habilidades que valem para o lado inteiro, liberadas por nível, nas duas lutas. Duram `turnos` vezes dos inimigos.
-// `outro`: do segundo golpe em diante, o alvo é outro monstro, sorteado (sem outro, repete o mesmo). `volta`: fração do dano que pega nos outros monstros (no chefe, os que estão encostados em quem golpeia).
-// `mp`: o MP no nível 1; `custo`: o MP que a habilidade gasta; `acoes`: as cargas de ação que ela gasta (sem o campo, 1). Vida e MP passam de uma luta para a outra (progresso.js).
+// `hab`: a habilidade de dano que vem com o herói; `apoio`: as de apoio que chegam com o nível, nas duas lutas (as duas saem de magias.js).
+// `mp`: o MP no nível 1. Vida e MP passam de uma luta para a outra (progresso.js).
 // `ataques`: só para quem tem mais de um; `icone`: o do botão, quando não é o do tipo de dano; `perto` vai até o alvo. No tático, o Ladino usa a adaga em alvo encostado e o arco de longe.
 export const HEROIS = {
   warrior: {
-    nome: 'Guerreiro', tipo: 'corte', vida: 60, mp: 16, atk: 12, vel: 8, alc: 1, mov: 4, hab: { nome: 'Golpe forte', acoes: 2, custo: 6, mult: 3, golpes: 1 },
-    apoio: [
-      { id: 'muralha', nome: 'Muralha', nivel: 2, acoes: 2, custo: 8, em: 'amigos', turnos: 2, corte: 0.4 }, // tira 40% do dano de todos
-      { id: 'provocar', nome: 'Provocar', nivel: 3, acoes: 2, custo: 4, em: 'inimigos', turnos: 1 }, // os inimigos vão atrás de quem provocou
-    ],
+    nome: 'Guerreiro', tipo: 'corte', vida: 60, mp: 16, atk: 12, vel: 8, alc: 1, mov: 4,
   },
   mage: {
-    nome: 'Mago', tipo: 'fogo', vida: 38, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3, hab: { nome: 'Chama', acoes: 2, custo: 10, mult: 1.7, golpes: 1, todos: true, tatico: { mult: 2.8, area: 'mira', raio: 1 } },
-    apoio: [MAGIAS.manto, MAGIAS.furia],
+    nome: 'Mago', tipo: 'fogo', vida: 38, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3,
   },
   rogue: {
-    nome: 'Ladino', tipo: 'perfuracao', vida: 45, mp: 20, atk: 10, vel: 12, alc: 3, mov: 4, hab: { nome: 'Flecha dupla', acoes: 2, custo: 6, mult: 1.5, golpes: 2, outro: true },
+    nome: 'Ladino', tipo: 'perfuracao', vida: 45, mp: 20, atk: 10, vel: 12, alc: 3, mov: 4,
     ataques: [{ nome: 'Adaga', icone: 'adaga', mult: 0.8, golpes: 1, perto: true, critico: { chance: 0.35, mult: 2.5 } }, { nome: 'Arco', mult: 1, golpes: 1 }],
   },
-  dwarf: { nome: 'Anão', tipo: 'impacto', vida: 70, mp: 16, atk: 11, vel: 6, alc: 1, mov: 3, hab: { nome: 'Martelada', acoes: 2, custo: 6, mult: 2.9, golpes: 1, volta: 0.15 } },
+  dwarf: { nome: 'Anão', tipo: 'impacto', vida: 70, mp: 16, atk: 11, vel: 6, alc: 1, mov: 3 },
   // não tem habilidade de dano: as magias dela são todas de apoio. `do`: o artigo, em "Exclusivo da ..."
-  priestess: { nome: 'Sacerdotisa', do: 'da', tipo: 'impacto', vida: 42, mp: 28, atk: 8, vel: 10, alc: 3, mov: 3, apoio: [MAGIAS.cura, MAGIAS.fonte, MAGIAS.levantar, MAGIAS.bencao, MAGIAS.purificar] },
-  // `dreno`: fração do dano que entrou e volta como vida. No apoio `em: 'si'`, o esqueleto: dá `vezes` golpes de corte com `mult` do ataque
-  // dele, o primeiro na hora e os outros ao fim das vezes seguintes dele. `porte`: a altura da arte que vale como a do herói na tela (a lanterna passa da cabeça).
+  priestess: { nome: 'Sacerdotisa', do: 'da', tipo: 'impacto', vida: 42, mp: 28, atk: 8, vel: 10, alc: 3, mov: 3 },
+  // `porte`: a altura da arte que vale como a do herói na tela (a lanterna passa da cabeça)
   necromancer: {
-    nome: 'Necromante', tipo: 'fogo', vida: 40, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3, porte: 202, hab: { nome: 'Dreno', acoes: 2, custo: 8, mult: 2.6, golpes: 1, dreno: 0.5 },
-    apoio: [{ id: 'favor', nome: 'Último favor', nivel: 3, custo: 12, em: 'si', vezes: 3, mult: 1, icone: 'levantar' }],
+    nome: 'Necromante', tipo: 'fogo', vida: 40, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3, porte: 202,
   },
 };
+for (const [cls, h] of Object.entries(HEROIS)) {
+  const vem = doHeroi(cls).filter((m) => !m.livro);
+  h.hab = vem.find((m) => !m.em); // a Sacerdotisa não tem
+  h.apoio = vem.filter((m) => m.em);
+}
 export const MP_POR_NIVEL = 4;
 export const MP_DEFENDER = 3; // defender, na luta por turnos, devolve isto
 // Ações por vez: `base`, mais uma a cada `niveis` níveis, até `max`. Os monstros têm `base`, ou o `cargas` deles em INIMIGOS.
@@ -363,12 +349,15 @@ export const vidaDoChefe = (nivel, tex = 'red-slime') => Math.round(INIMIGOS[tex
 export const exclusivoDe = (id) => (Object.values(ITENS).filter((i) => i.nome === ITENS[id].nome).length > 1 ? `Exclusivo ${HEROIS[ITENS[id].de].do ?? 'do'} ${HEROIS[ITENS[id].de].nome}` : null);
 export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => nivel >= a.nivel);
 // Dano que de fato entra: a armadura vestida corta `protecao`, a defesa corta pela metade (turnos), a Muralha corta a sua fração (tático)
-// e a poção de proteção, a dela. Os cortes se multiplicam; entre a Muralha e o Manto de brasa vale só o maior.
+// e a poção de proteção, a dela. Os cortes se multiplicam; entre as magias (Muralha, Manto de brasa e Casca de pedra) vale só o maior, até TETO_MAGIA.
+// `u.forca[id]`: a magia com a força do livro de quem a lançou (comDegrau); sem isso, vale a da tabela.
+export const magiaEm = (u, id) => (u.efeitos?.[id] ? u.forca?.[id] ?? MAGIAS[id] : null);
+const corteDeMagia = (u) => Math.min(TETO_MAGIA, Math.max(u.armadura?.corte ?? 0, magiaEm(u, 'manto')?.corte ?? 0, magiaEm(u, 'casca')?.corte ?? 0));
 export function danoEm(u, dano) {
   if (u.protecao) dano *= 1 - u.protecao;
   if (u.defendendo) dano /= 2;
   if (u.acido) dano *= GOLPES.acido.abre;
-  dano *= 1 - Math.max(u.armadura?.corte ?? 0, u.efeitos?.manto ? MAGIAS.manto.corte : 0);
+  dano *= 1 - corteDeMagia(u);
   if (u.pocao?.['pocao-protecao']) dano *= 1 - u.pocao['pocao-protecao'].corte;
   return Math.max(1, Math.round(dano));
 }

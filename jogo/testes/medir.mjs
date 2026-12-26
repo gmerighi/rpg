@@ -118,7 +118,7 @@ function curar(s, u) {
 const favor = (s, u) => { if (s.vivos(false).reduce((t, e) => t + e.vida, 0) < 2 * s.vivos(true).reduce((t, h) => t + HEROIS[h.cls].atk, 0)) return null; const a = u.apoios.find((x) => x.id === 'favor'); return a && !u.favor && u.mp >= a.custo && daTempo(u, a) ? [a] : null; };
 const drena = (u) => !!HEROIS[u.cls].hab?.dreno && u.vida < u.max * 0.75;
 // Se a habilidade rende mais que os ataques comuns que ela custa, acertando `n`: com duas ações, a de um alvo só perde para atacar duas vezes.
-const vale = (hab, n, mult = hab.mult) => (hab.acoes ?? 1) === 1 || mult * (hab.golpes ?? 1) * (hab.todos || hab.tatico ? n : 1) + (hab.volta ?? 0) * (n - 1) > hab.acoes || !!process.env.SEMPRE; // SEMPRE: o robô antigo, que usa a habilidade sempre que pode
+const vale = (hab, n, mult = hab.mult) => (hab.acoes ?? 1) === 1 || mult * (hab.golpes ?? 1) * (hab.todos || hab.tatico ? n : 1) + (hab.respinga ?? 0) * (n - 1) > hab.acoes || !!process.env.SEMPRE; // SEMPRE: o robô antigo, que usa a habilidade sempre que pode
 async function turnos(atento, apoio, solta = null) {
   const s = new Turnos();
   let vezes = 0;

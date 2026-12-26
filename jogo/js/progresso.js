@@ -3,6 +3,7 @@
 import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
+import { doHeroi, comDegrau } from './magias.js';
 import { REVELAM } from './falas.js';
 import { MISSOES, LISTA, NO_QUADRO, cumprida, somar, progressoValido, feitoDe, totalDe, cidadeDaLista } from './missoes.js';
 import { CIDADES, LOJAS } from './cidades.js';
@@ -271,6 +272,10 @@ export function recuperar(n) { jogo.moedas = Math.min(999999, jogo.moedas + n); 
 
 // ---- níveis ----
 export const nivelDoHeroi = (cls) => nivelDe(jogo.xp[cls]);
+// As magias que o herói leva para a luta, na ordem do menu, já com a força do livro.
+// `jogo.magias[cls]`: { livros: { id: degrau da cidade do livro }, uso: [ids escolhidos] }
+export const degrauDe = (id) => jogo.magias?.[MAGIAS[id].cls]?.livros?.[id] ?? 0;
+export const magiasEmUso = (cls) => doHeroi(cls).filter((m) => (m.livro ? jogo.magias?.[cls]?.livros?.[m.id] >= 0 : nivelDoHeroi(cls) >= m.nivel)).map((m) => comDegrau(m, degrauDe(m.id)));
 // Onde vale um nível só (a vida do chefe): o maior entre os que estão em campo.
 export const nivelDoGrupo = (quem = jogo.grupo) => Math.max(...quem.map(nivelDoHeroi));
 // A força dos monstros soltos olha a média, arredondada para baixo: levar um herói novo não puxa a luta para cima.
