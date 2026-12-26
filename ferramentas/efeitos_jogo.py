@@ -28,6 +28,10 @@ def ruido(d, lo, hi):
 def cai(d, q, a=.004): t = T(d); return np.minimum(1, t / a) * np.exp(-t * q) * np.clip((d - t) / .02, 0, 1)
 def onda(d, pico): t = T(d) / d; return np.where(t < pico, t / pico, (1 - t) / (1 - pico)) ** 2
 def sino(m, d, q=5): return sum(a * np.sin(2 * np.pi * nota(m) * r * T(d)) for r, a in ((1, 1), (2, .35), (3.01, .15))) * cai(d, q)
+def bronze(m, d, q):
+    """Sino de igreja: parciais desafinados, e os agudos morrem antes."""
+    return sum(a * np.sin(2 * np.pi * nota(m) * r * T(d)) * np.exp(-T(d) * q * r * .5)
+               for r, a in ((.5, .5), (1, 1), (1.19, .55), (1.5, .4), (2, .6), (2.74, .3), (4.07, .18))) * np.clip((d - T(d)) / .05, 0, 1) * np.minimum(1, T(d) / .003)
 def junta(d, *partes):
     X = np.zeros(int(d * SR))
     for t0, s, v in partes:
@@ -52,6 +56,10 @@ SONS = {
     'toque': junta(.07, (0, varre(900, 620, .06) * cai(.06, 60), .6)),
     'adaga': junta(.22, (0, ruido(.09, 2200, 9000) * onda(.09, .5), .8), (.03, metal[:int(.19 * SR)] * cai(.19, 22), .3)),
 }
+# Golpe da Sacerdotisa, escolhido em 26/12/2026: sorteio próprio, para sair igual ao aprovado
+rng = np.random.default_rng(11)
+SONS['sino-lanca'] = junta(.55, (0, ruido(.4, 500, 3500) * onda(.4, .7), .35), (.05, bronze(62, .5, 5), .55))
+SONS['sino-acerta'] = junta(.9, (0, bronze(50, .9, 3.2), .8), (0, varre(140, 45, .3, .5) * cai(.3, 12), .8), (0, ruido(.25, 700, 5000) * cai(.25, 18), .4))
 for nome, s in SONS.items():
     s = (s / np.abs(s).max() * .8 * 32767).astype('<i2').tobytes()
     subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-f', 's16le', '-ar', str(SR), '-ac', '1', '-i', '-', '-b:a', '96k', str(D / f'{nome}.mp3')], input=s, check=True)

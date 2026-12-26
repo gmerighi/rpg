@@ -167,6 +167,7 @@ export async function adagar(scene, u, alvo, aoAcertar, avanco) {
   if (u.vivo) spr.play('rogue-idle');
 }
 
+const ACERTO = { mage: 'explosao', dwarf: 'martelo', priestess: 'sino-acerta' }; // som de quando o golpe chega
 // Golpe do herói nos quadros 1 a 6. Mago e Ladino atiram de onde estão; `avanco` faz o corpo a corpo dar o bote.
 export async function golpear(scene, u, alvos, aoAcertar, avanco = null) {
   const { spr, cls } = u;
@@ -181,12 +182,12 @@ export async function golpear(scene, u, alvos, aoAcertar, avanco = null) {
   if (avanco) await tween(scene, { targets: spr, x: x0 + avanco.dx, y: y0 + avanco.dy, duration: 90, ease: 'Quad.easeIn' });
   else await espera(scene, 90);
   q(5);
-  if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', priestess: 'item' }[cls]);
+  if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', priestess: 'sino-lanca' }[cls]);
   const golpes = alvos.map(async (a) => {
     const x = a.spr.x, y = a.spr.y - a.alt / 2;
     if (PROJETIL_DE[cls]) await projetil(scene, PROJETIL_DE[cls], spr.x + lado * SAIDA[cls].x * esc, spr.y - SAIDA[cls].y * esc, x, y, u.alt / 122);
     efeito(scene, cls, x, EFEITO_DE[cls].chao ? a.spr.y : y);
-    if (cls === 'mage' || cls === 'dwarf') tocar(scene, cls === 'mage' ? 'explosao' : 'martelo');
+    if (ACERTO[cls]) tocar(scene, ACERTO[cls]);
     await aoAcertar(a);
   });
   await espera(scene, 130);
