@@ -6540,7 +6540,7 @@ def emboscada_mapa(p, pasta):
     s = t.pg.evaluate("[cena('Turnos').inimigos.map((u) => u.tex), cena('Turnos').volta.solta.emboscada, cena('Turnos').lugar, !!cena('Turnos').extras]")
     assert len(s[0]) >= 2 and all(x.endswith('slime') or x.startswith('slime') for x in s[0]) and s[1:] == [True, 1, True], s
     foto = t.dados()['luta']['solta']
-    assert foto == {'emboscada': True, 'grupo': s[0]} and t.dados()['mapa'] and t.dados()['mapa'] != [500, 1100], (foto, t.dados()['mapa'])
+    assert foto == {'emboscada': True, 'daRegiao': 'vila', 'grupo': s[0]} and t.dados()['mapa'] and t.dados()['mapa'] != [500, 1100], (foto, t.dados()['mapa'])
     t.fechar()
 
 
@@ -6999,7 +6999,7 @@ def niveis_emboscada(p, pasta):
     grupo = ['skeleton-warrior'] * 2
     esperado = [grupo, [321, 321], [52.33, 52.33], 150]  # 98 * 4,78/1,9 * 1,3 e 16 * 4,78/1,9 * 1,3
     assert t.pg.evaluate(EM_CAMPO) == esperado, t.pg.evaluate(EM_CAMPO)
-    assert t.dados()['luta']['solta'] == {'emboscada': True, 'grupo': grupo, 'regiao': 'arcana'}, t.dados()['luta']
+    assert t.dados()['luta']['solta'] == {'emboscada': True, 'daRegiao': 'arcana', 'grupo': grupo, 'regiao': 'arcana'}, t.dados()['luta']
     voltar_a_luta(t)
     assert t.pg.evaluate(EM_CAMPO) == esperado and t.pg.evaluate("cena('Turnos').emboscada"), t.pg.evaluate(EM_CAMPO)
     t.fechar()
@@ -8616,7 +8616,7 @@ def capitao_salvo(p, pasta):
 CAIR = "(() => { const s = cena('Turnos'); s.proximo = () => {}; s.herois.forEach((h) => { h.vivo = false; h.vida = 0; }); s.esconder(); acelerar(4); s.encerrar(); })()"
 VENCER = "(() => { const s = cena('Turnos'); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vivo = false; }); s.esconder(); acelerar(4); s.encerrar(); })()"
 VISTA_CAP = """(() => { const s = cena('Turnos'); return { grupo: s.luta.inimigos, capitao: s.luta.capitao ?? null, emboscada: s.emboscada, vida: s.inimigos.map((u) => u.max),
-  nomes: s.inimigos.map((u) => u.titulo?.text ?? u.rotulo.text), coroas: s.inimigos.filter((u) => u.enfeite).length }; })()"""
+  nomes: s.inimigos.map((u) => u.titulo?.text ?? u.rotulo.text), enfeites: s.inimigos.filter((u) => u.enfeite).length }; })()"""
 NO_MAPA = "cena('Mapa').soltos.filter((s) => s.capitao).map((s) => [s.capitao.n ?? null, s.capitao.v, Math.round(s.x), Math.round(s.y)])"
 
 
@@ -8643,7 +8643,7 @@ def capitao_jogo(p, pasta):
     t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos.find((q) => q.i === 1); m.trava = []; Object.assign(m.passeio, { x: s.x, y: s.y }); })()")
     t.cena('Turnos')
     normal = t.pg.evaluate(VISTA_CAP)
-    assert normal['capitao'] is None and normal['coroas'] == 0, normal
+    assert normal['capitao'] is None and normal['enfeites'] == 0, normal
     perder_na_tela(t)
     assert [c['v'] for c in t.dados()['capitaes']] == [1]
     t.pg.reload()  # fechar no mapa
@@ -8655,8 +8655,8 @@ def capitao_jogo(p, pasta):
     t.foto('capitao-mapa-jogo')
     encostar_capitao(t, 1)
     um = t.pg.evaluate(VISTA_CAP)
-    assert um['capitao'] == {'v': 1, 'n': 1} and um['grupo'][:2] == normal['grupo'][:2] and um['coroas'] == len(um['grupo']), um
-    assert all(abs(f - v * 1.5) <= 1 for f, v in zip(um['vida'], normal['vida'])) and all(n in ('Capitão', 'Elite Superior') for n in um['nomes']), (um, normal)
+    assert um['capitao'] == {'v': 1, 'n': 1} and um['grupo'][:2] == normal['grupo'][:2] and um['enfeites'] == len(um['grupo']), um
+    assert all(abs(f - v * 1.5 ** 0.5) <= 1 for f, v in zip(um['vida'], normal['vida'])) and all(n in ('Capitão', 'Elite Superior') for n in um['nomes']), (um, normal)
     t.pg.reload()  # fechar no meio da luta
     t.preparar()
     t.clicar(640, 440)  # "Continuar" no título
@@ -8668,7 +8668,7 @@ def capitao_jogo(p, pasta):
     t.ir('Mapa')
     encostar_capitao(t, 1)
     dois = t.pg.evaluate(VISTA_CAP)
-    assert dois['capitao'] == {'v': 2, 'n': 1} and all(abs(f - v * 2) <= 1 for f, v in zip(dois['vida'], normal['vida'])), dois
+    assert dois['capitao'] == {'v': 2, 'n': 1} and all(abs(f - v * 2 ** 0.5) <= 1 for f, v in zip(dois['vida'], normal['vida'])), dois
     t.pg.evaluate(VENCER)
     t.cena('Resultado')
     d = t.dados()
@@ -8690,7 +8690,7 @@ def capitao_emboscada(p, pasta):
     assert t.pg.evaluate("ativa('Mapa') && !cena('Mapa').saindo"), 'preso ao acordar'
     encostar_capitao(t, 'c1')
     v = t.pg.evaluate(VISTA_CAP)
-    assert v['capitao'] == {'v': 1, 'id': 1} and v['emboscada'] is False and len(v['grupo']) == 4 and v['coroas'] == 4, v
+    assert v['capitao'] == {'v': 1, 'id': 1} and v['emboscada'] is False and len(v['grupo']) == 4 and v['enfeites'] == 4, v
     t.pg.wait_for_function(MENU, timeout=15000)
     t.clicar(*B_FUGIR, 100)
     t.cena('Mapa')
@@ -8705,14 +8705,8 @@ def capitao_emboscada(p, pasta):
 
 
 ELITES_4 = ['slime-glacial', 'goblin-tormenta', 'guarda-sangrento', 'golem-incandescente']  # gelo, raio, sangue e fogo
-# coroa em cima de nome, nível, anúncio do golpe ou botão
-COBERTOS = """(() => { const s = cena('Turnos'), out = [];
-  const textos = [...s.todos.flatMap((u) => [u.rotulo, u.titulo, u.nv, u.aviso, u.rosto]), ...s.children.list.filter((o) => o.input && o.type === 'Container')].filter((o) => o?.visible);
-  for (const u of s.inimigos) for (const c of (u.enfeite ?? []).filter((o) => o.texture?.key.startsWith('coroa-'))) {
-    const a = c.getBounds();
-    for (const o of textos) { const b = o.getBounds(); if (a.x < b.right - 4 && b.x + 4 < a.right && a.y < b.bottom - 6 && b.y + 6 < a.bottom) out.push([u.tex, o.text ?? o.texture?.key]); }
-  }
-  return out; })()"""
+# na luta não há coroa: só o nome, a aura e o brilho
+COROAS = "cena('Turnos').children.list.filter((o) => o.texture?.key.startsWith('coroa-')).length"
 # "Capitão" ou "Elite Superior" em cima de outro texto, ou fora da tela
 TITULOS_RUINS = """(() => { const s = cena('Turnos'), v = s.cameras.main.worldView, out = [];
   const textos = s.todos.flatMap((u) => [u.rotulo, u.titulo, u.nv, u.aviso]).filter((o) => o?.visible);
@@ -8737,7 +8731,7 @@ def luta_capitao(t, grupo, v):
 
 
 def capitao_fotos(p, pasta, tam, lutas=('1', '2', '3', 'elites')):
-    """As fotos: o mapa com todos e as lutas; a coroa não cobre nome, nível, anúncio nem botão."""
+    """As fotos: o mapa com todos e as lutas; na luta não há coroa, e o nome do capitão não passa em cima de outro."""
     t = tela_capitao(p, pasta, tam, capitaes=NO_MAPA_FOTOS, mapa=[590, 1110])
     t.ir('Mapa')
     t.pg.wait_for_timeout(1300)
@@ -8749,8 +8743,8 @@ def capitao_fotos(p, pasta, tam, lutas=('1', '2', '3', 'elites')):
     for nome in lutas:
         luta_capitao(t, *grupos[nome])
         t.foto(f'capitao-luta-{nome}-{tam}')
-        r = [t.pg.evaluate(x) for x in (COBERTOS, NOMES_RUINS, TITULOS_RUINS)]
-        assert r == [[], [], []], (nome, r)
+        r = [t.pg.evaluate(x) for x in (COROAS, NOMES_RUINS, TITULOS_RUINS)]
+        assert r == [0, [], []], (nome, r)
     t.fechar()
 
 

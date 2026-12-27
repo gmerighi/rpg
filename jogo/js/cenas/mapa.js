@@ -31,7 +31,7 @@ const fugidos = new Map(); // índice do grupo -> quando se fugiu dele
 const daqui = (grupo, regiao, guardada) => (guardada ? lutaSolta(grupo, regiao, guardada) : lutaDaqui(grupo, regiao));
 export const lutaDoMapa = (n, grupo, regiao, guardada) => ({ solta: daqui(grupo, regiao, guardada), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
 // A emboscada não é grupo do mapa: sem `n`, não conta como bando para as missões.
-export const lutaDaEmboscada = (grupo, regiao, guardada) => ({ solta: { ...daqui(grupo, regiao, guardada), emboscada: true, doMapa: regiao } }); // `doMapa`: a região, para o servidor
+export const lutaDaEmboscada = (grupo, regiao, guardada) => ({ solta: { ...daqui(grupo, regiao, guardada), emboscada: true, doMapa: guardada?.daRegiao ?? regiao } }); // `doMapa`: a região, para o servidor e o capitão
 // A revanche contra um capitão. O do grupo do mapa leva `n`: vencido, o grupo normal volta depois dos 45 s de sempre.
 export const lutaDeRevanche = (solta) => {
   const { n, id } = solta.capitao;

@@ -55,7 +55,7 @@ export class Turnos extends Phaser.Scene {
       : INIMIGOS[primeiro].goblin ? ETAPA_FLORESTA : INIMIGOS[primeiro].corpo ? ETAPA_RUINAS : Math.min(jogo.etapa, 2);
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
     // o capitão de emboscada não é grupo do mapa: sem `n`
-    const { capitao } = this.luta, qual = capitao ? { capitao, ...(capitao.n !== undefined && { n: capitao.n }) } : emboscada ? { emboscada } : { n };
+    const { capitao } = this.luta, qual = capitao ? { capitao, ...(capitao.n !== undefined && { n: capitao.n }) } : emboscada ? { emboscada, daRegiao: solta.doMapa } : { n };
     fotografarLuta(solta && { ...qual, grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.piso && { piso: this.luta.piso }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
     this.vela = this.luta.inimigos.some((t) => INIMIGOS[t].osso) && gastarVela(); // com a vela da Coveira, esqueleto que cai não se levanta
     clima(this, 'luta');
@@ -94,8 +94,7 @@ export class Turnos extends Phaser.Scene {
         const { elite, pedra } = INIMIGOS[t];
         // entre os pés e a barra: uma segunda linha no nome cairia em cima do golpe anunciado de quem está embaixo
         u.titulo = texto(this, u.casa.x, u.casa.y - 4, elite ? 'Elite Superior' : 'Capitão', 18, { color: COR.ouro }).setDepth(5001);
-        // no monstro do meio a coroa desce para a cabeça, abaixo do golpe anunciado do de cima
-        u.enfeite = enfeitar(this, u, { v: this.luta.capitao.v, elite: elite ? pedra : null, topo: u.acima ? 0.73 : i === 1 ? 0.64 : 0.9 });
+        u.enfeite = enfeitar(this, u, { v: this.luta.capitao.v, elite: elite ? pedra : null });
       }
       // o nível, só onde o lugar, o grupo ou a Infestação o fizeram subir: ao lado das cargas, porque junto do nome a linha cobre o menu e o vizinho
       if (this.luta.regiao || this.luta.piso || this.luta.mais) u.nv = texto(this, u.casa.x - 34, u.casa.y + 28, `Nv ${nivelNaLuta(this.luta, i)}`, 19).setOrigin(1, 0.5).setDepth(5001);

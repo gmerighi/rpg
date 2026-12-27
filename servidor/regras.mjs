@@ -33,7 +33,7 @@ globalThis.Date = class extends DataReal {
 const modulo = (m) => import(`${JOGO}js/${m}.js`);
 const P = await modulo('progresso');
 const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, CHEFES, REGIOES, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
-  atributos, apoiosDe, nivelDe } = await modulo('dados');
+  atributos, apoiosDe, nivelDe, forcaDoCapitao } = await modulo('dados');
 const { ITENS, POCAO, LUGARES_EM_USO } = await modulo('itens');
 const { RUNAS } = await modulo('runas');
 const { CIDADES, LOJAS, lojaAberta } = await modulo('cidades');
@@ -128,7 +128,7 @@ function montar(ref) {
   if (ref.tipo === 'capitao') {
     exigir((ref.n === undefined) !== (ref.id === undefined), 'campos');
     const c = exigir(P.capitaoDe(ref), 'monstro'), em = c.n === undefined ? c.em : exigir(mapa.slimes[c.n], 'monstro').em;
-    const luta = P.lutaDoCapitao(c, exigir(regiaoEm(...em), 'etapa').id);
+    const luta = P.lutaDoCapitao(c, c.regiao ?? exigir(regiaoEm(...em), 'etapa').id);
     return { tipo: 'capitao', n: ref.n, id: ref.id, luta, foto: { ...(c.n !== undefined && { n: c.n }), capitao: luta.capitao } };
   }
   if (ref.tipo === 'solta') {
@@ -140,7 +140,7 @@ function montar(ref) {
   exigir(j.etapa || Object.keys(j.abates).length, 'etapa');
   const { monstros } = REGIOES[EMBOSCADA.regiao[r.id] ?? 0], max = EMBOSCADA.max - (P.mediaEmCampo() < EMBOSCADA.cheio);
   exigir(Array.isArray(ref.monstros) && ref.monstros.length >= EMBOSCADA.min && ref.monstros.length <= max && ref.monstros.every(um(monstros)), 'monstro');
-  return { tipo: 'emboscada', luta: { ...P.lutaDaqui([...ref.monstros], r.id), emboscada: true }, foto: { emboscada: true } };
+  return { tipo: 'emboscada', luta: { ...P.lutaDaqui([...ref.monstros], r.id), emboscada: true }, foto: { emboscada: true, daRegiao: r.id } };
 }
 const solto = (f) => ['solta', 'emboscada', 'capitao', 'bando'].includes(f.tipo);
 const tabela = (f) => (f.luta ? f.luta : f.tipo === 'torre' ? CHEFES['torre-arco'] : f.tipo === 'chefe' ? ETAPAS[f.etapa].chefe : ETAPAS[f.etapa].luta);
@@ -190,6 +190,12 @@ function lutaDoSorteio(base, g) {
   let k = 0;
   g.mistura ??= [];
   return P.misturar(g.surge ? lutaComElite(base, () => g.qual) : base, () => (g.mistura[k++] ??= P.sorteio.mistura()));
+}
+
+// Nenhuma luta acaba antes do mínimo dela, contado desde que abriu e somado entre as lutas do mesmo lote.
+function demorou(aux, ctx, minimo) {
+  ctx.lutado += minimo;
+  exigir(ctx.agora - aux.luta.aberta_em >= minimo && ctx.lutado <= ctx.agora - (aux.vencida_em ?? 0), 'rapido');
 }
 
 // ---- os atos, em lista fixa: `(dados, aux, ctx) => resultado` ----
@@ -273,8 +279,7 @@ export const ATOS = {
     const f = aux.luta, cfg = tabela(f), chefe = f.tipo === 'chefe';
     const invoca = chefe ? (cfg.reforco ? cfg.reforco.em.length : cfg.golpes.chamar ? INVOCADOS : 0) : 0;
     campos(d, { herois: Array.isArray, feitos: talvez(objeto), ...(chefe && { invocados: talvez(inteiro(0, invoca)) }) });
-    ctx.lutado += DURACAO[f.tipo];
-    exigir(ctx.agora - f.aberta_em >= DURACAO[f.tipo] && ctx.lutado <= ctx.agora - (aux.vencida_em ?? 0), 'rapido');
+    demorou(aux, ctx, DURACAO[f.tipo] * forcaDoCapitao(f.luta ?? {})); // contra capitão, o tempo mínimo cresce com a força
     if (f.etapa !== undefined) exigir(P.jogo.etapa === f.etapa, 'etapa');
     if (f.tipo === 'torre') exigir(['de-pe', 'aberta'].includes(P.jogo.torre), 'etapa');
     const fim = herois(d.herois, f);
@@ -291,9 +296,11 @@ export const ATOS = {
     aux.luta = null;
     return ganho;
   },
-  perder(d, aux) {
+  perder(d, aux, ctx) {
     campos(d, {});
     emLuta(aux);
+    // perder fortalece o capitão, e ele paga mais: a derrota na luta solta custa o mesmo tempo mínimo da vitória
+    if (['solta', 'emboscada', 'capitao'].includes(aux.luta.tipo)) demorou(aux, ctx, DURACAO[aux.luta.tipo]);
     // só a luta da história se repete ("Tentar de novo"), com a vida e o MP que o servidor viu antes dela
     aux.derrota = solto(aux.luta) ? null : { vida: { ...P.jogo.luta.vida }, mp: { ...P.jogo.luta.mp } };
     // o elite sorteado que venceu virou capitão: o sorteio se gastou, senão o mesmo renderia vários, cada um com a pedra certa

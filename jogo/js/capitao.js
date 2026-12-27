@@ -31,14 +31,13 @@ function coroa(scene, v) {
 }
 
 // Põe o enfeite no monstro `u` e o mantém com ele. `v`: vitórias do capitão. `elite`: a cor da pedra, para o Elite Superior.
-// `mapa`: anel no chão. `topo`: onde a base da coroa senta, em alturas do monstro; na luta, desce para não ficar atrás dos anúncios de golpe.
-export function enfeitar(scene, u, { v, elite = null, mapa = false, topo = 0.9 }) {
+// `mapa`: a coroa e o anel no chão. Na luta ficam só a aura e o brilho (decisão do Guilherme, 26/12/2026).
+export function enfeitar(scene, u, { v, elite = null, mapa = false }) {
   texturasFumaca(scene);
   const parado = matchMedia('(prefers-reduced-motion: reduce)').matches, s = u.spr, k = u.alt / 140;
   const [cor, forca] = AURA[v - 1], brilho = elite && COR_RUNA[elite];
-  const larg = Math.max(34, Math.min(60, u.alt * 0.34));
-  const c = scene.add.image(s.x, s.y, coroa(scene, v)).setOrigin(0.5, 1);
-  c.setScale(larg / c.width);
+  const c = mapa ? scene.add.image(s.x, s.y, coroa(scene, v)).setOrigin(0.5, 1) : null;
+  c?.setScale(Math.max(34, Math.min(60, u.alt * 0.34)) / c.width);
   const anel = mapa ? scene.add.ellipse(s.x, s.y, u.alt * 0.95, u.alt * 0.34, cor, 0.18).setStrokeStyle(4, cor, 0.95) : null;
   const aura = brilho ? null : scene.add.image(s.x, s.y, 'fx-fagulha').setBlendMode('ADD').setTint(cor);
   // o brilho do Elite Superior: o próprio desenho repetido por trás, somando luz
@@ -53,7 +52,7 @@ export function enfeitar(scene, u, { v, elite = null, mapa = false, topo = 0.9 }
     const some = !s.visible || u.caido, alfa = s.alpha, pulso = parado ? 0.5 : 0.5 + 0.5 * Math.sin(scene.time.now / 260);
     const alt = s.displayHeight, chao = s.y, fundo = s.depth - 0.5;
     pecas.forEach((o) => o.setVisible(!some));
-    c.setPosition(s.x, chao - alt * topo + (parado ? 0 : pulso * 3)).setDepth(s.depth + 1).setAlpha(alfa);
+    c?.setPosition(s.x, chao - alt * 0.9 + (parado ? 0 : pulso * 3)).setDepth(s.depth + 1).setAlpha(alfa);
     anel?.setPosition(s.x, chao - 5).setDepth(fundo - 0.2).setScale(0.92 + 0.16 * pulso).setAlpha(alfa * (0.65 + 0.35 * pulso));
     aura?.setPosition(s.x, chao - alt * 0.45).setDepth(fundo).setDisplaySize(u.alt * (1.35 + v * 0.1 + 0.08 * pulso), alt * (1.3 + v * 0.1 + 0.08 * pulso)).setAlpha(alfa * forca);
     const raio = (3.5 + 3 * pulso) * Math.max(0.7, k);

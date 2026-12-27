@@ -107,7 +107,7 @@ else if (modo === 'medir') {
       const monstros = [um(['green-slime', 'blue-slime']), um(['green-slime', 'blue-slime'])];
       ref = { tipo, regiao: 'vila', monstros };
       base = { ...P.lutaDaqui(monstros, 'vila'), emboscada: true };
-      foto = { emboscada: true };
+      foto = { emboscada: true, daRegiao: 'vila' };
     }
     const sorteia = tipo === 'solta' || tipo === 'emboscada';
     const regiao = sorteia ? E.regiaoDe(base.inimigos) : -1;

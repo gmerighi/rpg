@@ -509,7 +509,7 @@ def igual():
             manda()
             passar(86400)
             continue
-        if o['ato'] == 'vencer' or len(lote) == 30:
+        if o['ato'] in ('vencer', 'perder') or len(lote) == 30:  # o jogo só luta depois de o servidor confirmar a luta
             manda()
         anterior = lote[-1][0] if lote else None
         if anterior in atos.SORTEIAM and not (anterior == 'talvezElite' and o['ato'] == 'fotografarLuta'):
@@ -606,6 +606,7 @@ def elite():
     livre = 0  # quem vence o time vira capitão: depois de perder, a volta seguinte usa outro grupo da região
     for largar in ('apagarLuta', 'fugir', 'perder') * 4:
         herois = a.campo({'tipo': 'solta', 'n': livre}, sorteia=True)
+        passar(5 if largar == 'perder' else 0)  # a derrota pede o mesmo tempo mínimo da vitória
         a.faz((largar, {'herois': herois} if largar == 'fugir' else {}))
         livre += largar == 'perder'
         assert ('elite' in pede({'tipo': 'solta', 'n': livre})) == ('elite' in primeira), largar
@@ -918,7 +919,7 @@ def capitao():
     passar(5)
     a.faz(('perder', {}))
     novo = a.salvo()['capitaes'][-1]
-    assert novo['id'] == 1 and novo['v'] == 1 and novo['em'] != caiu, novo  # ali havia um grupo a menos de 120 px
+    assert novo['id'] == 1 and novo['v'] == 1 and novo['em'] != caiu and novo['regiao'] == 'vila', novo  # ali havia um grupo a menos de 120 px
     assert a.salvo()['mapa'] is None
     herois, foto = abre(a, {'tipo': 'capitao', 'id': 1})
     assert foto == {'grupo': novo['grupo'], 'capitao': {'v': 1, 'id': 1}}, foto
@@ -966,6 +967,45 @@ def capitao():
     perde(t, {'tipo': 'solta', 'n': 3})  # o que o servidor cria depois conta
     herois, _ = abre(t, {'tipo': 'capitao', 'n': 3})
     assert vence(t, herois)[1] > 0
+
+    # derrota relâmpago: perder fortalece o capitão, então custa o mesmo tempo mínimo da vitória
+    r = entra('Relampago')
+    for ref in ({'tipo': 'solta', 'n': 3}, {'tipo': 'emboscada', 'regiao': 'vila', 'monstros': ['green-slime', 'blue-slime']}, {'tipo': 'capitao', 'n': 3}):
+        passar(5)
+        abre(r, ref)
+        r.recusa('rapido', ('perder', {}))
+        passar(0.5)
+        r.recusa('rapido', ('perder', {}))
+        passar(0.6)
+        r.faz(('perder', {}))
+    # e vencer o capitão pede o tempo vezes a força dele: com duas vitórias, 0,7 x 2
+    passar(5)
+    herois, foto = abre(r, {'tipo': 'capitao', 'n': 3})
+    assert foto['capitao']['v'] == 2, foto
+    passar(1.2)
+    r.recusa('rapido', ('vencer', {'herois': herois}))
+    passar(0.3)
+    r.faz(('vencer', {'herois': herois}))
+
+    # o ponto de onde o time caiu vem do aparelho: no mar, a espera é junto do começo do mapa, e não na primeira praia achada
+    m = entra('Marujo')
+    passar(5)
+    m.faz(('mover', {'mapa': [3712, 0]}))
+    perde(m, {'tipo': 'emboscada', 'regiao': 'vila', 'monstros': ['green-slime', 'blue-slime']})
+    em = m.salvo()['capitaes'][-1]['em']
+    assert (em[0] - 392) ** 2 + (em[1] - 1150) ** 2 < 300 ** 2, em
+
+    # a região da emboscada fica com o capitão: caindo na vila uma luta da Mina, a revanche continua com o nível da Mina
+    g = entra('Regiao', etapa=16, xp={c: 6750 for c in turma})
+    passar(5)
+    g.faz(('mover', {'mapa': [600, 1100]}))
+    antes_de = perde(g, {'tipo': 'emboscada', 'regiao': 'mina', 'monstros': ['orc-warrior', 'stone-golem']})
+    assert antes_de['piso'] >= 12 and g.salvo()['capitaes'][-1]['regiao'] == 'mina', (antes_de, g.salvo()['capitaes'])
+    _, foto = abre(g, {'tipo': 'capitao', 'id': 1})
+    assert foto.get('piso') == antes_de['piso'], foto
+    ruim = entra('Regiao2', capitaes=[{'id': 1, 'em': [600, 1100], 'grupo': ['green-slime'], 'v': 1, 'regiao': 'marte'},
+                                      {'id': 2, 'em': [700, 1100], 'grupo': ['green-slime'], 'v': 1, 'regiao': 'mina'}])
+    assert [c.get('regiao') for c in ruim.salvo()['capitaes']] == [None, 'mina'], ruim.salvo()['capitaes']
     print('capitão: ok')
 
 

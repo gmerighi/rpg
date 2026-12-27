@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, ACOMPANHA, pisoDaRegiao, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe, CAPITAO, forcaDoCapitao, MAPA, TORRE_NO_MAPA } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, ACOMPANHA, pisoDaRegiao, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe, CAPITAO, forcaDoCapitao, MAPA, TORRE_NO_MAPA, IDS_DAS_REGIOES } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, MAX_MELHORIA, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca } from './itens.js';
 import { REVELAM } from './falas.js';
@@ -128,6 +128,8 @@ function conferirMissoes(d) {
 // Só monstro comum de região, ou o elite dele: chefe nunca é capitão.
 const podeSerCapitao = (t) => typeof t === 'string' && REGIOES.some((r) => r.monstros.includes(baseDe(t)));
 const mesmoCapitao = (c, q) => (q.n !== undefined ? c.n === q.n : c.n === undefined && c.id === q.id);
+const daEmboscada = (id) => IDS_DAS_REGIOES.includes(id);
+const BUSCA = 700; // px: até onde se procura chão livre para o capitão de emboscada
 const marcaDe = (c) => ({ v: c.v, ...(c.n === undefined ? { id: c.id } : { n: c.n }) });
 const visitaValida = (v, grupo) => Number.isInteger(v?.i) && v.i >= 0 && v.i < grupo.length && REGIOES.some((r) => r.monstros.includes(v.era));
 // O salvo é dado de fora: o que não fecha some, sem erro.
@@ -140,7 +142,8 @@ function conferirCapitaes(lista) {
     if (daVez ? !(Number.isInteger(c.id) && c.id > 0 && c.id < 1e9) : !(Number.isInteger(c.n) && c.n >= 0 && c.n < 100)) continue;
     if (daVez && !(Array.isArray(c.em) && c.em.length === 2 && c.em.every(Number.isFinite) && c.em[0] >= 0 && c.em[0] <= MAPA.largura && c.em[1] >= 0 && c.em[1] <= MAPA.altura)) continue;
     if (certos.some((x) => mesmoCapitao(x, c))) continue;
-    certos.push({ ...(daVez ? { id: c.id, em: [...c.em] } : { n: c.n }), grupo: [...grupo], v: c.v, ...(visitaValida(c.visita, grupo) && { visita: { i: c.visita.i, era: c.visita.era } }) });
+    certos.push({ ...(daVez ? { id: c.id, em: [...c.em] } : { n: c.n }), grupo: [...grupo], v: c.v, ...(visitaValida(c.visita, grupo) && { visita: { i: c.visita.i, era: c.visita.era } }),
+      ...(daVez && daEmboscada(c.regiao) && { regiao: c.regiao }) });
   }
   const sobram = certos.filter((c) => c.n === undefined).slice(0, -CAPITAO.emboscadas);
   return certos.filter((c) => !sobram.includes(c));
@@ -354,19 +357,23 @@ export function perder(quem = jogo.grupo) {
 
 // ---- capitães (dados.js) ----
 export const capitaoDe = (q) => jogo.capitaes.find((c) => mesmoCapitao(c, q)) ?? null;
-// A revanche, como começaria agora na região `regiao`: o nível é o de uma luta solta de hoje, sem novo sorteio de elite nem de visitante.
-export const lutaDoCapitao = (c, regiao) => lutaSolta([...c.grupo], regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0,
+// A revanche, como começaria agora na região da emboscada (ou, sem ela, na `daqui`, a do ponto): o nível é o de uma luta solta de hoje, sem novo sorteio de elite nem de visitante.
+export const lutaDoCapitao = (c, daqui, regiao = c.regiao ?? daqui) => lutaSolta([...c.grupo], regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0,
   piso: pisoDaRegiao(regiao, mediaEmCampo()), visita: c.visita, capitao: marcaDe(c) });
 // Onde o capitão de emboscada espera: no ponto onde o time caiu, ou no chão livre mais perto que não tape entrada, lugar, baú nem outro grupo.
+// O ponto vem do aparelho: fora das regiões abertas (no mar), vale o começo do mapa, e a busca para em `BUSCA` px.
 function pontoDoCapitao(caiu) {
-  const m = gancho.mapa, [x0, y0] = caiu ?? m?.lugares[0] ?? [392, 1150];
+  const m = gancho.mapa;
+  let [x0, y0] = caiu ?? m?.lugares[0] ?? [392, 1150];
   if (!m) return [Math.round(x0), Math.round(y0)];
   const abertas = m.regioes.filter((r) => r.aberta && (!r.etapa || (jogo.etapa >= r.etapa && !(jogo.torre === 'de-pe' && r.etapa >= ETAPA_RUINAS))));
   const dentro = (pontos, x, y) => pontos.reduce((sim, [a, b], i) => { const [c, d] = pontos.at(i - 1); return (b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a ? !sim : sim; }, false);
   const ocupado = [...m.lugares, ...m.baus.map((b) => b.em), ...m.regioes.flatMap((r) => (r.cidade ? [r.cidade] : [])), TORRE_NO_MAPA, ...m.slimes.map((s) => s.em),
     ...jogo.capitaes.flatMap((c) => (c.em ? [c.em] : []))];
-  const serve = (x, y) => ocupado.every(([a, b]) => Math.hypot(x - a, y - b) > CAPITAO.longe) && abertas.some((r) => dentro(r.terra, x, y));
-  for (let raio = 0; raio <= MAPA.largura; raio += 8) {
+  const naTerra = (x, y) => abertas.some((r) => dentro(r.terra, x, y));
+  const serve = (x, y) => naTerra(x, y) && ocupado.every(([a, b]) => Math.hypot(x - a, y - b) > CAPITAO.longe);
+  if (!naTerra(x0, y0)) [x0, y0] = m.lugares[0];
+  for (let raio = 0; raio <= BUSCA; raio += 8) {
     const voltas = Math.max(1, Math.ceil((Math.PI * 2 * raio) / 12));
     for (let k = 0; k < voltas; k++) {
       const a = (k / voltas) * Math.PI * 2, x = Math.round(x0 + Math.cos(a) * raio), y = Math.round(y0 + Math.sin(a) * raio);
@@ -392,7 +399,7 @@ function ficarCapitao() {
   }
   const deles = jogo.capitaes.filter((c) => c.n === undefined), id = 1 + Math.max(0, ...deles.map((c) => c.id));
   if (deles.length >= CAPITAO.emboscadas) jogo.capitaes.splice(jogo.capitaes.indexOf(deles[0]), 1); // o mais antigo sai
-  jogo.capitaes.push({ id, em: pontoDoCapitao(jogo.mapa), ...novo });
+  jogo.capitaes.push({ id, em: pontoDoCapitao(jogo.mapa), ...novo, ...(s.daRegiao && { regiao: s.daRegiao }) });
 }
 
 // ---- magias que continuam depois da luta ----
@@ -491,6 +498,7 @@ function conferirLuta(d, p) {
     if (!rival && ((!daVez && (!Number.isInteger(n) || n < 0 || n >= 100)) || !Array.isArray(grupo) || !grupo.length || grupo.length > (daVez ? EMBOSCADA.max : 3) || !grupo.every((t) => Object.hasOwn(INIMIGOS, t)))) return null;
     solta = rival ? { ...(n !== undefined && { n }), grupo: [...grupo], capitao: marcaDe(rival), ...(rival.visita && { visita: { ...rival.visita } }) }
       : daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
+    if (!rival && daVez && daEmboscada(d.solta.daRegiao)) solta.daRegiao = d.solta.daRegiao;
     if (typeof regiao === 'string' && nivelDoLugar(regiao)) solta.regiao = regiao; // foto sem região (de antes) recomeça sem o nível do lugar
     const { mais, visita, piso } = d.solta;
     if (Object.values(ACOMPANHA).some((a) => Number.isInteger(piso) && piso >= a.de && piso <= a.ate)) solta.piso = piso;
