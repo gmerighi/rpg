@@ -8856,7 +8856,7 @@ def livro_m_casca(p, pasta):
     """Casca de pedra: metade do dano por duas vezes dele, com a força do livro e o teto de 60%; aura da muralha, que some no fim."""
     t = luta_livro(p, pasta, {'dwarf': {'casca': 3}})
     r = t.pg.evaluate("""(async () => { const u = vez('dwarf'); u.protecao = 0; const mp = u.mp; await S.apoiar(M('dwarf', 'casca')); S.update(S.time.now);
-      const dano = [D.danoEm(u, 100)], aura = [u.aura?.id, u.aura?.im.texture.key], turnos = [u.efeitos.casca], gasto = [mp - u.mp, u.cargasMax - u.cargas];
+      const dano = [D.danoEm(u, 100)], aura = [u.aura?.id, u.aura?.im.texture.key.replace('-quadros', '')], turnos = [u.efeitos.casca], gasto = [mp - u.mp, u.cargasMax - u.cargas];
       const P = await import('/js/habilidades.js'); for (let i = 0; i < 3; i++) { P.passarPocoes(u); turnos.push(u.efeitos.casca ?? 0); } dano.push(D.danoEm(u, 100)); S.update(S.time.now);
       return { dano, aura, turnos, gasto, depois: u.aura }; })()""")
     assert r == {'dano': [40, 100], 'aura': ['casca', 'aura-muralha'], 'turnos': [2, 2, 1, 0], 'gasto': [5, 1], 'depois': None}, r
