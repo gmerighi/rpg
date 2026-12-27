@@ -38,6 +38,8 @@ import('/js/progresso.js').then((m) => { window.sorteio = m.sorteio; m.sorteio.e
 window.cena = (n) => jogo.scene.getScene(n);
 window.ativa = (n) => jogo.scene.isActive(n);
 window.pose = (u) => u.spr.texture.key.replace(/-parado-\\d+$/, ''); // o desenho na tela, sem o quadro do movimento de parado
+window.naPose = (u, p) => { const k = u.spr.texture.key, mov = p === 'armar' || p === 'bater' ? 'golpe' : p; // a imagem solta, ou a folha com o trecho certo tocando
+  return k === `${u.tex}-${p}` || (k === `folha-${u.tex}-${mov}` && u.spr.anims.currentAnim?.key === `folha-${u.tex}-${mov}-${p}`); };
 setInterval(() => { if (!window.jogo?.scene) return;
   if (ritmo === null) return; // quem testa o 2x do próprio jogo solta o relógio
   for (const s of jogo.scene.scenes) { if (s.time) s.time.timeScale = ritmo; if (s.tweens) s.tweens.timeScale = ritmo; } }, 16);
@@ -5905,9 +5907,9 @@ def elite_luta(p, pasta):
     r = t.pg.evaluate("""(() => { const s = cena('Turnos'), e = s.inimigos[0], h = s.herois[0]; s.fila = [h, s.herois[1]];
       e.tex = 'slime-geada'; const acaso = Math.random; Math.random = () => acaso() * 0.19; s.runaDoElite(e, h, 40); Math.random = acaso; const gelo = s.fila.indexOf(h); e.tex = 'guarda-sangrento'; e.vida = 10; s.runaDoElite(e, h, 40); e.tex = 'goblin-tormenta'; return [gelo, e.vida]; })()""")
     assert r == [1, 16], r
-    r = t.pg.evaluate("""import('/js/combate.js').then((c) => { const s = cena('Turnos'), e = s.inimigos[0]; c.posar(e, 'armar'); const pose = window.pose(e);
+    r = t.pg.evaluate("""import('/js/combate.js').then((c) => { const s = cena('Turnos'), e = s.inimigos[0]; c.posar(e, 'armar'); const pose = window.naPose(e, 'armar');
       e.vida = 1; c.ferir(s, e, 99); return [pose, e.vivo]; })""")
-    assert r == ['goblin-tormenta-armar', False], r
+    assert r == [True, False], r
     t.pg.wait_for_timeout(500)
     t.foto('e3-elite-tomba')
     for grupo in (['blue-slime'], ['hopper-goblin'], ['skeleton-warrior'], ['temple-guard']):
@@ -5924,7 +5926,7 @@ def elite_poses(p, pasta, grupo):
     t.pg.evaluate("(() => { const s = cena('Turnos'); s.esconder(); s.avisos = () => {}; s.sinais.limpar(); s.inimigos.forEach((e) => { e.aviso.setVisible(false); e.rosto.setVisible(false); e.previsto?.setVisible(false); e.menores?.forEach((m) => { m.rosto.setVisible(false); m.dano.setVisible(false); }); }); })(); 0")
     medir = """([pose]) => import('/js/combate.js').then((c) => cena('Turnos').inimigos.map((e) => {
       const p = pose === 'armar' && e.tex === 'saltador-trovao' ? 'agachar' : pose === 'caido' && e.tex.startsWith('slime') ? 'dano' : pose;
-      c.posar(e, p); return [window.pose(e) === `${e.tex}-${p}`, Math.abs(e.spr.scaleY / e.esc - 1) < 0.08]; }))"""
+      c.posar(e, p); return [window.naPose(e, p), Math.abs(e.spr.scaleY / e.esc - 1) < 0.08]; }))"""
     for pose in ('armar', 'bater', 'dano', 'caido'):
         if pose == 'caido':  # slime não tem pose de caído: achata
             t.pg.evaluate("cena('Turnos').inimigos.forEach((e) => { e.base = null; }); 0")
