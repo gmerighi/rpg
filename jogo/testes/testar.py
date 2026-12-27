@@ -10539,12 +10539,14 @@ PARTES.update({**{f'posto-tela-{f.__name__[11:]}': f for f in (posto_tela_constr
 
 
 def andar_passo(p, pasta):
-    """O andar de 12 quadros do Guerreiro e da Maga: o quadro segue a distância andada, parar volta ao parado e trocar de roupa refaz os quadros."""
+    """O andar de 12 quadros dos seis heróis: o quadro segue a distância andada, parar volta ao parado e trocar de roupa refaz os quadros."""
     t = Tela(p, pasta, salvo(etapa=3))
     t.ir('Vila')
-    quantos = t.pg.evaluate("['warrior', 'mage', 'rogue', 'dwarf'].map((c) => jogo.anims.get(c + '-walk').frames.length)")
-    assert quantos == [12, 12, 3, 3], quantos
-    for cls, x in (('warrior', 500), ('mage', 700)):
+    seis = ('warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer')
+    quantos = t.pg.evaluate("(cs) => cs.map((c) => jogo.anims.get(c + '-walk').frames.length)", list(seis))
+    assert quantos == [12] * 6, quantos
+    for i, cls in enumerate(seis):
+        x = 300 + 100 * i
         r = t.pg.evaluate("""async ([cls, x]) => {
           const { criarHeroi } = await import('/js/combate.js'), { ciclo, PASSOS } = await import('/js/passo.js');
           const s = cena('Vila'), u = criarHeroi(s, cls, x, 500, 125), spr = u.spr;
@@ -10590,7 +10592,8 @@ def andar_passo(p, pasta):
     assert q['v'] == [(q['v'][0] + i) % 12 for i in range(5)], q
     assert q['vel'] * 1.15 / q['ciclo'] <= 2.5, q
     FOTOS = "(c) => [0, 3, 6, 9].map((i) => jogo.textures.get(c + '-passo-' + i).getSourceImage().toDataURL())"
-    for cls, veste in (('warrior', {'corpo': 'warrior-corpo-5', 'pernas': 'warrior-pernas-5'}), ('mage', {'corpo': 'mage-corpo-5'})):
+    for cls in seis:
+        veste = {'corpo': f'{cls}-corpo-5'}
         antes = t.pg.evaluate(FOTOS, cls)
         assert len(set(antes)) == 4, (cls, 'quadros repetidos')
         t.pg.evaluate("""async ([cls, veste]) => { const { jogo: j } = await import('/js/progresso.js'), V = await import('/js/vestido.js');
