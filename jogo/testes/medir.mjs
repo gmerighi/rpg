@@ -205,9 +205,6 @@ function frasco(s, h) {
   const seco = menor((tem('pocao-mana') || []).filter((o) => mp(o) < 0.25), mp);
   return seco ? ['pocao-mana', seco] : null;
 }
-// Na defesa do posto, o atento segura a posição até esta coluna: correndo até a borda, ele recebia a onda seguinte longe da obra e das torres,
-// e a medição dizia que dois soldados pioravam a luta.
-const LINHA = 6;
 // `apoio`: o Guerreiro protege quando não tem em quem bater, e provoca quando um amigo está fraco e ele aguenta.
 async function tatico(atento, apoio = atento, chefe, dados = { chefe }) {
   const s = new Tatico();
@@ -259,7 +256,7 @@ async function tatico(atento, apoio = atento, chefe, dados = { chefe }) {
     if (!h) { const x = s.vivos(true).find((u) => !u.agiu); if (x) s.tocar(x.c, x.r); continue; }
     if (s.alvos.length && !(atento && !s.moveu && s.naMarca(h.c, h.r))) { const a = s.alvos.sort((x, y) => x.vida - y.vida)[0]; s.tocar(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => [a.c + i, a.r + j])[0]); continue; }
     if (s.moveu) { s.tocar(h.c, h.r); continue; }
-    const nota = (n) => (atento && s.naMarca(n.c, n.r) ? -50 : 0) - (atento && s.obra ? 40 * Math.max(0, n.c - LINHA) : 0) - Math.abs(Math.min(...s.vivos(false).map((e) => d(n, e))) - h.alc) * 2 - n.d * 0.1;
+    const nota = (n) => (atento && s.naMarca(n.c, n.r) ? -50 : 0) - Math.abs(Math.min(...s.vivos(false).map((e) => d(n, e))) - h.alc) * 2 - n.d * 0.1;
     const n = [...s.alcance.values()].reduce((a, b) => (nota(b) > nota(a) ? b : a));
     if (n.d) s.tocar(n.c, n.r); else s.gastar(h);
   }

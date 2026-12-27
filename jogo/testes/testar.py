@@ -3157,7 +3157,7 @@ def posto_luta_casas(p, pasta):
     r = t.pg.evaluate("""async () => { const { HEROIS_NA_DEFESA: H } = await import('/js/defesa.js'), { DEFESA } = await import('/js/postos.js');
       for (const u of S.vivos(false)) { u.vivo = false; u.spr.setVisible(false); } S.ondas = []; S.fila = Array(5).fill('goblin-scout'); await S.chegarOndas(2);
       const pilha = (l) => l.some(([c, r]) => l.some(([x, y]) => x === c && y === r + 1)), casas = Object.values(H).map(String);
-      return [pilha(Object.values(H)), pilha(S.vivos(false).map((u) => [u.c, u.r])), S.vivos(false).length, new Set(casas).size, DEFESA.torres.some((t) => casas.includes(String(t)))]; }""")
+      return [pilha([...Object.values(H), ...DEFESA.torres]), pilha(S.vivos(false).map((u) => [u.c, u.r])), S.vivos(false).length, new Set(casas).size, DEFESA.torres.some((t) => casas.includes(String(t)))]; }""")
     assert r == [False, False, 5, 6, False], r
     t.fechar()
 
@@ -3186,8 +3186,8 @@ def posto_luta_area(p, pasta):
 
 def posto_luta_torre(p, pasta):
     """As torres ocupam as casas marcadas, não são alvo e atiram, antes de os monstros andarem, no mais perto da obra."""
-    for torres, pedidas, esperadas in ((0, [[1, 0]], []), (1, None, [[3, 1]]), (2, None, [[3, 1], [3, 5]]), (2, [[1, 0], [1, 5]], [[1, 0], [1, 5]]),
-                                       (2, [[9, 9], [1, 5]], [[1, 5], [3, 1]]), (2, [[1, 5], [1, 5]], [[1, 5], [3, 1]]), (1, [[1, 5], [1, 0]], [[1, 5]])):
+    for torres, pedidas, esperadas in ((0, [[1, 0]], []), (1, None, [[3, 0]]), (2, None, [[3, 0], [3, 6]]), (2, [[1, 0], [1, 5]], [[1, 0], [1, 5]]),
+                                       (2, [[9, 9], [1, 5]], [[1, 5], [3, 0]]), (2, [[1, 5], [1, 5]], [[1, 5], [3, 0]]), (1, [[1, 5], [1, 0]], [[1, 5]])):
         t = na_defesa(p, pasta, torres=torres, casas=pedidas)
         d = t.pg.evaluate("S.vigias.map((v) => [v.c, v.r])")
         assert d == esperadas and t.pg.evaluate("S.vigias.every((v) => !S.cabe(h.mage, v.c, v.r) && !S.em(v.c, v.r))"), (torres, pedidas, d)

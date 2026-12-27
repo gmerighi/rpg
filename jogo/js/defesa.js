@@ -12,8 +12,9 @@ import { derrota } from './cenas/turnos.js';
 import { VERSAO } from './versao.js';
 
 const LUGAR = 7; // a clareira do Goblin Mago: o fundo da luta e o da tela de vitória
-// Ninguém nasce logo abaixo de outro: a barra de vida de quem está em cima cobriria o rosto do de baixo. Vale para as ondas também.
-export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 4], mage: [2, 1], rogue: [2, 5], priestess: [2, 3], necromancer: [3, 6] };
+// Ninguém nasce logo abaixo de outro: a barra de vida de quem está em cima cobriria o rosto do de baixo. Vale para as ondas
+// e para as casas das torres (DEFESA.torres), que são mais altas que a casa e cobririam as pernas de quem está em cima.
+export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 4], mage: [2, 2], rogue: [2, 4], priestess: [2, 0], necromancer: [2, 6] };
 const ENTRADAS = [[11, 3], [11, 1], [11, 5], [10, 2], [10, 4], [10, 0], [10, 6], [11, 0], [11, 2], [11, 4], [11, 6], [10, 1], [10, 3], [10, 5]];
 const OBRA_EM = [0, 2], PASSOS = 3;
 const ARTE = { obra: { larg: 168, alt: 190 }, torre: { alt: 104 } }; // a torre passa pouco da casa dela: quem está na de cima continua à vista

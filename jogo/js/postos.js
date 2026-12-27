@@ -26,5 +26,5 @@ export const DEFESA = {
   elites: ['goblin-tormenta', 'saltador-trovao'],
   piso: 6, xp: 0.75, moedas: 20, soldados: 2,
   // no tabuleiro: a vida da obra e o ataque da torre valem no piso e sobem com a média do grupo; `torres`: as casas marcadas [coluna, linha]
-  obra: 300, torre: 14, torres: [[3, 1], [3, 5], [1, 0], [1, 5]], rodadas: [1, 3, 5], vivos: 5,
+  obra: 300, torre: 14, torres: [[3, 0], [3, 6], [1, 0], [1, 5]], rodadas: [1, 3, 5], vivos: 5,
 };
