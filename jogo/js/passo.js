@@ -94,6 +94,7 @@ export function recolherPasso(cls, w, h, celula) {
       copiar(lugar === 'pernas' || lugar === 'pes' ? 'pernas' : lugar, im, 0);
       if (lugar === 'corpo' || lugar === 'maos') copiar(`${lugar}Andando`, im, 2);
     },
+    soltar() { for (const c of Object.values(grupos)) c.width = c.height = 0; }, // devolve a memória na hora: o Safari demora
   };
 }
 
@@ -432,6 +433,7 @@ export function fazerPasso(textures, cls, r) {
     t.refresh();
   }
   for (const c of [corpo, tmp, braco, livre, costas, maoDeFora, maoDaArma, pendurado]) if (c) c.width = c.height = 0;
+  r.soltar();
 }
 
 // Liga o quadro à distância: enquanto a animação de andar está no sprite, quem manda no quadro é o caminho feito.

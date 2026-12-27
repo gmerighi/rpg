@@ -1911,6 +1911,11 @@ def maos_mercado(p, pasta):
     t.fechar()
 
 
+def vestidos(t, *herois):
+    "Espera o jogo terminar de desenhar os heróis com o que eles vestem agora, demore o que demorar."
+    t.pg.evaluate("async (l) => { const v = await import('/js/vestido.js'); await Promise.all(l.map((c) => v.vestir(window.jogo, c))); }", list(herois))
+
+
 def segunda_mao(p, pasta):
     "O que vai na segunda mão aparece no herói (parado, andando e no golpe) e no boneco só quando está equipado; o escudo pintado saiu."
     veste = {c: {'arma': it(a)} for c, a in (('warrior', 'espada-gasta'), ('mage', 'varinha-galho'), ('rogue', 'arco-simples'), ('dwarf', 'martelo-pedra'))}
@@ -1929,7 +1934,7 @@ def segunda_mao(p, pasta):
     assert pintado == 0, 'o escudo continua pintado na folha da arma'
     ids = [i['id'] for i in bolsa[:4]]
     prog(t, f"for (const id of {json.dumps(ids)}) m.equipar(m.jogo.bolsa.find((i) => i.id === id));")
-    t.pg.wait_for_timeout(900)
+    vestidos(t, *herois)
     com = marcas()
     iguais = [q for q in quadros if com[q] == sem[q]]
     assert iguais == ['rogue-defend-1'], iguais  # na defesa o Ladino usa as duas adagas pintadas, com ou sem item
@@ -1939,7 +1944,7 @@ def segunda_mao(p, pasta):
     assert maos() == ['arma-warrior-1', 'arma-escudo-5'], maos()
     t.foto('sm-boneco-escudo')
     prog(t, "m.desequipar('warrior', 'apoio');")
-    t.pg.wait_for_timeout(700)
+    vestidos(t, 'warrior')
     volta = marcas()
     assert all(volta[q] == sem[q] for q in quadros if q.startswith('warrior')), 'o escudo ficou depois de tirado'
     prog(t, "m.equipar(m.jogo.bolsa.find((i) => i.id === 'espadao'));")
@@ -10538,6 +10543,25 @@ PARTES.update({**{f'posto-tela-{f.__name__[11:]}': f for f in (posto_tela_constr
                'posto-tela-toque-844': partial(posto_tela_toque, larg=844, alt=390), 'posto-tela-toque-667': partial(posto_tela_toque, larg=667, alt=375)})
 
 
+def emendas(p, pasta):
+    "O que a arte não tem e o jogo completa: o ombro do Anão na defesa sem escudo e a coxa do Ladino ao andar, na cor do pano e não na do couro."
+    t = Tela(p, pasta, salvo(etapa=3))
+    t.pg.evaluate("""async () => { const { jogo: j } = await import('/js/progresso.js'), { ITENS } = await import('/js/itens.js'), { vestir } = await import('/js/vestido.js');
+      for (const [c, arma, apoio] of [['dwarf', 'martelo-entalhado'], ['rogue', 'arco-negro', 'adaga-aco']]) {
+        j.veste[c] = { arma: { id: arma, r: 'comum' }, ...(apoio && { apoio: { id: apoio, r: 'comum' } }) };
+        for (const l of ['cabeca', 'corpo', 'maos', 'pernas', 'pes']) if (ITENS[`${c}-${l}-10`]) j.veste[c][l] = { id: `${c}-${l}-10`, r: 'comum' };
+        await vestir(window.jogo, c);
+      } }""")
+    cor = lambda quadro, x, y: t.pg.evaluate("""([k, x, y]) => { const c = jogo.textures.get(k).getSourceImage();
+      return [...c.getContext('2d').getImageData(c.width / 2 + x, c.height + y, 1, 1).data]; }""", [quadro, x, y])
+    for quadro, x, y in (('dwarf-defend-1', 33, -127), ('dwarf-defend-2', 23, -126)):
+        assert cor(quadro, x, y)[3] > 240, (quadro, 'sem a ombreira')
+    for quadro, x, y in (('rogue-passo-2', -2, -56), ('rogue-passo-2', -2, -62), ('rogue-passo-3', -2, -56), ('rogue-passo-3', -2, -62)):
+        r, _, b, a = cor(quadro, x, y)
+        assert a > 240 and r - b < 14, (quadro, 'a coxa ficou da cor do couro', r, b)
+    t.fechar()
+
+
 def andar_passo(p, pasta):
     """O andar de 12 quadros dos seis heróis: o quadro segue a distância andada, parar volta ao parado e trocar de roupa refaz os quadros."""
     t = Tela(p, pasta, salvo(etapa=3))
@@ -10604,6 +10628,7 @@ def andar_passo(p, pasta):
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES['andar-passo'] = andar_passo
+PARTES['heroi-emendas'] = emendas
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
 
