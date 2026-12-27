@@ -811,7 +811,9 @@ def infesta():
     for n, mais, casa in ((15, 5, comuns_mina), (20, 10, {'skeleton-warrior', 'temple-guard'})):  # na Mina, +5; na Montanha, +10
         herois, solta = aberta(a, n)
         i, era = solta['visita']['i'], solta['visita']['era']
-        assert solta['mais'] == mais and i > 0 and era in casa and solta['grupo'][i] not in casa, solta
+        # o primeiro só dá lugar ao visitante quando todos os outros são elites (de fora da `casa`)
+        assert i > 0 or all(t not in casa for t in solta['grupo'][1:]), solta
+        assert solta['mais'] == mais and era in casa and solta['grupo'][i] not in casa, solta
         a.recusa('em_luta', ('infestar', {}))
         a.faz(('retomarLuta', {}))
         assert aberta(a, n)[1] == solta  # recomeçar não troca o visitante nem o nível
