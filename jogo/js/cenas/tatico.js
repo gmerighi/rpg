@@ -7,6 +7,7 @@ import { jogo, gancho, vencer, condicao, rende, forcaDosMonstros, fotografarLuta
 import { vencerNaConta } from '../conta.js';
 import { L, A, COR } from '../cores.js';
 import { texto, fundo, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
+import { carregarFolhas } from '../folhas.js';
 import { criarHeroi, criarInimigo, posar, pular, ferir, numero, golpear, adagar, projetil, efeito, aDistancia, auraDeItem, dispensar } from '../combate.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { COLS, LINHAS, C, OX, OY, chave, casas, dist } from '../grade.js';
@@ -29,15 +30,22 @@ const CAJADO = { 'goblin-mage': [0.2, 0.8], 'orc-shaman': [0.35, 0.8] };
 const QUEIMADO = { 'skeleton-mage': [0x05101c, 0x2a8cff], 'orc-shaman': [0x07160a, 0x52d81e] };
 
 const SEM_APARO = { punho() {}, investida() {}, async fogo() {}, aparou: () => false, async revidar() {} };
+const configDe = (chefe) => CHEFES[chefe] ?? ETAPAS[jogo.etapa]?.chefe ?? CHEFES['red-slime'];
 
 export class Tatico extends Phaser.Scene {
   constructor() { super('Tatico'); }
+
+  // o chefe e quem ele pode chamar no meio da luta: as folhas animadas entram antes de todos (folhas.js)
+  preload() {
+    const { chefe } = this.sys.settings.data, cfg = configDe(chefe);
+    carregarFolhas(this, [cfg.tex, cfg.golpes?.chamar?.tex, cfg.reforco?.tex]);
+  }
 
   create({ chefe } = {}) { // `chefe`: o que está fora das etapas, a torre da ponte
     entrar(this);
     carregarAuras(this);
     Object.assign(this, { fim: false, ocupado: false, sel: null, moveu: false, alcance: new Map(), alvos: [], marca: null, mira: null, frascos: null, rodada: 0, reforcou: false, levantou: false, marcadas: 0, fogo: null, aceso: null, labaredas: [], aviso: '', passo: null, ameaca: null, armadoFim: null, portador: null, escolha: null });
-    const cfg = this.cfg = CHEFES[chefe] ?? ETAPAS[jogo.etapa]?.chefe ?? CHEFES['red-slime'], etapa = this.etapa = cfg.torre ? ETAPA_RUINAS - 1 : jogo.etapa;
+    const cfg = this.cfg = configDe(chefe), etapa = this.etapa = cfg.torre ? ETAPA_RUINAS - 1 : jogo.etapa;
     this.torre = !!cfg.torre;
     this.reabrir = chefe ? { chefe } : {}; // para o "Tentar de novo"
     const { fundo: arte, tomLuta, zoomLuta: z = 1 } = cfg.fundo ? { fundo: cfg.fundo } : lugarDaEtapa(etapa);
@@ -622,9 +630,10 @@ export class Tatico extends Phaser.Scene {
 
   // O aro que esquentou o cajado aparece nele, caído, com o chiado.
   queimarAro(fx, fy) {
-    const s = this.chefe.spr, x = s.x + (fx - 0.5) * s.displayWidth * (s.flipX ? -1 : 1), y = s.y - (1 - fy) * s.displayHeight;
+    const s = this.chefe.spr, chao = `${this.chefe.tex}-caido`, im = this.textures.exists(chao) ? this.textures.get(chao).getSourceImage() : s; // com folha, a queda ainda está tocando
+    const x = s.x + (fx - 0.5) * im.width * s.scaleX * (s.flipX ? -1 : 1), y = s.y - (1 - fy) * im.height * s.scaleY;
     this.aro = this.add.image(x, y, 'aro').setDepth(s.depth + 1).setAlpha(0).setScale(0.4);
-    this.tweens.add({ targets: this.aro, alpha: 1, scale: 0.9, duration: 300, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: this.aro, alpha: 1, scale: 0.9, delay: this.chefe.queda || 0, duration: 300, ease: 'Back.easeOut' });
     tocar(this, 'chiado', 0.9);
   }
 

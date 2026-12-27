@@ -13,12 +13,14 @@ import { decidir, completar, tomaVez, prepara } from '../monstros.js';
 import { carregar, recarregar, desenharCargas } from '../cargas.js';
 import { cuspir, chicotear, erguerMartelo, desfazerMartelo, martelar, engolir, digerir, devolver, fundir, desviar, respingar, facada, duplo, agachar, saltar, moedas, montante, varrida, erguerEscudo, erguerDoChao, machadada, machados, socar, tremer, enredar, gritar, brotar } from '../golpes.js';
 import { icone, iconesDoQuadro } from '../icones.js';
+import { carregarFolhas } from '../folhas.js';
 import { prepararPalco, comando, emLeque, ordemDaLuta, anelDoGolpe } from '../comando.js';
 import { controleDeRitmo } from '../ritmo.js';
 import { caber } from '../pecas.js';
 import { controlesDaSolta, jogarSozinho } from '../solta.js';
 import { DANO_RUNICO, RUNICO, golpeRunico, carregarRunico, runicoPronto, usarRunico } from '../runas.js';
 import { runaDoGolpe, baseDe } from '../elites.js';
+import { enfeitar } from '../capitao.js';
 import { aplicarRunas, soltarRunico, faisca, curar } from '../runico.js';
 import { ATE_ONDE_CABE, mostrarPrevisto, mostrarSeguintes } from '../previsto.js';
 
@@ -39,22 +41,31 @@ export class Turnos extends Phaser.Scene {
   // `solta`: luta do mapa, fora da história; `aoVencer` e `aoFugir` avisam o mapa; `n`: qual grupo do mapa é
   // Com `solta.emboscada` não há grupo do mapa: na primeira rodada os monstros agem antes de todos os heróis.
   // Contra o bando de uma cidade tomada vêm `cidade` e `onde`: é para lá que o grupo volta.
-  create({ solta = null, aoVencer = null, aoFugir = null, n = 0, cidade = null, onde = null, pronta = null } = {}) { // `pronta`: a luta que o servidor montou
+  // A luta se decide antes de carregar, porque as folhas animadas dependem de quem vem (folhas.js). `pronta`: a que o servidor montou
+  init({ solta = null, n = 0, cidade = null, onde = null, pronta = null } = {}) {
+    // o elite só surge na luta solta do mapa: o bando da cidade e a história ficam como estão
+    this.luta = pronta ?? (solta ? (solta.bando ? solta : talvezElite(solta)) : ETAPAS[jogo.etapa].luta);
+    const emboscada = !!solta?.emboscada;
+    comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
+    // o capitão de emboscada não é grupo do mapa: sem `n`
+    const { capitao } = this.luta, qual = capitao ? { capitao, ...(capitao.n !== undefined && { n: capitao.n }) } : emboscada ? { emboscada, daRegiao: solta.doMapa } : { n };
+    fotografarLuta(solta && { ...qual, grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.piso && { piso: this.luta.piso }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
+  }
+
+  preload() { carregarFolhas(this, this.luta.inimigos); }
+
+  create({ solta = null, aoVencer = null, aoFugir = null, cidade = null, onde = null } = {}) {
     entrar(this);
     carregarAuras(this);
     this.volta = { solta, aoVencer, aoFugir, cidade: cidade && { cidade, n: onde } };
     this.fim = false; this.fila = []; this.aoEscolher = null; this.amigos = null; this.ativo = null; this.frascos = null; this.levantou = false;
     this.alvo = null; this.escolherParte = null; this.ficha = null; this.fundiu = false;
-    // o elite só surge na luta solta do mapa: o bando da cidade e a história ficam como estão
-    this.luta = pronta ?? (solta ? (solta.bando ? solta : talvezElite(solta)) : ETAPAS[jogo.etapa].luta);
     const emboscada = this.emboscada = !!solta?.emboscada;
     // grupo solto luta no cenário da região: esqueletos nas Ruínas, goblins na floresta, slimes no último lugar da vila a que o grupo chegou
     // golens e orcs, no primeiro lugar da fase deles na Mina
     const primeiro = baseDe(solta?.inimigos[0]); // o elite luta no cenário do monstro base
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : /golem/.test(primeiro) ? ETAPA_MINA : /^orc-/.test(primeiro) ? ETAPA_ORCS
       : INIMIGOS[primeiro].goblin ? ETAPA_FLORESTA : INIMIGOS[primeiro].corpo ? ETAPA_RUINAS : Math.min(jogo.etapa, 2);
-    comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
-    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
     this.vela = this.luta.inimigos.some((t) => INIMIGOS[t].osso) && gastarVela(); // com a vela da Coveira, esqueleto que cai não se levanta
     clima(this, 'luta');
     this.palco = prepararPalco(this);
@@ -89,8 +100,14 @@ export class Turnos extends Phaser.Scene {
       const nivel = fatorNaLuta(this.luta, i);
       const u = this.completar(criarInimigo(this, t, lugares[i][0], lugares[i][1] + (reforco && i === 2 ? DESCE_COM_TRES : 0)), { ...INIMIGOS[t], vida: Math.round(INIMIGOS[t].vida * nivel * (this.luta.vida ?? 1) * forca.vida), atk: INIMIGOS[t].atk * nivel * (this.luta.atk ?? 1) * forca.atk });
       u.acima = lugares === LUGAR_QUATRO;
-      // o nível, só onde o lugar ou a Infestação o fizeram subir: ao lado das cargas, porque junto do nome a linha cobre o menu e o vizinho
-      if (this.luta.regiao || this.luta.mais) u.nv = texto(this, u.casa.x - 34, u.casa.y + 28, `Nv ${nivelNaLuta(this.luta, i)}`, 19).setOrigin(1, 0.5).setDepth(5001);
+      if (this.luta.capitao) {
+        const { elite, pedra } = INIMIGOS[t];
+        // entre os pés e a barra: uma segunda linha no nome cairia em cima do golpe anunciado de quem está embaixo
+        u.titulo = texto(this, u.casa.x, u.casa.y - 4, elite ? 'Elite Superior' : 'Capitão', 18, { color: COR.ouro }).setDepth(5001);
+        u.enfeite = enfeitar(this, u, { v: this.luta.capitao.v, elite: elite ? pedra : null });
+      }
+      // o nível, só onde o lugar, o grupo ou a Infestação o fizeram subir: ao lado das cargas, porque junto do nome a linha cobre o menu e o vizinho
+      if (this.luta.regiao || this.luta.piso || this.luta.mais) u.nv = texto(this, u.casa.x - 34, u.casa.y + 28, `Nv ${nivelNaLuta(this.luta, i)}`, 19).setOrigin(1, 0.5).setDepth(5001);
       if (reforco) u.cargas = u.cargasMax = Math.max(u.cargasMax, CARGAS.reforco.cargas);
       this.add.zone(u.casa.x, u.casa.y - u.alt / 2, 180, u.alt + 30).setInteractive({ useHandCursor: true })
         .on('pointerdown', () => { if (u.vivo) this.aoEscolher?.(u); });
@@ -707,6 +724,7 @@ export class Turnos extends Phaser.Scene {
       const some = !u.heroi && (!u.vivo || (this.alvo && this.alvo !== u)); // escolhendo a parte, só o alvo mostra a vida
       u.rotulo.setVisible(!some);
       u.nv?.setVisible(!some);
+      u.titulo?.setVisible(!some);
       if (some) { u.icones?.forEach((im) => im.setVisible(false)); continue; }
       iconesPocao(this, u, u.casa.x + 72, u.casa.y + 10, 27, 25, 0);
       barraVida(this.barras, u.casa.x - 55, u.casa.y + 8, 110, 10, u.vida / u.max, u.heroi);

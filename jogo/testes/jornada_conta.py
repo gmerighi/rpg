@@ -1590,7 +1590,52 @@ def montar(T):
         site.close()
         m.fechar()
 
-    partes = {'conta-criar': criar, 'conta-outro-aparelho': outro_aparelho, 'conta-premio-sem-rede': premio_sem_rede, 'conta-resposta-perdida': resposta_perdida,
+    CAIR = """(() => { const s = cena('Turnos'); s.proximo = () => {}; s.herois.forEach((h) => { h.vivo = false; h.vida = 0; }); s.esconder(); s.encerrar(); })()"""
+
+    def entrar_na_luta(t, chave):
+        t.mapa()
+        t.pg.evaluate("(k) => { const m = cena('Mapa'), s = m.soltos.find((q) => q.i === k); m.trava = []; Object.assign(m.passeio, { x: s.x, y: s.y }); }", chave)
+        t.cena('Turnos')
+        t.quieto()
+
+    def perder_para(t, chave):
+        entrar_na_luta(t, chave)
+        t.pg.evaluate(CAIR)
+        t.pg.wait_for_timeout(900)
+        t.pg.evaluate("delete cena('Turnos').proximo; 0")  # a cena é reaproveitada
+        t.quieto()
+
+    def capitao(p, pasta):
+        """Com a conta: perde e o servidor cria o capitão; cai a internet no meio da revanche e o prêmio sobe uma vez só."""
+        m, a = com_conta(p, pasta, xp=T.todos(6750))  # fortes: o time acorda com pouca vida e ainda vence o capitão
+        perder_para(a, 0)
+        assert [(c['n'], c['v']) for c in m.salvo()['capitaes']] == [(0, 1)] and a.meu()['capitaes'] == m.salvo()['capitaes'], m.salvo()['capitaes']
+        entrar_na_luta(a, 0)
+        assert a.pg.evaluate("cena('Turnos').luta.capitao") == {'v': 1, 'n': 0}
+        m.falhar('cair', '/api/jogo/atos', ato='vencer')
+        a.pg.evaluate('() => { acelerar(8); autoTurnos(); }')
+        a.recado(PREMIO)
+        assert m.premios() == 0 and len(m.salvo()['capitaes']) == 1
+        m.falhas.clear()
+        a.botao('Tentar de novo')
+        a.resultado()
+        assert m.premios() == 1 and m.salvo()['capitaes'] == [] and a.meu()['capitaes'] == [] and a.meu()['xp'] == m.salvo()['xp'] and a.meu()['moedas'] == m.salvo()['moedas']
+        assert m.um('SELECT xp_ranking FROM contas') > 0
+        m.fechar()
+
+    def capitao_outro(p, pasta):
+        """O capitão criado num aparelho aparece no outro, com a mesma força."""
+        m, a = com_conta(p, pasta)
+        perder_para(a, 1)
+        b = m.aparelho()
+        b.entrar()
+        b.entrou()
+        assert b.meu()['capitaes'] == m.salvo()['capitaes'] and [(c['n'], c['v']) for c in b.meu()['capitaes']] == [(1, 1)]
+        entrar_na_luta(b, 1)
+        assert b.pg.evaluate("cena('Turnos').luta.capitao") == {'v': 1, 'n': 1}
+        m.fechar()
+
+    partes = {'capitao-conta': capitao, 'capitao-conta-outro': capitao_outro, 'conta-criar': criar, 'conta-outro-aparelho': outro_aparelho, 'conta-premio-sem-rede': premio_sem_rede, 'conta-resposta-perdida': resposta_perdida,
               'conta-aba-fechada-gravado': partial(aba_fechada, modo='perder'), 'conta-aba-fechada-sem-gravar': partial(aba_fechada, modo='cair'),
               'conta-503': partial(ocupado, modo='503'), 'conta-429': partial(ocupado, modo='429'), 'conta-fora-da-luta': cai_fora_da_luta,
               'conta-meio-da-luta': meio_da_luta, 'conta-dois-aparelhos': dois_aparelhos, 'conta-dois-no-premio': dois_no_premio, 'conta-sessao': sessao,

@@ -5,6 +5,7 @@ import { tocar } from './som.js';
 import { INIMIGOS } from './dados.js';
 import { ELITES, baseDe } from './elites.js';
 import { pular, efeito, numero, projetil, respirar, pararRespiro, posar } from './combate.js';
+import { TOTAL, temFolha } from './folhas.js';
 
 export const POSES_MONSTROS = {
   'green-slime': ['dano', 'encher', 'cuspir', 'armar', 'bater'],
@@ -445,12 +446,14 @@ function anel(scene, u, cor, atraso = 0) {
   scene.tweens.add({ targets: g, scale: 3.2, alpha: 0, delay: atraso, duration: 420, onStart: () => g.setVisible(true), onComplete: () => g.destroy() });
 }
 export async function gritar(scene, u) {
+  const proprio = temFolha(u.spr, u.tex, 'grito'); // sem a folha, a pose de armar faz as vezes, com o corpo inchando
   pararRespiro(u);
-  posar(u, 'armar');
+  posar(u, proprio ? 'grito' : 'armar');
   tocar(scene, 'derrota', 0.3);
   scene.cameras.main.shake(260, 0.004);
   anel(scene, u, 0xff6a3d); anel(scene, u, 0xffc05a, 160);
-  await tween(scene, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.1, duration: 200, yoyo: true, hold: 220 });
+  if (proprio) await espera(scene, TOTAL.grito);
+  else await tween(scene, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.1, duration: 200, yoyo: true, hold: 220 });
   posar(u);
   if (u.vivo) respirar(scene, u);
 }

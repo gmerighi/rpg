@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, ACOMPANHA, pisoDaRegiao, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe, CAPITAO, forcaDoCapitao, MAPA, TORRE_NO_MAPA, IDS_DAS_REGIOES } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca, melhoravel, tetoDaRaridade, tetoDoFerreiro, precoDeMelhorar, precoDaArma } from './itens.js';
 import { doHeroi, comDegrau, melhora, precoDoLivro, espacosDe, CIDADES_DO_LIVRO, MAX_DEGRAU, MAX_ESPACOS } from './magias.js';
@@ -25,6 +25,7 @@ const CHAVE_CONTA = 'a-ultima-forja-conta';
 let sobra = null; // o jogo da conta que não coube no aparelho: enquanto a página viver, é ele que vale, e não o antigo do armazenamento
 export const gancho = {
   conta: false, ato: null,
+  mapa: null, // dados/mapa.json: quem carrega o jogo (ou o servidor) põe aqui
   doAparelho() { const era = gancho.conta; gancho.conta = false; const d = lerSalvo(); gancho.conta = era; return d; },
   largar() { sobra = null; try { localStorage.removeItem(CHAVE_CONTA); } catch { /* sem armazenamento */ } },
   // o que as cenas mudam sem passar por uma função do jogo
@@ -82,6 +83,7 @@ const novo = () => ({
   itemContado: false, fimContado: false, fim2Contado: false, fim3Contado: false, fim4Contado: false, fim5Contado: false, fim6Contado: false,
   mapa: null, // onde o grupo parou no mapa-múndi, [x, y]
   mapaLargo: true, // a posição já é a do mapa de 3712 px; até a 0.7.0 ele tinha 2560 (ALARGOU)
+  capitaes: [], // grupos que venceram o time: { n, grupo, v, visita? } (do mapa) ou { id, em, grupo, v, visita? } (de emboscada)
   infesta: '', // a Infestação: '' não começou, 'ligada', 'vencida' (teve e acabou) ou 'acabada' (passou da Mina sem ela)
 });
 
@@ -143,6 +145,30 @@ function conferirMissoes(d) {
   return m;
 }
 
+// ---- capitães (dados.js): a conferência fica antes de `jogo`, que lê o salvo assim que o módulo abre ----
+// Só monstro comum de região, ou o elite dele: chefe nunca é capitão.
+const podeSerCapitao = (t) => typeof t === 'string' && REGIOES.some((r) => r.monstros.includes(baseDe(t)));
+const mesmoCapitao = (c, q) => (q.n !== undefined ? c.n === q.n : c.n === undefined && c.id === q.id);
+const daEmboscada = (id) => IDS_DAS_REGIOES.includes(id);
+const BUSCA = 700; // px: até onde se procura chão livre para o capitão de emboscada
+const marcaDe = (c) => ({ v: c.v, ...(c.n === undefined ? { id: c.id } : { n: c.n }) });
+const visitaValida = (v, grupo) => Number.isInteger(v?.i) && v.i >= 0 && v.i < grupo.length && REGIOES.some((r) => r.monstros.includes(v.era));
+// O salvo é dado de fora: o que não fecha some, sem erro.
+function conferirCapitaes(lista) {
+  const certos = [];
+  for (const c of Array.isArray(lista) ? lista.slice(0, 200) : []) {
+    const daVez = c?.n === undefined, grupo = c?.grupo;
+    if (!Number.isInteger(c?.v) || c.v < 1 || c.v > CAPITAO.vitorias) continue;
+    if (!Array.isArray(grupo) || !grupo.length || grupo.length > (daVez ? EMBOSCADA.max : 3) || !grupo.every(podeSerCapitao) || grupo.filter((t) => INIMIGOS[t].elite).length > 1) continue;
+    if (daVez ? !(Number.isInteger(c.id) && c.id > 0 && c.id < 1e9) : !(Number.isInteger(c.n) && c.n >= 0 && c.n < 100)) continue;
+    if (daVez && !(Array.isArray(c.em) && c.em.length === 2 && c.em.every(Number.isFinite) && c.em[0] >= 0 && c.em[0] <= MAPA.largura && c.em[1] >= 0 && c.em[1] <= MAPA.altura)) continue;
+    if (certos.some((x) => mesmoCapitao(x, c))) continue;
+    certos.push({ ...(daVez ? { id: c.id, em: [...c.em] } : { n: c.n }), grupo: [...grupo], v: c.v, ...(visitaValida(c.visita, grupo) && { visita: { i: c.visita.i, era: c.visita.era } }),
+      ...(daVez && daEmboscada(c.regiao) && { regiao: c.regiao }) });
+  }
+  const sobram = certos.filter((c) => c.n === undefined).slice(0, -CAPITAO.emboscadas);
+  return certos.filter((c) => !sobram.includes(c));
+}
 function conferir(d) {
   if (!d || typeof d !== 'object') return null;
   const antiga = d.versao < 5; // de antes da torre
@@ -225,6 +251,7 @@ function conferir(d) {
   if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapaLargo === true ? d.mapa : [Math.round(d.mapa[0] * ALARGOU), d.mapa[1]];
   if (p.etapa >= ETAPA_POS_MINA) p.infesta = d.infesta === 'vencida' ? 'vencida' : 'acabada';
   else if (d.infesta === 'ligada' && p.etapa >= ETAPA_MINA) p.infesta = 'ligada';
+  p.capitaes = conferirCapitaes(d.capitaes);
   const luta = conferirLuta(d.luta, p);
   if (luta) p.luta = luta;
   return p;
@@ -390,12 +417,60 @@ export function condicao(cls) {
 }
 // Derrota: nada se perde; o grupo acorda na vila com parte da vida e o MP que tinha antes da luta.
 export function perder(quem = jogo.grupo) {
+  ficarCapitao(); // antes: lê a luta e o ponto do mapa, que saem logo abaixo
   for (const c of quem) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDoHeroi(c), jogo.veste[c]).vida * VIDA_DERROTA));
   jogo.mapa = null;
   jogo.efeitos = {};
   delete jogo.luta;
   salvar();
   feito('perder');
+}
+
+// ---- capitães (dados.js) ----
+export const capitaoDe = (q) => jogo.capitaes.find((c) => mesmoCapitao(c, q)) ?? null;
+// A revanche, como começaria agora na região da emboscada (ou, sem ela, na `daqui`, a do ponto): o nível é o de uma luta solta de hoje, sem novo sorteio de elite nem de visitante.
+export const lutaDoCapitao = (c, daqui, regiao = c.regiao ?? daqui) => lutaSolta([...c.grupo], regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0,
+  piso: pisoDaRegiao(regiao, mediaEmCampo()), visita: c.visita, capitao: marcaDe(c) });
+// Onde o capitão de emboscada espera: no ponto onde o time caiu, ou no chão livre mais perto que não tape entrada, lugar, baú nem outro grupo.
+// O ponto vem do aparelho: fora das regiões abertas (no mar), vale o começo do mapa, e a busca para em `BUSCA` px.
+function pontoDoCapitao(caiu) {
+  const m = gancho.mapa;
+  let [x0, y0] = caiu ?? m?.lugares[0] ?? [392, 1150];
+  if (!m) return [Math.round(x0), Math.round(y0)];
+  const abertas = m.regioes.filter((r) => r.aberta && (!r.etapa || (jogo.etapa >= r.etapa && !(jogo.torre === 'de-pe' && r.etapa >= ETAPA_RUINAS))));
+  const dentro = (pontos, x, y) => pontos.reduce((sim, [a, b], i) => { const [c, d] = pontos.at(i - 1); return (b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a ? !sim : sim; }, false);
+  const ocupado = [...m.lugares, ...m.baus.map((b) => b.em), ...m.regioes.flatMap((r) => (r.cidade ? [r.cidade] : [])), TORRE_NO_MAPA, ...m.slimes.map((s) => s.em),
+    ...jogo.capitaes.flatMap((c) => (c.em ? [c.em] : []))];
+  const naTerra = (x, y) => abertas.some((r) => dentro(r.terra, x, y));
+  const serve = (x, y) => naTerra(x, y) && ocupado.every(([a, b]) => Math.hypot(x - a, y - b) > CAPITAO.longe);
+  if (!naTerra(x0, y0)) [x0, y0] = m.lugares[0];
+  for (let raio = 0; raio <= BUSCA; raio += 8) {
+    const voltas = Math.max(1, Math.ceil((Math.PI * 2 * raio) / 12));
+    for (let k = 0; k < voltas; k++) {
+      const a = (k / voltas) * Math.PI * 2, x = Math.round(x0 + Math.cos(a) * raio), y = Math.round(y0 + Math.sin(a) * raio);
+      if (serve(x, y)) return [x, y];
+    }
+  }
+  return [...m.lugares[0]];
+}
+// Na derrota: o grupo do mapa ou da emboscada vira capitão, e o capitão que venceu de novo fica mais forte. Bando, história, chefe e torre não.
+function ficarCapitao() {
+  const s = jogo.luta?.solta;
+  if (!s || s.cidade !== undefined) return;
+  if (s.capitao) {
+    const c = capitaoDe(s.capitao);
+    if (c) c.v = Math.min(CAPITAO.vitorias, c.v + 1);
+    return;
+  }
+  if (!s.grupo.every(podeSerCapitao)) return;
+  const novo = { grupo: [...s.grupo], v: 1, ...(s.visita && { visita: { ...s.visita } }) };
+  if (!s.emboscada) {
+    if (!capitaoDe({ n: s.n })) jogo.capitaes.push({ n: s.n, ...novo });
+    return;
+  }
+  const deles = jogo.capitaes.filter((c) => c.n === undefined), id = 1 + Math.max(0, ...deles.map((c) => c.id));
+  if (deles.length >= CAPITAO.emboscadas) jogo.capitaes.splice(jogo.capitaes.indexOf(deles[0]), 1); // o mais antigo sai
+  jogo.capitaes.push({ id, em: pontoDoCapitao(jogo.mapa), ...novo, ...(s.daRegiao && { regiao: s.daRegiao }) });
 }
 
 // ---- magias que continuam depois da luta ----
@@ -487,14 +562,20 @@ function conferirLuta(d, p) {
   if (!d || typeof d !== 'object') return null;
   let solta = null;
   if (d.solta) {
-    const { n, grupo, cidade, onde, emboscada, regiao } = d.solta, daVez = emboscada === true; // a emboscada não é grupo do mapa (`n`)
-    if ((!daVez && (!Number.isInteger(n) || n < 0 || n >= 100)) || !Array.isArray(grupo) || !grupo.length || grupo.length > (daVez ? EMBOSCADA.max : 3) || !grupo.every((t) => Object.hasOwn(INIMIGOS, t))) return null;
-    solta = daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
+    // contra capitão, o grupo e a força são os da lista, e não os da foto
+    const { capitao } = d.solta, rival = capitao ? p.capitaes.find((c) => mesmoCapitao(c, capitao)) : null;
+    if (capitao !== undefined && !rival) return null;
+    const { n, grupo, cidade, onde, emboscada, regiao } = rival ? { n: rival.n, grupo: rival.grupo, regiao: d.solta.regiao } : d.solta, daVez = emboscada === true; // a emboscada não é grupo do mapa (`n`)
+    if (!rival && ((!daVez && (!Number.isInteger(n) || n < 0 || n >= 100)) || !Array.isArray(grupo) || !grupo.length || grupo.length > (daVez ? EMBOSCADA.max : 3) || !grupo.every((t) => Object.hasOwn(INIMIGOS, t)))) return null;
+    solta = rival ? { ...(n !== undefined && { n }), grupo: [...grupo], capitao: marcaDe(rival), ...(rival.visita && { visita: { ...rival.visita } }) }
+      : daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
+    if (!rival && daVez && daEmboscada(d.solta.daRegiao)) solta.daRegiao = d.solta.daRegiao;
     if (typeof regiao === 'string' && nivelDoLugar(regiao)) solta.regiao = regiao; // foto sem região (de antes) recomeça sem o nível do lugar
-    const { mais, visita } = d.solta;
+    const { mais, visita, piso } = d.solta;
+    if (Object.values(ACOMPANHA).some((a) => Number.isInteger(piso) && piso >= a.de && piso <= a.ate)) solta.piso = piso;
     if (mais === INFESTACAO.resto || mais === INFESTACAO.mina) {
       solta.mais = mais;
-      if (Number.isInteger(visita?.i) && visita.i >= 0 && visita.i < grupo.length && REGIOES.some((r) => r.monstros.includes(visita.era))) solta.visita = { i: visita.i, era: visita.era };
+      if (!rival && visitaValida(visita, grupo)) solta.visita = { i: visita.i, era: visita.era };
     }
     if (cidade !== undefined) { // bando de uma cidade: tem de ser um dos declarados nela
       if (!Object.hasOwn(CIDADES, cidade) || CIDADES[cidade].bandos?.[n]?.grupo.join() !== grupo.join()) return null;
@@ -769,7 +850,7 @@ export function abrirEncaixe(cls) {
 export const sorteio = { elite: sorte, pedra: sorte, emboscada: sorte, bando: sorte, mistura: sorte }; // o teste troca, para repetir
 // Ao começar a luta: pela contagem da região, um dos monstros vira o elite dela. Recomeço de luta fica como estava.
 export function talvezElite(luta) {
-  if (jogo.luta) return luta;
+  if (jogo.luta || luta.capitao) return luta;
   const { surge, contagem } = sortearElite(jogo.elites, regiaoDe(luta.inimigos), sorteio.elite);
   jogo.elites = contagem;
   return misturar(surge ? lutaComElite(luta, sorteio.elite) : luta);
@@ -786,7 +867,7 @@ export function infestar() {
   return true;
 }
 // A luta solta, o bando ou a emboscada na região `regiao`, como começaria agora.
-export const lutaDaqui = (inimigos, regiao) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0 });
+export const lutaDaqui = (inimigos, regiao) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0, piso: pisoDaRegiao(regiao, mediaEmCampo()) });
 // Na Infestação, um monstro do grupo (o elite não; o primeiro, que dá o cenário, só se não houver outro) vira um comum de outra região.
 export function misturar(luta, acaso = sorteio.mistura) {
   if (!luta.mais || luta.visita) return luta;
@@ -796,8 +877,8 @@ export function misturar(luta, acaso = sorteio.mistura) {
   const um = (lista) => lista[Math.min(lista.length - 1, Math.floor(acaso() * lista.length))];
   const i = um(vagas), casa = regiaoDe(luta.inimigos);
   const novo = um(REGIOES.flatMap((r, n) => (n === casa ? [] : r.monstros)));
-  const { regiao, mais } = luta, visita = { i, era: luta.inimigos[i] };
-  return { ...luta, ...lutaSolta(luta.inimigos.map((t, n) => (n === i ? novo : t)), regiao, { mais, visita }) };
+  const { regiao, mais, piso } = luta, visita = { i, era: luta.inimigos[i] };
+  return { ...luta, ...lutaSolta(luta.inimigos.map((t, n) => (n === i ? novo : t)), regiao, { mais, visita, piso }) };
 }
 const maisDoChefe = () => (jogo.infesta === 'ligada' && INFESTACAO.chefes.includes(ETAPAS[jogo.etapa]?.chefe?.tex) ? INFESTACAO.chefe[jogo.dificuldade] : 0);
 
@@ -946,18 +1027,19 @@ function contarAbates(inimigos = []) {
 // Aplica a vitória e devolve o que mostrar na tela de resultado. Tudo o que caiu já está guardado.
 // Luta solta não avança a história e sorteia item, poção e baú; a da história dá o `item` marcado nela.
 // `herois`: como terminaram a luta; `derrotados`: os monstros que caíram, para as moedas (no chefe, não vêm da luta).
-export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita, regiao }, { herois = [], derrotados = inimigos ?? [] } = {}) {
+export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita, regiao, capitao }, { herois = [], derrotados = inimigos ?? [] } = {}) {
   if (!solta && !torre && jogo.luta?.mais) xp = Math.round(xp * fatorDoChefe(ETAPAS[jogo.etapa].chefe.tex, jogo.luta.mais)); // chefe da Mina na Infestação
   const ganho = { item: null, pocao: null, bau: null }; // bau: { tipo, item }
   const maior = nivelDoGrupo(herois.length ? herois.map((u) => u.cls) : jogo.grupo); // o de antes da luta: quem está abaixo dele ganha em dobro
-  ganho.moedas = derrotados.reduce((n, m) => n + INIMIGOS[m].moedas, 0);
+  const forca = forcaDoCapitao({ capitao }); // contra capitão, as moedas crescem como a XP (que já vem na luta)
+  ganho.moedas = derrotados.reduce((n, m) => n + Math.round(INIMIGOS[m].moedas * forca), 0);
   jogo.moedas += ganho.moedas;
   for (const b of Object.values(BANCAS)) if (jogo[b].resta > 0) jogo[b].resta -= 1;
   const bases = inimigos?.map(baseDe); // para missões e abates, o elite é o monstro base
   if (inimigos) {
     jogo.elites = contarVitoria(jogo.elites, regiaoDe(inimigos), inimigos.some((t) => INIMIGOS[t].elite));
     for (const t of inimigos) { // cada elite vencido pode deixar a pedra dele
-      const pedra = quedaDaPedra(t, sorteio.pedra);
+      const pedra = (capitao && INIMIGOS[t].pedra) || quedaDaPedra(t, sorteio.pedra); // o Elite Superior solta sempre
       if (pedra) { ganho.runa = pedra; jogo.runas[pedra] = Math.min(99, jogo.runas[pedra] + 1); }
     }
   }
@@ -997,6 +1079,7 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita,
   if (ganho.item) guardar(ganho.item);
   if (ganho.bau) guardar(ganho.bau.item);
   if (ganho.pocao) jogo.pocoes[ganho.pocao] = Math.min(99, jogo.pocoes[ganho.pocao] + 1);
+  if (capitao) jogo.capitaes = jogo.capitaes.filter((c) => !mesmoCapitao(c, capitao));
   delete jogo.luta;
   salvar();
   return { xp, ...ganho, herois: lutadores };

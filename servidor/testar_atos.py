@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro infesta regras vestir forja tenda]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro infesta capitao regras vestir forja tenda]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -484,7 +484,7 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 5  # semente em que os 2.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 12  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
@@ -509,7 +509,7 @@ def igual():
             manda()
             passar(86400)
             continue
-        if o['ato'] == 'vencer' or len(lote) == 30:
+        if o['ato'] in ('vencer', 'perder') or len(lote) == 30:  # o jogo só luta depois de o servidor confirmar a luta
             manda()
         anterior = lote[-1][0] if lote else None
         if anterior in atos.SORTEIAM and not (anterior == 'talvezElite' and o['ato'] == 'fotografarLuta'):
@@ -519,8 +519,9 @@ def igual():
             manda()
     manda()
     servidor = a.salvo()
-    for d in (servidor, direto['salvo']):  # carregar o salvo põe os bandos vencidos em ordem: é o mesmo conjunto
+    for d in (servidor, direto['salvo']):  # carregar o salvo põe os bandos vencidos e as conversas ouvidas em ordem: é o mesmo conjunto
         d['bandos'] = {c: sorted(v) for c, v in d['bandos'].items()}
+        d['ouvidas'] = sorted(d['ouvidas'])
     diferentes = [k for k in set(servidor) | set(direto['salvo']) if servidor.get(k) != direto['salvo'].get(k)]
     assert not diferentes, {k: (direto['salvo'].get(k), servidor.get(k)) for k in diferentes}
     assert a.n == len(feitos) >= 1000 and not faltaram, (a.n, faltaram)
@@ -603,12 +604,15 @@ def elite():
     for _ in range(10):  # trocar de luta não descarta o que saiu
         assert ('elite' in pede(outra)) == ('elite' in primeira)
         assert ('elite' in pede(SOLTA)) == ('elite' in primeira)
+    livre = 0  # quem vence o time vira capitão: depois de perder, a volta seguinte usa outro grupo da região
     for largar in ('apagarLuta', 'fugir', 'perder') * 4:
-        herois = a.campo(SOLTA, sorteia=True)
+        herois = a.campo({'tipo': 'solta', 'n': livre}, sorteia=True)
+        passar(5 if largar == 'perder' else 0)  # a derrota pede o mesmo tempo mínimo da vitória
         a.faz((largar, {'herois': herois} if largar == 'fugir' else {}))
-        assert ('elite' in pede(SOLTA)) == ('elite' in primeira), largar
+        livre += largar == 'perder'
+        assert ('elite' in pede({'tipo': 'solta', 'n': livre})) == ('elite' in primeira), largar
     assert a.salvo()['elites'] == contagem
-    herois = a.campo(SOLTA, sorteia=True)
+    herois = a.campo({'tipo': 'solta', 'n': livre}, sorteia=True)
     passar(5)
     a.faz(('vencer', {'herois': herois}))
     assert not json.loads(sql('SELECT aux FROM salvos WHERE conta = ?', a.id)[0][0])['sorteios']  # vencida a luta, a próxima sorteia
@@ -645,8 +649,8 @@ def niveis():
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
     # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida ou um herói a mais, as antigas deixam atos de fora
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '5', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '5', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '12', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '12', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -798,10 +802,19 @@ def infesta():
     assert a.salvo()['infesta'] == 'ligada'
     a.recusa('regra', ('infestar', {}))  # a outra aba não começa de novo
 
+    m = entra('Acompanha')  # sem a Infestação: na Mina o monstro acompanha a média do grupo (15); na Montanha, não
+    assert [aberta(m, n)[1].get('piso', 0) for n in (15,)] == [15]
+    m.faz(('retomarLuta', {}))
+    assert aberta(m, 15)[1]['piso'] == 15
+    m.faz(('apagarLuta', {}))
+    assert 'piso' not in aberta(m, 20)[1]
+
     for n, mais, casa in ((15, 5, comuns_mina), (20, 10, {'skeleton-warrior', 'temple-guard'})):  # na Mina, +5; na Montanha, +10
         herois, solta = aberta(a, n)
         i, era = solta['visita']['i'], solta['visita']['era']
-        assert solta['mais'] == mais and i > 0 and era in casa and solta['grupo'][i] not in casa, solta
+        # o primeiro só dá lugar ao visitante quando todos os outros são elites (de fora da `casa`)
+        assert i > 0 or all(t not in casa for t in solta['grupo'][1:]), solta
+        assert solta['mais'] == mais and era in casa and solta['grupo'][i] not in casa, solta
         a.recusa('em_luta', ('infestar', {}))
         a.faz(('retomarLuta', {}))
         assert aberta(a, n)[1] == solta  # recomeçar não troca o visitante nem o nível
@@ -985,7 +998,155 @@ def tenda():
     print('livros: ok')
 
 
-PARTES = {f.__name__: f for f in (regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta)}
+def capitao():
+    """Quem vence o time vira capitão pelas regras do jogo: o aparelho só diz contra qual quer lutar, e nada dele muda a força ou o prêmio."""
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    base = {'versao': 5, 'liberados': turma, 'grupo': turma, 'etapa': 4, 'brasas': 1, 'torre': 'aberta', 'xp': {c: 600 for c in turma}, 'fimContado': True,
+            'missoes': {'pessoas': {k: {'p': {}, 'feita': True} for k in ('horta', 'aco', 'carga', 'ronda', 'pintinho')}}}
+
+    def entra(nome, **k):
+        j = Jogador(nome)
+        assert j.post('salvo', {'salvo': {**base, **k}}).status_code == 200
+        return j
+
+    def abre(j, ref):
+        return j.campo(ref, sorteia=ref['tipo'] in ('solta', 'emboscada')), j.salvo()['luta']['solta']
+
+    def perde(j, ref):
+        _, foto = abre(j, ref)
+        passar(5)
+        j.faz(('perder', {}))
+        return foto
+
+    def vence(j, herois):
+        passar(5)
+        ranking = lambda: sql('SELECT xp_ranking FROM contas WHERE id = ?', j.id)[0][0]
+        antes = ranking()
+        r = j.faz(('vencer', {'herois': herois}))['resultados'][0]
+        return r['resultado'], ranking() - antes
+
+    a = entra('Capa')
+    caiu = [600, 1100]
+    antes = a.salvo()
+    for extra in ({'v': 3}, {'capitao': {'v': 3, 'n': 0}}, {'forca': 3}, {'monstros': ['green-slime']}):
+        a.recusa('campos', ('fotografarLuta', {'luta': {'tipo': 'capitao', 'n': 0, **extra}}))
+    a.recusa('campos', ('fotografarLuta', {'luta': {'tipo': 'capitao'}}))
+    a.recusa('campos', ('fotografarLuta', {'luta': {'tipo': 'capitao', 'n': 0, 'id': 1}}))
+    a.recusa('monstro', ('fotografarLuta', {'luta': {'tipo': 'capitao', 'n': 0}}))  # ninguém venceu ainda
+    a.recusa('monstro', ('fotografarLuta', {'luta': {'tipo': 'capitao', 'id': 1}}))
+    assert a.salvo() == antes
+
+    primeira = perde(a, {'tipo': 'solta', 'n': 3})
+    assert a.salvo()['capitaes'] == [{'n': 3, 'grupo': primeira['grupo'], 'v': 1}], a.salvo()['capitaes']
+    a.recusa('monstro', ('talvezElite', {'luta': {'tipo': 'solta', 'n': 3}}))
+    for v in (2, 3, 3):
+        forte = a.salvo()['capitaes'][0]['v']
+        assert perde(a, {'tipo': 'capitao', 'n': 3})['capitao'] == {'v': forte, 'n': 3}
+        assert a.salvo()['capitaes'][0]['v'] == v, (v, a.salvo()['capitaes'])
+
+    herois, foto = abre(a, {'tipo': 'capitao', 'n': 3})
+    assert foto == {'n': 3, 'grupo': primeira['grupo'], 'capitao': {'v': 3, 'n': 3}}, foto
+    a.faz(('retomarLuta', {}))
+    assert abre(a, {'tipo': 'capitao', 'n': 3})[1] == foto  # interrompida, volta igual
+    a.faz(('fugir', {'herois': herois}))
+    assert a.salvo()['capitaes'][0]['v'] == 3  # fuga não conta
+
+    a.faz(('mover', {'mapa': caiu}))
+    herois, _ = abre(a, {'tipo': 'emboscada', 'regiao': 'vila', 'monstros': ['green-slime', 'blue-slime']})
+    passar(5)
+    a.faz(('perder', {}))
+    novo = a.salvo()['capitaes'][-1]
+    assert novo['id'] == 1 and novo['v'] == 1 and novo['em'] != caiu and novo['regiao'] == 'vila', novo  # ali havia um grupo a menos de 120 px
+    assert a.salvo()['mapa'] is None
+    herois, foto = abre(a, {'tipo': 'capitao', 'id': 1})
+    assert foto == {'grupo': novo['grupo'], 'capitao': {'v': 1, 'id': 1}}, foto
+    moedas = a.salvo()['moedas']
+    ganho, no_ranking = vence(a, herois)
+    tabela = json.loads(subprocess.run([atos.NODE, '--input-type=module', '-e',
+                                        "const d=await import(process.argv[1]); await import(process.argv[2]); console.log(JSON.stringify(Object.fromEntries(Object.entries(d.INIMIGOS).map(([k,m])=>[k,[m.xp,m.moedas]]))))",
+                                        (AQUI.parent / 'jogo/js/dados.js').as_uri(), (AQUI.parent / 'jogo/js/elites.js').as_uri()], capture_output=True, text=True, check=True, timeout=30).stdout)
+    esperado = lambda grupo, f: (sum(int(tabela[t][0] * f + 0.5) for t in grupo), sum(int(tabela[t][1] * f + 0.5) for t in grupo))
+    assert (ganho['xp'], ganho['moedas']) == esperado(novo['grupo'], 1.5) and a.salvo()['moedas'] == moedas + ganho['moedas'], (ganho, esperado(novo['grupo'], 1.5))
+    assert no_ranking > 0 and [c.get('n') for c in a.salvo()['capitaes']] == [3], a.salvo()['capitaes']
+    a.recusa('monstro', ('fotografarLuta', {'luta': {'tipo': 'capitao', 'id': 1}}))  # vencido, sumiu
+
+    # bando, história e torre não criam
+    b = entra('Bandido', etapa=8, brasas=1, bandos={})
+    perde(b, {'tipo': 'bando', 'cidade': 'ruinas', 'n': 0})
+    perde(b, HIST)
+    perde(entra('Torreiro', torre='de-pe'), {'tipo': 'torre'})
+    assert b.salvo()['capitaes'] == []
+
+    # o elite que vence: o sorteio se gasta (um só Elite Superior por sorteio), e vencido ele solta a pedra sempre
+    for k in range(40):
+        e = entra(f'Elite{k}', elites={'0': 5})
+        sql('UPDATE contas SET semente = ? WHERE id = ?', f'{k:064d}', e.id)
+        foto = perde(e, {'tipo': 'solta', 'n': 3})
+        assert any(t.startswith('slime-') for t in foto['grupo']), foto
+        assert not json.loads(sql('SELECT aux FROM salvos WHERE conta = ?', e.id)[0][0]).get('sorteios'), 'o sorteio do elite ficou guardado'
+        herois, _ = abre(e, {'tipo': 'capitao', 'n': 3})
+        ganho, _ = vence(e, herois)
+        assert ganho['runa'] == 'gelo' and e.salvo()['runas']['gelo'] == 1 and e.salvo()['capitaes'] == [], ganho
+        if k == 7:
+            break
+
+    # o que veio do aparelho: o adulterado some ou é contido, e o que entra rende no jogo, mas não no ranking
+    podre = [{'n': 0, 'grupo': ['red-slime'], 'v': 1}, {'n': 1, 'grupo': ['green-slime'], 'v': 9}, {'n': 2, 'grupo': ['green-slime'], 'v': 0.5},
+             {'id': 5, 'em': [-10, 10], 'grupo': ['green-slime'], 'v': 1}, {'id': 6, 'em': [500, 1100], 'grupo': ['green-slime'] * 9, 'v': 1},
+             {'n': 4, 'grupo': ['slime-geada', 'slime-glacial'], 'v': 3}, None, 7, 'x'] + [{'id': 100 + i, 'em': [500, 1100], 'grupo': ['green-slime'], 'v': 1} for i in range(3000)]
+    s = entra('Sujo', capitaes=podre[:200] + [{'n': 3, 'grupo': ['slime-geada'], 'v': 3}])
+    lidos = s.salvo()['capitaes']
+    assert len(lidos) == 5 and all(c.get('n') is None for c in lidos), lidos  # só os cinco últimos de emboscada; o da posição 201 fica de fora
+    t = entra('Trazido', capitaes=[{'n': 3, 'grupo': ['blue-slime'], 'v': 3}])
+    herois, _ = abre(t, {'tipo': 'capitao', 'n': 3})
+    ganho, no_ranking = vence(t, herois)
+    assert ganho['xp'] == esperado(['blue-slime'], 2.5)[0] and no_ranking == 0, (ganho, no_ranking)
+    perde(t, {'tipo': 'solta', 'n': 3})  # o que o servidor cria depois conta
+    herois, _ = abre(t, {'tipo': 'capitao', 'n': 3})
+    assert vence(t, herois)[1] > 0
+
+    # derrota relâmpago: perder fortalece o capitão, então custa o mesmo tempo mínimo da vitória
+    r = entra('Relampago')
+    for ref in ({'tipo': 'solta', 'n': 3}, {'tipo': 'emboscada', 'regiao': 'vila', 'monstros': ['green-slime', 'blue-slime']}, {'tipo': 'capitao', 'n': 3}):
+        passar(5)
+        abre(r, ref)
+        r.recusa('rapido', ('perder', {}))
+        passar(0.5)
+        r.recusa('rapido', ('perder', {}))
+        passar(0.6)
+        r.faz(('perder', {}))
+    # e vencer o capitão pede o tempo vezes a força dele: com duas vitórias, 0,7 x 2
+    passar(5)
+    herois, foto = abre(r, {'tipo': 'capitao', 'n': 3})
+    assert foto['capitao']['v'] == 2, foto
+    passar(1.2)
+    r.recusa('rapido', ('vencer', {'herois': herois}))
+    passar(0.3)
+    r.faz(('vencer', {'herois': herois}))
+
+    # o ponto de onde o time caiu vem do aparelho: no mar, a espera é junto do começo do mapa, e não na primeira praia achada
+    m = entra('Marujo')
+    passar(5)
+    m.faz(('mover', {'mapa': [3712, 0]}))
+    perde(m, {'tipo': 'emboscada', 'regiao': 'vila', 'monstros': ['green-slime', 'blue-slime']})
+    em = m.salvo()['capitaes'][-1]['em']
+    assert (em[0] - 392) ** 2 + (em[1] - 1150) ** 2 < 300 ** 2, em
+
+    # a região da emboscada fica com o capitão: caindo na vila uma luta da Mina, a revanche continua com o nível da Mina
+    g = entra('Regiao', etapa=16, xp={c: 6750 for c in turma})
+    passar(5)
+    g.faz(('mover', {'mapa': [600, 1100]}))
+    antes_de = perde(g, {'tipo': 'emboscada', 'regiao': 'mina', 'monstros': ['orc-warrior', 'stone-golem']})
+    assert antes_de['piso'] >= 12 and g.salvo()['capitaes'][-1]['regiao'] == 'mina', (antes_de, g.salvo()['capitaes'])
+    _, foto = abre(g, {'tipo': 'capitao', 'id': 1})
+    assert foto.get('piso') == antes_de['piso'], foto
+    ruim = entra('Regiao2', capitaes=[{'id': 1, 'em': [600, 1100], 'grupo': ['green-slime'], 'v': 1, 'regiao': 'marte'},
+                                      {'id': 2, 'em': [700, 1100], 'grupo': ['green-slime'], 'v': 1, 'regiao': 'mina'}])
+    assert [c.get('regiao') for c in ruim.salvo()['capitaes']] == [None, 'mina'], ruim.salvo()['capitaes']
+    print('capitão: ok')
+
+
+PARTES = {f.__name__: f for f in (regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

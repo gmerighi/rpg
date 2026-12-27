@@ -15,6 +15,7 @@ import { AURAS } from '../habilidades.js';
 import { guardarParaOffline } from '../aparelho.js';
 import { MORADORES } from '../falas.js';
 import { CIDADES } from '../cidades.js';
+import { gancho } from '../progresso.js';
 
 // cada desenho uma vez só: dois heróis podem usar o mesmo efeito, e um tiro pode reaproveitar o de outro
 const EFEITOS = () => [...new Set(Object.values(EFEITO_DE).map((e) => e.nome))];
@@ -54,6 +55,7 @@ export class Carga extends Phaser.Scene {
     for (const p of [...TIROS(), ...Object.keys(FX_MONSTROS)]) img('efeitos', ...serie(`fx-${p}`, 4));
   }
   create() {
+    gancho.mapa = this.cache.json.get('mapa'); // a derrota numa emboscada acha o ponto do capitão por ele
     const vestidos = prepararVestido(this);
     const quadros = (k, n) => Array.from({ length: n }, (_, i) => ({ key: `${k}-${i + 1}` }));
     const taxa = { idle: TAXA, walk: 9, defend: 4 };

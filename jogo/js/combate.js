@@ -6,6 +6,7 @@ import { fumaca } from './pecas.js';
 import { texto, espera, tween } from './interface.js';
 import { tocar } from './som.js';
 import { QUADROS, mexerParado } from './parado.js';
+import { FOLHAS, TOTAL, tocarFolha, temFolha } from './folhas.js';
 
 export const POSES = { idle: 2, walk: 3, defend: 2 };
 // De onde sai o tiro no quadro 5 do golpe: x a partir do centro, y a partir dos pés (px da textura)
@@ -37,7 +38,7 @@ export function criarInimigo(scene, tex, x, y, alt = INIMIGOS[tex].alt) {
   const esc = alt / spr.height;
   spr.setScale(esc);
   const u = { tex, heroi: false, vivo: true, nome: INIMIGOS[tex].nome, spr, alt, esc };
-  mexerParado(spr, tex, INIMIGOS[tex].base ?? tex);
+  if (!tocarFolha(spr, tex, 'parado', true)) mexerParado(spr, tex, INIMIGOS[tex].base ?? tex);
   respirar(scene, u);
   return u;
 }
@@ -65,6 +66,9 @@ export function auraDeItem(scene, u, veste) {
 // Troca o desenho do slime. Sem nome, volta ao de descanso: parado, ou `u.base` enquanto segura o martelo ou alguém dentro.
 export function posar(u, pose = u.base) {
   if (!u.spr.active) return;
+  const ms = tocarFolha(u.spr, u.tex, pose || 'parado'); // feito no Synfig
+  if (ms) { if (!pose && u.respiro) pararRespiro(u); return ms; }
+  if (FOLHAS[u.tex]) u.spr.setOrigin(0.5, 1); // a pose de dano e a de caído são imagens soltas, com os pés na borda
   const k = pose ? `${u.tex}-${pose}` : u.tex;
   const chave = u.spr.scene.textures.exists(k) ? k : `${u.tex}-boca`; // o Azul que se fundiu cospe com a boca dele
   u.spr.stop().setTexture(chave);
@@ -72,6 +76,8 @@ export function posar(u, pose = u.base) {
 }
 // Respiração: o corpo estica e achata por código.
 export function respirar(scene, u) {
+  if (!u.spr.scene) return; // sumiu da cena no meio de um pulo
+  if (!u.base && temFolha(u.spr, u.tex, 'parado')) return; // o parado do Synfig já respira
   const k = INIMIGOS[u.tex].corpo ? 0 : 0.8; // o goblin e o esqueleto respiram pelos quadros de parado.js; o slime também estica e achata
   u.respiro = scene.tweens.add({ targets: u.spr, scaleX: u.esc * (1 + 0.05 * k), scaleY: u.esc * (1 - 0.06 * k), duration: 620 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
 }
@@ -99,6 +105,14 @@ export function numero(scene, x, y, valor, heroi, critico, cor) {
   scene.tweens.add({ targets: t, y: y - 70, alpha: 0, duration: 900, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });
 }
 
+// A queda na folha, com a segunda parte de quem tem. Devolve quanto dura ao todo, em ms; 0 sem folha.
+function cair(scene, u) {
+  const ms = posar(u, 'caido') || 0;
+  if (!ms || !temFolha(u.spr, u.tex, 'caido-chao')) return ms;
+  scene.time.delayedCall(ms, () => { if (!u.vivo) posar(u, 'caido-chao'); });
+  return ms + TOTAL['caido-chao'];
+}
+
 // Tira vida, mostra o número, a reação e a queda.
 export async function ferir(scene, u, dano, critico = false) {
   if (!u.vivo) return;
@@ -124,9 +138,12 @@ export async function ferir(scene, u, dano, critico = false) {
     if (u.heroi) { dispensar(u); u.spr.stop(); u.spr.setAlpha(0.45); } else {
       pararRespiro(u);
       if (corpo) { // cai e some, em vez de achatar como slime
-        posar(u, 'caido');
-        if (!u.levanta) sumir(scene, u); // quem ainda pode levantar fica no chão: quem decide é turnos.js
-      } else scene.tweens.add({ targets: u.spr, alpha: 0, scaleY: u.esc * 0.12, scaleX: u.esc * 1.4, duration: 480, ease: 'Quad.easeIn' });
+        const queda = u.queda = cair(scene, u), chao = `${u.tex}-caido`;
+        // com folha, a queda acaba na imagem de sempre
+        if (queda) scene.time.delayedCall(queda, () => { if (!u.vivo && u.spr.active && scene.textures.exists(chao)) u.spr.stop().setTexture(chao).setOrigin(0.5, 1); });
+        if (!u.levanta) sumir(scene, u, queda); // quem ainda pode levantar fica no chão: quem decide é turnos.js
+      } else if (temFolha(u.spr, u.tex, 'caido')) scene.tweens.add({ targets: u.spr, alpha: 0, delay: cair(scene, u), duration: 220 }); // o slime derrete na folha
+      else scene.tweens.add({ targets: u.spr, alpha: 0, scaleY: u.esc * 0.12, scaleX: u.esc * 1.4, duration: 480, ease: 'Quad.easeIn' });
     }
   } else {
     // treme pela origem, e não pelo x, para não brigar com quem estiver em movimento
@@ -141,7 +158,7 @@ export function dispensar(u) {
   u.favor = null;
   if (spr?.scene) spr.scene.tweens.add({ targets: spr, alpha: 0, duration: 300, onComplete: () => spr.destroy() });
 }
-export const sumir = (scene, u) => scene.tweens.add({ targets: u.spr, alpha: 0, delay: 650, duration: 350 });
+export const sumir = (scene, u, queda = 0) => scene.tweens.add({ targets: u.spr, alpha: 0, delay: Math.max(650, queda + 150), duration: 350 }); // a queda longa acaba antes
 
 export function efeito(scene, cls, x, y, k = 1) {
   const cfg = EFEITO_DE[cls];

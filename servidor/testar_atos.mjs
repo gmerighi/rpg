@@ -239,6 +239,7 @@ else if (modo === 'medir') {
   const passarDia = () => { agora += 86400; ops.push({ ato: '_dia' }); };
   const J = () => P.jogo;
   const mapa = JSON.parse((await import('node:fs')).readFileSync(new URL('../jogo/dados/mapa.json', import.meta.url), 'utf8'));
+  P.gancho.mapa = mapa;
   const regiaoEm = ([x, y]) => mapa.regioes.find((r) => r.terra.reduce((dentro, [a, b], i) => { const [c, d] = r.terra.at(i - 1);
     return (b > y) !== (d > y) && x < ((c - a) * (y - b)) / (d - b) + a ? !dentro : dentro; }, false))?.id;
   // Aplica; o que o jogo não deixou (false ou null) não vira ato, e o estado volta.
@@ -260,6 +261,7 @@ else if (modo === 'medir') {
     if (J().etapa < D.ETAPA_FIM && !(J().torre === 'de-pe' && J().etapa >= D.ETAPA_RUINAS) && !P.faltaMissao()) opcoes.push('historia', 'historia', 'historia', 'historia');
     if (J().etapa >= D.ETAPA_FLORESTA && ['de-pe', 'aberta'].includes(J().torre)) opcoes.push('torre');
     if (aberta('ruinas') && P.bandosEm('ruinas').length) opcoes.push('bando', 'bando', 'bando');
+    if (J().capitaes.length) opcoes.push('capitao', 'capitao', 'capitao');
     let tipo = um(opcoes);
     if (tipo === 'emboscada' && !(J().etapa || Object.keys(J().abates).length)) tipo = 'solta';
     let ref, base, foto = null, cfg;
@@ -270,6 +272,12 @@ else if (modo === 'medir') {
       ref = { tipo, cidade: 'ruinas', n: b.i, onde: [n(0, 900), n(0, 900)] };
       cfg = { ...P.lutaDaqui(b.grupo, 'ruinas'), bando: { cidade: 'ruinas', n: b.i } };
       foto = { n: b.i, cidade: 'ruinas', onde: ref.onde };
+    } else if (tipo === 'capitao') {
+      const c = um(J().capitaes);
+      ref = { tipo, ...(c.n === undefined ? { id: c.id } : { n: c.n }) };
+      base = P.lutaDoCapitao(c, regiaoEm(c.n === undefined ? c.em : mapa.slimes[c.n].em));
+      cfg = base;
+      foto = { ...(c.n !== undefined && { n: c.n }), capitao: base.capitao };
     } else if (tipo === 'solta') {
       const num = um([0, 1, 2, 3, 4, 5, 6, ...(J().etapa >= 4 ? [7, 8, 9, 10] : []), ...(aberta('ruinas') ? [11, 12, 13, 14] : []), ...(tudoAberto() ? [15, 18, 20, 25] : [])]);
       const grupos = { 0: 'green-slime', 1: 'green-slime green-slime', 2: 'blue-slime', 3: 'green-slime blue-slime', 4: 'green-slime green-slime green-slime',
@@ -277,6 +285,7 @@ else if (modo === 'medir') {
         9: 'hopper-goblin goblin-scout', 10: 'hopper-goblin goblin-scout hopper-goblin', 11: 'skeleton-warrior skeleton-warrior', 12: 'skeleton-warrior temple-guard',
         13: 'temple-guard temple-guard', 14: 'skeleton-warrior temple-guard skeleton-warrior', 15: 'stone-golem moss-golem', 18: 'orc-warrior orc-berserker',
         20: 'skeleton-warrior temple-guard', 25: 'temple-guard skeleton-warrior temple-guard' };
+      if (P.capitaoDe({ n: num })) return;
       ref = { tipo, n: num };
       // a região do grupo no mapa, como o servidor: onde o lugar tem nível, os monstros e a XP sobem
       base = P.lutaDaqui(grupos[num].split(' '), regiaoEm(mapa.slimes[num].em));
@@ -285,7 +294,7 @@ else if (modo === 'medir') {
       const monstros = [um(['green-slime', 'blue-slime']), um(['green-slime', 'blue-slime'])];
       ref = { tipo, regiao: 'vila', monstros };
       base = { ...P.lutaDaqui(monstros, 'vila'), emboscada: true };
-      foto = { emboscada: true };
+      foto = { emboscada: true, daRegiao: 'vila' };
     }
     const sorteia = tipo === 'solta' || tipo === 'emboscada';
     const regiao = sorteia ? E.regiaoDe(base.inimigos) : -1;
@@ -305,7 +314,7 @@ else if (modo === 'medir') {
     const abrir = () => {
       if (sorteia) sempre('talvezElite', { luta: ref }, sortear);
       sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }),
-        ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre'));
+        ...(cfg.piso && { piso: cfg.piso }), ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre'));
     };
     abrir();
     const monstros = (cfg.inimigos ?? [cfg.tex]).map((t) => D.INIMIGOS[t]);
@@ -321,7 +330,7 @@ else if (modo === 'medir') {
       sempre('retomarLuta', {}, () => P.retomarLuta());
       if (sorteia) ops.push({ ato: 'talvezElite', dados: { luta: ref } });
       sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }),
-        ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre'));
+        ...(cfg.piso && { piso: cfg.piso }), ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre'));
     }
     const campo = P.emCampo({ historia: !foto, chefe: tipo === 'chefe' || tipo === 'torre' });
     const apoios = campo.flatMap((c) => D.apoiosDe(c, P.nivelDoHeroi(c))).filter((a) => D.DURAM.includes(a.id));
@@ -333,7 +342,7 @@ else if (modo === 'medir') {
     const completos = () => herois.map((u) => ({ ...u, max: D.atributos(u.cls, P.nivelDoHeroi(u.cls), J().veste[u.cls]).vida }));
     const fim = rnd();
     const solta = !!foto;
-    if (fim < 0.85) {
+    if (fim < (solta ? 0.75 : 0.85)) { // as soltas perdem mais, para haver capitão
       const feitos = {};
       if (monstros.some((m) => !m.corpo)) feitos.nucleo = n(0, 3);
       if (monstros.some((m) => m.golpes?.includes('salto'))) feitos.saltos = n(0, 2);
@@ -347,11 +356,12 @@ else if (modo === 'medir') {
         const derrotados = tipo === 'torre' ? [cfg.tex] : tipo === 'chefe' ? [cfg.tex, ...Array(invocados).fill(chamado)] : undefined;
         P.vencer(cfg, { herois: lutadores, derrotados });
         if (sorteia) delete sorteios[regiao];
+        if (cfg.capitao && !sorteios[E.regiaoDe(cfg.inimigos)]?.surge) delete sorteios[E.regiaoDe(cfg.inimigos)];
       });
-    } else if (solta && fim < 0.92) sempre('fugir', { herois }, () => P.fugir(completos()));
+    } else if (solta && fim < 0.81) sempre('fugir', { herois }, () => P.fugir(completos()));
     else if (fim < 0.96) {
       const antes = J().luta, mapa = J().mapa;
-      sempre('perder', {}, () => P.perder(campo));
+      sempre('perder', {}, () => { P.perder(campo); if (sorteia && cfg.elite) delete sorteios[regiao]; });
       if (!solta && rnd() < 0.7) sempre('repetirLuta', { mapa }, () => P.repetirLuta(antes, mapa));
     } else sempre('apagarLuta', {}, () => P.apagarLuta());
   }
