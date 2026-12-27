@@ -2992,6 +2992,318 @@ def b_mago_aparar(p, pasta):
     return f'acerto em ms: {tempos}'
 
 
+# ---- a defesa do Posto da Floresta (defesa.js) ----
+SEIS_HEROIS = [*GRUPO, 'priestess', 'necromancer']
+
+
+def salvo_posto(torres=0, soldados=0, obra='serraria', nivel=1, **k):
+    """Nível 6 (o piso da defesa), com a obra do lugar 4 atacada."""
+    time = [{'tipo': t, 'dePe': True} for t in ('guerreiro', 'arqueiro', 'anao', 'mago')[:soldados]]
+    obras = {'4': {'tipo': obra, 'nivel': nivel}, **({'5': {'tipo': 'quartel', 'nivel': 2}} if soldados and obra != 'quartel' else {})}  # time sem quartel não se lê
+    postos = {'floresta': {'madeira': 0, 'torres': torres, 'obras': obras, 'time': time, 'lutas': 0,
+                           'ataque': {'lugar': 4, 'elite': 'goblin-tormenta'}}}
+    return salvo(**{'versao': 6, 'liberados': GRUPO, 'etapa': 10, 'xp': todos(950), 'brasas': 1, 'torre': 'aberta', 'fim2Contado': True, 'mapa': None,
+                    'moedas': 100, 'postos': postos, **k})
+
+
+def na_defesa(p, pasta, torres=0, soldados=0, casas=None, antes=None, **k):
+    """A defesa aberta, com a primeira onda em campo. `S` é a cena, `h` os heróis, `por` move uma unidade. `antes`: JS antes de abrir a luta."""
+    ctx = {c: k.pop(c) for c in ('viewport', 'has_touch', 'is_mobile', 'device_scale_factor') if c in k}
+    t = Tela(p, pasta, salvo_posto(torres, soldados, **k), **ctx)
+    if antes:
+        t.pg.evaluate(antes)
+    abrir_defesa(t, casas)
+    return t
+
+
+def abrir_defesa(t, casas=None):
+    t.pg.evaluate("(() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); })()")
+    t.pg.wait_for_timeout(80)
+    t.pg.evaluate("(torres) => { jogo.scene.start('Tatico', { defesa: 'floresta', ...(torres && { torres }) }); }", casas)
+    t.cena('Tatico')
+    t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+    t.pg.wait_for_timeout(250)
+    t.pg.evaluate("""(() => { const s = window.S = cena('Tatico'); window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u]));
+      window.por = (u, c, r) => { u.c = c; u.r = r; const q = s.pe(u, c, r); u.spr.setPosition(q.x, q.y).setDepth(q.y); }; })()""")
+
+
+ONDA = "({ vivos: S.vivos(false).map((u) => u.tex).sort(), fila: S.fila.length, texto: S.nomeChefe.text, fim: S.fim, rodada: S.rodada })"
+# derruba `n` monstros (todos, sem `n`) sem passar pelo golpe
+DERRUBAR = "(n) => { for (const u of S.vivos(false).slice(0, n ?? 99)) { u.vivo = false; u.spr.setVisible(false); } }"
+
+
+def vez_deles(t):
+    esperar(t, "S.vezDosInimigos()", 20000)
+
+
+def posto_luta_ondas(p, pasta):
+    """Três ondas nas rodadas 1, 3 e 5, no máximo cinco vivos, o resto na rodada seguinte, e a vitória só sem nada por vir."""
+    t = na_defesa(p, pasta)
+    obra = t.pg.evaluate("[S.obra.c, S.obra.r, S.obra.tam, S.obra.max, S.obra.spr.texture.key]")
+    assert obra == [0, 2, 2, 300, 'posto-serraria-1'], obra
+    herois = t.pg.evaluate("S.vivos(true).map((u) => u.c)")
+    assert set(herois) <= {2, 3} and len(herois) == 4, herois
+    assert t.pg.evaluate("[S.chefe, S.vivos(false).every((u) => u.c >= 10), S.vigias.length]") == [None, True, 0]
+    d = t.pg.evaluate(ONDA)
+    assert d == {'vivos': ['goblin-scout'] * 2, 'fila': 0, 'texto': 'Onda 1 de 3', 'fim': False, 'rodada': 0}, d
+    t.pg.evaluate("S.bater = async () => {}; acelerar(6); 0")  # sem golpes: só a entrada das ondas
+    vez_deles(t)
+    assert t.pg.evaluate(ONDA)['vivos'] == ['goblin-scout'] * 2, 'a segunda onda é só na rodada 3'
+    vez_deles(t)
+    d = t.pg.evaluate(ONDA)
+    assert len(d['vivos']) == 5 and d['texto'] == 'Onda 2 de 3' and d['fila'] == 0, d
+    vez_deles(t)
+    vez_deles(t)
+    d = t.pg.evaluate(ONDA)
+    assert len(d['vivos']) == 5 and d['fila'] == 3 and d['texto'] == 'Onda 3 de 3' and d['rodada'] == 4, ('o teto é de cinco vivos', d)
+    t.pg.evaluate(f"({DERRUBAR})(2)")
+    vez_deles(t)
+    d = t.pg.evaluate(ONDA)
+    assert len(d['vivos']) == 5 and d['fila'] == 1, ('o que passou entra na rodada seguinte', d)
+    t.pg.evaluate(f"({DERRUBAR})()")
+    assert t.pg.evaluate("[S.acabou(), S.fim]") == [False, False], 'ainda há um por entrar'
+    vez_deles(t)
+    d = t.pg.evaluate(ONDA)
+    assert d['vivos'] == ['goblin-tormenta'] and d['fila'] == 0, ('o elite é o último', d)
+    t.pg.evaluate(f"({DERRUBAR})()")
+    assert t.pg.evaluate("S.acabou()")
+    t.cena('Resultado')
+    t.fechar()
+
+
+def posto_luta_soldados(p, pasta):
+    """Os soldados tiram monstros das duas primeiras ondas; a onda que eles esvaziam é pulada. A obra e a torre crescem com o grupo."""
+    t = na_defesa(p, pasta, soldados=4)
+    assert t.pg.evaluate("[S.vivos(false).length, S.ondas.map((o) => o.monstros.length)]") == [1, [2, 3]]
+    t.fechar()
+    t = na_defesa(p, pasta, soldados=4, antes="import('/js/postos.js').then((m) => { m.DEFESA.soldados = 1; })")
+    d = t.pg.evaluate(ONDA)
+    assert d['vivos'] == ['hopper-goblin'] and d['texto'] == 'Onda 2 de 3', ('a primeira onda ficou vazia: entra a segunda, já', d)
+    t.pg.evaluate("S.bater = async () => {}; acelerar(6); 0")
+    vez_deles(t)
+    vez_deles(t)
+    assert t.pg.evaluate(ONDA)['texto'] == 'Onda 3 de 3'
+    t.fechar()
+    # nível 9 no Difícil: 300 e 14 sobem com o grupo, e a dificuldade não mexe neles
+    t = na_defesa(p, pasta, torres=2, xp=todos(2600), dificuldade='dificil')
+    nivel = t.pg.evaluate("S.luta.piso")
+    k = (1 + .18 * (nivel - 1)) / (1 + .18 * 5)
+    assert nivel > 6 and t.pg.evaluate("[S.obra.max, S.vigias[0].atk]") == [round(300 * k), round(14 * k)], (nivel, t.pg.evaluate("[S.obra.max, S.vigias[0].atk]"))
+    t.fechar()
+
+
+def posto_luta_alvo(p, pasta):
+    """O monstro vai na obra; com herói encostado, no herói; provocado, em quem provocou. O Saltador salta e corta duas vezes."""
+    t = na_defesa(p, pasta)
+    t.pg.evaluate("""(() => { const u = S.vivos(false); u[1].vivo = false; u[1].spr.setVisible(false); window.M = u[0]; S.ondas = [];
+      for (const x of S.vivos(true)) { x.vida = x.max = 900; } window.lugar = () => { por(h.warrior, 7, 0); por(h.mage, 7, 6); por(h.rogue, 9, 0); por(h.dwarf, 9, 6); };
+      window.vidas = () => ({ obra: S.obra.vida, ...Object.fromEntries(Object.entries(h).map(([k, x]) => [k, x.vida])) }); window.cheio = () => { for (const x of [S.obra, ...S.vivos(true)]) x.vida = x.max; }; })()""")
+    t.pg.evaluate("acelerar(6); lugar(); por(M, 4, 2); cheio()")
+    vez_deles(t)
+    d, m = t.pg.evaluate("vidas()"), t.pg.evaluate("[M.c, M.r]")
+    assert d['obra'] < 300 and all(d[c] == 900 for c in GRUPO) and m[0] == 2, ('sem ninguém encostado, a obra', d, m)
+    t.pg.evaluate("lugar(); por(M, 2, 2); por(h.dwarf, 3, 2); cheio()")  # encostado na obra e no Anão
+    vez_deles(t)
+    d = t.pg.evaluate("vidas()")
+    assert d['dwarf'] < 900 and d['obra'] == 300, ('herói encostado vem antes da obra', d)
+    # encostado nos dois, com o Anão mais fraco: sem a provocação seria ele
+    t.pg.evaluate("lugar(); por(M, 4, 3); por(h.dwarf, 3, 3); por(h.warrior, 5, 3); M.provocado = { por: h.warrior, turnos: 3 }; cheio(); h.dwarf.vida = 500")
+    vez_deles(t)
+    d = t.pg.evaluate("vidas()")
+    assert d['warrior'] < 900 and d['dwarf'] == 500 and d['obra'] == 300, ('quem provocou vem antes do encostado', d)
+    # o Saltador: corte duplo, ou agacha numa vez e salta na outra
+    t.pg.evaluate("""(async () => { lugar(); await S.entrar('hopper-goblin', 2, 2, 3); window.H = S.em(2, 2); M.vivo = false; M.spr.setVisible(false);
+      window.azar = (await import('/js/sorte.js')).trocarSorte; cheio(); })()""")
+    t.pg.wait_for_function("() => window.H && !H.spr.isTweening", timeout=5000)
+    t.pg.evaluate("azar(() => 0.1); S.anelAte = null; 0")
+    esperar(t, "S.bater(H, S.obra)")
+    assert t.pg.evaluate("[S.obra.vida, H.agachado, H.base]") == [300, True, 'agachar'], 'primeiro agacha'
+    esperar(t, "S.bater(H, S.obra)")
+    salto = t.pg.evaluate("300 - S.obra.vida"), t.pg.evaluate("H.atk")
+    assert abs(salto[0] - 2 * salto[1]) <= salto[1] * .4 and not t.pg.evaluate("H.agachado || !!H.base"), salto
+    t.pg.evaluate("azar(() => 0.9); cheio()")
+    t.pg.evaluate("window.golpes = 0; const f = S.obra.estrutura; S.obra.estrutura = () => { golpes += 1; f(); }; 0")
+    esperar(t, "S.bater(H, S.obra)")
+    assert t.pg.evaluate("golpes") == 2 and t.pg.evaluate("S.obra.vida") < 300, t.pg.evaluate("golpes")
+    assert t.pg.evaluate("S.anelAte === null && !S.guarda"), 'a obra não apara'
+    t.fechar()
+
+
+def posto_luta_area(p, pasta):
+    """A Chama não fere a obra, e nenhum golpe de herói a alcança; o amigo na área continua se queimando."""
+    t = na_defesa(p, pasta)
+    casa = lambda c, r: (240 + 64 * (c + .5), 176 + 64 * (r + .5))
+    t.pg.evaluate("por(h.mage, 4, 2); por(h.warrior, 2, 3); por(S.vivos(false)[0], 2, 2); window.M = S.vivos(false)[0]; M.vida = M.max = 900")
+    antes = t.pg.evaluate("[M.vida, h.warrior.vida]")
+    t.clicar(*casa(4, 2), 150)
+    t.pg.evaluate("import('/js/dados.js').then((m) => { S.mirarHab(m.HEROIS.mage.hab); S.mira.centro = [2, 2]; })")  # colado na obra: a área a cobre
+    assert t.pg.evaluate("[S.obra, M, h.warrior].map((u) => S.naArea(h.mage, [2, 2]).includes(u))") == [False, True, True]
+    t.pg.wait_for_timeout(150)
+    t.foto('posto-luta-chama')
+    t.pg.evaluate("S.confirmar(); 0")
+    t.pg.wait_for_function("() => !cena('Tatico').ocupado", timeout=6000)
+    d = t.pg.evaluate("[S.obra.vida, M.vida, h.warrior.vida]")
+    assert d[0] == 300 and d[1] < antes[0] and d[2] < antes[1], (antes, d)
+    assert t.pg.evaluate("por(h.dwarf, 2, 4), por(h.rogue, 4, 4), [h.dwarf, h.rogue, h.warrior].every((x) => !S.noAlcance(x).includes(S.obra))")
+    t.clicar(*casa(2, 4), 150)
+    t.clicar(*casa(1, 3), 150)  # tocar na obra não ataca
+    assert t.pg.evaluate("[S.obra.vida, S.ocupado, h.dwarf.agiu]") == [300, False, False]
+    t.fechar()
+
+
+def posto_luta_torre(p, pasta):
+    """As torres ocupam as casas marcadas, não são alvo e atiram, antes de os monstros andarem, no mais perto da obra."""
+    for torres, pedidas, esperadas in ((0, [[1, 0]], []), (1, None, [[3, 1]]), (2, None, [[3, 1], [3, 5]]), (2, [[1, 0], [1, 5]], [[1, 0], [1, 5]]),
+                                       (2, [[9, 9], [1, 5]], [[1, 5], [3, 1]]), (2, [[1, 5], [1, 5]], [[1, 5], [3, 1]]), (1, [[1, 5], [1, 0]], [[1, 5]])):
+        t = na_defesa(p, pasta, torres=torres, casas=pedidas)
+        d = t.pg.evaluate("S.vigias.map((v) => [v.c, v.r])")
+        assert d == esperadas and t.pg.evaluate("S.vigias.every((v) => !S.cabe(h.mage, v.c, v.r) && !S.em(v.c, v.r))"), (torres, pedidas, d)
+        t.fechar()
+    t = na_defesa(p, pasta, torres=2)
+    t.pg.evaluate("""(() => { const [a, b] = S.vivos(false); por(a, 9, 0); por(b, 4, 6); window.A = a; window.B = b; A.vida = B.vida = 900; window.fez = [];
+      const flecha = S.flecha.bind(S), andar = S.andar.bind(S); S.flecha = (x, y, de) => { fez.push('flecha'); return flecha(x, y, de); }; S.andar = (...q) => { fez.push('anda'); return andar(...q); };
+      S.bater = async () => {}; acelerar(4); })()""")
+    vez_deles(t)
+    d = t.pg.evaluate("[fez, 900 - A.vida, 900 - B.vida]")
+    assert d[0] == ['flecha', 'flecha', 'anda', 'anda'] and d[1] == 0 and 2 * 14 * .8 <= d[2] <= 2 * 14 * 1.2, d
+    t.foto('posto-luta-torres')
+    t.fechar()
+
+
+def posto_luta_grupo(p, pasta):
+    """Luta o grupo escolhido, sem o Guerreiro se ele ficou fora, e as auras carregadas são as dele."""
+    grupo = ['mage', 'rogue', 'dwarf', 'priestess']
+    t = na_defesa(p, pasta, liberados=SEIS_HEROIS, grupo=grupo, xp={c: 950 for c in SEIS_HEROIS}, vagas=2)
+    assert t.pg.evaluate("S.todos.filter((u) => u.heroi).map((u) => u.cls).sort()") == sorted(grupo), t.pg.evaluate("S.todos.filter((u) => u.heroi).map((u) => u.cls)")
+    assert len(t.pg.evaluate("[...new Set(S.todos.filter((u) => u.heroi).map((u) => `${u.c},${u.r}`))]")) == 4
+    t.pg.wait_for_function("() => cena('Tatico').textures.exists('aura-cura-quadros')", timeout=6000)
+    assert not t.pg.evaluate("S.textures.exists('aura-muralha-quadros')"), 'aura de quem ficou fora'
+    t.foto('posto-luta-grupo')
+    t.fechar()
+
+
+def posto_luta_inteira(p, pasta):
+    """Do toque de entrada ao prêmio gravado, jogando: as três ondas caem, o prêmio entra uma vez e a história não anda."""
+    missoes = {'pessoas': {**SEM_MISSOES['pessoas'], 'horta': {'p': {}, 'feita': False}}}
+    t = Tela(p, pasta, salvo_posto(torres=1, obra='quartel', nivel=2, missoes=missoes, xp=todos(2600)))
+    t.ir('Mapa')
+    ler = "import('/js/progresso.js').then((m) => JSON.parse(JSON.stringify({ etapa: m.jogo.etapa, brasas: m.jogo.brasas, missoes: m.jogo.missoes, infesta: m.jogo.infesta, capitaes: m.jogo.capitaes })))"
+    antes = t.pg.evaluate(ler)
+    esperado = t.pg.evaluate("Promise.all([import('/js/progresso.js'), import('/js/dados.js')]).then(([p, d]) => { const l = p.lutaDaDefesa('floresta'); return [l.xp, l.premiados.reduce((n, x) => n + d.INIMIGOS[x].moedas, 20)]; })")
+    t.pg.evaluate("window.ganhou = null; cena('Mapa').sair('Tatico', { defesa: 'floresta' })")
+    t.cena('Tatico')
+    assert t.dados()['luta']['defesa'] == 'floresta'
+    t.pg.evaluate("acelerar(10); autoTatico(); 0")
+    t.cena('Resultado', 24000)
+    t.pg.wait_for_timeout(400)
+    t.foto('posto-luta-vitoria')
+    j = t.dados()
+    assert j['moedas'] == 100 + esperado[1] and j['xp']['mage'] == 2600 + esperado[0], (j['moedas'], j['xp'], esperado)
+    assert j['postos']['floresta']['ataque'] is None and 'danificada' not in j['postos']['floresta']['obras']['4'] and 'luta' not in j, j['postos']
+    assert t.pg.evaluate(ler) == antes, (antes, t.pg.evaluate(ler))
+    t.fechar()
+
+
+def posto_luta_derrota(p, pasta):
+    """Obra no chão com heróis de pé, ou heróis caídos com a obra em pé: derrota, a obra fica danificada e não há "Tentar de novo"."""
+    textos = "cena('Tatico').children.list.filter((o) => o.visible && o.depth >= 20000).flatMap((o) => (o.list ?? [o]).map((x) => x.text).filter(Boolean))"
+    for quem in ('obra', 'herois'):
+        t = na_defesa(p, pasta)
+        if quem == 'obra':
+            t.pg.evaluate("const u = S.vivos(false); por(u[0], 2, 2); u[1].vivo = false; u[1].spr.setVisible(false); por(h.warrior, 7, 0); por(h.mage, 7, 6); por(h.rogue, 9, 0); por(h.dwarf, 9, 6); S.obra.vida = 1; acelerar(4); 0")
+            t.pg.evaluate("S.vezDosInimigos(); 0")
+        else:
+            t.pg.evaluate("for (const u of S.vivos(true)) u.vivo = false; S.acabou(); 0")
+        t.pg.wait_for_function("() => cena('Tatico').fim", timeout=9000)
+        t.pg.wait_for_timeout(500)
+        t.foto(f'posto-luta-derrota-{quem}')
+        d = t.pg.evaluate(textos)
+        assert 'Derrota' in d and 'Continuar' in d and 'Tentar de novo' not in d, d
+        if quem == 'obra':
+            assert t.pg.evaluate("[S.vivos(true).length, S.obra.spr.texture.key]") == [4, 'posto-serraria-danificada']
+        j = t.dados()
+        assert j['postos']['floresta']['obras']['4']['danificada'] is True and j['postos']['floresta']['ataque'] is None and 'luta' not in j and j['etapa'] == 10, j['postos']
+        t.fechar()
+
+
+def posto_luta_outras(p, pasta):
+    """Depois de uma defesa na mesma sessão, a luta do Goblin Mago e a da torre abrem como antes; sem ataque, a defesa não abre."""
+    t = na_defesa(p, pasta, torres=2)
+    t.pg.evaluate("for (const u of S.vivos(true)) u.vivo = false; S.acabou(); 0")
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 7; })")
+    estado = """(() => { const s = cena('Tatico'); return { chefe: [s.chefe.tex, s.chefe.c, s.chefe.r], obra: s.obra, vigias: s.vigias.length, aliados: s.todos.filter((u) => u.aliado).length,
+      herois: Object.fromEntries(s.vivos(true).map((u) => [u.cls, [u.c, u.r]])), inimigos: s.vivos(false).length, ocupado: s.ocupado }; })()"""
+    for dados, chefe, herois in (({}, ['goblin-mage', 8, 3], {'warrior': [2, 2], 'dwarf': [2, 4], 'mage': [0, 3], 'rogue': [1, 5]}), ({'chefe': 'torre-arco'}, ['torre-arco', 9, 2], None)):
+        t.pg.evaluate("(() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); })()")
+        t.pg.wait_for_timeout(80)
+        t.pg.evaluate("(d) => { jogo.scene.start('Tatico', d); }", dados)
+        t.cena('Tatico')
+        t.pg.wait_for_timeout(500)
+        d = t.pg.evaluate(estado)
+        assert (d['chefe'], d['obra'], d['vigias'], d['aliados']) == (chefe, None, 0, 0) and (herois is None or d['herois'] == herois), d
+        t.pg.evaluate("window.S = cena('Tatico'); acelerar(6); 0")
+        vez_deles(t)
+        assert not t.pg.evaluate("S.fim")
+    t.pg.evaluate("(() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); })()")
+    t.pg.wait_for_timeout(80)
+    t.pg.evaluate("jogo.scene.start('Tatico', { defesa: 'floresta' }); 0")  # o ataque já se gastou
+    t.cena('Mapa')
+    t.fechar()
+
+
+def posto_luta_sem_arte(p, pasta):
+    """Sem internet e sem a cópia da arte da obra, a luta abre do mesmo jeito, com outra imagem no lugar."""
+    t = Tela(p, pasta, salvo_posto())
+    try:
+        Mudo.derrubar = '/img/postos/'
+        abrir_defesa(t)
+        assert t.pg.evaluate("[S.obra.spr.texture.key, S.obra.max, S.vivos(false).length]") == ['torre-nossa', 300, 2]
+        assert t.erros, 'a arte não chegou a cair'
+        t.erros.clear()  # as duas imagens derrubadas de propósito
+    finally:
+        Mudo.derrubar = None
+    t.fechar()
+
+
+def posto_luta_recolher(p, pasta):
+    """Perto do teto de 999, o que não coube fica na serraria."""
+    t = Tela(p, pasta, salvo_posto())
+    d = t.pg.evaluate("""import('/js/progresso.js').then((m) => { const p = m.jogo.postos.floresta, o = p.obras[4]; p.ataque = null; p.madeira = 990; Object.assign(o, { junto: 30 });
+      const um = m.recolherPosto(4), depois = [p.madeira, o.junto, m.rendePosto(4)], cheio = m.recolherPosto(4); p.madeira = 0; return [um, depois, cheio, o.junto, m.recolherPosto(4), p.madeira, o.junto]; })""")
+    assert d == [9, [999, 21, 21], None, 21, 21, 21, 0], d
+    t.fechar()
+
+
+def posto_luta_fotos(p, pasta, larg, alt):
+    """No celular deitado: a luta abre, anda-se pelo toque e tudo cabe na tela. Fotos para a revisão visual."""
+    t = na_defesa(p, pasta, torres=2, viewport={'width': larg, 'height': alt}, has_touch=True, is_mobile=True, device_scale_factor=2)
+
+    def tocar(c, r):
+        x, y = casa_a(c, r)
+        q = t.pg.evaluate("(() => { const b = document.querySelector('canvas').getBoundingClientRect(); return [b.x, b.y, b.width]; })()")
+        t.pg.touchscreen.tap(q[0] + x * q[2] / 1280, q[1] + y * q[2] / 1280)
+        t.pg.wait_for_timeout(300)
+    t.foto(f'posto-luta-inicio-{larg}')
+    tocar(3, 2)
+    t.foto(f'posto-luta-mover-{larg}')
+    tocar(4, 1)
+    t.pg.wait_for_function("() => !cena('Tatico').ocupado", timeout=9000)
+    assert t.pg.evaluate("[h.warrior.c, h.warrior.r]") == [4, 1]
+    fora = t.pg.evaluate("[S.obra.spr, ...S.vigias.map((v) => v.spr)].map((s) => s.getBounds()).filter((b) => b.left < 0 || b.right > 1280 || b.top < 80 || b.bottom > 640).length")
+    assert fora == 0, 'obra ou torre fora do tabuleiro'
+    t.pg.evaluate("for (const u of S.vivos(true)) u.vida = u.max = 900; acelerar(4); 0")
+    for _ in range(3):
+        vez_deles(t)
+    t.pg.wait_for_timeout(500)
+    t.foto(f'posto-luta-meio-{larg}')
+    esperar(t, "import('/js/combate.js').then((m) => m.ferir(S, S.obra, 9999))")
+    t.pg.evaluate("S.acabou(); 0")
+    t.pg.wait_for_timeout(700)
+    t.foto(f'posto-luta-obra-caida-{larg}')
+    t.fechar()
+
+
 # ---- Frente A: desfazer, confirmar o fim do turno, alcance do monstro, retomar e repetir a luta ----
 def casa_a(c, r):
     return 240 + 64 * (c + .5), 176 + 64 * (r + .5)
@@ -9736,6 +10048,11 @@ def capitao_quadros(p, pasta):
 PARTES.update({'capitao-regras': capitao_regras, 'capitao-salvo': capitao_salvo, 'capitao-jogo': capitao_jogo, 'capitao-emboscada': capitao_emboscada,
                'capitao-fotos-1280': partial(capitao_fotos, tam='1280'), 'capitao-fotos-844': partial(capitao_fotos, tam='844'),
                'capitao-fotos-340': partial(capitao_fotos, tam='844x340', lutas=('elites', 'elite-3')), 'capitao-quadros': capitao_quadros})
+
+
+PARTES.update({**{f'posto-luta-{f.__name__[11:].replace("_", "-")}': f for f in (posto_luta_ondas, posto_luta_soldados, posto_luta_alvo, posto_luta_area, posto_luta_torre,
+                                                               posto_luta_grupo, posto_luta_inteira, posto_luta_derrota, posto_luta_outras, posto_luta_recolher, posto_luta_sem_arte)},
+               'posto-luta-fotos-844': partial(posto_luta_fotos, larg=844, alt=390), 'posto-luta-fotos-667': partial(posto_luta_fotos, larg=667, alt=375)})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).

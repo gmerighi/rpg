@@ -166,8 +166,8 @@ const FASES = { entra: [0, 3], fica: [4, 15], sai: [16, 19] };
 const folhaDaAura = (k) => `${k}-quadros`;
 // Só as das magias que o grupo leva ou ainda tem valendo, e sem segurar a luta: até a folha chegar, ou sem internet, fica a imagem parada.
 // Saem da memória no fim da luta.
-export function carregarAuras(scene) {
-  const { load, textures, anims } = scene, quem = emCampo({ historia: true, chefe: true });
+export function carregarAuras(scene, quem = emCampo({ historia: true, chefe: true })) {
+  const { load, textures, anims } = scene;
   const ids = quem.flatMap((c) => [...magiasEmUso(c).map((m) => m.id), ...Object.keys(efeitosDe(c))]).filter((id) => Object.hasOwn(DE_AURA, id));
   const quais = [...new Set(ids.map((id) => `aura-${DE_AURA[id]}`))];
   for (const k of quais) {
@@ -333,10 +333,10 @@ export const habilidades = {
     for (let c = 0; c < COLS; c++) for (let r = 0; r < LINHAS; r++) if (Math.abs(c - u.c) + Math.abs(r - u.r) <= u.alc) out.push([c, r]);
     return out;
   },
-  // Todos os que estão na área, dos dois lados. Na área em volta (`si`), quem lança fica de fora.
+  // Todos os que estão na área, dos dois lados. Na área em volta (`si`), quem lança fica de fora; a obra do posto (`aliado`) também.
   naArea(u, [c, r], hab = this.mira?.hab ?? magiaDeDano(u)) {
     const { raio, area } = hab.tatico;
-    return this.todos.filter((o) => o.vivo && !(area === 'si' && o === u) && casas(o).some(([x, y]) => Math.abs(x - c) <= raio && Math.abs(y - r) <= raio));
+    return this.todos.filter((o) => o.vivo && !o.aliado && !(area === 'si' && o === u) && casas(o).some(([x, y]) => Math.abs(x - c) <= raio && Math.abs(y - r) <= raio));
   },
   // Os alvos de uma magia de um só: a de perto pede o monstro encostado.
   alvosDoGolpe(u, hab) { return hab.perto ? this.noAlcance(u).filter((e) => dist(u, e) === 1) : this.noAlcance(u); },

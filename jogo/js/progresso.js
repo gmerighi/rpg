@@ -886,7 +886,7 @@ export function recolherPosto(lugar) {
   const entra = n && Math.min(n, MADEIRA_MAX - p.madeira);
   if (!entra) return null;
   p.madeira += entra;
-  Object.assign(obraEm(lugar), { junto: 0, desde: hoje() });
+  Object.assign(obraEm(lugar), { junto: n - entra, desde: hoje() }); // o que não coube no teto fica na serraria
   salvar();
   feito('recolherPosto', { lugar });
   return entra;

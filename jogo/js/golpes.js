@@ -280,14 +280,14 @@ async function estocar(scene, u, alvo, aoAcertar, lado, antes = 180) {
 export async function facada(scene, u, alvo, aoAcertar, longe) {
   await investir(scene, u, alvo, async (lado) => { await (await estocar(scene, u, alvo, aoAcertar, lado)).golpe; await espera(scene, 100); }, longe);
 }
-export async function duplo(scene, u, alvo, aoAcertar) {
+export async function duplo(scene, u, alvo, aoAcertar, longe) {
   await investir(scene, u, alvo, async (lado) => {
     const um = await estocar(scene, u, alvo, aoAcertar, lado);
     await espera(scene, 130);
     u.spr.x = um.x;
     const dois = await estocar(scene, u, alvo, aoAcertar, lado, 110);
     await Promise.all([um.golpe, dois.golpe]);
-  });
+  }, longe);
 }
 // Salto: numa vez agacha (`u.base` guarda a pose e `u.arma` avisa a luta, como no martelo), na outra cai no alvo.
 export async function agachar(scene, u) {

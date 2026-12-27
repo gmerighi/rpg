@@ -1206,6 +1206,11 @@ def postos():
     assert do(a)['madeira'] == 42 and do(a)['lutas'] == 1
 
     # o que cada obra deixa fazer, até o limite
+    # perto do teto de 999, o que não coube fica na serraria
+    q = com_tudo('Cheia', postos=floresta({'4': obra('serraria', junto=30)}, madeira=990))
+    assert q.faz(em('recolherPosto', 4))['resultados'][0]['resultado'] == 9
+    assert do(q)['madeira'] == 999 and do(q)['obras']['4']['junto'] == 21, do(q)
+    q.recusa('regra', em('recolherPosto', 4))
     b = com_tudo('Obreira', moedas=20000, vida={'warrior': 1}, postos=floresta({'4': obra('serraria')}, madeira=999))
     b.faz(erguer(5, 'quartel'), erguer(6, 'acampamento'), erguer(7, 'mirante'))
     assert moedas(b) == 20000 - 375 - 225 - 300 and do(b)['madeira'] == 999 - 50 - 40 - 40

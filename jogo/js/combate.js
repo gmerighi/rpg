@@ -121,7 +121,7 @@ export async function ferir(scene, u, dano, critico = false) {
   dano = danoEm(u, dano * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0))); // `barreira`: a do Esqueleto Mago, enquanto houver esqueleto dele em pé
   u.vida = Math.max(0, u.vida - dano);
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, dano, u.heroi, critico);
-  const corpo = !u.heroi && !!INIMIGOS[u.tex].corpo;
+  const corpo = !u.heroi && !!INIMIGOS[u.tex]?.corpo; // a obra do posto não é monstro
   if (!u.estrutura) tocar(scene, critico && !u.heroi ? 'critico' : u.heroi && u.defendendo ? 'defesa' : u.heroi || corpo ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
   u.spr.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff);
   scene.time.delayedCall(100, () => { u.spr.clearTint(); u.spr.setTintMode(Phaser.TintModes.MULTIPLY); if (u.heroi && (!u.vivo || u.agiu)) u.spr.setTint(u.vivo ? 0x8a8a9a : 0x666666); });

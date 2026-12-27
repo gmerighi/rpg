@@ -778,6 +778,30 @@ def montar(T):
         assert m.premios() == 1 and m.salvo()['torre'] == 'caida' and a.meu()['torre'] == 'caida' and a.meu()['xp'] == m.salvo()['xp']
         m.fechar()
 
+    def defesa(p, pasta):
+        """A defesa do posto com a conta: a internet cai no prêmio, e ele entra no servidor uma vez só, sem mexer na história."""
+        postos = {'floresta': {'madeira': 0, 'torres': 1, 'obras': {'4': {'tipo': 'serraria', 'nivel': 1}}, 'time': [], 'lutas': 0, 'ataque': {'lugar': 4, 'elite': 'goblin-tormenta'}}}
+        m, a = com_conta(p, pasta, T.salvo(versao=6, etapa=10, brasas=1, torre='aberta', fim2Contado=True, mapa=None, xp=T.todos(950), moedas=100, postos=postos))
+        a.mapa()
+        a.pg.evaluate("() => cena('Mapa').sair('Tatico', { defesa: 'floresta' })")
+        a.cena('Tatico')
+        a.quieto()
+        assert '"defesa"' in m.um('SELECT aux FROM salvos')
+        a.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+        a.pg.wait_for_timeout(3300)  # a duração mínima que o servidor exige
+        m.falhar('cair', '/api/jogo/atos', ato='vencer')
+        a.pg.evaluate("() => { const s = cena('Tatico'); s.ondas = []; s.fila = []; for (const u of s.vivos(false)) u.vivo = false; s.acabou(); }")
+        a.recado(PREMIO)
+        assert m.vencidas() == 0 and m.salvo()['postos']['floresta']['ataque']
+        m.falhas.clear()
+        a.botao('Tentar de novo')
+        a.resultado()
+        j = m.salvo()
+        assert m.vencidas() == 1 and j['postos']['floresta']['ataque'] is None and j['etapa'] == 10, (m.vencidas(), j['etapa'], j['postos'])
+        assert j['moedas'] > 100 and j['xp']['mage'] > 950 and a.meu()['moedas'] == j['moedas'] and a.meu()['xp'] == j['xp']
+        assert m.premios() == 0, 'o ataque trazido na importação paga, mas não conta no ranking'
+        m.fechar()
+
     MONTANHA = "() => { jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: 'montanha' }), 80); }"
 
     def na_infestacao(p, pasta):
@@ -1640,7 +1664,7 @@ def montar(T):
               'conta-503': partial(ocupado, modo='503'), 'conta-429': partial(ocupado, modo='429'), 'conta-fora-da-luta': cai_fora_da_luta,
               'conta-meio-da-luta': meio_da_luta, 'conta-dois-aparelhos': dois_aparelhos, 'conta-dois-no-premio': dois_no_premio, 'conta-sessao': sessao,
               'conta-apagar-ranking': apagar_e_ranking, 'conta-apagada-em-outro': apagada_em_outro, 'conta-do-zero': do_zero, 'conta-atos': atos,
-              'conta-salvo-antigo': salvo_antigo, 'conta-chefe': chefe, 'conta-historia-retomada': historia_e_retomada, 'conta-emboscada-fuga': emboscada_e_fuga,
+              'conta-salvo-antigo': salvo_antigo, 'posto-luta-conta': defesa, 'conta-chefe': chefe, 'conta-historia-retomada': historia_e_retomada, 'conta-emboscada-fuga': emboscada_e_fuga,
               'conta-sem-conta': sem_conta, 'conta-historia-derrota': historia_derrota,
               'conta-voo-sair': voo_sair, 'conta-voo-trocar': voo_trocar, 'conta-voo-apagar': voo_apagar, 'conta-voo-do-zero': voo_do_zero,
               'conta-pergunta-velha': pergunta_velha, 'conta-abas-fila': abas_fila, 'conta-abas-progresso': abas_progresso,
