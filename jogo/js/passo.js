@@ -7,23 +7,30 @@ const APOIO = 5 / 12; // parte do ciclo em que cada pé fica no chão
 const RIG = {
   warrior: {
     passada: 54, sobe: 10, joelhoAbre: 7, corpo: 3, partida: 3,
-    perto: { quadril: [-19, -82], joelho: [-23, -50], tornozelo: [-28, -23], centro: -14, coxa: [[-31, -92], [-7, -92], [-8, -68], [-13, -54], [-33, -54], [-32, -74]] },
-    longe: { quadril: [7, -82], joelho: [11, -50], tornozelo: [15, -25], centro: 2, coxa: [[-7, -92], [20, -92], [22, -62], [21, -50], [3, -50], [-3, -66]] },
+    eixo: -6, // as duas pernas andam em volta do mesmo ponto: os dois contatos abrem igual e não se cruzam
+    perto: { quadril: [-19, -82], joelho: [-23, -50], tornozelo: [-28, -23], coxa: [[-31, -80], [-7, -80], [-8, -68], [-13, -54], [-33, -54], [-32, -74]] },
+    longe: { quadril: [7, -82], joelho: [11, -50], tornozelo: [15, -25], coxa: [[-7, -80], [20, -80], [22, -62], [21, -50], [3, -50], [-3, -66]] },
     divisa: -6, cintura: -69, virilha: [-7, -60, 1, -44],
     // a túnica e a coxa que a espada tapava na pose
-    saia: [[-22, -102], [23, -102], [25, -74], [8, -70], [-8, -72], [-22, -78]], quadrilTapado: -62,
-    braco: { ombro: [-36, -143], fica: -132, forma: [[-60, -150], [-34, -150], [-25, -124], [-27, -104], [-27, -96], [-28, -74], [-60, -74]] },
+    saia: [[-22, -102], [26, -102], [26, -86], [21, -78], [8, -73], [-8, -74], [-22, -78]], quadrilTapado: -62,
+    // o flanco por trás do braço da arma, para o fundo não aparecer quando o braço balança
+    axila: [[-36, -130], [-28, -136], [-18, -148], [-12, -136], [-18, -74], [-27, -78], [-35, -88], [-35, -104], [-32, -112]],
+    braco: { ombro: [-36, -143], fica: -132, forma: [[-60, -150], [-34, -150], [-29, -124], [-30, -104], [-29, -96], [-28, -74], [-60, -74]] },
   },
   mage: {
-    passada: 46, sobe: 9, joelhoAbre: 3, corpo: 2.5, partida: 9,
-    perto: { quadril: [-20, -48], joelho: [-27, -32], tornozelo: [-33, -18], centro: -20, canela: true },
-    longe: { quadril: [5, -48], joelho: [9, -32], tornozelo: [11, -18], centro: 4, canela: true },
+    passada: 46, sobe: 9, joelhoAbre: 3, corpo: 2.5, partida: 9, eixo: -8,
+    perto: { quadril: [-20, -48], joelho: [-27, -32], tornozelo: [-33, -18], canela: true },
+    longe: { quadril: [5, -48], joelho: [9, -32], tornozelo: [11, -18], baixa: 2, canela: true },
     divisa: -12,
-    maoLivre: { em: [-38, -80], raio: 30, vai: 6 }, maoArma: { em: [40, -113], raio: 24, vai: 2.5 }, barra: 4.5,
+    maoLivre: { em: [-38, -80], raio: 30, vai: 6 }, maoArma: { em: [40, -113], raio: 24, vai: 2.5 }, barra: 4.5, ergue: 5, // a barra sobe um pouco ao andar, e as botas aparecem
+    vao: [[-24, -46], [12, -46], [12, -22], [6, -17], [-8, -15], [-24, -20]], // o que a bota tapava na barra
   },
 };
 export const andaPorPasso = (cls) => cls in RIG;
 const nome = (cls, i) => `${cls}-passo-${i}`;
+// No mapa o herói é pequeno e anda rápido: o ciclo tem um mínimo em px de tela (2,5 por segundo com quem anda a 241 px/s),
+// e o pé escorrega um pouco. Na vila, na cidade e na luta o quadro segue a distância.
+export const CICLO_NO_MAPA = 97;
 export const quadrosPasso = (cls) => Array.from({ length: PASSOS }, (_, i) => ({ key: nome(cls, i) }));
 export function prepararPasso(textures, cls, w, h) { for (const { key } of quadrosPasso(cls)) textures.createCanvas(key, w, h); }
 
@@ -63,8 +70,18 @@ function inteirar(c, forma, { come = 2, descendo = false, sombra = 1 } = {}) {
   }
   let borda = [];
   for (let i = 0; i < w * h; i++) if (em(i) && d[i * 4 + 3] > 230 && d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] > 130) borda.push(i);
-  if (descendo) { // o pano continua para baixo, coluna por coluna, como as dobras
-    for (let i = w * 3; i < w * h; i++) if (em(i) && d[i * 4 + 3] <= 230 && d[i * 4 - w * 4 + 3] > 230) d.set(d.subarray((i - w) * 4, (i - w) * 4 + 4), i * 4);
+  if (descendo) { // o pano continua para baixo como num espelho do que está acima, sem virar risco
+    const novos = [];
+    for (let x = 0; x < w; x++) {
+      for (let y = 1, fim = -1; y < h; y++) {
+        const i = y * w + x;
+        if (d[i * 4 + 3] > 230) { fim = -1; continue; }
+        if (fim < 0) fim = d[(i - w) * 4 + 3] > 230 ? y : h;
+        const de = (2 * fim - y - 1) * w + x;
+        if (em(i) && fim < h && d[de * 4 + 3] > 230) novos.push([i * 4, d.slice(de * 4, de * 4 + 4)]);
+      }
+    }
+    for (const [o, cor] of novos) d.set(cor, o);
   }
   const feito = new Uint8Array(w * h), semente = borda;
   for (const i of borda) feito[i] = 1;
@@ -76,7 +93,10 @@ function inteirar(c, forma, { come = 2, descendo = false, sombra = 1 } = {}) {
         feito[j] = 1;
         if (d[j * 4 + 3] <= 230) {
           d.set(d.subarray(i * 4, i * 4 + 4), j * 4);
-          if (borda === semente) for (let n = 0; n < 3; n++) d[j * 4 + n] *= sombra; // o que estava tapado fica na sombra
+          if (borda === semente) { // o que estava tapado fica na sombra, e o metal claro escurece mais
+            const f = d[j * 4] + d[j * 4 + 1] + d[j * 4 + 2] > 300 ? sombra * 0.65 : sombra;
+            for (let n = 0; n < 3; n++) d[j * 4 + n] *= f;
+          }
         }
         prox.push(j);
       }
@@ -89,14 +109,36 @@ function inteirar(c, forma, { come = 2, descendo = false, sombra = 1 } = {}) {
   m.width = m.height = 0;
 }
 
+// Pinta por trás da peça, dentro da `forma`, uma sombra lisa na cor média do que há ao lado.
+function sombrear(c, forma) {
+  const { width: w, height: h } = c, g = ctx(c), xs = forma.map(([x]) => x), ys = forma.map(([, y]) => y);
+  const d = g.getImageData(w / 2 + Math.max(...xs), h + Math.min(...ys), 8, Math.max(...ys) - Math.min(...ys)).data, soma = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 230) { n++; for (let k = 0; k < 3; k++) soma[k] += d[i + k]; }
+  g.save();
+  g.globalCompositeOperation = 'destination-over';
+  g.fillStyle = `rgb(${soma.map((v) => Math.round(v / (n || 1) * 0.6)).join()})`;
+  poligono(g, forma, w, h); g.fill();
+  g.restore();
+}
+
 // Apaga fiapos: manchas soltas pequenas e, abaixo de `ate`, riscos com menos de 4 px de largura.
-function catar(c, ate = c.height) {
+function catar(c, ate = c.height, deitados = false, menor = 40) {
   const { width: w, height: h } = c, g = ctx(c), im = g.getImageData(0, 0, w, h), d = im.data, visto = new Uint8Array(w * h);
   for (let y = ate; y < h; y++) {
     for (let x = 0, ini = 0; x <= w; x++) {
       if (x < w && d[(y * w + x) * 4 + 3] > 20) continue;
       if (x > ini && x - ini < 4) for (let k = ini; k < x; k++) d[(y * w + k) * 4 + 3] = 0;
       ini = x + 1;
+    }
+  }
+  if (deitados) {
+    for (let x = 0; x < w; x++) {
+      for (let y = 0, ini = 0; y <= h; y++) {
+        if (y < h && d[(y * w + x) * 4 + 3] > 20) continue;
+        if (y > ini && y - ini < 4) for (let k = ini; k < y; k++) d[(k * w + x) * 4 + 3] = 0;
+        ini = y + 1;
+      }
     }
   }
   for (let s = 0; s < w * h; s++) {
@@ -106,7 +148,7 @@ function catar(c, ate = c.height) {
     for (let n = 0; n < mancha.length; n++) {
       for (const j of [mancha[n] - 1, mancha[n] + 1, mancha[n] - w, mancha[n] + w]) if (j >= 0 && j < w * h && !visto[j] && d[j * 4 + 3] > 20) { visto[j] = 1; mancha.push(j); }
     }
-    if (mancha.length < 40) for (const i of mancha) d[i * 4 + 3] = 0;
+    if (mancha.length < menor) for (const i of mancha) d[i * 4 + 3] = 0;
   }
   g.putImageData(im, 0, 0);
 }
@@ -128,6 +170,14 @@ function canela(c, p) {
     g.beginPath(); g.moveTo(X(p.quadril[0]), Y(p.quadril[1])); g.lineTo(X(p.joelho[0]), Y(p.joelho[1])); g.lineTo(X(p.tornozelo[0]), Y(p.tornozelo[1])); g.stroke();
   }
   g.globalCompositeOperation = 'source-over';
+}
+
+// O meio da sola, em x: é ele que anda no chão, para qualquer bota abrir o passo por igual.
+function sola(px) {
+  const { width: w, data } = px, [, , , fim] = caixa(px, 0);
+  let soma = 0, n = 0;
+  for (let y = fim - 15; y <= fim; y++) for (let x = 0; x < w; x++) if (data[(y * w + x) * 4 + 3] > 128) { soma += x; n++; }
+  return soma / n - w / 2;
 }
 
 // Retângulo do que está pintado: fora dele não há o que mover.
@@ -174,11 +224,11 @@ export function pe(rig, q) {
 // Distância, em px da arte, de um ciclo inteiro (duas passadas).
 export const ciclo = (cls) => RIG[cls].passada / APOIO;
 
-function perna(px, limite, para, rig, p, { x, alto, ar }, sobeCorpo) {
-  const { width: w, height: h } = px, [, hy] = p.quadril, [, ky] = p.joelho, [ax, ay] = p.tornozelo;
-  const dAx = p.centro + x - ax, dKx = dAx * 0.5 + rig.joelhoAbre * ar, dAy = -alto, dKy = -alto * 0.45 + sobeCorpo * 0.5;
+function perna({ px, limite, meio }, para, rig, p, { x, alto, ar }, sobeCorpo) {
+  const { width: w, height: h } = px, [hx, hy] = p.quadril, [, ky] = p.joelho, [ax, ay] = p.tornozelo;
+  const dQx = rig.eixo - hx, dAx = rig.eixo + x - meio, dKx = (dQx + dAx) / 2 + rig.joelhoAbre * ar, dAy = (p.baixa ?? 0) - alto, dKy = -alto * 0.45 + sobeCorpo * 0.5;
   const gira = 0.35 * ar * (x < 0 ? 1 : -0.6); // calcanhar sobe no impulso e a ponta sobe antes de pisar
-  const Y = [hy + h, ky + h, ay + h], DY = [sobeCorpo, dKy, dAy], DX = [0, dKx, dAx];
+  const Y = [hy + h, ky + h, ay + h], DY = [sobeCorpo, dKy, dAy], DX = [dQx, dKx, dAx];
   const entre = (v, y) => (y <= Y[0] ? v[0] : y >= Y[2] ? v[2] : y < Y[1] ? v[0] + (v[1] - v[0]) * (y - Y[0]) / (Y[1] - Y[0]) : v[1] + (v[2] - v[1]) * (y - Y[1]) / (Y[2] - Y[1]));
   const cx = w / 2 + ax + dAx, cy = h + ay + dAy, co = Math.cos(gira), se = Math.sin(gira);
   mover(px, para, (X, Yt, q) => {
@@ -199,16 +249,24 @@ export function fazerPasso(textures, cls, r) {
   const torso = r.em('corpo'), pernas = r.em('pernas'), cabeca = r.em('cabeca'), maos = r.em('maos'), apoio = r.em('apoio'), arma = r.em('punho');
   const X = (v) => w / 2 + v, Y = (v) => h + v;
   if (rig.cintura) ctx(torso).clearRect(0, Y(rig.cintura), w, -rig.cintura); // restos de perna que vieram na folha do corpo
-  if (rig.saia) inteirar(torso, rig.saia, { come: 4, descendo: true });
+  if (rig.saia) { // o que passa da barra (sobra do corte da arma) sai, e o que falta é inteirado
+    const g = ctx(torso);
+    g.save(); g.beginPath(); g.rect(0, Y(-92), w, h); contorno(g, rig.saia, w, h); g.clip('evenodd'); g.clearRect(X(-24), Y(-92), w, h); g.restore();
+    inteirar(torso, rig.saia, { come: 4, descendo: true });
+    // o contorno da barra, num traço só
+    g.save(); g.globalCompositeOperation = 'source-atop'; g.strokeStyle = 'rgb(34, 24, 22)'; g.lineWidth = 3;
+    g.beginPath(); for (const [x, y] of rig.saia.slice(2)) g.lineTo(X(x), Y(y)); g.stroke(); g.restore();
+  }
+  if (rig.vao) sombrear(torso, rig.vao);
   if (rig.virilha) { const [x0, y0, x1, y1] = rig.virilha; ctx(pernas).clearRect(X(x0), Y(y0), x1 - x0, y1 - y0); } // fiapos entre as pernas
   catar(torso, rig.barra ? h - 30 : h);
   const pes = [['longe', false], ['perto', true]].map(([k, esquerda]) => {
     const p = rig[k], c = metade(pernas, rig.divisa, esquerda);
-    if (p.coxa) { ctx(c).clearRect(0, 0, w, Y(rig.quadrilTapado)); inteirar(c, p.coxa, { sombra: 0.8 }); catar(c); }
-    if (p.canela) canela(c, p);
+    if (p.coxa) { ctx(c).clearRect(0, 0, w, Y(rig.quadrilTapado)); inteirar(c, p.coxa, { sombra: 0.94 }); catar(c); }
+    if (p.canela) { catar(c, c.height, true); canela(c, p); }
     const px = ctx(c).getImageData(0, 0, w, h);
     c.width = c.height = 0;
-    return { p, px, limite: caixa(px), fase: esquerda ? 0 : 0.5 };
+    return { p, px, limite: caixa(px, 64), meio: sola(px), fase: esquerda ? 0 : 0.5 };
   });
   // o braço da arma sai do corpo, com a mão e a arma, e gira no ombro
   let braco = null, livre = null;
@@ -216,13 +274,16 @@ export function fazerPasso(textures, cls, r) {
     const { forma, fica } = rig.braco, tronco = tela(w, h);
     braco = tela(w, h); livre = tela(w, h);
     const bg = ctx(braco);
-    bg.save(); poligono(bg, forma, w, h); bg.clip(); bg.drawImage(torso, 0, 0); bg.restore();
+    // do corpo só vem o braço de cima; antebraço e mão são da peça das mãos
+    bg.save(); poligono(bg, forma, w, h); bg.clip(); bg.drawImage(torso, 0, 0); bg.clearRect(0, Y(-96), w, 96); bg.restore();
     bg.drawImage(metade(maos, 0, true), 0, 0);
+    catar(braco, h, false, 160);
     bg.drawImage(arma, 0, 0);
     const tg = ctx(tronco);
     tg.drawImage(torso, 0, 0);
     tg.save(); poligono(tg, forma, w, h); tg.clip(); tg.clearRect(0, Y(fica), w, h); tg.restore();
     ctx(torso).clearRect(0, 0, w, h); ctx(torso).drawImage(tronco, 0, 0);
+    if (rig.axila) sombrear(torso, rig.axila);
     ctx(livre).drawImage(metade(maos, 0, false), 0, 0);
     ctx(livre).drawImage(apoio, 0, 0);
   }
@@ -244,8 +305,8 @@ export function fazerPasso(textures, cls, r) {
     const sobe = rig.corpo * Math.cos(4 * Math.PI * fase); // baixo no contato, alto na passagem
     const vai = Math.cos(2 * Math.PI * (fase + 0.04)); // +1: perna de perto na frente; o braço do mesmo lado vai atrás
     g.clearRect(0, 0, w, h);
-    for (const { p, px, limite, fase: f0 } of pes) {
-      perna(px, limite, tg, rig, p, pe(rig, (fase + f0) % 1), sobe);
+    for (const arte of pes) {
+      perna(arte, tg, rig, arte.p, pe(rig, (fase + arte.fase) % 1), sobe);
       g.drawImage(tmp, 0, 0);
     }
     const tronco = (im, dx, dy, ang = 0, em = [0, -82]) => {
@@ -265,7 +326,7 @@ export function fazerPasso(textures, cls, r) {
       mover(pxCorpo, tg, (x, y, q) => {
         const n = (y * w + x) * 3, chao = pesos[n];
         q[0] = x - chao * onda + pesos[n + 1] * ml.vai * vai - pesos[n + 2] * ma.vai * vai;
-        q[1] = y - sobe * (1 - chao * 0.6);
+        q[1] = y + chao * rig.ergue - sobe * (1 - chao * 0.6);
       }, manto);
       g.drawImage(tmp, 0, 0);
       tronco(cabeca, 1, sobe * 0.6);
@@ -298,13 +359,14 @@ export function andarPorDistancia(scene, spr, cls) {
     if (!andando) {
       andando = true;
       assenta?.remove();
-      d = rig.partida * ciclo(cls) / PASSOS; // começa na passagem, a pose mais parecida com a de parado
+      d = rig.partida / PASSOS; // começa na passagem, a pose mais parecida com a de parado
       ux = spr.x; uy = spr.y;
       spr.anims.pause();
     }
-    d += Math.hypot(spr.x - ux, spr.y - uy) / Math.abs(spr.scaleX || 1);
+    const px = ciclo(cls) * Math.abs(spr.scaleX || 1);
+    d += Math.hypot(spr.x - ux, spr.y - uy) / (scene.scene.key === 'Mapa' ? Math.max(px, CICLO_NO_MAPA) : px);
     ux = spr.x; uy = spr.y;
-    const i = Math.round(d / ciclo(cls) * PASSOS) % PASSOS;
+    const i = Math.round(d * PASSOS) % PASSOS;
     if (spr.texture.key !== nome(cls, i)) spr.anims.setCurrentFrame(anim.frames[i]);
   };
   scene.events.on('postupdate', passo);

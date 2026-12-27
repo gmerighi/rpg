@@ -10574,6 +10574,21 @@ def andar_passo(p, pasta):
     t.pg.wait_for_function("() => cena('Vila').passeio.lider.spr.texture.key.startsWith('warrior-passo-')", timeout=4000)
     t.foto('andar-passo-vila')
     t.pg.wait_for_function("() => !cena('Vila').passeio.andando && cena('Vila').passeio.lider.spr.texture.key.startsWith('warrior-idle-1-parado-')", timeout=8000)
+    # no mapa o herói é pequeno: o ciclo tem um mínimo em px de tela, para a cadência não passar de 2,5 por segundo
+    t.ir('Mapa')
+    q = t.pg.evaluate("""async () => {
+      const { criarHeroi } = await import('/js/combate.js'), { CICLO_NO_MAPA, PASSOS } = await import('/js/passo.js');
+      const s = cena('Mapa'), u = criarHeroi(s, 'mage', 300, 300, 66), spr = u.spr;
+      const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
+      const quadro = () => Number(spr.texture.key.split('-passo-')[1]);
+      spr.play('mage-walk'); await um(); await um();
+      const v = [quadro()];
+      for (let i = 0; i < 4; i++) { spr.x += CICLO_NO_MAPA / PASSOS; await um(); v.push(quadro()); }
+      spr.destroy();
+      return { v, ciclo: CICLO_NO_MAPA, vel: s.passeio.vel * 1000 };
+    }""")
+    assert q['v'] == [(q['v'][0] + i) % 12 for i in range(5)], q
+    assert q['vel'] * 1.15 / q['ciclo'] <= 2.5, q
     FOTOS = "(c) => [0, 3, 6, 9].map((i) => jogo.textures.get(c + '-passo-' + i).getSourceImage().toDataURL())"
     for cls, veste in (('warrior', {'corpo': 'warrior-corpo-5', 'pernas': 'warrior-pernas-5'}), ('mage', {'corpo': 'mage-corpo-5'})):
         antes = t.pg.evaluate(FOTOS, cls)
