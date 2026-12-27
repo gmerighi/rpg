@@ -52,6 +52,59 @@ else if (modo === 'medir') {
   const i = (id, r = 'comum', m) => ({ id, r, ...(m && { m }) });
   const usa = (cls) => P.magiasEmUso(cls).map((m) => m.id);
   const casos = {
+    async postos() { // o que só o jogo faz: Mirante, níveis e soldados na defesa, retomada da luta e conferência do salvo
+      const obra = (tipo, x) => ({ tipo, nivel: 1, ...x });
+      const floresta = (x) => ({ floresta: { madeira: 0, torres: 0, obras: { 4: obra('mirante') }, time: [], lutas: 0, ataque: null, ...x } });
+      const ataque = { lugar: 4, elite: 'goblin-tormenta' };
+      abrir({});
+      assert.equal('postos' in J(), false, 'sem obra, o salvo de antes não muda');
+      // a chance exata sem Mirante é 1 - e^-1: um acaso logo abaixo da metade dela passa com o nível 1, e nenhum passa com o 2
+      const pega = (d, acaso, regiao = 'floresta') => {
+        abrir({ abates: { 'green-slime': 1 }, ...d });
+        P.sorteio.emboscada = () => acaso;
+        P.reporMemoria({ semLuta: 10 ** 6 });
+        return !!P.emboscar(10000, regiao);
+      };
+      const cheia = 1 - Math.exp(-1), meio = cheia * 0.5 + 0.01;
+      assert.ok(pega({}, meio));
+      assert.ok(!pega({ postos: floresta() }, meio));
+      assert.ok(pega({ postos: floresta() }, cheia * 0.5 - 0.01));
+      assert.ok(!pega({ postos: floresta({ obras: { 4: obra('mirante', { nivel: 2 }) } }) }, 0));
+      assert.ok(pega({ postos: floresta() }, meio, 'vila'), 'só na Floresta');
+      for (const parado of [{ ataque }, { obras: { 4: obra('mirante', { danificada: true }) } }]) assert.ok(pega({ postos: floresta(parado) }, meio));
+
+      // a defesa: piso no nível 6, média do grupo acima disso, sem Infestação
+      const com = (nivel, x = {}) => abrir({ etapa: 19, infesta: 'ligada', xp: xp(nivel), postos: floresta({ ataque }), ...x });
+      com(2);
+      assert.equal(P.lutaDaDefesa('floresta').piso, 6);
+      com(9);
+      let luta = P.lutaDaDefesa('floresta');
+      assert.deepEqual([luta.piso, luta.mais, luta.regiao, luta.xp, luta.ondas.map((o) => o.length)], [9, undefined, undefined, 200, [2, 3, 3]]);
+      assert.equal(luta.ondas[2][2], 'goblin-tormenta');
+      // cada dois soldados de pé tiram um monstro das duas primeiras ondas; o prêmio não muda
+      for (const [dePe, ondas] of [[1, [2, 3, 3]], [2, [1, 3, 3]], [3, [1, 3, 3]], [4, [1, 2, 3]]]) {
+        const time = [0, 1, 2, 3].map((k) => ({ tipo: 'mago', dePe: k < dePe }));
+        com(9, { postos: floresta({ ataque, obras: { 4: obra('quartel', { nivel: 2 }) }, time }) });
+        luta = P.lutaDaDefesa('floresta');
+        assert.deepEqual([luta.ondas.map((o) => o.length), luta.inimigos.length, luta.premiados.length, luta.xp], [ondas, ondas[0] + ondas[1] + ondas[2], 8, 200], `${dePe}`);
+      }
+      assert.equal(P.lutaDaDefesa('__proto__'), null);
+
+      // a luta guardada: volta igual depois de fechar o jogo, sem ganhar os níveis do chefe, e some sem o ataque
+      com(9);
+      P.fotografarLuta(null, false, 'floresta');
+      P.mudarDificuldade('facil');
+      assert.deepEqual([J().luta.defesa, J().luta.mais], ['floresta', undefined]);
+      P.trazer(P.lerArquivo(JSON.stringify(J())));
+      assert.equal(J().luta.defesa, 'floresta');
+      for (const ruim of [{ defesa: '__proto__' }, { defesa: 'ruinas' }]) assert.equal(P.lerArquivo(JSON.stringify({ ...J(), luta: { ...J().luta, ...ruim } })).luta, undefined);
+      assert.equal(P.lerArquivo(JSON.stringify({ ...J(), postos: floresta() })).luta, undefined);
+      // a vitória ignora o que vier junto da luta: o prêmio é o da tabela, e a história fica onde está
+      const antes = J().moedas;
+      const ganho = P.vencer({ defesa: 'floresta', xp: 10 ** 6, item: 'espadao', brasa: 6, inimigos: [] }, { herois: [], derrotados: Array(50).fill('red-slime') });
+      assert.deepEqual([ganho.xp, ganho.moedas, J().moedas - antes, J().etapa, J().brasas, J().infesta], [200, 86, 86, 19, 6, 'ligada']);
+      assert.equal(P.vencer({ defesa: 'floresta' }, { herois: [] }).moedas, 0, 'sem ataque não há prêmio');
+    },
     salvo() { // a 5 vira 6 sem perder nada, e a chave dela fica como estava
       assert.equal(J().versao, 6);
       assert.deepEqual([J().moedas, J().etapa, J().brasas, J().vida.warrior, J().pocoes['pocao-vida'], J().abates['green-slime']], [4321, 24, 6, 7, 4, 12]);
@@ -219,7 +272,7 @@ else if (modo === 'medir') {
       assert.equal(MAGIAS.cura.cura, 0.25, 'a tabela não muda');
     },
   };
-  casos[semente]();
+  await casos[semente]();
 } else {
   const guardado = new Map();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v) } });
@@ -229,6 +282,7 @@ else if (modo === 'medir') {
   const P = await modulo('progresso');
   const E = await modulo('elites');
   let sorteios = {}; // como o servidor: um sorteio por região, até uma vitória solta nela
+  const { OBRAS, SOLDADOS, LUGARES_DOS_POSTOS } = await modulo('postos');
   const D = await modulo('dados'), I = await modulo('itens'), C = await modulo('cidades'), M = await modulo('missoes'), F = await modulo('falas'), R = await modulo('runas');
   (await modulo('sorte')).trocarSorte(acaso(+semente));
   const rnd = acaso(+semente + 1); // o das escolhas, à parte do sorteio do jogo
@@ -262,11 +316,13 @@ else if (modo === 'medir') {
     if (J().etapa >= D.ETAPA_FLORESTA && ['de-pe', 'aberta'].includes(J().torre)) opcoes.push('torre');
     if (aberta('ruinas') && P.bandosEm('ruinas').length) opcoes.push('bando', 'bando', 'bando');
     if (J().capitaes.length) opcoes.push('capitao', 'capitao', 'capitao');
+    if (P.lutaDaDefesa('floresta')) opcoes.push('defesa', 'defesa', 'defesa');
     let tipo = um(opcoes);
     if (tipo === 'emboscada' && !(J().etapa || Object.keys(J().abates).length)) tipo = 'solta';
     let ref, base, foto = null, cfg;
     if (tipo === 'historia') { const e = D.ETAPAS[J().etapa]; ref = { tipo }; cfg = e.chefe ?? e.luta; if (e.chefe) tipo = 'chefe'; }
     else if (tipo === 'torre') { ref = { tipo }; cfg = D.CHEFES['torre-arco']; }
+    else if (tipo === 'defesa') { ref = { tipo, regiao: 'floresta' }; cfg = P.lutaDaDefesa('floresta'); }
     else if (tipo === 'bando') {
       const b = um(P.bandosEm('ruinas'));
       ref = { tipo, cidade: 'ruinas', n: b.i, onde: [n(0, 900), n(0, 900)] };
@@ -314,7 +370,7 @@ else if (modo === 'medir') {
     const abrir = () => {
       if (sorteia) sempre('talvezElite', { luta: ref }, sortear);
       sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }),
-        ...(cfg.piso && { piso: cfg.piso }), ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre'));
+        ...(cfg.piso && { piso: cfg.piso }), ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre', tipo === 'defesa' ? 'floresta' : null));
     };
     abrir();
     const monstros = (cfg.inimigos ?? [cfg.tex]).map((t) => D.INIMIGOS[t]);
@@ -330,9 +386,9 @@ else if (modo === 'medir') {
       sempre('retomarLuta', {}, () => P.retomarLuta());
       if (sorteia) ops.push({ ato: 'talvezElite', dados: { luta: ref } });
       sempre('fotografarLuta', { luta: ref }, () => P.fotografarLuta(foto && { ...foto, grupo: [...cfg.inimigos], ...(cfg.regiao && { regiao: cfg.regiao }),
-        ...(cfg.piso && { piso: cfg.piso }), ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre'));
+        ...(cfg.piso && { piso: cfg.piso }), ...(cfg.mais && { mais: cfg.mais }), ...(cfg.visita && { visita: cfg.visita }) }, tipo === 'torre', tipo === 'defesa' ? 'floresta' : null));
     }
-    const campo = P.emCampo({ historia: !foto, chefe: tipo === 'chefe' || tipo === 'torre' });
+    const campo = P.emCampo({ historia: !foto && tipo !== 'defesa', chefe: tipo === 'chefe' || tipo === 'torre' });
     const apoios = campo.flatMap((c) => D.apoiosDe(c, P.nivelDoHeroi(c))).filter((a) => D.DURAM.includes(a.id));
     const herois = campo.map((cls, i) => {
       const max = D.atributos(cls, P.nivelDoHeroi(cls), J().veste[cls]), vivo = i === 0 || rnd() < 0.85;
@@ -362,12 +418,35 @@ else if (modo === 'medir') {
     else if (fim < 0.96) {
       const antes = J().luta, mapa = J().mapa;
       sempre('perder', {}, () => { P.perder(campo); if (sorteia && cfg.elite) delete sorteios[regiao]; });
-      if (!solta && rnd() < 0.7) sempre('repetirLuta', { mapa }, () => P.repetirLuta(antes, mapa));
+      if (!solta && tipo !== 'defesa' && rnd() < 0.7) sempre('repetirLuta', { mapa }, () => P.repetirLuta(antes, mapa));
     } else sempre('apagarLuta', {}, () => P.apagarLuta());
   }
 
   const bolso = (lista) => { const i = n(0, lista.length - 1); return [i, lista[i]]; };
+  // os postos: cada ato mira no que há (a obra, a serraria, o caído), senão quase nada seria aceito
+  function posto() {
+    const regiao = 'floresta', p = P.postoDe(regiao), lugar = um(LUGARES_DOS_POSTOS.floresta), tipo = um(Object.keys(OBRAS));
+    const erguer = (t = tipo) => fazer('erguerPosto', { lugar, tipo: t }, () => P.erguerPosto(lugar, t));
+    if (!p) { erguer('serraria'); return; }
+    const obras = Object.entries(p.obras), onde = (serve) => { const l = obras.filter(([, o]) => serve(o)).map(([k]) => +k); return l.length ? um(l) : null; };
+    const no = (ato, serve, f, extra = {}) => { const l = onde(serve); if (l !== null) fazer(ato, { lugar: l, ...extra }, () => f(l)); };
+    no('recolherPosto', (o) => o.tipo === 'serraria', (l) => P.recolherPosto(l));
+    no('consertarPosto', (o) => o.danificada, (l) => P.consertarPosto(l));
+    no('descansarNoPosto', (o) => o.tipo === 'acampamento', (l) => P.descansarNoPosto(l));
+    const caido = p.time.findIndex((s) => !s.dePe);
+    if (caido >= 0) fazer('chamarSoldado', { regiao, n: caido }, () => P.chamarSoldado(regiao, caido));
+    um([
+      () => erguer(), () => erguer('serraria'), () => erguer('quartel'), () => erguer('acampamento'),
+      () => { if (rnd() < 0.3) no('trocarPosto', (o) => o.tipo !== 'serraria', (l) => P.trocarPosto(l, tipo), { tipo }); },
+      () => no('melhorarPosto', () => true, (l) => P.melhorarPosto(l)),
+      () => fazer('erguerTorreDoPosto', { regiao }, () => P.erguerTorreDoPosto(regiao)),
+      () => { if (ops.filter((o) => o.ato === '_dia').length < 40) passarDia(); },
+      () => { const t = um(Object.keys(SOLDADOS)); fazer('contratarSoldado', { regiao, tipo: t }, () => P.contratarSoldado(regiao, t)); },
+      () => { if (rnd() < 0.4) fazer('cairSoldados', { regiao }, () => P.cairSoldados(regiao)); },
+    ])();
+  }
   const atos = [
+    posto, posto, posto, posto, posto, posto,
     () => sempre('mover', ...(() => { const mapa = rnd() < 0.2 ? null : [n(0, 3712), n(0, 1440)]; return [{ mapa }, () => { J().mapa = mapa; P.salvar(); }]; })()),
     () => { const ms = n(1000, 9000); sempre('passarNoMapa', { ms }, () => P.passarNoMapa(ms)); },
     () => { const d = um(Object.keys(D.DIFICULDADES)); sempre('mudarDificuldade', { dificuldade: d }, () => P.mudarDificuldade(d)); },

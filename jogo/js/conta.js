@@ -624,7 +624,7 @@ export async function doZero() {
 async function prepararLuta(cena, dados) {
   const s = dados.solta, retomada = !!jogo.luta;
   let luta;
-  if (cena === 'Tatico') luta = { tipo: dados.chefe ? 'torre' : 'historia' };
+  if (cena === 'Tatico') luta = dados.defesa ? { tipo: 'defesa', regiao: dados.defesa } : { tipo: dados.chefe ? 'torre' : 'historia' };
   else if (!s) luta = { tipo: 'historia' };
   else if (s.bando) luta = { tipo: 'bando', cidade: dados.cidade, n: dados.n, ...(dados.onde && { onde: dados.onde }) };
   else if (s.capitao) luta = { tipo: 'capitao', ...(s.capitao.n !== undefined ? { n: s.capitao.n } : { id: s.capitao.id }) };
