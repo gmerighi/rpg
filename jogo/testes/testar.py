@@ -10572,6 +10572,7 @@ RONDA_AJUDA = """async () => {
   window.sorte = (await import('/js/sorte.js')).trocarSorte;
   window.andar = (ms) => { for (let k = 0; k < ms / 50; k++) cena('Mapa').andarEsquadrao(50); };
   m.procurarBriga = () => {}; // só briga quem o teste mandar
+  m.largarBriga(); // com a máquina lenta, uma já podia ter começado, com o sorteio de verdade
   window.atacar = (i) => { const m = cena('Mapa'), t = m.tropa, s = m.soltos.find((q) => q.i === i); s.fora = true; t.x = s.x - 85; t.y = s.y; t.ignora = null;
     for (const q of t.soldados) Object.assign(q, { x: t.x, y: t.y }); t.alvo = null; t.rota = []; delete m.procurarBriga; m.andarEsquadrao(50); m.procurarBriga = () => {}; return t.briga?.s === s; };
 }"""
@@ -10608,22 +10609,30 @@ def posto_ronda_anda(p, pasta):
     """O esquadrão começa no Quartel, passa de obra em obra pelo chão livre, sem um cobrir o outro, do tamanho dos heróis; com uma obra, ronda em volta."""
     for obras, quantas in (({4: obra('quartel', nivel=2), 5: obra('serraria'), 6: obra('mirante'), 7: obra('acampamento')}, 3), ({6: obra('quartel', nivel=2)}, 1)):
         t = na_ronda(p, pasta, ronda_salvo(obras))
-        r = t.pg.evaluate("""(n) => { const m = cena('Mapa'); m.soltos = []; let tr = m.tropa; const casa = m.lugares[n === 1 ? 6 : 4];
+        # as vagas na briga, com cada grupo e dos dois lados: no chão, separadas e fora da parede das obras
+        b = t.pg.evaluate("""() => { const m = cena('Mapa'); return m.soltos.filter((s) => s.regiao === 'floresta').flatMap((s) => [1, -1].map((lado) => { const v = m.vagasNaBriga(s, lado, 4);
+          return { n: s.i, lado, junto: Math.min(...v.flatMap((a, i) => v.slice(i + 1).map((c) => Math.hypot(a.x - c.x, a.y - c.y)))), parede: v.filter((a) => m.obraNaFrente(a.x, a.y)).length, fora: v.filter((a) => !m.livre(a.x, a.y)).length }; })); }""")
+        assert b and all(v['parede'] == 0 for v in b), b
+        assert all(v['junto'] >= 26 and v['fora'] == 0 for v in b), b
+        r = t.pg.evaluate("""async (n) => { const P = await import('/js/progresso.js'), m = cena('Mapa'); m.soltos = []; let tr = m.tropa; const casa = m.lugares[n === 1 ? 6 : 4];
           const q = m.lugares[n === 1 ? 6 : 4];
           m.tirarEsquadrao(); m.verEsquadrao(); tr = m.tropa; // o mapa recém-aberto
-          const inicio = Math.hypot(m.tropa.x - q.x, m.tropa.y - q.y - 78), visitadas = new Set(); let fora = 0, junto = 1e9, longe = 0;
+          const inicio = Math.hypot(m.tropa.x - q.x, m.tropa.y - q.y - 78), visitadas = new Set(); let fora = 0, junto = 1e9, longe = 0, atras = 0;
+          const naParede = (x, y) => [4, 5, 6, 7].filter((i) => i in m.lugares && P.postoDe('floresta').obras[i]).some((i) => Math.abs(x - m.lugares[i].x) < 56 && y > m.lugares[i].y - 58 && y < m.lugares[i].y + 44);
           for (let k = 0; k < 6000; k++) { m.andarEsquadrao(50);
             if (!m.livre(tr.x, tr.y)) fora++;
             for (const i of [4, 5, 6, 7]) if (Math.hypot(tr.x - m.lugares[i].x, tr.y - m.lugares[i].y - 78) < 8) visitadas.add(i);
             longe = Math.max(longe, Math.hypot(tr.x - casa.x, tr.y - casa.y));
+            if (tr.espera > 0 && tr.espera < 500) atras += tr.soldados.filter((a) => naParede(a.x, a.y)).length;
             if (tr.espera > 0 && tr.espera < 500) tr.soldados.forEach((a, i) => tr.soldados.slice(i + 1).forEach((b) => { junto = Math.min(junto, Math.hypot(a.x - b.x, a.y - b.y)); })); }
-          return { inicio, visitadas: visitadas.size, fora, junto, longe, n: tr.soldados.length, escalas: new Set(tr.soldados.map((s) => s.im.scaleY)).size, alt: tr.soldados[0].im.scaleY * 244 }; }""", quantas)
+          return { inicio, visitadas: visitadas.size, fora, junto, longe, atras, n: tr.soldados.length, escalas: new Set(tr.soldados.map((s) => s.im.scaleY)).size, alt: tr.soldados[0].im.scaleY * 244 }; }""", quantas)
         assert r['n'] == 4 and r['inicio'] < 1 and r['fora'] == 0 and r['escalas'] == 1 and r['alt'] == 66, r
         if quantas > 1:
             assert r['visitadas'] >= 3, r
         else:
             assert 80 < r['longe'] < 190, r
         assert r['junto'] >= 24, ('soldados um sobre o outro', r)
+        assert r['atras'] == 0, ('soldado em pé na parede de uma obra', r)
         t.fechar()
 
 
@@ -10809,6 +10818,7 @@ def posto_ronda_fotos(p, pasta, larg, alt, vence):
     t.foto(f'posto-ronda-briga-{larg}')
     t.pg.evaluate("(() => { const b = cena('Mapa').tropa.briga; b.dados.dura = b.dados.t + 30; })()")
     t.pg.wait_for_timeout(650)
+    assert t.pg.evaluate("(() => { const m = cena('Mapa'); return [m.soltos.some((s) => s.i === 9), (m.tropa?.queda ?? 0) > 0]; })()") == [not vence, not vence]
     t.foto(f"posto-ronda-{'vitoria' if vence else 'derrota'}-{larg}")
     t.fechar()
 

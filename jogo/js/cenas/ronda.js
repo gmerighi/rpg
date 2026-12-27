@@ -25,6 +25,9 @@ const PASSOS = [1, 2, 3, 2];
 const FORMA = [[24, 0], [-26, 4], [72, -6], [-74, -4]]; // o lugar de cada um em volta do ponto do esquadrão
 const VAGAS = [[56, 6], [88, -30], [98, 34], [128, 0]]; // e na briga, a partir do grupo, do lado de onde vieram
 
+const ATRAS = { larg: 58, alto: 60, pe: 46 }; // a sombra da obra, em volta do meio do lugar: ali o soldado pareceria em pé na parede
+const FOLGA = 26; // entre um soldado e outro na briga
+
 const DESVIOS = [0, 0.8, -0.8, 1.5, -1.5], DESVIO = [0, 0]; // os ângulos que se tentam, e o passo escolhido
 
 const derrubados = new Map(); // índice do grupo -> quando os soldados o derrubaram (só nesta sessão; não conta para missão)
@@ -73,7 +76,18 @@ export const ronda = {
     const [dx, dy] = FORMA[s.i];
     const k = this.livre(t.x + dx, t.y + dy) ? 1 : this.livre(t.x + dx / 2, t.y + dy / 2) ? 0.5 : 0;
     s.ate.x = t.x + dx * k; s.ate.y = t.y + dy * k;
+    if (k < 1 && s.i > 1) s.ate.y += this.livre(s.ate.x, s.ate.y + 24) ? 24 : -24; // os de fora, recuados, ficam em outra linha
+    const o = this.obraNaFrente(s.ate.x, s.ate.y);
+    if (o) s.ate.y = o.y + ATRAS.pe;
     return s.ate;
+  },
+  // A obra que ficaria por trás de quem parasse em (x, y), ou null.
+  obraNaFrente(x, y) {
+    for (const l in postoDe(REGIAO)?.obras) {
+      const p = this.lugares[l];
+      if (Math.abs(x - p.x) < ATRAS.larg && y > p.y - ATRAS.alto && y < p.y + ATRAS.pe) return p;
+    }
+    return null;
   },
 
   andarEsquadrao(ms) {
@@ -207,7 +221,7 @@ export const ronda = {
     // tocar na briga leva o herói até o grupo, mesmo que o mapa tenha aberto ao lado dele
     const zona = this.add.zone(x + lado * 55, y - 30, 220, 140).setInteractive({ useHandCursor: true })
       .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.rumo = null; this.trava = this.trava.filter((q) => q !== s); this.passeio.destino = { x, y }; });
-    t.briga = { s, x, y, po, zona, dados: pendente, vagas: t.soldados.map((q) => this.vagaNaBriga(s, lado, q.i)) };
+    t.briga = { s, x, y, po, zona, dados: pendente, vagas: this.vagasNaBriga(s, lado, t.soldados.length) };
     t.alvo = null; t.rota = [];
   },
   // O mapa reaberto com a briga por acabar.
@@ -215,13 +229,20 @@ export const ronda = {
     const t = this.tropa, s = pendente && this.soltos.find((q) => q.i === pendente.n && !q.capitao);
     if (!s) { pendente = null; return; }
     t.x = s.x + pendente.lado * CHEGA; t.y = s.y;
-    for (const q of t.soldados) { Object.assign(q, this.vagaNaBriga(s, pendente.lado, q.i)); q.im.setPosition(q.x, q.y).setDepth(q.y); }
+    const vagas = this.vagasNaBriga(s, pendente.lado, t.soldados.length);
+    for (const q of t.soldados) { Object.assign(q, vagas[q.i]); q.im.setPosition(q.x, q.y).setDepth(q.y); }
     this.comecarBriga(t, s, pendente);
   },
-  vagaNaBriga(s, lado, i) {
-    const [dx, dy] = VAGAS[i];
-    const k = [1, 0.6].find((f) => this.livre(s.x + lado * dx * f, s.y + dy * f)) ?? 0.4;
-    return { x: s.x + lado * dx * k, y: s.y + dy * k };
+  // O lugar de cada um: no chão, sem ser atrás de uma obra nem em cima de outro soldado. Fechado o de sempre, tenta mais perto, em outra linha e, por fim, em volta do grupo.
+  vagasNaBriga(s, lado, quantos) {
+    const vagas = [], roda = [62, 92, 122].flatMap((r) => Array.from({ length: 16 }, (_, k) => ({ x: s.x + lado * Math.cos((k * Math.PI) / 8) * r, y: s.y + Math.sin((k * Math.PI) / 8) * r * 0.7 })))
+      .filter((p) => Math.abs(p.x - s.x) > 34).sort((a, b) => lado * (b.x - s.x > 0 ? 1 : -1) - lado * (a.x - s.x > 0 ? 1 : -1)); // o lado de onde vieram, primeiro
+    for (const [dx, dy] of VAGAS.slice(0, quantos)) {
+      const pontos = [1, 0.8, 0.6].flatMap((k) => [0, 30, -30, 56].map((v) => ({ x: s.x + lado * dx * k, y: s.y + dy + v })));
+      const noChao = [...pontos, ...roda].filter((p) => this.livre(p.x, p.y)), limpos = noChao.filter((p) => !this.obraNaFrente(p.x, p.y));
+      vagas.push(limpos.find((p) => vagas.every((v) => perto(v, p.x, p.y) >= FOLGA)) ?? limpos[0] ?? noChao[0] ?? { x: s.x + lado * dx * 0.4, y: s.y + dy * 0.4 });
+    }
+    return vagas;
   },
   brigar(t, dt) {
     const b = t.briga, { s, dados } = b, { lado } = dados;
@@ -230,11 +251,12 @@ export const ronda = {
     for (const q of t.soldados) {
       const vaga = b.vagas[q.i];
       if (perto(vaga, q.x, q.y) > 0.5) { this.levar(q, vaga, 0.2 * dt, t); continue; } // ainda a caminho da vaga
-      q.im.setFlipX(lado > 0);
+      const de = vaga.x > b.x ? 1 : -1; // de que lado do grupo ele está
+      q.im.setFlipX(de > 0);
       const fase = (dados.t + q.i * 230) % 900, quadro = fase < 280 ? ARMAR : fase < 460 ? BATER : fase < 640 ? PARADO : DEFENDER;
-      q.im.x = q.x - (quadro === BATER ? lado * 12 : 0);
+      q.im.x = q.x - (quadro === BATER ? de * 12 : 0);
       if (this.porQuadro(q, quadro) && quadro === BATER) {
-        b.po.explode(4, b.x + lado * 22, b.y - 14);
+        b.po.explode(4, b.x + de * 22, b.y - 14);
         if (q.i === 0) tocar(this, 'tapa', 0.25);
       }
     }
@@ -276,6 +298,7 @@ export const ronda = {
     s.fora = true;
     pararRespiro(s.u);
     this.tweens.add({ targets: s.u.spr, alpha: 0, scaleY: s.u.esc * 0.3, duration: 450, onComplete: () => s.u.spr.destroy() });
+    this.verEsquadrao(); // quem foi contratado ou chamado durante a briga
   },
   // Passados os três minutos, o grupo reaparece no ponto dele.
   voltarGrupos() {
