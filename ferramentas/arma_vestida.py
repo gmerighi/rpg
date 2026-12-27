@@ -416,6 +416,7 @@ if __name__ == '__main__':
         origem, maos = abrir(cls, 'arma', PINTADA[cls]), maos_de(cls)
         for nome in (str(PINTADA[cls]), *itens):
             sai = V / f'{cls}-punho-{nome}.webp'
+            # rogue-punho-10 sai com um toco do arco pintado na pose 9; no jogo ele já foi tirado (limpar_toco, em recortar_armas_15_30.py)
             folha_de(cls, nome, origem, maos).save(sai, quality=86, method=6, alpha_quality=90)
             if cls == 'mage':
                 limpar_golpe(nome)
