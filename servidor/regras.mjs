@@ -39,7 +39,7 @@ const { RUNAS } = await modulo('runas');
 const { CIDADES, LOJAS, lojaAberta } = await modulo('cidades');
 const { LISTA, cidadeDaLista } = await modulo('missoes');
 const { REVELAM } = await modulo('falas');
-const { LUGARES_DOS_POSTOS, OBRAS, SOLDADOS } = await modulo('postos');
+const { LUGARES_DOS_POSTOS, OBRAS, SOLDADOS, DEFESA } = await modulo('postos');
 const { trocarSorte } = await modulo('sorte');
 const { lutaComElite, regiaoDe } = await modulo('elites');
 const mapa = JSON.parse(readFileSync(resolve(PASTA, 'dados/mapa.json'), 'utf8'));
@@ -96,9 +96,13 @@ const chaveDaBanca = (c) => (c === 'vila' ? 'banca' : `banca${c[0].toUpperCase()
 
 const LUGARES = Object.values(LUGARES_DOS_POSTOS).flat(), noLugar = { lugar: um(LUGARES) }, naRegiao = { regiao: de(LUGARES_DOS_POSTOS) };
 
+// As casas das torres na defesa: até duas, diferentes, das marcadas na tabela.
+const casasMarcadas = (v) => Array.isArray(v) && v.length <= 2 && new Set(v.map(String)).size === v.length
+  && v.every((c) => Array.isArray(c) && c.length === 2 && DEFESA.torres.some((m) => m[0] === c[0] && m[1] === c[1]));
+
 // ---- lutas: o aparelho diz qual é, o servidor monta com as tabelas do jogo ----
 const FORMA_DA_LUTA = {
-  historia: {}, torre: {}, solta: { n: inteiro(0, 99) }, defesa: naRegiao,
+  historia: {}, torre: {}, solta: { n: inteiro(0, 99) }, defesa: { ...naRegiao, torres: talvez(casasMarcadas) },
   capitao: { n: talvez(inteiro(0, 99)), id: talvez(inteiro(1, 1e9)) }, // um dos dois: o do grupo do mapa ou o de emboscada
   emboscada: { regiao: talvez((v) => typeof v === 'string'), monstros: talvez((v) => Array.isArray(v) && v.length <= 8) },
   bando: { cidade: qualCidade, n: inteiro(0, 99), onde: talvez(ponto) },
@@ -124,7 +128,7 @@ function montar(ref) {
     return { tipo: 'torre', foto: null, torre: true };
   }
   if (ref.tipo === 'defesa') { // a luta sai do ataque guardado no salvo: o aparelho só diz a região
-    return { tipo: 'defesa', regiao: ref.regiao, luta: exigir(P.lutaDaDefesa(ref.regiao), 'etapa') };
+    return { tipo: 'defesa', regiao: ref.regiao, casas: ref.torres, luta: exigir(P.lutaDaDefesa(ref.regiao), 'etapa') };
   }
   if (ref.tipo === 'bando') {
     exigir(cidadeAberta(ref.cidade) && P.bandosEm(ref.cidade).some((b) => b.i === ref.n), 'monstro');
@@ -239,7 +243,7 @@ export const ATOS = {
     const solta = f.luta && !defesa ? { ...f.foto, grupo: [...f.luta.inimigos], ...(f.luta.regiao && { regiao: f.luta.regiao }),
       ...(f.luta.piso && { piso: f.luta.piso }), ...(f.luta.mais && { mais: f.luta.mais }), ...(f.luta.visita && { visita: f.luta.visita }) } : null;
     if (solta && solta.onde === undefined) delete solta.onde;
-    P.fotografarLuta(solta, f.torre, defesa);
+    P.fotografarLuta(solta, f.torre, defesa, f.casas);
     const campo = P.emCampo({ historia: !solta && !defesa, chefe: f.tipo === 'chefe' || f.tipo === 'torre' });
     const max = Object.fromEntries(campo.map((c) => { const { vida, mp } = atributos(c, P.nivelDoHeroi(c), P.jogo.veste[c]); return [c, { vida, mp }]; }));
     Object.assign(aux, { luta: { ...f, campo, max, aberta_em: ctx.agora, levado: 0, devolvido: 0 }, derrota: null });

@@ -2,7 +2,7 @@
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_FIM, TORRE_NOSSA, TORRE_NO_MAPA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, entregue, faltaMissao, lutaDaqui, capitaoDe, lutaDoCapitao } from '../progresso.js';
+import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, lugarLivre, entregue, faltaMissao, lutaDaqui, capitaoDe, lutaDoCapitao } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { MISSOES, cumprida } from '../missoes.js';
 import { pedir } from '../conta.js';
@@ -16,6 +16,7 @@ import { explorar } from '../partidas.js';
 import { caminho } from '../rota.js';
 import { temMelhor } from '../melhor.js';
 import { enfeitar } from '../capitao.js';
+import { posto } from './posto.js';
 
 const TORRE = { x: TORRE_NO_MAPA[0], y: TORRE_NO_MAPA[1], alt: 110 }; // na ponte entre a floresta e as Ruínas
 // O que o mapa em duas partes mostra na Mina: a porta da frente da forja do clã, riscada, e a boca do túnel de serviço.
@@ -75,7 +76,7 @@ export class Mapa extends Phaser.Scene {
     for (const p of this.lugares) {
       // os lugares de uma região ainda fechada não aparecem
       if ([ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA].some((e) => p.i >= e && jogo.etapa < e) || fechado(p.i) || escondido(p.i)) continue;
-      const im = this.add.image(p.x, p.y, `lugar-mapa-${p.i}`).setScale(p.i ? 0.62 : 0.9).setDepth(0);
+      const im = p.im = this.add.image(p.x, p.y, `lugar-mapa-${p.i}`).setScale(p.i ? 0.62 : 0.9).setDepth(0);
       if (!p.aberto) im.setTint(0x5a5a6a);
       else im.setInteractive({ useHandCursor: true }).on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
     }
@@ -90,6 +91,7 @@ export class Mapa extends Phaser.Scene {
     }
     this.paradas = [...this.lugares, ...cidades]; // onde se entra
     this.porTorre();
+    this.porPostos();
 
     const guardado = jogo.mapa && livre(...jogo.mapa) ? jogo.mapa : m.lugares[0];
     this.passeio = new Caminhada(this, ...guardado, { alt: 66, fila: 34, vel: 0.21, livre, quem: jogo.grupo[0] });
@@ -350,6 +352,7 @@ export class Mapa extends Phaser.Scene {
     if (!(gancho.conta && this.saindo)) passarNoMapa(dt); // as magias que sobraram da luta contam com o mapa aberto
     eu.acompanhar(dt);
     if (this.saindo) return;
+    this.verArteNova();
     if (this.camada) { eu.acao(); return; } // baú aberto na tela: o grupo não anda e slime não ataca
     this.conduzir();
     const p = this.input.activePointer;
@@ -367,14 +370,17 @@ export class Mapa extends Phaser.Scene {
     const acao = eu.acao();
     if (this.obra && eu.dist(this.obra) < 60 && (acao || this.rumo === this.obra)) { this.abrirObra(); return; }
     const l = this.paradas.find((q) => q.aberto && eu.dist(q) < 44 && (!this.rota || q === this.rota.alvo) && !(this.obra && this.rumo === this.obra)); // de passagem pela estrada, ou a caminho da nossa torre, não se entra
-    // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele
-    if (l && (acao || this.rumo === l || !this.trava.includes(l))) {
+    // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele; no posto vazio, passar andando não basta
+    if (l && (acao || this.rumo === l || (!l.soToque && !this.trava.includes(l)))) {
       // a vila de dia, depois da primeira luta; no fim da fase 1, só depois da conversa final, que é na outra
       const falta = fimPendente() === 'fim';
       if (l.torre) this.sair('Tatico', { chefe: 'torre-arco' });
       else if (l.cidade) this.sair('Cidade', { cidade: l.cidade });
+      else if (lugarLivre(l.i)) this.abrirPosto(l);
       else if (l.i === 0 && turmaCompleta() && jogo.etapa > 0 && !falta) this.sair('Cidade', { cidade: 'vila' });
       else this.sair('Vila', { n: falta && l.i === 0 ? 'fim' : l.i });
     } else if (eu.andando) this.tentarEmboscada(dt);
   }
 }
+
+Object.assign(Mapa.prototype, posto);

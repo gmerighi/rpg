@@ -573,13 +573,15 @@ export function marcar(que) { feitos[que] = (feitos[que] ?? 0) + 1; }
 
 // ---- foto de antes da luta ----
 // `luta`: { solta: null (a da história), { n, grupo } ou { emboscada, grupo } (com `regiao`, se o lugar tem nível), vida, mp, pocoes, moedas, vela }. Existe só enquanto a luta não termina.
-export function fotografarLuta(solta, torre = false, defesa = null) {
+export function fotografarLuta(solta, torre = false, defesa = null, casas = null) {
   feitos = {};
   semLuta = 0; // depois de qualquer luta, a emboscada espera a folga de novo
   // o chefe da Mina leva os níveis com que começou; a luta solta já os traz nela
   const antes = jogo.luta && !jogo.luta.solta && !jogo.luta.torre && !jogo.luta.defesa ? jogo.luta : null;
   const mais = solta || torre || defesa ? 0 : antes ? antes.mais ?? 0 : maisDoChefe();
-  jogo.luta = { ...(mais && { mais }), solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }), ...(defesa && { defesa }) };
+  // as casas das torres; ao retomar a defesa não vêm de novo, e ficam as da foto
+  const marcadas = defesa ? casasDasTorres(casas ?? (jogo.luta?.defesa === defesa ? jogo.luta.casas : null), postoDe(defesa)?.torres) : [];
+  jogo.luta = { ...(mais && { mais }), solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }), ...(defesa && { defesa }), ...(marcadas.length && { casas: marcadas }) };
   salvar();
 }
 export function apagarLuta() {
@@ -602,6 +604,12 @@ export function repetirLuta({ vida, mp }, mapa) {
   Object.assign(jogo, { vida: { ...vida }, mp: { ...mp }, mapa });
   salvar();
   feito('repetirLuta', { mapa });
+}
+// As casas escolhidas para as torres: só as marcadas em DEFESA.torres, sem repetir, e não mais que as torres da região.
+function casasDasTorres(pedidas, torres = 0) {
+  if (!Array.isArray(pedidas)) return [];
+  const marcadas = DEFESA.torres.map(String);
+  return [...new Set(pedidas.slice(0, 8).map(String))].filter((c) => marcadas.includes(c)).slice(0, torres).map((c) => c.split(',').map(Number));
 }
 function conferirLuta(d, p) {
   if (!d || typeof d !== 'object') return null;
@@ -631,7 +639,11 @@ function conferirLuta(d, p) {
     if (!Object.hasOwn(LUGARES_DOS_POSTOS, d.defesa) || !p.postos?.[d.defesa]?.ataque) return null;
   } else if (d.torre === true ? ['caida', 'nossa'].includes(p.torre) : !ETAPAS[p.etapa]) return null;
   const foto = { solta, vida: {}, mp: {}, pocoes: {}, moedas: Number.isInteger(d.moedas) && d.moedas >= 0 ? Math.min(999999, d.moedas) : p.moedas, vela: d.vela === true }; // foto de antes da 0.7.0 não tem moedas
-  if (d.defesa !== undefined && !solta) foto.defesa = d.defesa;
+  if (d.defesa !== undefined && !solta) {
+    foto.defesa = d.defesa;
+    const casas = casasDasTorres(d.casas, p.postos[d.defesa].torres);
+    if (casas.length) foto.casas = casas;
+  }
   else if (d.torre === true && !solta) foto.torre = true;
   else if (!solta && d.mais && Object.values(INFESTACAO.chefe).includes(d.mais)) foto.mais = d.mais;
   for (const c of CLASSES) {

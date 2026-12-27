@@ -60,7 +60,7 @@ export class Tatico extends Phaser.Scene {
     const { fundo: arte, tomLuta, zoomLuta: z = 1 } = cfg.fundo ? { fundo: cfg.fundo } : lugarDaEtapa(etapa);
     fundo(this, arte, tomLuta).setOrigin(0.5, 1).setPosition(L / 2, A).setDisplaySize(L * z, A * z);
     comecarLuta(cfg.modo);
-    fotografarLuta(null, this.torre, regiao ?? null);
+    fotografarLuta(null, this.torre, regiao ?? null, torres);
     this.mais = jogo.luta.mais ?? 0; // chefe da Mina na Infestação: ele e os que chama
     clima(this, 'chefe');
     botaoSom(this);

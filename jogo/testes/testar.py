@@ -3159,6 +3159,16 @@ def posto_luta_casas(p, pasta):
       const pilha = (l) => l.some(([c, r]) => l.some(([x, y]) => x === c && y === r + 1)), casas = Object.values(H).map(String);
       return [pilha([...Object.values(H), ...DEFESA.torres]), pilha(S.vivos(false).map((u) => [u.c, u.r])), S.vivos(false).length, new Set(casas).size, DEFESA.torres.some((t) => casas.includes(String(t)))]; }""")
     assert r == [False, False, 5, 6, False], r
+    # a onda nova foge da casa logo abaixo ou acima de alguém; sem outra, entra assim mesmo
+    entra = """async (herois) => { for (const u of S.vivos(false)) { u.vivo = false; u.spr.setVisible(false); } herois.forEach(([q, c, r]) => por(h[q], c, r));
+      S.ondas = []; S.fila = ['goblin-scout']; await S.chegarOndas(2); return S.vivos(false).map((u) => [u.c, u.r]); }"""
+    assert t.pg.evaluate(entra, [['warrior', 11, 2]]) == [[11, 5]]  # [11,3] e [11,1] ficam logo abaixo e acima dele
+    t.pg.evaluate("for (const k of ['11,3', '10,3']) S.obst.add(k); 0")
+    cercada = t.pg.evaluate(entra, [['warrior', 10, 1], ['mage', 11, 1], ['rogue', 10, 5], ['dwarf', 11, 5]])
+    assert cercada == [[10, 2]], ('só restam casas encostadas em alguém', cercada)
+    t.fechar()
+    t = na_defesa(p, pasta, torres=2)
+    assert t.pg.evaluate("S.vigias.every((v) => v.sombra.depth < v.spr.depth && v.sombra.commandBuffer.length > 40)"), 'a sombra atrás das torres'
     t.fechar()
 
 
@@ -10087,6 +10097,401 @@ PARTES.update({'capitao-regras': capitao_regras, 'capitao-salvo': capitao_salvo,
 PARTES.update({**{f'posto-luta-{f.__name__[11:].replace("_", "-")}': f for f in (posto_luta_ondas, posto_luta_soldados, posto_luta_alvo, posto_luta_area, posto_luta_torre,
                                                                posto_luta_grupo, posto_luta_inteira, posto_luta_derrota, posto_luta_outras, posto_luta_recolher, posto_luta_sem_arte, posto_luta_retomar, posto_luta_casas)},
                'posto-luta-fotos-844': partial(posto_luta_fotos, larg=844, alt=390), 'posto-luta-fotos-667': partial(posto_luta_fotos, larg=667, alt=375)})
+
+
+# ---- postos: a tela e o mapa ----
+NO_LUGAR = {4: (783, 720), 5: (435, 670), 6: (783, 590), 7: (566, 555)}  # mapa.json
+
+
+def salvo_tela(obras=None, madeira=0, torres=0, time=(), ataque=None, moedas=1000, junto_de=4, **k):
+    """Etapa 10: os quatro lugares da floresta vencidos, o grupo ao lado do lugar `junto_de`."""
+    x, y = NO_LUGAR[junto_de]
+    postos = {'floresta': {'madeira': madeira, 'torres': torres, 'obras': {str(i): o for i, o in (obras or {}).items()}, 'time': list(time), 'lutas': 0,
+                           'ataque': ataque and {'lugar': ataque, 'elite': 'goblin-tormenta'}}}
+    return salvo(**{'versao': 6, 'liberados': GRUPO, 'etapa': 10, 'xp': todos(950), 'brasas': 1, 'torre': 'aberta', 'fim2Contado': True, 'mapa': [x + 90, y], 'mapaLargo': True,
+                    'moedas': moedas, **({'postos': postos} if obras else {}), **k})
+
+
+def obra(tipo, **k):
+    return {'tipo': tipo, 'nivel': 1, **k}
+
+
+def no_mapa_limpo(t):
+    """O mapa sem grupos soltos nem baús, com a arte dos postos já na tela."""
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(500)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos.forEach((s) => s.u.spr.setVisible(false)); m.soltos = []; m.baus = []; })()")
+
+
+def chegou_arte(t):
+    t.pg.wait_for_function("() => ['posto-serraria-1', 'posto-mirante-danificada', 'soldado-mago', 'recurso-madeira'].every((k) => jogo.textures.exists(k)) && !cena('Mapa').arteNova", timeout=9000)
+    t.pg.wait_for_timeout(200)
+
+
+def na_tela(p, pasta, progresso, arte=True, **ctx):
+    t = Tela(p, pasta, progresso, **{'viewport': {'width': 844, 'height': 390}, 'has_touch': True, 'is_mobile': True, 'device_scale_factor': 2, **ctx})
+    no_mapa_limpo(t)
+    if arte:
+        chegou_arte(t)
+    return t
+
+
+def dedo(t, x, y, ms=250):
+    """Um toque no ponto (x, y) da tela do jogo."""
+    bx, by, bw = t.pg.evaluate("(() => { const b = document.querySelector('canvas').getBoundingClientRect(); return [b.x, b.y, b.width]; })()")
+    t.pg.touchscreen.tap(bx + x * bw / 1280, by + y * bw / 1280)
+    t.pg.wait_for_timeout(ms)
+
+
+def no_lugar(t, i, abre=True):
+    """Toca no lugar `i` do mapa; com `abre`, espera a tela do posto."""
+    x, y = t.pg.evaluate("(i) => { const m = cena('Mapa'), v = m.cameras.main.worldView, p = m.lugares[i]; return [p.x - v.x, p.y - v.y]; }", i)
+    dedo(t, x, y)
+    if abre:
+        t.pg.wait_for_function("() => !!cena('Mapa').posto && !!cena('Mapa').camada", timeout=6000)
+        t.pg.wait_for_timeout(200)
+
+
+# Os botões da tela do posto, na ordem: os textos, onde está, se está ligado e a área de toque.
+BOTOES = """(() => { const textos = (o) => (o.type === 'Text' ? [o.text] : (o.list ?? []).flatMap(textos));
+  return (cena('Mapa').camada ?? []).filter((o) => o.ligar).map((b) => ({ t: textos(b).filter(Boolean), x: b.x, y: b.y, ligado: b.ligado,
+    w: b.list[0].input.hitArea.width, h: b.list[0].input.hitArea.height })); })()"""
+ESCRITO = """(() => { const textos = (o) => (o.type === 'Text' ? [o.text] : (o.list ?? []).flatMap(textos));
+  return (cena('Mapa').camada ?? []).flatMap(textos).filter(Boolean); })()"""
+
+
+def botoes(t):
+    return t.pg.evaluate(BOTOES)
+
+
+def achar(t, rotulo, n=0):
+    lista = [b for b in botoes(t) if any(x == rotulo or x.startswith(rotulo + ' ') for x in b['t'])]
+    assert len(lista) > n, (rotulo, n, [b['t'] for b in botoes(t)])
+    return lista[n]
+
+
+def apertar(t, rotulo, n=0):
+    b = achar(t, rotulo, n)
+    dedo(t, b['x'], b['y'])
+
+
+def rotulos(t):
+    return [b['t'][0] for b in botoes(t)]
+
+
+def floresta_de(t):
+    return t.dados()['postos']['floresta']
+
+
+def fechada(t):
+    assert t.pg.evaluate("[!!cena('Mapa').posto, !!cena('Mapa').camada]") == [False, False], 'a tela do posto abriu'
+
+
+def passar_por(t, i):
+    """O grupo atravessa o lugar andando, sem ter tocado nele."""
+    x, y = NO_LUGAR[i]
+    t.pg.evaluate("([x, y]) => { const m = cena('Mapa'); m.trava = []; m.rumo = null; acelerar(3); m.passeio.destino = { x: x - 90, y }; }", [x, y])
+    t.pg.wait_for_function("(x) => cena('Mapa').passeio.x < x - 60 || !!cena('Mapa').camada || !ativa('Mapa')", arg=x, timeout=8000)
+    t.pg.evaluate("acelerar(1)")
+    t.pg.wait_for_timeout(200)
+
+
+def posto_tela_construir(p, pasta):
+    """Lugar vazio: passar andando não abre; o toque abre, só dá para construir o que o dinheiro e a madeira pagam, e fechada a tela não reabre."""
+    t = na_tela(p, pasta, salvo_tela())
+    passar_por(t, 4)
+    fechada(t)
+    assert t.pg.evaluate("[ativa('Mapa'), cena('Mapa').lugares[4].soToque, cena('Mapa').lugares[4].marcas.length]") == [True, True, 1]
+    no_lugar(t, 4)
+    assert [(b['t'][0], b['ligado']) for b in botoes(t)] == [('Voltar', True), ('Construir', True), ('Construir', False), ('Construir', False), ('Construir', False)], botoes(t)
+    assert t.pg.evaluate(ESCRITO).count('Posto') == 1
+    t.foto('posto-tela-vazio')
+    apertar(t, 'Construir', 1)  # o apagado não faz nada
+    assert 'postos' not in t.dados() and t.dados()['moedas'] == 1000
+    apertar(t, 'Construir')
+    d = t.dados()
+    assert d['moedas'] == 625 and d['postos']['floresta']['obras']['4']['tipo'] == 'serraria', d
+    assert 'Serraria' in t.pg.evaluate(ESCRITO) and t.pg.evaluate("[cena('Mapa').lugares[4].soToque, cena('Mapa').lugares[4].im.visible]") == [False, False]
+    apertar(t, 'Voltar')
+    t.pg.wait_for_timeout(900)
+    fechada(t)
+    no_lugar(t, 4)  # outro toque abre
+    apertar(t, 'Voltar')
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.passeio.lider.spr.x = 783; m.passeio.lider.spr.y = 720; })()")
+    t.pg.wait_for_timeout(600)
+    fechada(t)  # parado em cima, depois de fechar
+    t.fechar()
+    t = na_tela(p, pasta, salvo_tela({4: obra('serraria')}))
+    passar_por(t, 4)
+    assert t.pg.evaluate("!!cena('Mapa').posto"), 'o lugar com obra abre encostando'
+    t.fechar()
+
+
+def posto_tela_melhorar(p, pasta):
+    """Melhorar, erguer as duas torres e trocar de obra, cada um com o seu preço."""
+    t = na_tela(p, pasta, salvo_tela({4: obra('serraria'), 5: obra('quartel')}, madeira=300, moedas=3000))
+    no_lugar(t, 4)
+    assert rotulos(t) == ['Voltar', 'Recolher', 'Melhorar', 'Trocar', 'Torre de arco 0/2'], rotulos(t)
+    t.foto('posto-tela-serraria')
+    apertar(t, 'Melhorar')
+    assert [floresta_de(t)['obras']['4']['nivel'], floresta_de(t)['madeira'], t.dados()['moedas']] == [2, 225, 2500]
+    assert 'Melhorar' not in rotulos(t)
+    apertar(t, 'Torre de arco')
+    apertar(t, 'Torre de arco')
+    assert [floresta_de(t)['torres'], floresta_de(t)['madeira'], t.dados()['moedas']] == [2, 175, 2200]
+    assert not achar(t, 'Torre de arco')['ligado'] and 'Torre de arco 2/2' in rotulos(t)
+    apertar(t, 'Trocar')
+    assert t.pg.evaluate(ESCRITO).count('Trocar') == 5
+    ligados = [b['ligado'] for b in botoes(t)[1:]]
+    assert ligados == [False, False, True, True], ('a serraria e o quartel a região já tem', ligados)
+    t.foto('posto-tela-trocar')
+    apertar(t, 'Voltar')
+    assert 'Serraria' in t.pg.evaluate(ESCRITO)
+    apertar(t, 'Trocar')
+    apertar(t, 'Trocar', 3)  # mirante: 300 e 40
+    assert [floresta_de(t)['obras']['4'], floresta_de(t)['madeira'], t.dados()['moedas']] == [{'tipo': 'mirante', 'nivel': 1}, 135, 1900]
+    t.foto('posto-tela-mirante')
+    t.fechar()
+
+
+def posto_tela_recolher(p, pasta):
+    """Recolher a madeira uma vez só, e descansar no acampamento pronto."""
+    t = na_tela(p, pasta, salvo_tela({4: obra('serraria', junto=20), 5: obra('acampamento', lutas=5)}, vida={'warrior': 3}))
+    assert t.pg.evaluate("[4, 5].map((i) => cena('Mapa').lugares[i].marcas.some((o) => o.type === 'Arc'))") == [True, True], 'o ponto do que está pronto'
+    no_lugar(t, 4)
+    assert achar(t, 'Recolher')['ligado']
+    apertar(t, 'Recolher')
+    assert floresta_de(t)['madeira'] == 20 and not achar(t, 'Recolher')['ligado']
+    apertar(t, 'Recolher')
+    assert floresta_de(t)['madeira'] == 20
+    apertar(t, 'Voltar')
+    assert t.pg.evaluate("cena('Mapa').lugares[4].marcas.some((o) => o.type === 'Arc')") is False
+    no_mapa_limpo(t)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.passeio.lider.spr.setPosition(525, 670); })()")
+    t.pg.wait_for_timeout(600)
+    no_lugar(t, 5)
+    assert rotulos(t) == ['Voltar', 'Descansar', 'Melhorar', 'Trocar', 'Torre de arco 0/2'] and achar(t, 'Descansar')['ligado']
+    t.foto('posto-tela-acampamento')
+    apertar(t, 'Descansar')
+    assert t.dados()['vida'] == {} and floresta_de(t)['obras']['5']['lutas'] == 0 and not achar(t, 'Descansar')['ligado']
+    t.fechar()
+
+
+def posto_tela_soldados(p, pasta):
+    """Contratar até encher as vagas, ver o caído e chamá-lo de volta."""
+    t = na_tela(p, pasta, salvo_tela({4: obra('quartel')}, moedas=1000))
+    no_lugar(t, 4)
+    assert rotulos(t) == ['Voltar', 'Soldados', 'Melhorar', 'Trocar', 'Torre de arco 0/2']
+    t.foto('posto-tela-quartel')
+    apertar(t, 'Soldados')
+    apertar(t, 'Guerreiro')
+    apertar(t, 'Mago')
+    assert floresta_de(t)['time'] == [{'tipo': 'guerreiro', 'dePe': True}, {'tipo': 'mago', 'dePe': True}] and t.dados()['moedas'] == 500
+    assert not any(b['ligado'] for b in botoes(t)[1:]) and '2/2' in t.pg.evaluate(ESCRITO), 'sem vaga'
+    apertar(t, 'Anão')
+    assert len(floresta_de(t)['time']) == 2
+    t.foto('posto-tela-soldados')
+    t.fechar()
+    time = [{'tipo': 'guerreiro', 'dePe': False, 'lutas': 0}, {'tipo': 'arqueiro', 'dePe': True}, {'tipo': 'anao', 'dePe': False, 'lutas': 2}]
+    t = na_tela(p, pasta, salvo_tela({4: obra('quartel', nivel=2)}, time=time, moedas=40))
+    no_lugar(t, 4)
+    apertar(t, 'Soldados')
+    assert rotulos(t).count('Chamar de volta') == 2
+    t.foto('posto-tela-caidos')
+    apertar(t, 'Chamar de volta', 1)
+    assert [s['dePe'] for s in floresta_de(t)['time']] == [False, True, True] and t.dados()['moedas'] == 15
+    assert rotulos(t).count('Chamar de volta') == 1 and not achar(t, 'Chamar de volta')['ligado'], 'faltam moedas'
+    apertar(t, 'Chamar de volta')
+    assert t.dados()['moedas'] == 15
+    apertar(t, 'Voltar')
+    assert rotulos(t)[1] == 'Soldados'
+    t.fechar()
+
+
+def posto_tela_consertar(p, pasta):
+    """Danificada: só consertar e recolher; consertada, voltam os botões."""
+    t = na_tela(p, pasta, salvo_tela({4: obra('serraria', danificada=True, junto=10)}, madeira=30, moedas=500))
+    assert t.pg.evaluate("cena('Mapa').lugares[4].marcas.some((o) => o.texture?.key === 'posto-serraria-danificada')")
+    no_lugar(t, 4)
+    assert rotulos(t) == ['Voltar', 'Consertar', 'Recolher'], rotulos(t)
+    t.foto('posto-tela-danificada')
+    apertar(t, 'Consertar')
+    assert 'danificada' not in floresta_de(t)['obras']['4'] and [floresta_de(t)['madeira'], t.dados()['moedas']] == [5, 450]
+    assert rotulos(t) == ['Voltar', 'Recolher', 'Melhorar', 'Trocar', 'Torre de arco 0/2']
+    t.fechar()
+
+
+def posto_tela_preco(p, pasta):
+    """Sem moedas, tudo o que custa fica apagado e não faz nada."""
+    for progresso, abrir in ((salvo_tela(moedas=0), None), (salvo_tela({4: obra('serraria', danificada=True)}, moedas=0), None),
+                             (salvo_tela({4: obra('serraria')}, moedas=0), 'Trocar'), (salvo_tela({4: obra('quartel')}, moedas=0), 'Soldados')):
+        t = na_tela(p, pasta, progresso)
+        no_lugar(t, 4)
+        if abrir:
+            apertar(t, abrir)
+        antes = t.dados()
+        for b in botoes(t):
+            if b['t'][0] not in ('Voltar', 'Trocar', 'Soldados'):
+                assert not b['ligado'], (b['t'], 'sem moedas')
+                dedo(t, b['x'], b['y'])
+        assert t.dados() == antes
+        t.fechar()
+
+
+def posto_tela_defender(p, pasta):
+    """Atacada: o lugar pisca, a tela só deixa defender e recolher; sem torre abre a luta, com torre escolhem-se as casas, que ficam ao continuar."""
+    t = na_tela(p, pasta, salvo_tela({4: obra('serraria', junto=10)}, ataque=4))
+    assert t.pg.evaluate("cena('Mapa').lugares[4].marcas.map((o) => o.type)") == ['Image', 'Triangle']
+    no_lugar(t, 4)
+    assert rotulos(t) == ['Voltar', 'Defender', 'Recolher'], rotulos(t)
+    t.foto('posto-tela-atacada')
+    apertar(t, 'Defender')
+    t.cena('Tatico')
+    t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+    assert t.pg.evaluate("cena('Tatico').vigias.length") == 0 and 'casas' not in t.dados()['luta']
+    t.fechar()
+    for torres, marcadas, toque, fica in ((2, [[3, 0], [3, 6]], (1, 5), [[3, 6], [1, 5]]), (1, [[3, 0]], (1, 0), [[1, 0]])):
+        t = na_tela(p, pasta, salvo_tela({4: obra('serraria')}, torres=torres, ataque=4))
+        no_lugar(t, 4)
+        apertar(t, 'Defender')
+        casas = "cena('Mapa').posto.casas"
+        assert t.pg.evaluate(casas) == marcadas
+        if torres == 2:
+            t.foto('posto-tela-casas')
+        casa = lambda c, r: (60 + 76 * (c + .5), 146 + 76 * (r + .5))
+        dedo(t, *casa(*marcadas[0]))  # tocar na marcada não muda
+        assert t.pg.evaluate(casas) == marcadas
+        dedo(t, *casa(*toque))
+        assert t.pg.evaluate(casas) == fica, t.pg.evaluate(casas)
+        apertar(t, 'Defender')
+        t.cena('Tatico')
+        t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+        vigias = "cena('Tatico').vigias.map((v) => [v.c, v.r])"
+        assert t.pg.evaluate(vigias) == fica and t.dados()['luta']['casas'] == fica, (t.pg.evaluate(vigias), t.dados()['luta'])
+        t.pg.reload()
+        t.preparar()
+        t.clicar(422, 390 * 440 / 720)  # Continuar
+        t.cena('Tatico')
+        t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+        assert t.pg.evaluate(vigias) == fica, ('as casas de antes', t.pg.evaluate(vigias))
+        t.fechar()
+    # o que vier adulterado na foto não passa
+    t = Tela(p, pasta, salvo_tela({4: obra('serraria')}, torres=1, ataque=4, luta={'defesa': 'floresta', 'casas': [[9, 9], [1, 5], [3, 0], '__proto__'], 'vida': {}, 'mp': {}, 'pocoes': {}}))
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.luta.casas)") == [[1, 5]]
+    t.fechar()
+
+
+def posto_tela_lugar7(p, pasta):
+    """O lugar 7 só vira posto depois de contado o fim da fase; e não se confunde com a cidade das Ruínas, logo acima."""
+    t = na_tela(p, pasta, salvo_tela(etapa=8, fim2Contado=False, junto_de=7), arte=False)
+    assert t.pg.evaluate("cena('Mapa').postos.map((q) => q.i)") == [4, 5, 6]
+    no_lugar(t, 7, abre=False)
+    t.cena('Vila', 9000)
+    assert t.pg.evaluate("cena('Vila').n") == 7
+    t.fechar()
+    for larg, alt in ((844, 390), (667, 375)):
+        t = na_tela(p, pasta, salvo_tela(etapa=8, junto_de=7), viewport={'width': larg, 'height': alt})
+        no_lugar(t, 7)
+        apertar(t, 'Voltar')
+        # a borda de cima do lugar ainda é dele; a de baixo da cidade, dela
+        x, y = t.pg.evaluate("(() => { const v = cena('Mapa').cameras.main.worldView; return [566 - v.x, 555 - v.y]; })()")
+        dedo(t, x, y - 40)
+        t.pg.wait_for_function("() => !!cena('Mapa').posto", timeout=6000)
+        apertar(t, 'Voltar')
+        dedo(t, x, y - 70)
+        t.cena('Cidade', 9000)
+        t.fechar()
+
+
+def posto_tela_mapa(p, pasta):
+    """Cada obra no seu lugar com o seu sinal; o vazio com a marca no chão; e quem não venceu a floresta vê o mapa de antes."""
+    obras = {4: obra('serraria', junto=20), 5: obra('quartel', nivel=2), 6: obra('acampamento', danificada=True), 7: obra('mirante')}
+    for larg, alt in ((844, 390), (667, 375)):
+        for nome, progresso in (('obras', salvo_tela(obras, ataque=7, mapa=[610, 700])), ('vazios', salvo_tela({4: obra('mirante', nivel=2)}, mapa=[610, 700]))):
+            t = na_tela(p, pasta, progresso, viewport={'width': larg, 'height': alt})
+            t.pg.wait_for_timeout(300)
+            t.foto(f'posto-tela-mapa-{nome}-{larg}')
+            t.fechar()
+    t = na_tela(p, pasta, salvo_tela(obras, ataque=7))
+    tem = t.pg.evaluate("cena('Mapa').postos.map((q) => [q.i, q.marcas.map((o) => o.texture?.key.startsWith('posto') ? o.texture.key : o.type).join(), q.im.visible])")
+    assert tem == [[4, 'posto-serraria-1,Arc', False], [5, 'posto-quartel-2', False], [6, 'posto-acampamento-danificada', False], [7, 'posto-mirante-1,Triangle', False]], tem
+    t.fechar()
+    t = Tela(p, pasta, salvo_tela(etapa=4, junto_de=4))
+    no_mapa_limpo(t)
+    t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate("[cena('Mapa').postos.length, jogo.textures.exists('posto-serraria-1'), performance.getEntriesByType('resource').some((r) => /img\\/(postos|soldados)/.test(r.name))]") == [0, False, False]
+    t.fechar()
+
+
+def posto_tela_arte(p, pasta):
+    """Arte atrasada ou que não vem: o lugar continua desenhado, a tela abre e os atos valem; chegando, entra no lugar."""
+    atrasada = f'/img/postos/serraria-1.webp?v={re.search(r"VERSAO = '([\d.]+)'", (JOGO / 'js/versao.js').read_text())[1]}'
+    t = Tela(p, pasta, salvo_tela({4: obra('serraria')}))
+    try:
+        Mudo.lento = atrasada
+        no_mapa_limpo(t)
+        assert t.pg.evaluate("[cena('Mapa').lugares[4].im.visible, jogo.textures.exists('posto-serraria-1')]") == [True, False]
+        t.pg.wait_for_function("() => jogo.textures.exists('posto-serraria-1') && !cena('Mapa').lugares[4].im.visible", timeout=9000)
+    finally:
+        Mudo.lento = None
+    t.fechar()
+    t = Tela(p, pasta, salvo_tela({4: obra('quartel')}))
+    try:
+        Mudo.derrubar = '/img/postos/'
+        t.pg.route(re.compile(r'/img/(soldados|itens/recurso)'), lambda r: r.abort())
+        no_mapa_limpo(t)
+        t.pg.wait_for_timeout(600)
+        assert t.pg.evaluate("[cena('Mapa').lugares[4].im.visible, jogo.textures.exists('posto-quartel-1')]") == [True, False]
+        t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[4]); })()")
+        t.clicar(*t.pg.evaluate("(() => { const b = cena('Mapa').camada.filter((o) => o.ligar)[1]; return [b.x, b.y]; })()"))
+        t.clicar(190, 562)
+        assert floresta_de(t)['time'] == [{'tipo': 'guerreiro', 'dePe': True}]
+        t.foto('posto-tela-sem-arte')
+        assert t.erros
+    finally:
+        Mudo.derrubar = None
+    t.pg.unroute(re.compile(r'/img/(soldados|itens/recurso)'))
+    t.erros.clear()  # as derrubadas de propósito
+    no_mapa_limpo(t)
+    chegou_arte(t)
+    assert t.pg.evaluate("cena('Mapa').lugares[4].im.visible") is False
+    t.fechar()
+
+
+def posto_tela_toque(p, pasta, larg, alt):
+    """Nas duas telas de celular deitado: todo alvo tem 44 px ou mais, um não cobre o outro, e nada passa da borda. Fotos de cada estado."""
+    time = [{'tipo': 'guerreiro', 'dePe': False, 'lutas': 0}, {'tipo': 'arqueiro', 'dePe': True}, {'tipo': 'anao', 'dePe': True}]
+    estados = (('vazio', salvo_tela(madeira=80), ()), ('serraria', salvo_tela({4: obra('serraria', junto=30)}, madeira=80, torres=1), ()),
+               ('trocar', salvo_tela({4: obra('serraria'), 5: obra('quartel')}, madeira=80), ('Trocar',)),
+               ('quartel', salvo_tela({4: obra('quartel', nivel=2)}, madeira=999, moedas=999999), ()),
+               ('soldados', salvo_tela({4: obra('quartel', nivel=2)}, time=time), ('Soldados',)), ('soldados-2', salvo_tela({4: obra('quartel')}), ('Soldados',)),
+               ('acampamento', salvo_tela({4: obra('acampamento', nivel=2)}), ()), ('mirante', salvo_tela({4: obra('mirante')}, moedas=9000, madeira=200), ()),
+               ('atacada', salvo_tela({4: obra('mirante', junto=0)}, ataque=4), ()), ('danificada', salvo_tela({4: obra('serraria', danificada=True, junto=10)}), ()),
+               ('casas', salvo_tela({4: obra('quartel')}, torres=2, ataque=4), ('Defender',)))
+    escala = min(larg / 1280, alt / 720)
+    for nome, progresso, toques in estados:
+        t = na_tela(p, pasta, progresso, viewport={'width': larg, 'height': alt})
+        no_lugar(t, 4)
+        for rotulo in toques:
+            apertar(t, rotulo)
+        alvos = [(b['x'], b['y'], b['w'], b['h'], b['t']) for b in botoes(t)]
+        alvos += [(x, y, w, h, 'casa') for x, y, w, h in t.pg.evaluate("cena('Mapa').camada.filter((o) => o.type === 'Zone').map((z) => [z.x, z.y, z.width, z.height])")]
+        for i, (x, y, w, h, t_) in enumerate(alvos):
+            assert min(w, h) * escala >= 44, (nome, larg, t_, w * escala, h * escala)
+            assert x - w / 2 >= 0 and x + w / 2 <= 1280 and y - h / 2 >= 0 and y + h / 2 <= 720, (nome, t_, x, y, w, h)
+            for x2, y2, w2, h2, t2 in alvos[i + 1:]:
+                assert abs(x - x2) * 2 >= w + w2 - 1 or abs(y - y2) * 2 >= h + h2 - 1, (nome, 'alvos sobrepostos', t_, t2)
+        # nenhum texto da tela passa da borda do painel
+        fora = t.pg.evaluate("""(() => { const r = []; const ver = (o) => { if (o.type === 'Text' && o.text) { const b = o.getBounds(); if (b.left < 40 || b.right > 1240 || b.top < 30 || b.bottom > 690) r.push(o.text); } (o.list ?? []).forEach(ver); };
+          cena('Mapa').camada.forEach(ver); return r; })()""")
+        assert not fora, (nome, fora)
+        t.foto(f'posto-tela-{larg}-{nome}')
+        t.fechar()
+
+
+PARTES.update({**{f'posto-tela-{f.__name__[11:]}': f for f in (posto_tela_construir, posto_tela_melhorar, posto_tela_recolher, posto_tela_soldados, posto_tela_consertar,
+                                                             posto_tela_preco, posto_tela_defender, posto_tela_lugar7, posto_tela_mapa, posto_tela_arte)},
+               'posto-tela-toque-844': partial(posto_tela_toque, larg=844, alt=390), 'posto-tela-toque-667': partial(posto_tela_toque, larg=667, alt=375)})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).

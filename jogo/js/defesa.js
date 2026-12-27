@@ -8,6 +8,7 @@ import { ferir, pular, dispensar } from './combate.js';
 import { tocar } from './som.js';
 import { terminarLuta } from './partidas.js';
 import { dist, chave, OY, C } from './grade.js';
+import { COR } from './cores.js';
 import { derrota } from './cenas/turnos.js';
 import { VERSAO } from './versao.js';
 
@@ -44,7 +45,8 @@ export const defesa = {
     this.obra = this.erguerObra(obraAtacada(regiao), Math.round(DEFESA.obra * k));
     // as casas pedidas que forem marcadas; o que faltar vem das primeiras livres
     const quantas = Math.min(2, postoDe(regiao).torres), marcadas = DEFESA.torres.map(String);
-    const casas = [...new Set([...(Array.isArray(torres) ? torres.map(String) : []).filter((t) => marcadas.includes(t)), ...marcadas])].slice(0, quantas);
+    const pedidas = jogo.luta?.casas ?? torres; // ao retomar, as da foto
+    const casas = [...new Set([...(Array.isArray(pedidas) ? pedidas.map(String) : []).filter((t) => marcadas.includes(t)), ...marcadas])].slice(0, quantas);
     this.vigias = casas.map((t) => this.erguerVigia(...t.split(',').map(Number), Math.round(DEFESA.torre * k)));
   },
   erguerObra(o, vida) {
@@ -67,8 +69,11 @@ export const defesa = {
   erguerVigia(c, r, atk) {
     const p = this.pe({ tam: 1 }, c, r), spr = this.add.image(p.x, p.y, 'torre-nossa').setOrigin(0.5, 1).setDepth(p.y);
     spr.setScale(ARTE.torre.alt / spr.height);
+    // sombra escura atrás: sem ela a torre se confunde com a carroça do fundo
+    const sombra = this.add.graphics().setDepth(p.y - 1), meio = p.y - ARTE.torre.alt * 0.45;
+    for (const [larg, alt] of [[104, 128], [90, 118], [76, 108], [62, 96]]) sombra.fillStyle(COR.noite, 0.2).fillEllipse(p.x, meio, larg, alt);
     this.obst.add(chave(c, r));
-    return { c, r, atk, spr };
+    return { c, r, atk, spr, sombra };
   },
 
   // Cada torre atira uma vez, no monstro mais perto da obra.
@@ -90,10 +95,12 @@ export const defesa = {
       this.fila.push(...monstros);
     }
     const entrando = [];
-    for (const [c, r] of ENTRADAS) {
-      if (!this.fila.length || this.vivos(false).length >= DEFESA.vivos) break;
-      if (this.em(c, r) || this.obst.has(chave(c, r))) continue;
-      const tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0)), { x, y } = u.spr;
+    const livre = ([c, r]) => !this.em(c, r) && !this.obst.has(chave(c, r)), folgada = ([c, r]) => !this.em(c, r - 1) && !this.em(c, r + 1);
+    while (this.fila.length && this.vivos(false).length < DEFESA.vivos) {
+      // primeiro a casa sem ninguém logo acima ou abaixo; as outras, só se não houver
+      const casa = ENTRADAS.find((q) => livre(q) && folgada(q)) ?? ENTRADAS.find(livre);
+      if (!casa) break;
+      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0)), { x, y } = u.spr;
       u.spr.setPosition(x + 260, y);
       entrando.push(pular(this, u, x, y, 80));
     }
