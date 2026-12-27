@@ -609,7 +609,7 @@ export function repetirLuta({ vida, mp }, mapa) {
 function casasDasTorres(pedidas, torres = 0) {
   if (!Array.isArray(pedidas)) return [];
   const marcadas = DEFESA.torres.map(String);
-  return [...new Set(pedidas.slice(0, 8).map(String))].filter((c) => marcadas.includes(c)).slice(0, torres).map((c) => c.split(',').map(Number));
+  return [...new Set(pedidas.slice(0, 8).filter((c) => Array.isArray(c) && c.every(Number.isInteger)).map(String))].filter((c) => marcadas.includes(c)).slice(0, torres).map((c) => c.split(',').map(Number));
 }
 function conferirLuta(d, p) {
   if (!d || typeof d !== 'object') return null;

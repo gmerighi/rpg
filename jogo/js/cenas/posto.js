@@ -22,6 +22,8 @@ const MADEIRA = 'recurso-madeira';
 const arteDaObra = (o) => `posto-${o.tipo}-${o.danificada ? 'danificada' : o.nivel}`;
 const caminho = (k) => (k.startsWith('posto-') ? `postos/${k.slice(6)}` : k === MADEIRA ? `itens/${k}` : `soldados/${k}`);
 const ARTES = [...Object.keys(OBRAS).flatMap((t) => [1, 2, 'danificada'].map((n) => `posto-${t}-${n}`)), ...Object.keys(SOLDADOS).map(arteSoldado), MADEIRA];
+const PAUSA = 350; // ms sem aceitar toque depois de a tela mudar: o segundo de um toque duplo comprava o que surgisse debaixo do dedo
+const ALTURA_DO_SOLDADO = 244; // a do quadro mais alto das tiras, em pixels da arte
 const NO_MAPA = { larg: 112, alt: 100, pe: 42 }; // a arte da obra no lugar; `pe`: o chão dela, abaixo do meio do lugar
 // o tabuleiro pequeno das casas das torres
 const CASA = 76, TAB = { x: 60, y: 146 };
@@ -73,7 +75,7 @@ export const posto = {
       if (!o) { p.marcas.push(this.marcaNoChao(p)); continue; }
       const im = tem ? this.add.image(p.x, p.y + NO_MAPA.pe, k).setOrigin(0.5, 1).setDepth(p.y) : null;
       if (im) { im.setScale(Math.min(NO_MAPA.larg / im.width, NO_MAPA.alt / im.height)); p.marcas.push(im); }
-      const alto = p.y - 46; // no alto da arte: mais acima, o sinal do lugar 7 cobria a cidade das Ruínas
+      const alto = p.y - 40; // no alto da arte: mais acima, o sinal do lugar 7 cobria a cidade das Ruínas
       if (atacada(p.i)) {
         const seta = this.add.triangle(p.x, alto, 0, 0, 30, 0, 15, 22, BARRA.inimigo[0]).setStrokeStyle(3, COR.noite).setDepth(5999); // vermelha: a dourada é a do objetivo
         p.marcas.push(seta);
@@ -85,12 +87,13 @@ export const posto = {
     }
   },
   marcaNoChao(p) {
-    const g = this.add.graphics().setDepth(1), y = p.y + 30;
-    g.fillStyle(COR.noite, 0.22).fillEllipse(p.x, y, 108, 42);
+    const g = this.add.graphics().setDepth(0), y = p.y + 42;
+    this.children.moveBelow(g, p.im); // no chão, em volta do desenho do lugar, e não por cima dele
+    g.fillStyle(COR.noite, 0.22).fillEllipse(p.x, y, 132, 52);
     for (let k = 0; k < 12; k++) { // tracejado
       const a = (k / 12) * Math.PI * 2, b = a + Math.PI / 10;
       for (const [larg, cor, alfa] of [[6, COR.noite, 0.6], [3, COR.ouroN, 0.9]]) {
-        g.lineStyle(larg, cor, alfa).lineBetween(p.x + Math.cos(a) * 54, y + Math.sin(a) * 21, p.x + Math.cos(b) * 54, y + Math.sin(b) * 21);
+        g.lineStyle(larg, cor, alfa).lineBetween(p.x + Math.cos(a) * 66, y + Math.sin(a) * 26, p.x + Math.cos(b) * 66, y + Math.sin(b) * 26);
       }
     }
     return g;
@@ -100,7 +103,7 @@ export const posto = {
     this.rota = null; this.rumo = null; this.segurando = false;
     this.passeio.parar();
     this.posto = { p, vista: null, casas: [] };
-    this.desenharPosto();
+    this.mudarTela();
   },
   // Fechada, o lugar entra em `trava`: com o grupo em cima dele, a tela reabria na hora.
   fecharPosto() {
@@ -108,7 +111,9 @@ export const posto = {
     this.posto = null;
     this.fecharBau();
   },
-  verVista(vista) { this.posto.vista = vista; this.desenharPosto(); },
+  verVista(vista) { this.posto.vista = vista; this.mudarTela(); },
+  // Outra tela debaixo do dedo: a PAUSA conta daqui. A arte que chega e a casa marcada só redesenham, sem pausa.
+  mudarTela() { this.posto.em = performance.now(); this.desenharPosto(); },
   // Um ato: se valeu, redesenha a tela e o mapa. Com a conta, o envio e a recusa ficam com conta.js, como na torre da ponte.
   agir(ato, vista = null) {
     if (ato() === false || !this.posto) return;
@@ -116,7 +121,7 @@ export const posto = {
     this.saldo.list[1].setText(String(jogo.moedas));
     this.posto.vista = vista;
     this.verPostos();
-    this.desenharPosto();
+    this.mudarTela();
   },
 
   desenharPosto() {
@@ -137,7 +142,7 @@ export const posto = {
   },
   porNaTela(obj, prof = 8002) { this.camada.push(obj.setDepth(prof)); return obj; },
   botaoDoPosto(x, y, w, rotulo, cb, { h = 90, tam = 30, ...opc } = {}) {
-    return this.porNaTela(botao(this, x, y, w, h, rotulo, cb, { tam, ...opc }), 8003);
+    return this.porNaTela(botao(this, x, y, w, h, rotulo, () => { if (performance.now() - this.posto?.em >= PAUSA) cb(); }, { tam, ...opc }), 8003);
   },
 
   // ---- peças ----
@@ -176,8 +181,8 @@ export const posto = {
       const { width, height } = t.getSourceImage(), w = width / QUADROS;
       for (let i = 0; i < QUADROS; i++) t.add(i, 0, i * w, 0, w, height);
     }
-    const im = this.add.image(x, y, k, quadro);
-    return im.setScale(alt / im.height);
+    // a mesma escala para todos, com os pés na mesma linha: a tira do Anão é mais baixa porque ele é mais baixo
+    return this.add.image(x, y + alt / 2, k, quadro).setOrigin(0.5, 1).setScale(alt / ALTURA_DO_SOLDADO);
   },
 
   // ---- as telas ----
@@ -232,7 +237,7 @@ export const posto = {
     const { time } = postoDe(REGIAO), o = obraDe(this.posto.p.i), vagas = OBRAS.quartel.niveis[o.nivel - 1].vagas;
     this.porNaTela(texto(this, 850, 84, `${time.length}/${vagas}`, 32));
     for (let i = 0; i < vagas; i++) {
-      const x = L / 2 + (i - (vagas - 1) / 2) * 290, s = time[i];
+      const x = L / 2 + (i - (vagas - 1) / 2) * 300, s = time[i];
       this.porNaTela(this.add.image(x, 288, chapa(this, 270, 296, s ? 'casa-cheia' : 'casa')));
       if (!s) continue;
       this.porNaTela(this.soldado(x, 220, s.tipo, s.dePe ? PARADO : CAIDO, 160));

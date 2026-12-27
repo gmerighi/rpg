@@ -71,7 +71,8 @@ export const defesa = {
     spr.setScale(ARTE.torre.alt / spr.height);
     // sombra escura atrás: sem ela a torre se confunde com a carroça do fundo
     const sombra = this.add.graphics().setDepth(p.y - 1), meio = p.y - ARTE.torre.alt * 0.45;
-    for (const [larg, alt] of [[104, 128], [90, 118], [76, 108], [62, 96]]) sombra.fillStyle(COR.noite, 0.2).fillEllipse(p.x, meio, larg, alt);
+    for (let k = 0; k < 12; k++) sombra.fillStyle(COR.noite, 0.07).fillEllipse(p.x, meio, 104 - k * 5, 128 - k * 5); // em degraus finos, sem anéis à vista
+    sombra.fillStyle(COR.noite, 0.35).fillEllipse(p.x, p.y - 4, 74, 20); // e a do chão
     this.obst.add(chave(c, r));
     return { c, r, atk, spr, sombra };
   },

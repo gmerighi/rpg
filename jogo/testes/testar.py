@@ -10136,7 +10136,7 @@ def na_tela(p, pasta, progresso, arte=True, **ctx):
     return t
 
 
-def dedo(t, x, y, ms=250):
+def dedo(t, x, y, ms=420):
     """Um toque no ponto (x, y) da tela do jogo."""
     bx, by, bw = t.pg.evaluate("(() => { const b = document.querySelector('canvas').getBoundingClientRect(); return [b.x, b.y, b.width]; })()")
     t.pg.touchscreen.tap(bx + x * bw / 1280, by + y * bw / 1280)
@@ -10149,7 +10149,7 @@ def no_lugar(t, i, abre=True):
     dedo(t, x, y)
     if abre:
         t.pg.wait_for_function("() => !!cena('Mapa').posto && !!cena('Mapa').camada", timeout=6000)
-        t.pg.wait_for_timeout(200)
+        t.pg.wait_for_timeout(420)  # a tela não aceita toque logo que muda
 
 
 # Os botões da tela do posto, na ordem: os textos, onde está, se está ligado e a área de toque.
@@ -10243,6 +10243,30 @@ def posto_tela_passar(p, pasta):
         t.pg.wait_for_timeout(500)
         assert t.pg.evaluate("ativa('Vila')") == abre, (i, toca)
         t.fechar()
+
+
+def posto_tela_duplo(p, pasta):
+    """Toque duplo: o segundo toque não compra o que apareceu debaixo do dedo, nem o mesmo outra vez. E casas adulteradas não derrubam o salvo."""
+    casos = ((salvo_tela({5: obra('serraria')}, madeira=500, moedas=3000), None, 'Construir', 2, lambda f: f['obras']['4']['tipo'] == 'acampamento' and f['torres'] == 0),
+             (salvo_tela({4: obra('mirante', danificada=True)}, madeira=500, moedas=3000), None, 'Consertar', 0, lambda f: f['obras']['4']['nivel'] == 1 and not f['obras']['4'].get('danificada')),
+             (salvo_tela({4: obra('mirante', nivel=2)}, madeira=500, moedas=3000), None, 'Torre de arco', 0, lambda f: f['torres'] == 1),
+             (salvo_tela({4: obra('quartel')}, madeira=500, moedas=3000), 'Soldados', 'Guerreiro', 0, lambda f: len(f['time']) == 1))
+    for progresso, antes, rotulo, n, certo in casos:
+        t = na_tela(p, pasta, progresso)
+        no_lugar(t, 4)
+        t.pg.wait_for_timeout(400)
+        if antes:
+            apertar(t, antes)
+        b = achar(t, rotulo, n)
+        dedo(t, b['x'], b['y'], 120)
+        dedo(t, b['x'], b['y'], 400)
+        assert certo(floresta_de(t)), (rotulo, floresta_de(t))
+        t.fechar()
+    t = Tela(p, pasta, salvo_tela({4: obra('serraria')}, torres=1, ataque=4))
+    r = t.pg.evaluate("""import('/js/progresso.js').then((m) => { const base = JSON.parse(JSON.stringify(m.jogo));
+      return [[{ toString: 1, valueOf: 1 }], 'x', [[1, 5], [1, 5]]].map((casas) => !!m.lerArquivo(JSON.stringify({ ...base, luta: { defesa: 'floresta', casas, vida: {}, mp: {}, pocoes: {} } }))); })""")
+    assert r == [True, True, True], r
+    t.fechar()
 
 
 def posto_tela_melhorar(p, pasta):
@@ -10461,7 +10485,9 @@ def posto_tela_arte(p, pasta):
         t.pg.wait_for_timeout(600)
         assert t.pg.evaluate("[cena('Mapa').lugares[4].im.visible, jogo.textures.exists('posto-quartel-1')]") == [True, False]
         t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[4]); })()")
+        t.pg.wait_for_timeout(420)
         t.clicar(*t.pg.evaluate("(() => { const b = cena('Mapa').camada.filter((o) => o.ligar)[1]; return [b.x, b.y]; })()"))
+        t.pg.wait_for_timeout(420)
         t.clicar(190, 562)
         assert floresta_de(t)['time'] == [{'tipo': 'guerreiro', 'dePe': True}]
         t.foto('posto-tela-sem-arte')
@@ -10508,7 +10534,7 @@ def posto_tela_toque(p, pasta, larg, alt):
 
 
 PARTES.update({**{f'posto-tela-{f.__name__[11:]}': f for f in (posto_tela_construir, posto_tela_melhorar, posto_tela_recolher, posto_tela_soldados, posto_tela_consertar,
-                                                             posto_tela_preco, posto_tela_defender, posto_tela_lugar7, posto_tela_mapa, posto_tela_passar, posto_tela_arte)},
+                                                             posto_tela_preco, posto_tela_defender, posto_tela_lugar7, posto_tela_mapa, posto_tela_passar, posto_tela_duplo, posto_tela_arte)},
                'posto-tela-toque-844': partial(posto_tela_toque, larg=844, alt=390), 'posto-tela-toque-667': partial(posto_tela_toque, larg=667, alt=375)})
 
 

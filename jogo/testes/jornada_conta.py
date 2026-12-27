@@ -813,6 +813,7 @@ def montar(T):
         t.pg.wait_for_timeout(200)
 
     def apertar(t, rotulo, n=0):
+        t.pg.wait_for_timeout(380)  # a tela do posto não aceita toque logo que muda
         b = T.achar(t, rotulo, n)
         t.clicar(b['x'], b['y'])
 
