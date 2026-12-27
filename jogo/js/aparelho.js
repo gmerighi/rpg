@@ -74,12 +74,13 @@ export function atualizarAoVoltar(jogo) {
 }
 
 // Chamado com tudo carregado: entrega ao sw.js a lista do que o jogo usou, para ele guardar.
-export async function guardarParaOffline() {
+// `parcial`: ainda vem mais (vestido.js), então nada do que já estava guardado sai.
+export async function guardarParaOffline(parcial = false) {
   if (!('serviceWorker' in navigator)) return;
   try {
     await navigator.serviceWorker.register('sw.js');
     const { active } = await navigator.serviceWorker.ready;
     const usados = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.startsWith(location.origin));
-    active.postMessage({ versao: VERSAO, lista: [...new Set([location.origin + location.pathname, ...usados])] });
+    active.postMessage({ versao: VERSAO, parcial, lista: [...new Set([location.origin + location.pathname, ...usados])] });
   } catch { /* sem armazenamento: o jogo segue, só não abre sem internet */ }
 }

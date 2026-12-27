@@ -1,5 +1,5 @@
 // As lojas das cidades. Quem atende aparece à esquerda; o que cada uma faz está em LOJAS (cidades.js) e as regras do negócio, em progresso.js.
-import { jogo, gancho, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, vender, melhorar, livrosA, comprarLivro, diferenca, acenderVela, quadro, listaDe, bandosEm, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
+import { jogo, gancho, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, cabeNaBolsa, vender, melhorar, livrosA, comprarLivro, diferenca, acenderVela, quadro, listaDe, bandosEm, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
 import { ITENS, POCAO, PRECO, LUGARES_EM_USO, melhoravel, precoDeMelhorar, precoDaArma, tetoDoFerreiro, ARMAS_DE_LOJA, valorDe, valorNaMao, nomeDe, efeitoDe, maxDe } from '../itens.js';
 import { MAGIAS, comDegrau, descricaoDe } from '../magias.js';
 import { iconeDe } from './magias.js';
@@ -233,7 +233,7 @@ export class Loja extends Phaser.Scene {
     if (dif) this.linha(562 + v.width + 14, meio, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
     if (it.de) this.por(casaItem(this, 940, y, { lado: 72, img: `retrato-${it.de}` }));
     if (s.vendendo) this.pago(1110, y, 230, 'Vender', PRECO.venda[foco.r], true, () => this.feito(vender(foco)), 0);
-    else this.pago(1110, y, 230, 'Comprar', PRECO.peca[foco.r], true, () => this.feito(comprarPeca(foco, this.cidade), 'comprar'));
+    else this.pago(1110, y, 230, 'Comprar', PRECO.peca[foco.r], cabeNaBolsa(), () => this.feito(comprarPeca(foco, this.cidade), 'comprar'));
   }
 
   // Escolhe o herói pelo retrato e a peça vestida pela casa; mostra o que um nível a mais muda e quanto custa.
@@ -305,7 +305,7 @@ export class Loja extends Phaser.Scene {
       if (dif) this.linha(546 + v.width + 14, y + 22, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
       [['Comum', 'comum', 940], ['Rara', 'raro', 1144]].forEach(([rotulo, r, x]) => {
         const preco = precoDaArma(id, r);
-        this.pago(x, y, 196, rotulo, preco, true, () => this.feito(comprarArma(id, r), 'comprar'), preco, 24);
+        this.pago(x, y, 196, rotulo, preco, cabeNaBolsa(), () => this.feito(comprarArma(id, r), 'comprar'), preco, 24);
       });
     });
   }

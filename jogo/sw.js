@@ -58,7 +58,7 @@ self.addEventListener('fetch', (e) => {
 // Versão e lista do que o jogo usa (js/aparelho.js): guarda o que falta e só então solta as versões antigas.
 let recados = Promise.resolve(); // um de cada vez: a segunda lista (com o que veio depois do título) espera a primeira
 self.addEventListener('message', (e) => {
-  const { versao, lista: pedidos } = e.data ?? {};
+  const { versao, lista: pedidos, parcial } = e.data ?? {};
   if (typeof versao !== 'string' || !Array.isArray(pedidos)) return;
   const lista = pedidos.filter((u) => typeof u === 'string' && u.startsWith(self.registration.scope));
   e.waitUntil(recados = recados.catch(() => {}).then(async () => {
@@ -69,7 +69,7 @@ self.addEventListener('message', (e) => {
     if (feitos.some((f) => f.status === 'rejected')) return;
     if ((await estado()).versao !== antes.versao) return; // enquanto baixava, a página abriu em outra versão
     await mudar({ versao, semRede: false, completa: versao });
-    await Promise.all([...tem].filter((u) => !lista.includes(u)).map((u) => c.delete(u)));
+    if (!parcial) await Promise.all([...tem].filter((u) => !lista.includes(u)).map((u) => c.delete(u)));
     // 'a-ultima-forja' é a cópia única que existia até a 0.4.0
     await Promise.all((await caches.keys()).filter((k) => k === 'a-ultima-forja' || (k.startsWith('forja-') && k !== ESTADO && k !== copiaDe(versao))).map((k) => caches.delete(k)));
   }));

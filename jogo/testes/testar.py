@@ -9208,6 +9208,31 @@ def tela_tamanho(p, pasta, tam='844'):
     t.fechar()
 
 
+def boneco_lento(p, pasta):
+    """A calça que ainda não chegou não muda o tamanho do herói na mochila, e na luta ele a veste assim que ela vem. Com a bolsa cheia, a loja não vende arma."""
+    versao = re.search(r"VERSAO = '([\d.]+)'", (JOGO / 'js/versao.js').read_text())[1]
+    Mudo.lento = f'/img/vestir/warrior-forro-pernas-15.webp?v={versao}'
+    try:
+        t = Tela(p, pasta, salvo_c(), **SEM_SW)
+        t.ir('Mochila')
+        escala = "cena('Mochila').boneco.camadas[0].parentContainer.scaleX"
+        certa = t.pg.evaluate(escala)
+        prog(t, "const c = m.jogo.veste.warrior; c.pernas = { id: 'warrior-pernas-15', r: 'comum' }; m.salvar(); return 0;")
+        t.ir('Mochila')
+        r = t.pg.evaluate(f"[jogo.textures.exists('warrior-forro-pernas-15'), {escala}]")
+        assert r == [False, certa], (r, certa)
+        t.pg.wait_for_function("() => jogo.textures.exists('warrior-forro-pernas-15')", timeout=12000)
+        assert t.pg.evaluate(escala) == certa and 0.3 < certa < 2, certa
+        prog(t, "m.jogo.moedas = 99999; m.jogo.bolsa = Array.from({ length: 300 }, () => ({ id: 'amuleto-5', r: 'comum' })); return 0;")
+        assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.cabeNaBolsa())") is False
+        loja_de(t, 'fundidor')
+        r = t.pg.evaluate("cena('Loja').conteudo.list.filter((o) => ['Comum', 'Rara'].includes(o.list?.[1]?.text)).map((o) => o.ligado)")
+        assert r and not any(r), r
+        t.fechar()
+    finally:
+        Mudo.lento = None
+
+
 def carga_depois(p, pasta):
     """Na abertura vêm as peças que se vestem; o resto chega depois do título, sem quadrado verde, e entra na cópia para abrir sem internet."""
     versao = re.search(r"VERSAO = '([\d.]+)'", (JOGO / 'js/versao.js').read_text())[1]
@@ -9234,6 +9259,10 @@ def carga_depois(p, pasta):
                 break
             t.pg.wait_for_timeout(200)
         assert t.pg.evaluate(fim), 'o que veio depois não foi guardado'
+        # a lista parcial de uma nova abertura não tira da cópia o que veio depois do título
+        t.pg.evaluate("navigator.serviceWorker.ready.then(async ({ active }) => { const { VERSAO } = await import('/js/versao.js'); active.postMessage({ versao: VERSAO, parcial: true, lista: [location.origin + '/'] }); })")
+        t.pg.wait_for_timeout(1200)
+        assert t.pg.evaluate(fim), 'a lista parcial apagou o que estava guardado'
         n = t.pg.evaluate("performance.getEntriesByType('resource').length")
         t.fechar()
     finally:
@@ -9243,7 +9272,7 @@ def carga_depois(p, pasta):
 
 PARTES.update({'tc-livros': tela_livros, 'tc-livros-cidades': partial(tela_livros_cidades, cidades=('boticaria', 'cristaleira')), 'tc-livros-cidades-2': partial(tela_livros_cidades, cidades=('ervanaria', 'alquimista')), 'tc-armas': tela_armas, 'tc-armas-cidades': tela_armas_cidades, 'tc-descricoes': descricoes, 'tc-ferreiro': tela_ferreiro, 'tc-acessorios': tela_acessorios,
                'tc-boneco': tela_bonecos, 'tc-boneco-2': partial(tela_bonecos, quais=(3, 4, 5)), 'tc-boneco-vazio': partial(tela_bonecos, com=False),
-               'tc-boneco-vazio-2': partial(tela_bonecos, com=False, quais=(3, 4, 5)), 'tc-magias': tela_magias, 'tc-carga': carga_depois,
+               'tc-boneco-vazio-2': partial(tela_bonecos, com=False, quais=(3, 4, 5)), 'tc-magias': tela_magias, 'tc-carga': carga_depois, 'tc-boneco-lento': boneco_lento,
                **{f'tc-tam-{k}': partial(tela_tamanho, tam=k) for k in ('667', '844', '932', '1280')}})
 
 

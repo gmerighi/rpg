@@ -161,7 +161,8 @@ export function boneco(scene, x, y, { cls, equipado = {}, alt = 285, lugares = O
   const camadas = CAMADAS.map((c) => [c, c === 'forro-corpo' ? 1 : equipado[c.replace('forro-', '')]?.n ?? 1])
     .map(([c, n]) => vestida(cls, c, n)).filter((k) => scene.textures.exists(k) || adiada(k))
     .map((k) => imagem(scene, 0, 0, k, (im) => im.setOrigin(0.5, 1)).setData('chave', k));
-  corpo.add(camadas).setScale(alt / camadas[0].height); // a primeira é o forro do conjunto 1, que vem sempre na abertura
+  // todas as camadas têm a mesma altura; a do conjunto 1 vem sempre na abertura, e a vestida pode ainda estar vindo
+  corpo.add(camadas).setScale(alt / scene.textures.get(vestida(cls, 'corpo', 1)).getSourceImage().height);
   const maos = nasMaos(scene, cls, equipado); // o cabo passa por trás da mão; escudo, orbe e livro vão na frente
   maos.forEach((im) => {
     const mao = im.getData('mao');

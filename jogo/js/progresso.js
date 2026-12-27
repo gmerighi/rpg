@@ -534,6 +534,7 @@ export function previsao(item, mao, cls) {
   bolsa.splice(n < 0 ? 0 : n, n < 0 ? 0 : 1, ...r.saem); // o que sai volta para a posição do que entrou
   return { ...r, bolsa: bolsa.filter((i) => !vestidos.includes(i)) };
 }
+export const cabeNaBolsa = () => jogo.bolsa.length < MAX_BOLSA;
 // Com a bolsa cheia, só a troca que não aumenta o que está guardado.
 export const podeEquipar = (item, mao, cls) => {
   const r = previsao(item, mao, cls);

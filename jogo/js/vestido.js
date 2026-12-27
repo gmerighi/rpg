@@ -55,6 +55,7 @@ const pecaDe = (cls, lugar, veste) => (lugar === 'arma' ? chaveDe(cls, 'punho', 
 // e quem precisar antes de chegar pede aqui: `garantir` é o único lugar que busca a peça que falta.
 const adiados = new Map(); // chave -> [endereço, 'binario' ou 'imagem']
 const buscando = new Map();
+const PRAZO = 20000; // pedido pendurado não prende ninguém: passa a contar como falta, e a próxima chamada tenta de novo
 export function naAbertura() {
   const tem = new Set([...CLASSES.flatMap((c) => Object.values(jogo.veste[c])), ...jogo.bolsa].map((i) => i.id));
   return (id) => !(ITENS[id].n > 10) || tem.has(id);
@@ -71,14 +72,16 @@ export function garantir(game, chave) {
     const pedido = tipo === 'binario'
       ? fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { game.cache.binary.add(chave, b); })
       : new Promise((ok, falha) => { const im = new Image(); im.onload = () => { if (!game.textures.exists(chave)) game.textures.addImage(chave, im); ok(); }; im.onerror = falha; im.src = url; });
-    buscando.set(chave, pedido.then(() => true, () => false).finally(() => buscando.delete(chave)));
+    const prazo = new Promise((ok) => { setTimeout(ok, PRAZO, false); });
+    buscando.set(chave, Promise.race([pedido.then(() => true, () => false), prazo]).finally(() => buscando.delete(chave)));
   }
   return buscando.get(chave);
 }
-// Tudo o que ficou para depois, poucos pedidos por vez, sem prender a troca de tela.
+// Tudo o que ficou para depois, poucos pedidos por vez, sem prender a troca de tela. No fim, veste quem estava esperando uma peça.
 export async function baixarResto(game, juntos = 3) {
-  const fila = [...adiados.keys()];
-  await Promise.all(Array.from({ length: juntos }, async () => { while (fila.length) await garantir(game, fila.shift()); }));
+  const falta = [...adiados.keys()];
+  await Promise.all(Array.from({ length: juntos }, async () => { while (falta.length) await garantir(game, falta.shift()); }));
+  await Promise.all(CLASSES.map((c) => vestir(game, c)));
 }
 
 // Ficam guardadas como arquivo, e não como textura: abertas, as folhas não caberiam na memória do celular.
@@ -110,18 +113,26 @@ export function prepararVestido(scene) {
 
 let fila = Promise.resolve();
 const pronto = {}; // o que cada herói tem desenhado, para não refazer à toa
-export const vestir = (game, cls) => (fila = fila.then(() => montar(game, cls)).catch((e) => console.error('roupa', cls, e)));
-
-async function montar(game, cls) {
-  const { textures, cache } = game;
+// A espera pelo arquivo é fora da fila: a peça que demora de um herói não segura os outros.
+export async function vestir(game, cls) {
+  await Promise.all(pecasDe(cls).pecas.map((k) => garantir(game, k)));
+  return (fila = fila.then(() => montar(game, cls)).catch((e) => console.error('roupa', cls, e)));
+}
+function pecasDe(cls) {
   const veste = jogo.veste[cls];
   const pecas = ORDEM.filter((l) => !semPeca(cls, l)).map((l) => pecaDe(cls, l, veste));
   // a segunda mão só existe com item nela e arma de uma mão na outra; entra antes da arma
   const apoio = veste.apoio && !ITENS[veste.arma?.id]?.duas ? chaveDe(cls, 'apoio', nomeApoio(veste.apoio.id)) : null;
   if (apoio) pecas.splice(-1, 0, apoio);
+  return { pecas, apoio };
+}
+
+async function montar(game, cls) {
+  const { textures, cache } = game;
+  const { pecas, apoio } = pecasDe(cls);
   if (pronto[cls] === pecas.join()) return;
-  // sem o arquivo (sem internet), o herói segue como estava desenhado, e a próxima vez tenta de novo
-  if (!(await Promise.all(pecas.map((k) => garantir(game, k)))).every(Boolean)) return;
+  // sem o arquivo (sem internet), o herói segue como estava desenhado; `baixarResto` tenta de novo
+  if (!pecas.every((k) => cache.binary.exists(k))) return;
   const folha = document.createElement('canvas');
   folha.width = LARG; folha.height = ALT;
   const f = folha.getContext('2d');

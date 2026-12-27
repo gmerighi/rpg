@@ -69,8 +69,10 @@ export class Carga extends Phaser.Scene {
     Promise.all([vestidos, Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })])]).then(() => {
       this.scene.start('Titulo');
       if (window.catalogo) return;
-      guardarParaOffline();
-      baixarResto(this.game).then(guardarParaOffline); // de novo, agora com o que veio depois do título
+      guardarParaOffline(true);
+      const resto = () => baixarResto(this.game).then(() => guardarParaOffline()); // de novo, agora com o que veio depois do título
+      resto();
+      window.addEventListener('online', resto); // o que faltou sem internet
     });
   }
 }
