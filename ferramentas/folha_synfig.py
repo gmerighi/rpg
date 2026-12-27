@@ -60,8 +60,9 @@ def main(pasta):
     movs = {m: recortar(pasta, m, medidas[m]) for m in MOVIMENTOS if m in medidas}
     if not movs:
         sys.exit(f'{quem}: nenhum movimento do jogo em medidas.json')
-    # primeiro cede a qualidade da imagem; se não bastar, o tamanho
-    for k, q in ((k, q) for k in (1, 0.85, 0.75, 0.65, 0.55, 0.5) for q in (72, 64, 56, 48, 40)):
+    # a qualidade cede até 56 e o tamanho até 0,75, que no iPhone ainda sobra; abaixo disso, o contorno suja: só em último caso
+    tentativas = [(k, q) for k in (1, 0.85, 0.75) for q in (72, 64, 56)] + [(k, q) for k in (0.75, 0.65, 0.55, 0.5) for q in (48, 40)]
+    for k, q in tentativas:
         folhas = {m: montar(ims, k, q) for m, (ims, _) in movs.items()}
         peso, memoria = sum(len(f[0]) for f in folhas.values()), sum(f[1] for f in folhas.values())
         if peso <= KB * 1024 and memoria <= MB * 2 ** 20:
