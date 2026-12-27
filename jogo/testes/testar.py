@@ -9425,7 +9425,8 @@ def folha_sem_rede(p, pasta, demora=0):
         assert not demora or 5 < gasto < 9, ('não respeitou o prazo de 6 s', gasto)
         t.foto(f'folha-sem-rede-{demora}')
         t.pg.context.set_offline(False)
-        t.erros[:] = [e for e in t.erros if 'img/folhas' not in e]  # a queda é o que se está provando
+        # a queda é o que se está provando, e pode pegar no meio as peças que o jogo baixa em segundo plano (vestido.js, `adiar`)
+        t.erros[:] = [e for e in t.erros if not re.search(r'/img/(folhas|vestido|vestir)/', e)]
         t.fechar()
         return f'a luta abriu em {gasto:.1f} s'
     finally:
