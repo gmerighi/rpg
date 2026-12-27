@@ -194,7 +194,9 @@ async function montar(game, cls) {
   POSES.forEach((p, i) => copiar(`${cls}-${p}`, i));
   copiar(`retrato-${cls}`, 0);
   fazerParado(textures, `${cls}-idle-1`, cls);
+  folha.width = folha.height = 0; // devolve a memória na hora: o Safari demora a soltar
   if (passo) {
+    await new Promise((ok) => setTimeout(ok, 0)); // deixa a tela desenhar no meio: o andar é quase metade do trabalho
     if (BRACO[cls]) { // o mesmo braço emprestado da pose parada, agora no corpo solto
       const { forma, poses } = BRACO[cls], [dx, dy] = poses[0], { w, h } = passo;
       for (const lugar of ['corpo', 'maos']) {
@@ -206,6 +208,5 @@ async function montar(game, cls) {
     }
     fazerPasso(textures, cls, passo);
   }
-  folha.width = folha.height = 0; // devolve a memória na hora: o Safari demora a soltar
   pronto[cls] = pecas.join();
 }
