@@ -512,7 +512,7 @@ export class Tatico extends Phaser.Scene {
   // O Saltador na defesa, com os golpes dele da luta por turnos: o corte duplo, ou agacha numa vez e salta na outra.
   async baterSaltando(e, alvo) {
     const pulo = e.agachado || sorte() < 0.45;
-    if (pulo && !e.agachado) { e.agachado = true; await agachar(this, e); return; }
+    if (pulo && !e.agachado) { e.agachado = true; e.cargas = 0; await agachar(this, e); return; } // agachar toma o resto da vez: o salto é da próxima
     e.agachado = false;
     const errou = erra(e), aparo = errou || alvo === this.obra ? SEM_APARO : armarAparo(this, e, alvo);
     const { mult } = GOLPES[pulo ? 'salto' : 'duplo'];

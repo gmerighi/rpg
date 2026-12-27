@@ -12,8 +12,10 @@ import { derrota } from './cenas/turnos.js';
 import { VERSAO } from './versao.js';
 
 const LUGAR = 7; // a clareira do Goblin Mago: o fundo da luta e o da tela de vitória
-export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 3], mage: [2, 1], rogue: [2, 4], priestess: [2, 2], necromancer: [2, 3] };
-const OBRA_EM = [0, 2], LINHAS_DE_ENTRADA = [3, 2, 4, 1, 5, 0, 6], COLUNAS_DE_ENTRADA = [11, 10], PASSOS = 3;
+// Ninguém nasce logo abaixo de outro: a barra de vida de quem está em cima cobriria o rosto do de baixo. Vale para as ondas também.
+export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 4], mage: [2, 1], rogue: [2, 5], priestess: [2, 3], necromancer: [3, 6] };
+const ENTRADAS = [[11, 3], [11, 1], [11, 5], [10, 2], [10, 4], [10, 0], [10, 6], [11, 0], [11, 2], [11, 4], [11, 6], [10, 1], [10, 3], [10, 5]];
+const OBRA_EM = [0, 2], PASSOS = 3;
 const ARTE = { obra: { larg: 168, alt: 190 }, torre: { alt: 104 } }; // a torre passa pouco da casa dela: quem está na de cima continua à vista
 
 // A obra atacada: { lugar, tipo, nivel }, ou null sem ataque.
@@ -87,7 +89,7 @@ export const defesa = {
       this.fila.push(...monstros);
     }
     const entrando = [];
-    for (const c of COLUNAS_DE_ENTRADA) for (const r of LINHAS_DE_ENTRADA) {
+    for (const [c, r] of ENTRADAS) {
       if (!this.fila.length || this.vivos(false).length >= DEFESA.vivos) break;
       if (this.em(c, r) || this.obst.has(chave(c, r))) continue;
       const tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0)), { x, y } = u.spr;

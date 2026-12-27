@@ -3126,6 +3126,39 @@ def posto_luta_alvo(p, pasta):
     esperar(t, "S.bater(H, S.obra)")
     assert t.pg.evaluate("golpes") == 2 and t.pg.evaluate("S.obra.vida") < 300, t.pg.evaluate("golpes")
     assert t.pg.evaluate("S.anelAte === null && !S.guarda"), 'a obra não apara'
+    # na vez dos monstros, com as duas cargas: agachar toma a vez, e o salto só vem na seguinte
+    t.pg.evaluate("lugar(); por(H, 2, 2); H.agachado = false; H.cargas = H.cargasMax; azar(() => 0.1); cheio()")
+    vez_deles(t)
+    assert t.pg.evaluate("[S.obra.vida, H.agachado]") == [300, True], ('agachou e saltou na mesma vez', t.pg.evaluate("[S.obra.vida, H.agachado]"))
+    vez_deles(t)
+    assert t.pg.evaluate("S.obra.vida") < 300
+    t.fechar()
+
+
+def posto_luta_retomar(p, pasta):
+    """Fechar o jogo no meio da defesa: "Continuar" recomeça a defesa, no meio da história e depois do fim dela, e o ataque segue esperando."""
+    for etapa in (10, 24):
+        t = na_defesa(p, pasta, torres=1, etapa=etapa)
+        antes = t.dados()
+        assert antes['luta']['defesa'] == 'floresta', antes['luta']
+        t.pg.reload()
+        t.cena('Titulo')
+        t.clicar(640, 440)  # Continuar
+        t.cena('Tatico')
+        t.pg.wait_for_function("() => { const s = jogo.scene.getScene('Tatico'); return s.obra && s.vivos(false).length === 2; }", timeout=9000)
+        depois = t.dados()
+        assert [depois['luta']['defesa'], depois['etapa'], depois['postos']['floresta']['ataque']] == ['floresta', etapa, antes['postos']['floresta']['ataque']], depois['luta']
+        t.fechar()
+
+
+def posto_luta_casas(p, pasta):
+    """Ninguém começa logo abaixo de outro, nem os heróis nem os monstros de uma onda de cinco: a barra de vida cobriria o rosto."""
+    t = na_defesa(p, pasta)
+    r = t.pg.evaluate("""async () => { const { HEROIS_NA_DEFESA: H } = await import('/js/defesa.js'), { DEFESA } = await import('/js/postos.js');
+      for (const u of S.vivos(false)) { u.vivo = false; u.spr.setVisible(false); } S.ondas = []; S.fila = Array(5).fill('goblin-scout'); await S.chegarOndas(2);
+      const pilha = (l) => l.some(([c, r]) => l.some(([x, y]) => x === c && y === r + 1)), casas = Object.values(H).map(String);
+      return [pilha(Object.values(H)), pilha(S.vivos(false).map((u) => [u.c, u.r])), S.vivos(false).length, new Set(casas).size, DEFESA.torres.some((t) => casas.includes(String(t)))]; }""")
+    assert r == [False, False, 5, 6, False], r
     t.fechar()
 
 
@@ -10052,7 +10085,7 @@ PARTES.update({'capitao-regras': capitao_regras, 'capitao-salvo': capitao_salvo,
 
 
 PARTES.update({**{f'posto-luta-{f.__name__[11:].replace("_", "-")}': f for f in (posto_luta_ondas, posto_luta_soldados, posto_luta_alvo, posto_luta_area, posto_luta_torre,
-                                                               posto_luta_grupo, posto_luta_inteira, posto_luta_derrota, posto_luta_outras, posto_luta_recolher, posto_luta_sem_arte)},
+                                                               posto_luta_grupo, posto_luta_inteira, posto_luta_derrota, posto_luta_outras, posto_luta_recolher, posto_luta_sem_arte, posto_luta_retomar, posto_luta_casas)},
                'posto-luta-fotos-844': partial(posto_luta_fotos, larg=844, alt=390), 'posto-luta-fotos-667': partial(posto_luta_fotos, larg=667, alt=375)})
 
 
