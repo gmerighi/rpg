@@ -76,5 +76,39 @@ export function comDegrau(m, degrau = 0) {
   if (m.veneno) v.veneno = { ...m.veneno, mult: certo(m.veneno.mult * k) };
   return v;
 }
+// O que a magia faz, em uma linha, com os textos aprovados e os números da linha recebida (já com o degrau do livro).
+// `tatico`: a versão do tabuleiro, em que o golpe em todos vira golpe na área e a força é a de lá.
+export function descricaoDe(m, { tatico = false } = {}) {
+  const num = (n) => String(Math.round(n * 100) / 100).replace('.', ','), pct = (n) => `${Math.round(n * 100)}%`;
+  const turnos = (n) => `${n} ${n === 1 ? 'turno' : 'turnos'}`, por = `por ${turnos(m.turnos)}`;
+  const golpe = `${num(tatico && m.tatico ? m.tatico.mult : m.mult)}x o ataque`;
+  if (m.todos) return `${golpe} ${tatico ? 'na área, aliados também' : 'em todos os monstros'}`;
+  const um = `${golpe} em um monstro`;
+  return {
+    'golpe-forte': () => um, lanca: () => um,
+    muralha: () => `O grupo recebe ${pct(m.corte)} menos dano ${por}`,
+    manto: () => `O grupo recebe ${pct(m.corte)} menos dano ${por}`,
+    provocar: () => `Os monstros atacam o Guerreiro ${por}`,
+    'quebra-guarda': () => `${um} e derruba o escudo dele`,
+    furia: () => `O grupo causa ${pct(m.atk - 1)} mais dano ${por}`,
+    fumaca: () => `Os monstros erram ${pct(m.erro)} dos golpes ${por}`,
+    'flecha-dupla': () => `Duas flechas de ${golpe}`,
+    veneno: () => `${um} e ${num(m.veneno.mult)}x por turno, ${turnos(m.veneno.vezes)}`,
+    sombras: () => `${golpe} da adaga em um monstro`,
+    marcar: () => `Um monstro sofre ${pct(m.sofre - 1)} mais dano ${por}`,
+    martelada: () => `${um}; ${pct(m.respinga)} pega nos outros`,
+    casca: () => `O Anão recebe ${pct(m.corte)} menos dano ${por}`,
+    abalo: () => `${um}, que passa a agir por último`,
+    reforjar: () => `Outro herói causa ${pct(m.atk - 1)} mais dano ${por}`,
+    cura: () => `Um herói recupera ${pct(m.cura)} da vida por turno, ${turnos(m.turnos)}`,
+    fonte: () => `Outro herói recupera ${pct(m.mp)} do MP por turno, ${turnos(m.turnos)}`,
+    levantar: () => `Um herói caído volta com ${pct(m.volta)} da vida, uma vez por luta`,
+    bencao: () => `O grupo recupera ${pct(m.cura)} da vida por turno, ${turnos(m.turnos)}`,
+    purificar: () => `Tira ácido e atordoamento de um herói e impede por ${turnos(m.turnos)}`,
+    luz: () => `${um}; ${pct(m.osso - 1)} a mais em esqueleto`,
+    dreno: () => `${um}; ${m.dreno === 0.5 ? 'metade' : pct(m.dreno)} vira vida`,
+    favor: () => `Um esqueleto dá ${m.vezes} golpes por você`,
+  }[m.id]();
+}
 // Provocar e Purificar não têm número que suba: o livro de outra cidade não mudaria nada, e não se vende.
 export const melhora = (m) => comDegrau(m, 1) !== m && JSON.stringify(comDegrau(m, 1)) !== JSON.stringify(m);

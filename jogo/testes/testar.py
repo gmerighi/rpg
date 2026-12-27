@@ -144,7 +144,9 @@ class Tela:
             self.pg.evaluate("([k, v]) => localStorage.setItem(k, v)", [SALVO if '"versao": 6' in progresso else SALVO_V5 if '"versao": 5' in progresso else SALVO_V4 if '"versao": 4' in progresso else SALVO_V3 if '"versao": 3' in progresso else SALVO_ANTIGO, progresso])
         self.pg.on('pageerror', lambda e: self.erros.append(str(e)))
         self.pg.on('console', lambda m: self.erros.append(f"{m.text} {m.location.get('url', '')}") if m.type == 'error' else None)
-        self.pg.on('requestfailed', lambda r: self.erros.append('falhou ' + r.url))
+        # sair da página (outro endereço, recarregar) corta o que ainda vinha em segundo plano (vestido.js): isso não é falha
+        cortado = lambda r: r.failure == 'net::ERR_ABORTED' and re.search(r'/img/vesti(r|do)/[\w-]+-(15|20|25|30)\.webp', r.url)
+        self.pg.on('requestfailed', lambda r: cortado(r) or self.erros.append('falhou ' + r.url))
         self.pg.goto(self.url)
         self.preparar()
 
@@ -1020,7 +1022,7 @@ def mochila(p, pasta):
     botoes = lambda: t.pg.evaluate("cena('Mochila').ficha.list.filter((o) => o.rotular).length")
     camadas = lambda: t.pg.evaluate("cena('Mochila').boneco.camadas.map((i) => i.texture.key)")
     attrs = lambda: t.pg.evaluate("v => Promise.all([import('/js/dados.js'), import('/js/progresso.js')]).then(([d, p]) => d.atributos('warrior', 1, p.lerSalvo().veste.warrior).armadura)", None)
-    assert t.pg.evaluate("Object.keys(cena('Mochila').boneco.casas).sort()") == ['apoio', 'arma', 'cabeca', 'corpo', 'maos', 'pernas', 'pes']
+    assert t.pg.evaluate("Object.keys(cena('Mochila').boneco.casas).sort()") == ['amuleto', 'apoio', 'arma', 'cabeca', 'corpo', 'fivela', 'maos', 'pernas', 'pes']
     t.foto('70-mochila')
     t.clicar(1130, 628, 300)  # o primeiro da grade já vem na ficha
     d = t.dados()
@@ -1035,7 +1037,7 @@ def mochila(p, pasta):
     t.clicar(1010, 540)
     assert t.pg.evaluate("cena('Mochila').estado.pagina") == 1
     t.foto('72-mochila-pagina-2')
-    t.clicar(1136, 145)  # aba Poções
+    t.clicar(1035, 145)  # aba Poções
     assert botoes() == 1 and t.pg.evaluate("cena('Mochila').ficha.list.find((o) => o.rotular).ligado") is False and t.pg.evaluate("cena('Mochila').lista().length") == 2
     t.clicar(732, 244)  # a de força não se usa fora da luta
     assert botoes() == 0
@@ -1634,14 +1636,20 @@ def lojas(p, pasta):
 
     prog("m.jogo.moedas = 160;")
     loja('aprendiz')
-    assert pagos() == [[True, 50], [True, 50], [True, 50], [False, 50]], pagos()
+    heroi = lambda i: t.clicar(610 + i * 150, 235, 200)  # os quatro retratos
+    assert pagos() == [[True, 50]], pagos()
     t.foto('l7-ferreiro')
-    for esperado, (y, n) in zip((110, 60, 10), ((165, 3), (300, 1), (300, 2))):
-        t.clicar(1110, y, 250)
+    t.clicar(835, 612, 250)
+    d = t.pg.evaluate(ler)
+    assert (d['moedas'], d['veste']['warrior']['arma']['m']) == (110, 3) and pagos() == [], (d['moedas'], d['veste']['warrior'], pagos())  # teto: sem preço
+    heroi(1)
+    for esperado, n in ((60, 1), (10, 2)):
+        t.clicar(835, 612, 250)
         d = t.pg.evaluate(ler)
-        arma = d['veste']['warrior' if y == 165 else 'mage']['arma']
-        assert (d['moedas'], arma['m']) == (esperado, n), (d['moedas'], arma)
-    assert [b[0] for b in pagos()] == [False] * 4, 'sem saldo ou no limite'
+        assert (d['moedas'], d['veste']['mage']['arma']['m']) == (esperado, n), (d['moedas'], d['veste']['mage'])
+    assert pagos() == [[False, 50]], ('sem saldo', pagos())
+    heroi(3)
+    assert pagos() == [], 'o martelo já está no teto'
     assert prog("return [m.melhorar('rogue'), m.melhorar('warrior')];") == [False, False]
     t.foto('l8-ferreiro-depois')
     # o registro relido é igual ao gravado, e o nome com +N aparece no Grupo e na Mochila
@@ -1669,10 +1677,10 @@ def pocao_fora(p, pasta):
     t.pg.wait_for_timeout(450)
     ler = "import('/js/progresso.js').then((m) => { m.salvar(); return m.jogo; })"
     ligado = lambda: t.pg.evaluate("cena('Mochila').ficha.list.find((o) => o.rotular)?.ligado ?? null")
-    t.clicar(1136, 145)  # aba Poções
+    t.clicar(1035, 145)  # aba Poções
     assert ligado() is False, 'o Guerreiro está cheio'
     t.clicar(225, 150, 250)  # o Mago
-    t.clicar(1136, 145)
+    t.clicar(1035, 145)
     assert ligado() is True
     t.foto('p1-usar')
     t.clicar(1130, 628, 250)
@@ -4208,11 +4216,11 @@ def ruinas_lojas(p, pasta):
     t.pg.evaluate("jogo.scene.start('Loja', { quem: 'ferreira' }); 0")
     t.cena('Loja')
     t.pg.wait_for_timeout(300)
-    t.clicar(1110, 228, 250)
+    t.clicar(940, 236, 250)  # Comum, a do Guerreiro
     j = t.dados()
     assert j['moedas'] == 350 and j['bolsa'][0] == {'id': 'espada-ruinas', 'r': 'comum'}, j['bolsa'][:2]
     t.clicar(630, 140, 250)  # Melhorar
-    t.clicar(1110, 165, 250)
+    t.clicar(835, 612, 250)
     assert t.dados()['moedas'] == 300 and t.dados()['veste']['warrior']['arma']['m'] == 1
     r = t.pg.evaluate("""Promise.all([import('/js/itens.js'), import('/js/progresso.js')]).then(([i, m]) => {
       const vistos = new Set(); for (let k = 0; k < 6000; k++) vistos.add(i.sortearItem().id); for (let k = 0; k < 600; k++) i.sortearBanca().forEach((x) => vistos.add(x.id));
@@ -5356,10 +5364,12 @@ def sacerdotisa_telas(p, pasta):
     cheios = "['idle-1', 'walk-2', 'golpe-5', 'defend-2'].map((q) => { const c = jogo.textures.get('priestess-' + q).getSourceImage(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, b = 0; for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 128) { n++; if (x < 2 || x > c.width - 3 || y < 1) b++; } return [n, b]; })"
     medidas = t.pg.evaluate(cheios)
     assert all(n > 4000 and b == 0 for n, b in medidas), medidas  # desenhada e sem corte na borda
-    # a ferreira das Ruínas mostra o Cetro do sol, e as cinco linhas cabem na tela
+    # a ferreira das Ruínas mostra o Cetro do sol na segunda folha (quatro armas por folha)
     t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Loja', { quem: 'ferreira' }), 80); }")
     t.cena('Loja')
     t.pg.wait_for_timeout(600)
+    t.clicar(945, 668, 300)
+    assert t.pg.evaluate("cena('Loja').conteudo.list.some((o) => o.text === 'Cetro do sol')")
     t.foto('y10-ferreira')
     t.ir('Grupo')
     t.pg.wait_for_timeout(500)
@@ -5523,7 +5533,7 @@ def itens_fora(p, pasta):
     t.ir('Mochila')
     t.pg.wait_for_timeout(450)
     botao_ = lambda: t.pg.evaluate("cena('Mochila').ficha.list.find((o) => o.rotular)?.ligado ?? null")
-    t.clicar(1136, 145, 300)  # aba Poções: o Elixir é o primeiro
+    t.clicar(1035, 145, 300)  # aba Poções: o Elixir é o primeiro
     assert botao_() is True
     t.foto('e8-mochila-elixir')
     maxima = t.pg.evaluate("Promise.all([import('/js/dados.js'), import('/js/progresso.js')]).then(([d, p]) => ['warrior', 'mage'].map((c) => d.atributos(c, p.nivelDoHeroi(c), p.jogo.veste[c]).vida))")
@@ -7679,7 +7689,7 @@ def livro_volta(p, pasta):
     t.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); jogo.scene.start('Mochila', { de: 'Grupo', cls: 'mage', volta: { de: 'Mapa' } }); }")
     t.cena('Mochila')
     t.pg.wait_for_timeout(450)
-    t.clicar(975, 145)  # aba Roupas
+    t.clicar(897, 145)  # aba Roupas
     t.clicar(1010, 540)  # segunda página
     t.clicar(732, 244)  # o segundo item dela
     estado = "(() => { const s = cena('Mochila'), e = s.estado; return [e.cls, e.tipo, e.pagina, s.lista().findIndex((x) => x.chave === e.foco)]; })()"
@@ -8262,7 +8272,8 @@ def necro_itens(p, pasta):
         t.pg.evaluate("(q) => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Loja', { quem: q }), 80); }", quem)
         t.cena('Loja')
         t.pg.wait_for_timeout(500)
-        textos = t.pg.evaluate("(() => { const v = []; const ver = (o) => { if (o.text) v.push(o.text); o.list?.forEach(ver); }; cena('Loja').children.list.forEach(ver); return v.join(' | '); })()")
+        # quatro armas por folha: junta o que aparece nas duas
+        textos = t.pg.evaluate("(() => { const s = cena('Loja'), v = []; const ver = (o) => { if (o.text) v.push(o.text); o.list?.forEach(ver); }; for (const f of [1, 0]) { s.folha = f; s.desenhar(); s.children.list.forEach(ver); } return v.join(' | '); })()")
         assert ('Lanterna de prata' in textos) == tem, (quem, textos)
         t.foto(f'necro-loja-{quem}')
     t.ir('Grupo')
@@ -8518,6 +8529,299 @@ def infesta_neve(p, pasta, tam='844'):
 
 PARTES.update({'infesta-comeco': infesta_comeco, 'infesta-fim': infesta_fim, 'infesta-mistura': infesta_mistura, 'infesta-luta': infesta_luta,
                'infesta-continuar': infesta_continuar, 'infesta-chefe': infesta_chefe, 'infesta-falas': infesta_falas, 'infesta-neve': infesta_neve})
+
+
+# ---- telas da onda C: livros, armas, ferreiro, mochila, magias e o que vem depois do título ----
+SEIS = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer']
+# sem o sw.js nas partes de tela: guardar o jogo inteiro a cada uma passa dos 30 s do Chrome (quem o testa é `tc-carga`)
+SEM_SW = dict(service_workers='block')
+TOQUE_JOGO = 81  # 44 pt num iPhone de 844 x 390: a tela encolhe para 0,54
+# Alturas e larguras das áreas de toque menores que `TOQUE_JOGO`, em px do jogo.
+PEQUENOS = """(n) => { const v = []; const ver = (o) => { if (!o.visible) return; const h = o.input?.enabled && o.input.hitArea;
+  if (h && (h.width * o.scaleX < %d || h.height * o.scaleY < %d)) v.push([o.texture?.key, Math.round(h.width * o.scaleX), Math.round(h.height * o.scaleY)]); o.list?.forEach(ver); };
+  cena(n).children.list.forEach(ver); return v; }""" % (TOQUE_JOGO, TOQUE_JOGO)
+# Textos que saem da tela, que se encostam uns nos outros ou num botão; e imagens ausentes (o quadrado verde).
+TORTOS = """(n) => { const t = [], b = [], ruins = []; const ver = (o) => { if (!o.visible) return; if (o.texture?.key === '__MISSING') ruins.push('imagem ausente');
+  if (o.type === 'Text') { if (o.text) t.push([o.text, o.getBounds(), o.parentContainer]); } else if (o.rotular) { const f = o.list[0]; b.push([o.list[1].text, f.getBounds(), o]); o.list.forEach(ver); } else o.list?.forEach(ver); };
+  cena(n).children.list.forEach(ver);
+  const m = 3, bate = (a, c) => a.x + m < c.right && c.x + m < a.right && a.y + m < c.bottom && c.y + m < a.bottom;
+  t.forEach(([s, r, pai], i) => { if (r.x < 0 || r.right > 1280 || r.y < 0 || r.bottom > 720) ruins.push(['fora', s]);
+    for (const [s2, r2] of t.slice(i + 1)) if (bate(r, r2)) ruins.push(['texto', s, s2]);
+    for (const [s2, r2, dono] of b) if (pai !== dono && bate(r, { x: r2.x + 6, y: r2.y + 6, right: r2.right - 6, bottom: r2.bottom - 6 })) ruins.push(['botão', s, s2]); }); // a chapa tem 6 px de sombra
+  return ruins; }"""
+
+
+def salvo_c(**k):
+    base = {'versao': 6, 'liberados': SEIS, 'grupo': GRUPO, 'xp': dict.fromkeys(SEIS, 6750), 'brasas': 6, 'etapa': 20, 'moedas': 20000, 'mapa': None, 'mapaLargo': True,
+            'torre': 'aberta', 'ouvidas': list(REVELADO), 'bandos': {'ruinas': [0, 1, 2]}, 'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True, 'fim5Contado': True, 'fim6Contado': True}
+    return salvo(**{**base, **k})
+
+
+def conferir_tela(t, cena, foto=None, pequenos=()):
+    t.pg.wait_for_timeout(200)
+    if foto:
+        t.foto(foto)
+    ruins = t.pg.evaluate(TORTOS, cena)
+    assert not ruins, (foto, ruins[:6])
+    toque = [x for x in t.pg.evaluate(PEQUENOS, cena) if not str(x[0]).startswith(pequenos)] if pequenos else t.pg.evaluate(PEQUENOS, cena)
+    assert not toque, (foto, toque[:6])
+
+
+RETRATO_C = lambda i, y: (485 + i * 140, y)  # os seis retratos, na ordem das classes
+
+
+def tela_livros(p, pasta):
+    """Tenda: a aba Livros, por herói; compra, preço da cidade, botão apagado sem nível ou sem moeda, e nada se encosta."""
+    t = Tela(p, pasta, salvo_c(moedas=900), **SEM_SW)
+    loja_de(t, 'maga')
+    t.clicar(30 + 176 + 85, 42, 300)  # aba Livros
+    pagos = lambda: t.pg.evaluate("cena('Loja').conteudo.list.filter((o) => o.rotular && o.list.length > 2).map((b) => [b.ligado, +b.list[3].text])")
+    assert pagos() == [[True, 250], [True, 500]], pagos()
+    conferir_tela(t, 'Loja', 'tc-tenda-livros')
+    t.clicar(1130, 254, 300)
+    d = t.dados()
+    assert d['moedas'] == 650 and d['magias']['warrior']['livros'] == {'quebra-guarda': 0} and pagos() == [[True, 500]], (d['moedas'], d['magias'], pagos())
+    t.clicar(*RETRATO_C(2, 148), 250)  # o Ladino: quatro livros
+    assert len(pagos()) == 4
+    conferir_tela(t, 'Loja', 'tc-tenda-ladino')
+    prog(t, "m.jogo.moedas = 100; m.salvar(); return 0;")
+    t.clicar(*RETRATO_C(1, 148), 250)
+    assert [b[0] for b in pagos()] == [False] * 3, pagos()
+    t.clicar(30 + 85, 42, 250)  # volta às poções
+    assert t.pg.evaluate("cena('Loja').conteudo.list.some((o) => o.text === 'Poção de vida')")
+    conferir_tela(t, 'Loja', 'tc-tenda-pocoes')
+    t.fechar()
+
+
+def tela_livros_cidades(p, pasta, cidades=('boticaria', 'cristaleira', 'ervanaria', 'alquimista')):
+    """Os livros de todas as tendas e heróis: as descrições com os números do degrau cabem sem se encostar."""
+    t = Tela(p, pasta, salvo_c(), **SEM_SW)
+    vistos = 0
+    for quem in cidades:
+        loja_de(t, quem)
+        for c in SEIS:
+            r = t.pg.evaluate("""([c, T]) => { const s = cena('Loja'); s.estado = { livros: true, cls: c }; const ruins = []; let n = 0;
+              for (let f = 0; f < 3; f++) { s.folha = f; s.desenhar(); ruins.push(...eval(T)('Loja')); n += s.conteudo.list.filter((o) => o.rotular && o.list.length > 2).length; } return [ruins.slice(0, 4), n]; }""", [c, TORTOS])
+            assert not r[0], (quem, c, r[0])
+            vistos += r[1]
+        t.foto(f'tc-livros-{quem}')
+    assert vistos > 30, vistos
+    t.fechar()
+
+
+def tela_armas(p, pasta):
+    """Armas da cidade: comum e rara com o preço de cada uma; na Mina, as duas lanternas."""
+    t = Tela(p, pasta, salvo_c(moedas=5000, bolsa=[]), **SEM_SW)
+    loja_de(t, 'fundidor')
+    conferir_tela(t, 'Loja', 'tc-armas-1')
+    t.clicar(940, 236, 300)
+    t.clicar(1144, 348, 300)
+    d = t.dados()
+    assert d['bolsa'] == [it('cajado-runico', 'raro'), it('espada-geada')] and d['moedas'] == 5000 - 300 - 900, (d['bolsa'], d['moedas'])
+    t.clicar(945, 668, 300)
+    textos = t.pg.evaluate("cena('Loja').conteudo.list.filter((o) => o.text).map((o) => o.text)")
+    assert 'Lanterna de prata' in textos and 'Lanterna de cristal' in textos, textos
+    conferir_tela(t, 'Loja', 'tc-armas-2')
+    t.fechar()
+
+
+def tela_armas_cidades(p, pasta):
+    """As armas das outras cidades, folha a folha."""
+    t = Tela(p, pasta, salvo_c(), **SEM_SW)
+    for quem in ('ferreira', 'armeira', 'cuteleiro'):
+        loja_de(t, quem)
+        for f in range(2):
+            t.pg.evaluate("f => { const s = cena('Loja'); s.folha = f; s.desenhar(); }", f)
+            conferir_tela(t, 'Loja', f'tc-armas-{quem}-{f + 1}')
+    t.fechar()
+
+
+def tela_ferreiro(p, pasta):
+    """Melhorar qualquer peça vestida: o que muda, o preço, o teto da forja e o da raridade; amuleto e fivela ficam de fora."""
+    veste = {'warrior': {'arma': it('espada-aco', 'lendario'), 'cabeca': it('warrior-cabeca-25', 'lendario', m=6), 'corpo': it('warrior-corpo-25', 'lendario', m=8), 'maos': it('warrior-maos-25'),
+                         'pernas': it('warrior-pernas-25'), 'pes': it('warrior-pes-25'), 'apoio': it('warrior-escudo-30', 'epico'), 'amuleto': it('amuleto-20'), 'fivela': it('fivela-20')},
+             'mage': {'arma': it('varinha-cristal'), 'apoio': it('livro-magia')}}
+    t = Tela(p, pasta, salvo_c(veste=veste), **SEM_SW)
+    loja_de(t, 'fundidor')
+    t.clicar(443 + 186 + 90, 140, 300)  # aba Melhorar
+    textos = lambda: t.pg.evaluate("cena('Loja').conteudo.list.filter((o) => o.text).map((o) => o.text)")
+    pagos = lambda: t.pg.evaluate("cena('Loja').conteudo.list.filter((o) => o.rotular && o.list.length > 2).map((b) => [b.ligado, +b.list[3].text])")
+    peca = lambda i, n=7: (835 + (i - (n - 1) / 2) * 112, 362)
+    assert t.pg.evaluate("cena('Loja').estado.lugar") == 'arma' and 'Ataque 10 → 11' in textos(), textos()
+    conferir_tela(t, 'Loja', 'tc-ferreiro-arma')
+    t.clicar(*peca(1), 250)  # o peitoral: +8, um nível até o teto
+    antes = [x for x in textos() if x.startswith('Vida ')]
+    assert len(antes) == 1 and '→' in antes[0] and pagos() == [[True, 120]], (textos(), pagos())
+    conferir_tela(t, 'Loja', 'tc-ferreiro-roupa')
+    t.clicar(835, 612, 300)
+    d = t.dados()
+    depois = antes[0].split('→')[1].strip()
+    assert d['veste']['warrior']['corpo']['m'] == 9 and d['moedas'] == 19880 and pagos() == [] and f'Vida {depois}' in textos(), (textos(), pagos())
+    assert t.pg.evaluate("cena('Loja').conteudo.list.find((o) => o.rotular && o.list[1].text === 'Melhorar').ligado") is False
+    conferir_tela(t, 'Loja', 'tc-ferreiro-teto')
+    t.clicar(*RETRATO_C(1, 235), 250)  # o Mago: varinha e livro de magia
+    t.clicar(*peca(1, 2), 250)
+    assert 'MP 10 → 11' in textos(), textos()
+    conferir_tela(t, 'Loja', 'tc-ferreiro-mp')
+    loja_de(t, 'aprendiz')  # a forja da vila vai até +3
+    assert pagos() == [[True, 50]]
+    t.clicar(*peca(1), 250)
+    assert pagos() == [], 'o peitoral passou do teto da vila'
+    conferir_tela(t, 'Loja', 'tc-ferreiro-vila')
+    t.fechar()
+
+
+def tela_acessorios(p, pasta):
+    """Mochila: a aba Acessórios, equipar no herói aberto, as casas do boneco e o ponto de melhor."""
+    t = Tela(p, pasta, salvo_c(bolsa=[it('fivela-10'), it('amuleto-20'), it('amuleto-5'), it('fivela-5')]), **SEM_SW)
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(300)
+    t.clicar(1173, 145, 250)  # aba Acessórios
+    assert t.pg.evaluate("cena('Mochila').lista().length") == 4
+    conferir_tela(t, 'Mochila', 'tc-mochila-acessorios', pequenos=('nicho', 'casa', 'ch'))
+    t.clicar(1130, 628, 300)  # a fivela no Guerreiro
+    assert t.dados()['veste']['warrior']['fivela'] == it('fivela-10')
+    t.clicar(*RETRATO_MOCHILA(1), 250)  # o Mago
+    t.clicar(620, 244, 200)
+    t.clicar(1130, 628, 300)  # o amuleto
+    d = t.dados()
+    assert d['veste']['mage']['amuleto'] == it('amuleto-20') and 'amuleto' not in d['veste']['warrior'], d['veste']
+    t.clicar(285 + 76, 418 - 187, 250)  # a casa do amuleto
+    assert t.pg.evaluate("cena('Mochila').estado.foco.id") == 'amuleto-20'
+    t.clicar(1130, 628, 300)  # Tirar
+    assert 'amuleto' not in t.dados()['veste']['mage']
+    t.fechar()
+
+
+RETRATO_MOCHILA = lambda i: (105 + i * 78, 150)
+
+
+def tela_bonecos(p, pasta, com=True, quais=(0, 1, 2)):
+    """As casas novas em volta da cabeça dos seis heróis, com e sem peça: fotos, e a casa não passa por cima do desenho do herói nem da arma."""
+    veste = {c: {'arma': it(a, 'lendario'), **({'amuleto': it('amuleto-20'), 'fivela': it('fivela-20', 'raro')} if com else {})}
+             for c, a in zip(SEIS, ('espada-celeste', 'cajado-aurora', 'arco-vazio', 'martelo-primeira-forja', 'cetro-alvorada', 'lanterna-eterna'))}
+    for c in SEIS:
+        veste[c]['cabeca'] = it(f'{c}-cabeca-25') if c != 'necromancer' else it('necromancer-cabeca-1')
+    veste['priestess'].pop('cabeca'), veste['necromancer'].pop('cabeca')
+    veste['priestess']['cabeca'] = it('priestess-cabeca-25')
+    t = Tela(p, pasta, salvo_c(veste=veste, bolsa=[]), **SEM_SW)
+    t.ir('Mochila')
+    encostos = []
+    for i, c in ((i, SEIS[i]) for i in quais):
+        t.clicar(*RETRATO_MOCHILA(i), 350)
+        assert t.pg.evaluate("cena('Mochila').estado.cls") == c
+        # pontos pintados do boneco (corpo e arma) que caem dentro das duas casas novas
+        encostos.append(t.pg.evaluate("""() => { const b = cena('Mochila').boneco, pecas = [...b.camadas, ...b.maos]; let n = 0;
+          for (const l of ['amuleto', 'fivela']) { const casa = b.casas[l], m = casa.getWorldTransformMatrix();
+            for (let dx = -31; dx <= 31; dx += 3) for (let dy = -31; dy <= 31; dy += 3) for (const im of pecas) {
+              const q = im.getWorldTransformMatrix().applyInverse(m.tx + dx, m.ty + dy), x = q.x + im.displayOriginX, y = q.y + im.displayOriginY;
+              if (x >= 0 && y >= 0 && x < im.width && y < im.height && jogo.textures.getPixelAlpha(Math.floor(im.flipX ? im.width - 1 - x : x), Math.floor(y), im.texture.key) > 40) n++; } }
+          return n; }"""))
+        t.foto(f'tc-boneco-{c}' + ('' if com else '-vazio'))
+    t.fechar()
+    assert encostos == [0] * len(quais), dict(zip([SEIS[i] for i in quais], encostos))
+
+
+def tela_magias(p, pasta):
+    """Magias pela mochila: em uso e guardadas, a descrição da tocada, trocar uma pela outra e voltar."""
+    t = Tela(p, pasta, salvo_c(magias={'mage': {'livros': {'lanca': 0, 'fumaca': 1, 'meteoro': 2}, 'uso': []}}), **SEM_SW)
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(300)
+    t.clicar(*RETRATO_MOCHILA(1), 250)
+    t.clicar(820, 42, 100)
+    t.cena('Magias')
+    t.pg.wait_for_timeout(350)
+    uso = lambda: t.pg.evaluate("import('/js/progresso.js').then((m) => m.magiasEmUso('mage').map((x) => x.id))")
+    antes = uso()
+    ligado = lambda: t.pg.evaluate("cena('Magias').conteudo.list.find((o) => o.rotular).ligado")
+    assert len(antes) == 4 and ligado() is False, antes
+    conferir_tela(t, 'Magias', 'tc-magias')
+    t.clicar(265, 320, 200)
+    assert ligado() is False
+    t.clicar(265, 484, 200)
+    assert ligado() is True
+    conferir_tela(t, 'Magias', 'tc-magias-escolhidas')
+    entra = t.pg.evaluate("cena('Magias').estado.entra")
+    t.clicar(990, 628, 300)
+    agora = uso()
+    assert entra in agora and antes[0] not in agora and ligado() is False, (antes, agora)
+    conferir_tela(t, 'Magias', 'tc-magias-trocadas')
+    t.clicar(1170, 42, 100)
+    t.cena('Mochila')
+    assert t.pg.evaluate("cena('Mochila').estado.cls") == 'mage'
+    t.fechar()
+
+
+def descricoes(p, pasta):
+    """Todas as descrições de magia, inclusive as do tabuleiro, saem dos números da linha."""
+    t = Tela(p, pasta, **SEM_SW)
+    textos = t.pg.evaluate("""import('/js/magias.js').then((m) => Object.values(m.MAGIAS).flatMap((x) => [0, 5].flatMap((g) => [false, true].map((tatico) => m.descricaoDe(m.comDegrau(x, g), { tatico })))))""")
+    assert all(x and 'undefined' not in x and 'NaN' not in x for x in textos), textos
+    assert t.pg.evaluate("import('/js/magias.js').then((m) => [m.descricaoDe(m.MAGIAS.chama), m.descricaoDe(m.MAGIAS.chama, { tatico: true }), m.descricaoDe(m.comDegrau(m.MAGIAS.muralha, 1))])") == [
+        '1,7x o ataque em todos os monstros', '2,8x o ataque na área, aliados também', 'O grupo recebe 48% menos dano por 2 turnos']
+    t.fechar()
+
+
+def tela_tamanho(p, pasta, tam='844'):
+    """As telas novas num tamanho: fotos, sem nada encostado."""
+    veste = {'warrior': {'arma': it('espada-aco', 'raro'), 'corpo': it('warrior-corpo-15'), 'amuleto': it('amuleto-10')}}
+    t = Tela(p, pasta, salvo_c(veste=veste, bolsa=[it('fivela-10'), it('amuleto-5')], magias={'warrior': {'livros': {'quebra-guarda': 0, 'redemoinho': 0}, 'uso': []}}), **ctx_mina(tam), **SEM_SW)
+    for quem, estado, nome in (('maga', {'livros': True}, 'livros'), ('fundidor', {}, 'armas'), ('aprendiz', {}, 'ferreiro')):
+        loja_de(t, quem)
+        if estado:  # os livros: toca na aba e escolhe o Ladino, que tem quatro na vila
+            q = t.pg.evaluate("(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x, r.y, r.width]; })()")
+            for x, y in ((30 + 176 + 85, 42), RETRATO_C(2, 148)):
+                t.clicar(q[0] + x * q[2] / 1280, q[1] + y * q[2] / 1280, 300)
+            assert t.pg.evaluate("cena('Loja').conteudo.list.filter((o) => o.rotular && o.list.length > 2).length") == 4
+        conferir_tela(t, 'Loja', f'tc-{tam}-{nome}')
+    t.ir('Mochila')
+    t.pg.wait_for_timeout(350)
+    t.foto(f'tc-{tam}-mochila')
+    t.pg.evaluate("() => { jogo.scene.stop('Mochila'); jogo.scene.start('Magias', { cls: 'warrior', volta: { de: 'Mapa' } }); }")
+    t.cena('Magias')
+    t.pg.wait_for_timeout(350)
+    t.pg.evaluate("() => { const s = cena('Magias'); s.estado.foco = 'golpe-forte'; s.desenhar(); }")
+    conferir_tela(t, 'Magias', f'tc-{tam}-magias')
+    t.fechar()
+
+
+def carga_depois(p, pasta):
+    """Na abertura vêm as peças que se vestem; o resto chega depois do título, sem quadrado verde, e entra na cópia para abrir sem internet."""
+    versao = re.search(r"VERSAO = '([\d.]+)'", (JOGO / 'js/versao.js').read_text())[1]
+    lento = f'/img/vestir/icone-warrior-corpo-25.webp?v={versao}'
+    Mudo.lento = lento
+    try:
+        t = Tela(p, pasta, salvo_c(veste={'dwarf': {'arma': it('martelo-magma'), 'corpo': it('dwarf-corpo-15')}}, bolsa=[it('mage-corpo-25')]))
+        antes = t.pg.evaluate("performance.getEntriesByType('resource').length")
+        tem = "(k) => jogo.textures.exists(k) || jogo.cache.binary.exists(k)"
+        assert all(t.pg.evaluate(tem, k) for k in ('vestido-dwarf-corpo-15', 'vestido-dwarf-punho-20', 'dwarf-corpo-15', 'icone-mage-corpo-25', 'arma-warrior-30', 'amuleto-20'))
+        assert not t.pg.evaluate(tem, 'icone-warrior-corpo-25')
+        prog(t, "m.jogo.bolsa.unshift({ id: 'warrior-corpo-25', r: 'comum' }); m.salvar(); return 0;")
+        t.ir('Mochila')
+        assert t.pg.evaluate(TORTOS, 'Mochila').count('imagem ausente') == 0
+        t.pg.wait_for_function("() => jogo.textures.exists('icone-warrior-corpo-25')", timeout=12000)
+        t.pg.wait_for_function("() => { const v = []; const ver = (o) => { if (o.texture?.key === 'icone-warrior-corpo-25' && o.visible) v.push(o); o.list?.forEach(ver); }; cena('Mochila').casas.list.forEach(ver); return v.length === 1; }", timeout=3000)
+        pinta = "(() => { const c = jogo.textures.get('warrior-idle-1').getSourceImage(), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s = (s * 31 + d[i] + d[i + 1] * 3 + d[i + 3]) % 1e9; return s; })()"
+        a = t.pg.evaluate(pinta)
+        t.pg.evaluate("import('/js/progresso.js').then((m) => { m.equipar(m.jogo.bolsa[0]); })")
+        t.pg.wait_for_function(f"a => {pinta} !== a", arg=a, timeout=8000)  # o herói na luta veste a peça
+        fim = "Promise.all(['img/vestido/priestess-corpo-25.webp', 'img/vestido/rogue-punho-30.webp', 'img/vestir/priestess-corpo-25.webp'].map((u) => caches.match(new URL(u, location.href).href, { ignoreSearch: true }))).then((r) => r.every(Boolean))"
+        for _ in range(60):
+            if t.pg.evaluate(fim):
+                break
+            t.pg.wait_for_timeout(200)
+        assert t.pg.evaluate(fim), 'o que veio depois não foi guardado'
+        n = t.pg.evaluate("performance.getEntriesByType('resource').length")
+        t.fechar()
+    finally:
+        Mudo.lento = None
+    return f'{antes} pedidos no título, {n} depois'
+
+
+PARTES.update({'tc-livros': tela_livros, 'tc-livros-cidades': partial(tela_livros_cidades, cidades=('boticaria', 'cristaleira')), 'tc-livros-cidades-2': partial(tela_livros_cidades, cidades=('ervanaria', 'alquimista')), 'tc-armas': tela_armas, 'tc-armas-cidades': tela_armas_cidades, 'tc-descricoes': descricoes, 'tc-ferreiro': tela_ferreiro, 'tc-acessorios': tela_acessorios,
+               'tc-boneco': tela_bonecos, 'tc-boneco-2': partial(tela_bonecos, quais=(3, 4, 5)), 'tc-boneco-vazio': partial(tela_bonecos, com=False),
+               'tc-boneco-vazio-2': partial(tela_bonecos, com=False, quais=(3, 4, 5)), 'tc-magias': tela_magias, 'tc-carga': carga_depois,
+               **{f'tc-tam-{k}': partial(tela_tamanho, tam=k) for k in ('667', '844', '932', '1280')}})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).

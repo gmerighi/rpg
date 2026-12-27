@@ -6,6 +6,7 @@ import { chapa } from './chapas.js';
 import { tocar } from './som.js';
 import { MORADORES } from './falas.js';
 import { VERSAO } from './versao.js';
+import { adiar, adiada, garantir } from './vestido.js';
 
 export const POCOES = ['pocao-vida', 'pocao-forca', 'pocao-protecao', 'pocao-rapidez', 'pocao-mana', 'elixir-grupo', 'brasa-vida'];
 export const BAUS = ['bau-madeira', 'bau-ferro', 'bau-forja'];
@@ -14,7 +15,7 @@ export const ICONES = ['mochila', 'grupo', 'mapa', 'inicio', 'moeda', 'chave'];
 // As imagens do nicho e da silhueta entalhada saem de ferramentas/pecas.py, no dobro do tamanho.
 export const NICHOS = {
   cabeca: [0, -187, 63, 63], corpo: [-156, -158, 71, 88], pernas: [156, -158, 71, 88], maos: [-156, -56, 71, 71], pes: [156, -56, 71, 71],
-  arma: [-156, 106, 88, 204], apoio: [156, 106, 88, 204],
+  arma: [-156, 106, 88, 204], apoio: [156, 106, 88, 204], amuleto: [76, -187, 63, 63], fivela: [-76, -187, 63, 63],
 };
 export function carregarPecas(scene) {
   const casas = Object.entries(NICHOS).flatMap(([l, [, , w, h]]) => [`nicho-${w}x${h}`, `gravado-${l}`]);
@@ -22,6 +23,14 @@ export function carregarPecas(scene) {
 }
 
 export function caber(im, lado) { return im.setScale(lado / Math.max(im.width, im.height)); }
+
+// Imagem que pode ainda estar vindo (vestido.js): até chegar fica invisível, nunca o quadrado de imagem ausente.
+function imagem(scene, x, y, chave, ajustar) {
+  const falta = !scene.textures.exists(chave), im = scene.add.image(x, y, falta ? '__DEFAULT' : chave);
+  if (!falta) { ajustar(im); return im; }
+  garantir(scene.game, chave).then((ok) => { if (ok && im.active) ajustar(im.setTexture(chave).setVisible(true)); });
+  return im.setVisible(false);
+}
 
 // Casa de item. `raridade` pinta o filete e põe losangos embaixo, para não depender só da cor.
 export function casaItem(scene, x, y, { lado = 96, img, qtd, raridade, em = false, vazio, cb } = {}) {
@@ -32,7 +41,7 @@ export function casaItem(scene, x, y, { lado = 96, img, qtd, raridade, em = fals
   const foco = scene.add.graphics().lineStyle(4, COR.ouroN, 1).strokePoints(cantos, true, true).setVisible(false);
   ct.add([f, foco]);
   if (vazio && !img) ct.add(caber(scene.add.image(0, 0, vazio), lado * 0.56)); // silhueta do que cabe ali
-  if (img) ct.add(caber(scene.add.image(0, r ? -3 : 0, img), lado * 0.72));
+  if (img) ct.add(imagem(scene, 0, r ? -3 : 0, img, (im) => caber(im, lado * 0.72)));
   if (r) ct.add(losangos(scene, r, lado / 2 - 12));
   if (qtd > 1) ct.add(texto(scene, lado / 2 - 9, lado / 2 - 16, String(qtd), 25).setOrigin(1, 0.5));
   if (em) { // em uso: canto dourado
@@ -85,8 +94,7 @@ function nichoItem(scene, lugar, it, cb) {
   if (!it) ct.add(scene.add.image(0, 0, `gravado-${lugar}`).setScale(0.5));
   else {
     const chave = it.tipo === 'Armas' && !it.deFrente ? emPe(scene, it.img) : it.img;
-    const im = scene.add.image(0, -3, chave);
-    ct.add(im.setScale(Math.min((w * 0.8) / im.width, (h * 0.82) / im.height)).setAlpha(it.apagado ? 0.32 : 1));
+    ct.add(imagem(scene, 0, -3, chave, (im) => im.setScale(Math.min((w * 0.8) / im.width, (h * 0.82) / im.height))).setAlpha(it.apagado ? 0.32 : 1));
   }
   if (r) {
     const g = scene.add.graphics();
@@ -94,21 +102,24 @@ function nichoItem(scene, lugar, it, cb) {
     ct.add([g, losangos(scene, r, h / 2 - 13)]);
   }
   ct.focar = (v) => { foco.setVisible(v); return ct; };
-  if (cb) f.setInteractive({ useHandCursor: true }).on('pointerup', () => { tocar(scene, 'toque', 0.35); cb(ct); });
+  // as casas pequenas ganham área de toque até a vizinha (76 de largura: a da cabeça fica a 76 das do amuleto e da fivela)
+  const larg = Math.max(w, 76), alto = Math.max(h, 84), sobra = [(larg - w), (alto - h)]; // em px de tela; a imagem do nicho está no dobro
+  if (cb) f.setInteractive({ hitArea: new Phaser.Geom.Rectangle(-sobra[0], -sobra[1], larg * 2, alto * 2), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true }).on('pointerup', () => { tocar(scene, 'toque', 0.35); cb(ct); });
   return ct;
 }
 
 // Camadas do boneco, de baixo para cima. As peças têm todas o mesmo tamanho e já saem alinhadas de ferramentas/vestir.py.
 const CAMADAS = ['forro-pernas', 'forro-corpo', 'pes', 'pernas', 'corpo', 'maos', 'cabeca'];
 const vestida = (cls, camada, n) => `${cls}-${camada}-${n}`;
-export function carregarRoupas(scene, roupas) {
-  const pedir = (k) => scene.load.image(k, `img/vestir/${k}.webp`);
+export function carregarRoupas(scene, roupas, cedo = () => true) {
+  const pedir = (k, ja = true) => { const url = `img/vestir/${k}.webp?v=${VERSAO}`; if (ja) scene.load.image(k, url); else adiar(k, url); };
   // da Sacerdotisa e do Necromante não há roupa de baixo à parte
   const falta = (cls, c) => SEM_PECA[cls]?.includes(c) || (['priestess', 'necromancer'].includes(cls) && c.startsWith('forro-'));
   for (const cls of CLASSES) for (const c of CAMADAS) if (!falta(cls, c)) pedir(vestida(cls, c, 1));
   for (const { de, lugar, n } of roupas) {
-    pedir(vestida(de, lugar, n)); pedir(`icone-${vestida(de, lugar, n)}`);
-    if (lugar === 'pernas') pedir(vestida(de, 'forro-pernas', n));
+    const ja = cedo(`${de}-${lugar}-${n}`);
+    pedir(vestida(de, lugar, n), ja); pedir(`icone-${vestida(de, lugar, n)}`, ja);
+    if (lugar === 'pernas') pedir(vestida(de, 'forro-pernas', n), ja);
   }
 }
 
@@ -148,16 +159,17 @@ export function boneco(scene, x, y, { cls, equipado = {}, alt = 285, lugares = O
   const luz = scene.add.graphics(), cor = rara ? RARIDADE[melhor].corN : COR.brasa;
   for (const [r, alfa] of [[118, 0.05], [92, 0.06], [64, 0.08]]) luz.fillStyle(cor, alfa).fillEllipse(0, chao, r * 2, r * 0.5);
   const camadas = CAMADAS.map((c) => [c, c === 'forro-corpo' ? 1 : equipado[c.replace('forro-', '')]?.n ?? 1])
-    .map(([c, n]) => vestida(cls, c, n)).filter((k) => scene.textures.exists(k)).map((k) => scene.add.image(0, 0, k).setOrigin(0.5, 1));
-  corpo.add(camadas).setScale(alt / camadas[0].height);
+    .map(([c, n]) => vestida(cls, c, n)).filter((k) => scene.textures.exists(k) || adiada(k))
+    .map((k) => imagem(scene, 0, 0, k, (im) => im.setOrigin(0.5, 1)).setData('chave', k));
+  corpo.add(camadas).setScale(alt / camadas[0].height); // a primeira é o forro do conjunto 1, que vem sempre na abertura
   const maos = nasMaos(scene, cls, equipado); // o cabo passa por trás da mão; escudo, orbe e livro vão na frente
   maos.forEach((im) => {
     const mao = im.getData('mao');
     if (!im.getData('frente') && !mao) return corpo.addAt(im, 0);
     corpo.add(im);
     if (!mao) return;
-    const tronco = camadas.find((c) => c.texture.key.startsWith(`${cls}-corpo-`));
-    corpo.add(scene.add.image(0, 0, tronco.texture.key).setOrigin(0.5, 1).setCrop(mao[0] - 9, mao[1] - 10, 18, 20));
+    const tronco = camadas.find((c) => c.getData('chave').startsWith(`${cls}-corpo-`));
+    corpo.add(imagem(scene, 0, 0, tronco.getData('chave'), (t) => t.setOrigin(0.5, 1).setCrop(mao[0] - 9, mao[1] - 10, 18, 20)));
   });
   ct.add(rara ? [luz, fumaca(scene, 0, chao - 30, melhor, 210, 1.7), corpo, fumaca(scene, 0, chao + 4, melhor, 170, 0.8)] : [luz, corpo]);
   for (const l of Object.keys(NICHOS)) {
@@ -177,7 +189,9 @@ export function boneco(scene, x, y, { cls, equipado = {}, alt = 285, lugares = O
 export function abas(scene, x, y, nomes, cb, { larg = 150, alt = 56, ativa = 0 } = {}) {
   const lista = nomes.map((n, i) => {
     const px = x + larg / 2 + i * (larg + 6), f = scene.add.image(px, y, chapa(scene, larg, alt, 'aba')), t = texto(scene, px, y, n, 26);
-    f.setInteractive({ useHandCursor: true }).on('pointerup', () => { tocar(scene, 'toque', 0.35); escolher(i); cb(i); });
+    const alto = Math.max(84, f.height); // como nos botões: no iPhone deitado, 60 px do jogo dão menos de 35 na tela
+    f.setInteractive({ hitArea: new Phaser.Geom.Rectangle(0, (f.height - alto) / 2, f.width, alto), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true })
+      .on('pointerup', () => { tocar(scene, 'toque', 0.35); escolher(i); cb(i); });
     return { f, t };
   });
   function escolher(k) {
