@@ -1394,6 +1394,27 @@ def postos():
     base = ranking(t)
     vence(t, DEF)
     assert ranking(t) > base > 0
+    # "monstros feridos" (a briga dos soldados no mapa): só na Floresta, com soldado de pé e o Quartel valendo; o prêmio é o mesmo
+    goblins = {'tipo': 'solta', 'n': 9, 'feridos': True}
+    de_pe, caido = [{'tipo': 'mago', 'dePe': True}], [{'tipo': 'mago', 'dePe': False, 'lutas': 0}]
+    quartel = lambda time=de_pe, ataque=None, **k: floresta({'4': obra('quartel', **k), '5': obra('serraria')}, time=time, ataque=ataque)
+    for k, ruim in enumerate((None, quartel(time=caido), quartel(time=[]), quartel(danificada=True), quartel(ataque={'lugar': 4, 'elite': 'goblin-tormenta'}),
+                              floresta({'5': obra('serraria')}))):
+        x = com_tudo(f'Semsoldado{k}', etapa=10, fim2Contado=True, **({'postos': ruim} if ruim else {}))
+        x.recusa('etapa', ('talvezElite', {'luta': goblins}))
+    f = com_tudo('Feridos', etapa=10, fim2Contado=True, postos=quartel())
+    for errado in (False, 1, 'sim', None):
+        f.recusa('campos', ('talvezElite', {'luta': {**goblins, 'feridos': errado}}))
+    f.recusa('etapa', ('talvezElite', {'luta': {**goblins, 'n': 0}}))  # fora da Floresta
+    montada = f.faz(('talvezElite', {'luta': goblins}), ('fotografarLuta', {'luta': goblins}))['resultados'][0]['resultado']
+    assert montada['feridos'] is True and montada['vida'] == 0.7 and f.salvo()['luta']['solta']['feridos'] is True, (montada, f.salvo()['luta'])
+    herois = [{'cls': c, 'vivo': True, 'vida': 1, 'mp': 0} for c in ('warrior', 'mage', 'rogue', 'dwarf')]
+    passar(0.2)
+    f.recusa('rapido', ('vencer', {'herois': herois}))  # o tempo mínimo é o de sempre
+    passar(5)
+    ferido = f.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
+    g = com_tudo('Inteiros', etapa=10, fim2Contado=True)
+    assert vence(g, {'tipo': 'solta', 'n': 9})['xp'] == ferido['xp'], ferido
     print('postos: ok')
 
 

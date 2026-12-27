@@ -49,7 +49,7 @@ export class Turnos extends Phaser.Scene {
     comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
     // o capitão de emboscada não é grupo do mapa: sem `n`
     const { capitao } = this.luta, qual = capitao ? { capitao, ...(capitao.n !== undefined && { n: capitao.n }) } : emboscada ? { emboscada, daRegiao: solta.doMapa } : { n };
-    fotografarLuta(solta && { ...qual, grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.piso && { piso: this.luta.piso }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
+    fotografarLuta(solta && { ...qual, grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.piso && { piso: this.luta.piso }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(this.luta.feridos && { feridos: true }), ...(cidade && { cidade, onde }) });
   }
 
   preload() { carregarFolhas(this, this.luta.inimigos); }

@@ -19,6 +19,18 @@ export const SOLDADOS = {
 };
 export const CHAMAR = { moedas: 25, lutas: 5 }; // o soldado caído volta pagando, ou sozinho depois de tantas lutas vencidas
 export const ATAQUE = { lutas: 8 };
+// A ronda dos soldados no mapa: a chance com forças iguais, o que cada ponto de diferença vale e os limites; o soldado cujo golpe é fraqueza de
+// alguém do grupo vale `fraqueza` (os outros e cada monstro, 1); o vencido some por `volta` ms; `feridos`: a vida que sobra a quem o jogador
+// pega no meio da briga.
+export const RONDA = { igual: 0.8, porPonto: 0.25, min: 0.1, max: 0.95, fraqueza: 1.5, volta: 180000, briga: [5000, 7000], feridos: 0.7 };
+// `soldados`: os tipos; `monstros`: a lista de fraquezas de cada um do grupo.
+export function chanceDaRonda(soldados, monstros) {
+  const forca = soldados.reduce((a, t) => a + (monstros.some((fracos) => fracos?.includes(SOLDADOS[t].golpe)) ? RONDA.fraqueza : 1), 0);
+  return Math.min(RONDA.max, Math.max(RONDA.min, RONDA.igual + RONDA.porPonto * (forca - monstros.length)));
+}
+export const brigaDaRonda = (soldados, monstros, acaso) => acaso() < chanceDaRonda(soldados, monstros);
+// Quantos grupos os soldados podem deixar fora ao mesmo tempo: metade dos soltos da região.
+export const limiteDaRonda = (grupos) => Math.floor(grupos / 2);
 // `elites`: um deles, sorteado com o ataque, entra na última onda. `xp`: fração da XP dos monstros. `soldados`: de pé, cada tantos tiram um monstro
 // das duas primeiras ondas (o prêmio continua o da lista inteira).
 export const DEFESA = {

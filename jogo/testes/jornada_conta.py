@@ -817,6 +817,45 @@ def montar(T):
         b = T.achar(t, rotulo, n)
         t.clicar(b['x'], b['y'])
 
+    def posto_ronda(p, pasta):
+        """A ronda com a conta: o time derrubado cai também no servidor, entrar na briga vale com soldado de pé, e sem soldado o servidor recusa."""
+        time_ = [{'tipo': 'guerreiro', 'dePe': True}, {'tipo': 'mago', 'dePe': True}]
+        m, a = com_postos(p, pasta, obras={'4': {'tipo': 'quartel', 'nivel': 2}}, time=time_)
+        floresta = lambda: m.salvo()['postos']['floresta']
+        ENTRAR = """async (i) => { const M = await import('/jogar/js/cenas/mapa.js'), s = cena('Mapa'), g = s.soltos.find((q) => q.i === i);
+            s.sair('Turnos', M.lutaDoMapa(g.i, g.grupo, g.regiao, null, true)); }"""
+
+        def no_mapa():
+            a.mapa()
+            T.chegou_arte(a)
+            a.pg.evaluate(T.RONDA_AJUDA.replace("import('/js/", "import('/jogar/js/"))
+            a.pg.wait_for_timeout(700)
+
+        no_mapa()
+        a.pg.evaluate(ENTRAR, 9)
+        a.cena('Turnos')
+        a.quieto()
+        assert '"feridos":true' in m.um('SELECT aux FROM salvos').replace(' ', ''), 'o servidor montou a luta com os feridos'
+        r = a.pg.evaluate("import('/jogar/js/dados.js').then((d) => cena('Turnos').inimigos.map((u, i) => u.max / d.INIMIGOS[cena('Turnos').luta.inimigos[i]].vida))")
+        assert all(abs(x - 0.7) < 0.02 for x in r), r
+        moedas = m.salvo()['moedas']
+        a.pg.evaluate('() => { acelerar(8); autoTurnos(); }')
+        a.resultado()
+        a.quieto()
+        assert m.vencidas() == 1 and m.salvo()['moedas'] > moedas, (m.vencidas(), m.salvo()['moedas'])
+        no_mapa()
+        a.pg.evaluate("sorte(() => 0.999)")
+        assert a.pg.evaluate("atacar(10)")
+        a.pg.evaluate("andar(7100)")
+        a.quieto()
+        assert [s['dePe'] for s in floresta()['time']] == [False, False], floresta()['time']
+        # o aparelho acha que há soldado, o servidor sabe que não
+        a.js("P.jogo.postos.floresta.time[0].dePe = true;")
+        a.pg.evaluate(ENTRAR, 8)
+        a.pg.wait_for_selector('.conta.recado-cheio button:has-text("Continuar")', timeout=10000)
+        assert not m.um("SELECT json_extract(aux, '$.luta') FROM salvos"), 'luta com feridos sem soldado de pé'
+        m.fechar()
+
     def posto_tela(p, pasta):
         """O posto entra na conta com o progresso, constrói-se pela tela, e o que o servidor recusa volta ao que era, com o aviso."""
         m, a = com_postos(p, pasta)
@@ -1763,7 +1802,7 @@ def montar(T):
               'conta-503': partial(ocupado, modo='503'), 'conta-429': partial(ocupado, modo='429'), 'conta-fora-da-luta': cai_fora_da_luta,
               'conta-meio-da-luta': meio_da_luta, 'conta-dois-aparelhos': dois_aparelhos, 'conta-dois-no-premio': dois_no_premio, 'conta-sessao': sessao,
               'conta-apagar-ranking': apagar_e_ranking, 'conta-apagada-em-outro': apagada_em_outro, 'conta-do-zero': do_zero, 'conta-atos': atos,
-              'conta-salvo-antigo': salvo_antigo, 'posto-luta-conta': defesa, 'posto-tela-conta': posto_tela, 'posto-tela-conta-rede': posto_tela_rede, 'posto-tela-conta-defesa': posto_tela_defesa, 'conta-chefe': chefe, 'conta-historia-retomada': historia_e_retomada, 'conta-emboscada-fuga': emboscada_e_fuga,
+              'conta-salvo-antigo': salvo_antigo, 'posto-luta-conta': defesa, 'posto-tela-conta': posto_tela, 'posto-ronda-conta': posto_ronda, 'posto-tela-conta-rede': posto_tela_rede, 'posto-tela-conta-defesa': posto_tela_defesa, 'conta-chefe': chefe, 'conta-historia-retomada': historia_e_retomada, 'conta-emboscada-fuga': emboscada_e_fuga,
               'conta-sem-conta': sem_conta, 'conta-historia-derrota': historia_derrota,
               'conta-voo-sair': voo_sair, 'conta-voo-trocar': voo_trocar, 'conta-voo-apagar': voo_apagar, 'conta-voo-do-zero': voo_do_zero,
               'conta-pergunta-velha': pergunta_velha, 'conta-abas-fila': abas_fila, 'conta-abas-progresso': abas_progresso,

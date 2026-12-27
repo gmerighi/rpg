@@ -10563,6 +10563,261 @@ PARTES.update({**{f'posto-tela-{f.__name__[11:]}': f for f in (posto_tela_constr
                'posto-tela-toque-844': partial(posto_tela_toque, larg=844, alt=390), 'posto-tela-toque-667': partial(posto_tela_toque, larg=667, alt=375)})
 
 
+# ---- postos: a ronda dos soldados no mapa (ronda.js) ----
+TIME_DE_PE = [{'tipo': t, 'dePe': True} for t in ('guerreiro', 'arqueiro', 'anao', 'mago')]
+# Para os saltos dos slimes (a briga espera o pulo acabar) e oferece: o relógio adiantado, a ronda sem esperar quadro e o ataque a um grupo.
+RONDA_AJUDA = """async () => {
+  const real = Date.now; window.adiante = 0; Date.now = () => real() + window.adiante;
+  const m = cena('Mapa'); m.soltos.forEach((s) => { s.fora = true; });
+  window.sorte = (await import('/js/sorte.js')).trocarSorte;
+  window.andar = (ms) => { for (let k = 0; k < ms / 50; k++) cena('Mapa').andarEsquadrao(50); };
+  m.procurarBriga = () => {}; // só briga quem o teste mandar
+  window.atacar = (i) => { const m = cena('Mapa'), t = m.tropa, s = m.soltos.find((q) => q.i === i); s.fora = true; t.x = s.x - 85; t.y = s.y; t.ignora = null;
+    for (const q of t.soldados) Object.assign(q, { x: t.x, y: t.y }); t.alvo = null; t.rota = []; delete m.procurarBriga; m.andarEsquadrao(50); m.procurarBriga = () => {}; return t.briga?.s === s; };
+}"""
+BRIGA = "(() => { const b = cena('Mapa').tropa?.briga; return b ? [b.dados.n, Math.round(b.dados.t), b.dados.venceu] : null; })()"
+NO_CHAO = "cena('Mapa').soltos.filter((s) => s.regiao === 'floresta').map((s) => s.i).sort((a, b) => a - b)"
+
+
+def ronda_salvo(obras=None, time=TIME_DE_PE, **k):
+    """Os quatro heróis no lugar 5, longe dos grupos da Floresta que o esquadrão vê do Quartel (lugar 4)."""
+    return salvo_tela(obras or {4: obra('quartel', nivel=2)}, time=time, **{'junto_de': 5, **k})
+
+
+def na_ronda(p, pasta, progresso=None, **ctx):
+    t = Tela(p, pasta, progresso or ronda_salvo(), **ctx)
+    t.ir('Mapa')
+    chegou_arte(t)
+    t.pg.evaluate(RONDA_AJUDA)
+    t.pg.wait_for_timeout(700)
+    return t
+
+
+def posto_ronda_chance(p, pasta):
+    """Forças iguais, vantagem, desvantagem, os limites de 10% e 95% e o golpe que é fraqueza."""
+    t = Tela(p, pasta)
+    r = t.pg.evaluate("""import('/js/postos.js').then((m) => { const c = (s, g) => Math.round(m.chanceDaRonda(s, g) * 1000) / 1000, nada = [];
+      return [c(['guerreiro', 'anao'], [nada, nada]), c(['guerreiro', 'anao', 'mago'], [nada, nada]), c(['guerreiro'], [nada, nada]), c(['guerreiro'], [nada, nada, nada]),
+        c(['guerreiro'], [nada, nada, nada, nada, nada]), c(['guerreiro', 'anao', 'mago', 'arqueiro'], [nada]), c(['guerreiro'], [['corte'], nada]), c(['mago'], [['corte'], nada]),
+        m.brigaDaRonda(['mago'], [nada], () => 0.79), m.brigaDaRonda(['mago'], [nada], () => 0.81), [1, 4, 5].map(m.limiteDaRonda)]; })""")
+    assert r == [0.8, 0.95, 0.55, 0.3, 0.1, 0.95, 0.675, 0.55, True, False, [0, 2, 2]], r
+    t.fechar()
+
+
+def posto_ronda_anda(p, pasta):
+    """O esquadrão começa no Quartel, passa de obra em obra pelo chão livre, sem um cobrir o outro, do tamanho dos heróis; com uma obra, ronda em volta."""
+    for obras, quantas in (({4: obra('quartel', nivel=2), 5: obra('serraria'), 6: obra('mirante'), 7: obra('acampamento')}, 3), ({6: obra('quartel', nivel=2)}, 1)):
+        t = na_ronda(p, pasta, ronda_salvo(obras))
+        r = t.pg.evaluate("""(n) => { const m = cena('Mapa'); m.soltos = []; let tr = m.tropa; const casa = m.lugares[n === 1 ? 6 : 4];
+          const q = m.lugares[n === 1 ? 6 : 4];
+          m.tirarEsquadrao(); m.verEsquadrao(); tr = m.tropa; // o mapa recém-aberto
+          const inicio = Math.hypot(m.tropa.x - q.x, m.tropa.y - q.y - 78), visitadas = new Set(); let fora = 0, junto = 1e9, longe = 0;
+          for (let k = 0; k < 6000; k++) { m.andarEsquadrao(50);
+            if (!m.livre(tr.x, tr.y)) fora++;
+            for (const i of [4, 5, 6, 7]) if (Math.hypot(tr.x - m.lugares[i].x, tr.y - m.lugares[i].y - 78) < 8) visitadas.add(i);
+            longe = Math.max(longe, Math.hypot(tr.x - casa.x, tr.y - casa.y));
+            if (tr.espera > 0 && tr.espera < 500) tr.soldados.forEach((a, i) => tr.soldados.slice(i + 1).forEach((b) => { junto = Math.min(junto, Math.hypot(a.x - b.x, a.y - b.y)); })); }
+          return { inicio, visitadas: visitadas.size, fora, junto, longe, n: tr.soldados.length, escalas: new Set(tr.soldados.map((s) => s.im.scaleY)).size, alt: tr.soldados[0].im.scaleY * 244 }; }""", quantas)
+        assert r['n'] == 4 and r['inicio'] < 1 and r['fora'] == 0 and r['escalas'] == 1 and r['alt'] == 66, r
+        if quantas > 1:
+            assert r['visitadas'] >= 3, r
+        else:
+            assert 80 < r['longe'] < 190, r
+        assert r['junto'] >= 24, ('soldados um sobre o outro', r)
+        t.fechar()
+
+
+def posto_ronda_vitoria(p, pasta):
+    """Venceu: o grupo some por 3 minutos, no mapa aberto e no reaberto, e volta; sem prêmio, sem contar para missão e sem gravar nada."""
+    t = na_ronda(p, pasta)
+    antes = t.dados()
+    t.pg.evaluate("sorte(() => 0)")
+    r = t.pg.evaluate(f"(() => {{ atacar(9); const dura = cena('Mapa').tropa.briga.dados.dura; andar(4800); return [dura, {BRIGA}, {NO_CHAO}]; }})()")  # tudo num quadro só
+    assert 5000 <= r[0] <= 7000 and r[1][0] == 9 and 9 in r[2], ('a briga dura de 5 a 7 s', r)
+    t.pg.evaluate("andar(3000)")
+    assert t.pg.evaluate(BRIGA) is None and t.pg.evaluate(NO_CHAO) == [7, 8, 10] and t.dados() == antes, (t.pg.evaluate(NO_CHAO), t.dados())
+    no_mapa(t)
+    assert t.pg.evaluate(NO_CHAO) == [7, 8, 10], 'reaberto o mapa, ainda fora'
+    t.pg.evaluate("window.adiante = 170000; andar(100)")
+    assert t.pg.evaluate(NO_CHAO) == [7, 8, 10]
+    t.pg.evaluate("window.adiante = 181000; andar(100)")
+    assert t.pg.evaluate(NO_CHAO) == [7, 8, 9, 10], 'passados os 3 minutos'
+    t.pg.wait_for_timeout(900)  # o que voltou pula como os outros
+    t.fechar()
+
+
+def no_mapa(t):
+    """Reabre o mapa sem perder o relógio do teste, com os grupos parados de novo."""
+    t.ir('Mapa')
+    chegou_arte(t)
+    t.pg.evaluate("cena('Mapa').soltos.forEach((s) => { s.fora = true; })")
+    t.pg.wait_for_timeout(700)
+
+
+def posto_ronda_limite(p, pasta):
+    """Nunca mais da metade dos grupos da Floresta fora: com dois, o terceiro fica em paz e é contornado. Capitão também não se ataca."""
+    t = na_ronda(p, pasta)
+    t.pg.evaluate("sorte(() => 0)")
+    for i in (9, 10):
+        assert t.pg.evaluate("(i) => atacar(i)", i)
+        t.pg.evaluate("andar(7500)")
+    assert t.pg.evaluate(NO_CHAO) == [7, 8] and t.pg.evaluate("cena('Mapa').limite") == 2
+    assert not t.pg.evaluate("atacar(8)"), 'o terceiro'
+    r = t.pg.evaluate("""(() => { const m = cena('Mapa'), tr = m.tropa, s = m.soltos.find((q) => q.i === 8); tr.alvo = null; tr.x = s.x + 160; tr.y = s.y; tr.rota = [{ x: s.x - 160, y: s.y }]; tr.espera = 0;
+      let perto = 1e9; for (let k = 0; k < 120 && tr.rota.length; k++) { m.andarEsquadrao(50); perto = Math.min(perto, Math.hypot(tr.x - s.x, tr.y - s.y)); } return [Math.round(perto), !!tr.briga]; })()""")
+    assert r[0] > 80 and not r[1], ('passa longe', r)
+    t.pg.evaluate("window.adiante = 181000; andar(100)")
+    t.pg.evaluate("cena('Mapa').soltos.forEach((s) => { s.fora = true; })")
+    assert t.pg.evaluate("atacar(8)"), 'com os dois de volta, ataca'
+    t.fechar()
+    t = na_ronda(p, pasta, ronda_salvo(capitaes=[{'n': 9, 'grupo': ['hopper-goblin', 'goblin-scout'], 'v': 1}]))
+    assert not t.pg.evaluate("atacar(9)"), 'capitão'
+    assert not t.pg.evaluate("atacar(2)"), 'o slime da Vila, fora da Floresta'
+    t.fechar()
+
+
+def posto_ronda_derrota(p, pasta):
+    """Perdeu: o time cai à vista e volta ao Quartel, o grupo fica, e a tela "Soldados" mostra "Chamar de volta"; chamado, ele ronda de novo."""
+    t = na_ronda(p, pasta, viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True)
+    t.pg.evaluate("sorte(() => 0.999)")
+    assert t.pg.evaluate("atacar(9)")
+    t.pg.evaluate("andar(7100)")
+    assert t.pg.evaluate("cena('Mapa').tropa.soldados.map((s) => s.im.frame.name)") == [7, 7, 7, 7]
+    assert [s['dePe'] for s in floresta_de(t)['time']] == [False] * 4 and 9 in t.pg.evaluate(NO_CHAO)
+    t.pg.evaluate("andar(2500)")
+    assert t.pg.evaluate("cena('Mapa').tropa") is None
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[4]); })()")
+    t.pg.wait_for_timeout(420)
+    apertar(t, 'Soldados')
+    assert rotulos(t).count('Chamar de volta') == 4, rotulos(t)
+    apertar(t, 'Chamar de volta')
+    assert t.pg.evaluate("cena('Mapa').tropa.soldados.map((s) => s.tipo)") == ['guerreiro']
+    t.fechar()
+
+
+def posto_ronda_sem(p, pasta):
+    """Quartel atacado ou danificado, time caído ou sem Quartel: ninguém ronda. E o mapa de quem não tem Quartel é o de antes."""
+    caidos = [{'tipo': 'guerreiro', 'dePe': False, 'lutas': 0}]
+    for progresso in (ronda_salvo(ataque=4), ronda_salvo({4: obra('quartel', danificada=True)}), ronda_salvo(time=caidos), ronda_salvo({4: obra('serraria')}, time=[])):
+        t = Tela(p, pasta, progresso)
+        t.ir('Mapa')
+        chegou_arte(t)
+        t.pg.wait_for_timeout(300)
+        assert t.pg.evaluate("[!!cena('Mapa').tropa, cena('Mapa').children.list.filter((o) => o.texture?.key.startsWith('soldado')).length]") == [False, 0], progresso
+        t.fechar()
+
+
+def posto_ronda_entrar(p, pasta):
+    """Tocar na briga leva o herói até ela: os monstros com 70% da vida e o mesmo prêmio; "Continuar" mantém, e fugindo os soldados deixam o grupo."""
+    t = na_ronda(p, pasta, ronda_salvo(mapa=[960, 800]), viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True)
+    t.pg.evaluate("sorte(() => 0.5)")
+    assert t.pg.evaluate("atacar(9)")
+    t.pg.evaluate("cena('Mapa').tropa.briga.dados.dura = 60000")
+    t.pg.wait_for_timeout(300)
+    x, y = t.pg.evaluate("(() => { const m = cena('Mapa'), v = m.cameras.main.worldView, b = m.tropa.briga; return [b.x - 40 - v.x, b.y - 30 - v.y]; })()")
+    dedo(t, x, y, 0)
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(500)
+    VIDA = "cena('Turnos').inimigos.map((u) => u.max)"
+    feridos = t.pg.evaluate(VIDA)
+    cheios = t.pg.evaluate("""import('/js/dados.js').then((m) => cena('Turnos').luta.inimigos.map((tipo) => m.INIMIGOS[tipo].vida))""")
+    assert all(abs(f - c * 0.7) <= 1 for f, c in zip(feridos, cheios)), (feridos, cheios)
+    xp = t.pg.evaluate("import('/js/dados.js').then((m) => [cena('Turnos').luta.xp, m.lutaSolta(cena('Turnos').luta.inimigos, 'floresta').xp])")
+    assert xp[0] == xp[1] and t.dados()['luta']['solta']['feridos'] is True, (xp, t.dados()['luta'])
+    t.foto('posto-ronda-feridos')
+    t.pg.reload()
+    t.preparar()
+    t.clicar(422, 390 * 440 / 720)  # Continuar
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate(VIDA) == feridos, 'os mesmos feridos'
+    t.pg.evaluate("sorteio.elite = () => 1")
+    t.clicar(*t.pg.evaluate("(() => { const b = cena('Turnos').extras.bFugir, k = 390 / 720, f = (844 - 1280 * k) / 2; return [f + b.x * k, b.y * k]; })()"))
+    t.cena('Mapa')
+    chegou_arte(t)
+    t.pg.evaluate(RONDA_AJUDA)
+    t.pg.evaluate("(() => { const m = cena('Mapa'), tr = m.tropa, s = m.soltos.find((q) => q.i === 9); tr.x = s.x - 85; tr.y = s.y; tr.espera = 9000; delete m.procurarBriga; andar(500); })()")
+    assert t.pg.evaluate(BRIGA) is None, 'do grupo de que se fugiu, por um tempo, não se chega'
+    t.fechar()
+    # a marca só passa com soldado de pé e o Quartel valendo
+    foto = {'solta': {'n': 9, 'grupo': ['hopper-goblin', 'goblin-scout'], 'feridos': True}, 'vida': {}, 'mp': {}, 'pocoes': {}}
+    LIDA = "import('/js/progresso.js').then((m) => m.jogo.luta.solta.feridos ?? false)"
+    for progresso, fica in ((ronda_salvo(luta=foto), True), (ronda_salvo(time=[], luta=foto), False), (ronda_salvo(ataque=4, luta=foto), False),
+                            (ronda_salvo({4: obra('quartel', danificada=True)}, luta=foto), False)):
+        t = Tela(p, pasta, progresso)
+        assert t.pg.evaluate(LIDA) == fica, (fica, progresso)
+        t.fechar()
+
+
+def posto_ronda_pausa(p, pasta):
+    """Com a tela do posto aberta, a ronda e a briga param; sair do mapa e voltar retoma a mesma briga, com o mesmo resultado."""
+    t = na_ronda(p, pasta)
+    t.pg.evaluate("sorte(() => 0.999)")
+    assert t.pg.evaluate("atacar(9)")
+    t.pg.evaluate("cena('Mapa').tropa.briga.dados.dura = 60000")
+    t.pg.wait_for_timeout(600)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[4]); })()")
+    antes = t.pg.evaluate(BRIGA)
+    t.pg.evaluate("acelerar(10)")
+    t.pg.wait_for_timeout(1500)
+    assert t.pg.evaluate(BRIGA) == antes, (antes, t.pg.evaluate(BRIGA))
+    t.pg.evaluate("acelerar(1)")
+    t.pg.evaluate("cena('Mapa').fecharPosto()")
+    t.pg.wait_for_timeout(500)
+    meio = t.pg.evaluate(BRIGA)
+    assert meio[1] > antes[1], 'fechada, continua'
+    t.pg.evaluate("sorte(() => 0)")  # o resultado já estava decidido
+    t.pg.evaluate("cena('Mapa').sair('Mochila', { de: 'Mapa' })")
+    t.cena('Mochila')
+    t.pg.wait_for_timeout(1200)
+    t.ir('Mapa')
+    chegou_arte(t)
+    volta = t.pg.evaluate(BRIGA)
+    assert volta and volta[0] == 9 and volta[2] is False and volta[1] >= meio[1], ('a mesma briga, de onde estava', meio, volta)
+    t.fechar()
+
+
+def posto_ronda_arte(p, pasta):
+    """Sem a folha dos soldados, ninguém aparece nem ronda, e o mapa segue; chegando, entram."""
+    t = Tela(p, pasta, ronda_salvo())
+    try:
+        Mudo.derrubar = '/img/soldados/'
+        t.ir('Mapa')
+        t.pg.wait_for_timeout(1500)
+        assert t.pg.evaluate("[!!cena('Mapa').tropa, cena('Mapa').soltos.length > 3, ativa('Mapa')]") == [False, True, True]
+        assert t.erros
+    finally:
+        Mudo.derrubar = None
+    t.erros.clear()  # as derrubadas de propósito
+    t.ir('Mapa')
+    chegou_arte(t)
+    assert t.pg.evaluate("cena('Mapa').tropa.soldados.length") == 4
+    t.fechar()
+
+
+def posto_ronda_fotos(p, pasta, larg, alt, vence):
+    """Fotos: o esquadrão andando, a briga e o fim dela."""
+    t = na_ronda(p, pasta, ronda_salvo({4: obra('quartel', nivel=2), 5: obra('serraria'), 6: obra('mirante'), 7: obra('acampamento')}),
+                 viewport={'width': larg, 'height': alt}, device_scale_factor=2)
+    t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(870, 720); })()")
+    if vence:
+        t.pg.evaluate("(() => { const m = cena('Mapa'), tr = m.tropa; tr.espera = 0; tr.rota = [{ x: 900, y: 790 }]; })()")
+        t.pg.wait_for_timeout(1500)
+        t.foto(f'posto-ronda-andando-{larg}')
+    t.pg.evaluate("(v) => { sorte(() => (v ? 0 : 0.999)); atacar(9); cena('Mapa').tropa.briga.dados.dura = 60000; }", vence)
+    t.pg.wait_for_timeout(1100)
+    t.foto(f'posto-ronda-briga-{larg}')
+    t.pg.evaluate("(() => { const b = cena('Mapa').tropa.briga; b.dados.dura = b.dados.t + 30; })()")
+    t.pg.wait_for_timeout(650)
+    t.foto(f"posto-ronda-{'vitoria' if vence else 'derrota'}-{larg}")
+    t.fechar()
+
+
+PARTES.update({**{f'posto-ronda-{f.__name__[12:]}': f for f in (posto_ronda_chance, posto_ronda_anda, posto_ronda_vitoria, posto_ronda_limite, posto_ronda_derrota,
+                                                              posto_ronda_sem, posto_ronda_entrar, posto_ronda_pausa, posto_ronda_arte)},
+               **{f"posto-ronda-{'vitoria' if v else 'derrota'}-fotos-{w}": partial(posto_ronda_fotos, larg=w, alt=h, vence=v) for w, h in ((844, 390), (667, 375)) for v in (True, False)}})
+
+
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 

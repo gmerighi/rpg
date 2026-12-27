@@ -85,6 +85,7 @@ export const posto = {
         }
       } else if (recolhivel(p.i) > 0 || podeDescansarNoPosto(p.i)) p.marcas.push(ponto(this, p.x, alto).setDepth(6000));
     }
+    if (this.soltos) this.verEsquadrao(); // contratar, chamar de volta, trocar o Quartel ou a arte que chega mudam quem ronda
   },
   marcaNoChao(p) {
     const g = this.add.graphics().setDepth(0), y = p.y + 42;

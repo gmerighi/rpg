@@ -629,6 +629,8 @@ function conferirLuta(d, p) {
     solta = rival ? { ...(n !== undefined && { n }), grupo: [...grupo], capitao: marcaDe(rival), ...(rival.visita && { visita: { ...rival.visita } }) }
       : daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
     if (!rival && daVez && daEmboscada(d.solta.daRegiao)) solta.daRegiao = d.solta.daRegiao;
+    // "monstros feridos": só o grupo do mapa que os soldados podiam estar enfrentando
+    if (!rival && !daVez && cidade === undefined && d.solta.feridos === true && esquadraoEm(p, 'floresta').length) solta.feridos = true;
     if (typeof regiao === 'string' && nivelDoLugar(regiao)) solta.regiao = regiao; // foto sem região (de antes) recomeça sem o nível do lugar
     const { mais, visita, piso } = d.solta;
     if (Object.values(ACOMPANHA).some((a) => Number.isInteger(piso) && piso >= a.de && piso <= a.ate)) solta.piso = piso;
@@ -819,6 +821,13 @@ export function recolherTorre() {
 export const postoDe = (regiao) => (Object.hasOwn(LUGARES_DOS_POSTOS, regiao) ? jogo.postos?.[regiao] ?? null : null);
 export const lugarLivre = (lugar) => !!regiaoDoPosto(lugar) && vencido(jogo, lugar);
 const obraEm = (lugar) => postoDe(regiaoDoPosto(lugar))?.obras[lugar] ?? null;
+// Os soldados que rondam: os de pé, com o Quartel valendo. `p`: o jogo a olhar (a conferência do salvo corre antes de `jogo`).
+function esquadraoEm(p, regiao) {
+  const x = p.postos?.[regiao];
+  if (!x || !Object.entries(x.obras).some(([lugar, o]) => o.tipo === 'quartel' && !o.danificada && x.ataque?.lugar !== +lugar)) return [];
+  return x.time.filter((s) => s.dePe).map((s) => s.tipo);
+}
+export const esquadraoDe = (regiao) => (Object.hasOwn(LUGARES_DOS_POSTOS, regiao) ? esquadraoEm(jogo, regiao) : []);
 // Atacada ou danificada, a obra não dá o benefício.
 export const obraAtiva = (lugar) => {
   const o = obraEm(lugar);
@@ -1116,7 +1125,7 @@ export function infestar() {
   return true;
 }
 // A luta solta, o bando ou a emboscada na região `regiao`, como começaria agora.
-export const lutaDaqui = (inimigos, regiao) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0, piso: pisoDaRegiao(regiao, mediaEmCampo()) });
+export const lutaDaqui = (inimigos, regiao, feridos) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0, piso: pisoDaRegiao(regiao, mediaEmCampo()), feridos });
 // Na Infestação, um monstro do grupo (o elite não; o primeiro, que dá o cenário, só se não houver outro) vira um comum de outra região.
 export function misturar(luta, acaso = sorteio.mistura) {
   if (!luta.mais || luta.visita) return luta;
