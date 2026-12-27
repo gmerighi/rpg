@@ -76,6 +76,7 @@ export function posar(u, pose = u.base) {
 }
 // Respiração: o corpo estica e achata por código.
 export function respirar(scene, u) {
+  if (!u.spr.scene) return; // sumiu da cena no meio de um pulo
   if (!u.base && temFolha(u.spr, u.tex, 'parado')) return; // o parado do Synfig já respira
   const k = INIMIGOS[u.tex].corpo ? 0 : 0.8; // o goblin e o esqueleto respiram pelos quadros de parado.js; o slime também estica e achata
   u.respiro = scene.tweens.add({ targets: u.spr, scaleX: u.esc * (1 + 0.05 * k), scaleY: u.esc * (1 - 0.06 * k), duration: 620 + Math.random() * 160, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });

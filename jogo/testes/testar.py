@@ -3669,7 +3669,7 @@ def esqueletos_levantar(p, pasta):
     t.pg.evaluate("S.ativo = S.inimigos[0]; S.vezDoInimigo(S.inimigos[0])")
     t.pg.wait_for_function("() => S.inimigos[0].golpe && S.inimigos[0].golpe.id !== 'levantar'", timeout=6000)
     r = t.pg.evaluate(estado, 0)
-    assert r[:2] == [True, False] and r[3] == 360 and r[4] == 'skeleton-warrior', r  # 40% dos 900
+    assert r[:2] == [True, False] and r[3] == 360 and r[4] == 'folha-skeleton-warrior-parado', r  # 40% dos 900
     t.foto('e2-levantou')
     t.pg.evaluate(derruba, ['warrior', 0, 'nucleo'])
     assert t.pg.evaluate(estado, 0)[:2] == [False, False], 'levantou duas vezes'
@@ -6825,7 +6825,7 @@ def mina_soco(p, pasta):
     t.pg.wait_for_timeout(200)
     t.foto('mina-soco-erguido')
     t.pg.evaluate("S.sentir(pedra, 'nucleo')")
-    assert t.pg.evaluate("[pedra.golpe, pedra.depois.length, pedra.firme, pedra.spr.texture.key.replace(/-parado.*/, '')]") == [None, 0, True, 'stone-golem']
+    assert t.pg.evaluate("[pedra.golpe, pedra.depois.length, pedra.firme, pedra.spr.texture.key]") == [None, 0, True, 'folha-stone-golem-parado']
     # sem interromper, o soco sai primeiro, com o dobro do ataque
     t.pg.evaluate("pedra.golpe = { id: 'soco', alvo: h.dwarf, erguido: true }; pedra.depois = []; h.dwarf.vida = 9000; jogar(); 0")
     t.pg.wait_for_function('() => passou === 1', timeout=8000)
@@ -8682,7 +8682,18 @@ def folha_grito(p, pasta):
     t.fechar()
 
 
-PARTES.update({'folha-grito': folha_grito, 'folha-luta': folha_luta, 'folha-queda': folha_queda, 'folha-chamado': folha_chamado, 'folha-sem-rede': folha_sem_rede,
+def folha_sumiu(p, pasta):
+    "O monstro que some do mapa no fim de um pulo não derruba o jogo."
+    t = Tela(p, pasta, salvo(etapa=1, xp=todos(60)))
+    t.ir('Mapa')
+    r = t.pg.evaluate("""() => new Promise((ok) => import('/js/combate.js').then((m) => { const c = cena('Mapa'), s = c.soltos.find((q) => q.u.tex === 'green-slime') ?? c.soltos[0];
+      c.soltos = c.soltos.filter((q) => q !== s); s.u.respiro = null; m.pular(c, s.u, s.u.spr.x + 5, s.u.spr.y, 20, 100, true).then(() => { s.u.respiro = null; s.u.spr.destroy();
+        setTimeout(() => { const f = jogo.loop.frame; setTimeout(() => ok([s.u.tex, jogo.loop.frame - f]), 500); }, 400); }); }))""")
+    assert r[0] == 'green-slime' and r[1] > 5, ('o jogo parou', r)
+    t.fechar()
+
+
+PARTES.update({'folha-sumiu': folha_sumiu, 'folha-grito': folha_grito, 'folha-luta': folha_luta, 'folha-queda': folha_queda, 'folha-chamado': folha_chamado, 'folha-sem-rede': folha_sem_rede,
                'folha-rede-lenta': partial(folha_sem_rede, demora=8)})
 
 
@@ -8764,15 +8775,15 @@ def capitao_salvo(p, pasta):
 
 
 # o time cai na luta aberta, pela regra da própria cena
-CAIR = "(() => { const s = cena('Turnos'); s.proximo = () => {}; s.herois.forEach((h) => { h.vivo = false; h.vida = 0; }); s.esconder(); acelerar(4); s.encerrar(); })()"
-VENCER = "(() => { const s = cena('Turnos'); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vivo = false; }); s.esconder(); acelerar(4); s.encerrar(); })()"
+CAIR_CAP = "(() => { const s = cena('Turnos'); s.proximo = () => {}; s.herois.forEach((h) => { h.vivo = false; h.vida = 0; }); s.esconder(); acelerar(4); s.encerrar(); })()"
+VENCER_CAP = "(() => { const s = cena('Turnos'); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vivo = false; }); s.esconder(); acelerar(4); s.encerrar(); })()"
 VISTA_CAP = """(() => { const s = cena('Turnos'); return { grupo: s.luta.inimigos, capitao: s.luta.capitao ?? null, emboscada: s.emboscada, vida: s.inimigos.map((u) => u.max),
   nomes: s.inimigos.map((u) => u.titulo?.text ?? u.rotulo.text), enfeites: s.inimigos.filter((u) => u.enfeite).length }; })()"""
 NO_MAPA = "cena('Mapa').soltos.filter((s) => s.capitao).map((s) => [s.capitao.n ?? null, s.capitao.v, Math.round(s.x), Math.round(s.y)])"
 
 
 def perder_na_tela(t):
-    t.pg.evaluate(CAIR)
+    t.pg.evaluate(CAIR_CAP)
     t.pg.wait_for_timeout(700)
     t.pg.evaluate("acelerar(1); delete cena('Turnos').proximo; 0")  # a cena é reaproveitada: a próxima luta tem de andar
     t.clicar(640, 430)  # "Continuar"
@@ -8820,7 +8831,7 @@ def capitao_jogo(p, pasta):
     encostar_capitao(t, 1)
     dois = t.pg.evaluate(VISTA_CAP)
     assert dois['capitao'] == {'v': 2, 'n': 1} and all(abs(f - v * 2 ** 0.5) <= 1 for f, v in zip(dois['vida'], normal['vida'])), dois
-    t.pg.evaluate(VENCER)
+    t.pg.evaluate(VENCER_CAP)
     t.cena('Resultado')
     d = t.dados()
     assert d['capitaes'] == [] and 'luta' not in d, d
@@ -8849,7 +8860,7 @@ def capitao_emboscada(p, pasta):
     assert t.pg.evaluate("ativa('Mapa') && !cena('Mapa').saindo"), 'preso depois de fugir'
     assert t.dados()['capitaes'] == c and 'luta' not in t.dados(), t.dados()['capitaes']
     encostar_capitao(t, 'c1')
-    t.pg.evaluate(VENCER)
+    t.pg.evaluate(VENCER_CAP)
     t.cena('Resultado')
     assert t.dados()['capitaes'] == []
     t.fechar()
