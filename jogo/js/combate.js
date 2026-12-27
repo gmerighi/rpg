@@ -6,6 +6,7 @@ import { fumaca } from './pecas.js';
 import { texto, espera, tween } from './interface.js';
 import { tocar } from './som.js';
 import { QUADROS, mexerParado } from './parado.js';
+import { andaPorPasso, andarPorDistancia } from './passo.js';
 import { FOLHAS, TOTAL, tocarFolha, temFolha } from './folhas.js';
 
 export const POSES = { idle: 2, walk: 3, defend: 2 };
@@ -31,6 +32,7 @@ export function criarHeroi(scene, cls, x, y, alt = 120) {
   const esc = alt / (HEROIS[cls].porte ?? spr.height);
   spr.play({ key: `${cls}-idle`, startFrame: Math.floor(Math.random() * QUADROS) }); // cada um respira no seu tempo
   spr.setScale(esc);
+  if (andaPorPasso(cls)) andarPorDistancia(scene, spr, cls);
   return { cls, heroi: true, vivo: true, nome: HEROIS[cls].nome, spr, alt, esc };
 }
 export function criarInimigo(scene, tex, x, y, alt = INIMIGOS[tex].alt) {

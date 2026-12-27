@@ -5,6 +5,7 @@ import { ITENS, ROUPAS, ARMA_INICIAL, cabeEm } from './itens.js';
 import { jogo, quandoVestir } from './progresso.js';
 import { VERSAO } from './versao.js';
 import { fazerParado, quadrosParado } from './parado.js';
+import { andaPorPasso, prepararPasso, recolherPasso, fazerPasso } from './passo.js';
 
 // Lugar de cada pose na folha de peças, o mesmo de folha_roupas.py: 5 por linha, pés no meio de baixo da célula.
 const K = 0.6, LARG = 1613, ALT = 907;
@@ -108,6 +109,7 @@ export function prepararVestido(scene) {
     textures.createCanvas(`retrato-${c}`, ...TELA[c][0]);
   }
   for (const c of CLASSES) for (const { key } of quadrosParado(`${c}-idle-1`)) textures.createCanvas(key, ...TELA[c][0]);
+  for (const c of CLASSES.filter(andaPorPasso)) prepararPasso(textures, c, ...TELA[c][0]);
   const { game } = scene;
   quandoVestir((cls) => { for (const c of cls ? [cls] : CLASSES) vestir(game, c); });
   return Promise.all(CLASSES.map((c) => vestir(game, c)));
@@ -138,10 +140,12 @@ async function montar(game, cls) {
   const folha = document.createElement('canvas');
   folha.width = LARG; folha.height = ALT;
   const f = folha.getContext('2d');
+  const passo = recolherPasso(cls, ...TELA[cls][0], pes);
   for (const [n, k] of pecas.entries()) {
     if (n === pecas.length - (apoio ? 2 : 1)) emprestarBraco(folha, f, cls); // com o corpo pronto e antes do que vai nas mãos
     const im = await createImageBitmap(new Blob([cache.binary.get(k)], { type: 'image/webp' }));
     f.drawImage(im, 0, 0);
+    passo?.peca(k.split('-')[2], im);
     im.close();
   }
   const copiar = (chave, i) => {
@@ -153,6 +157,18 @@ async function montar(game, cls) {
   POSES.forEach((p, i) => copiar(`${cls}-${p}`, i));
   copiar(`retrato-${cls}`, 0);
   fazerParado(textures, `${cls}-idle-1`, cls);
+  if (passo) {
+    if (BRACO[cls]) { // o mesmo braço emprestado da pose parada, agora no corpo solto
+      const { forma, poses } = BRACO[cls], [dx, dy] = poses[0], { w, h } = passo;
+      for (const lugar of ['corpo', 'maos']) {
+        const g = passo.em(lugar).getContext('2d');
+        g.save(); g.beginPath();
+        for (const [a, b] of forma) g.lineTo(w / 2 + dx + a, h + dy + b);
+        g.clip(); g.clearRect(0, 0, w, h); g.drawImage(passo.em(`${lugar}Andando`), dx, dy); g.restore();
+      }
+    }
+    fazerPasso(textures, cls, passo);
+  }
   folha.width = folha.height = 0; // devolve a memória na hora: o Safari demora a soltar
   pronto[cls] = pecas.join();
 }

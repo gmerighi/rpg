@@ -10538,7 +10538,54 @@ PARTES.update({**{f'posto-tela-{f.__name__[11:]}': f for f in (posto_tela_constr
                'posto-tela-toque-844': partial(posto_tela_toque, larg=844, alt=390), 'posto-tela-toque-667': partial(posto_tela_toque, larg=667, alt=375)})
 
 
+def andar_passo(p, pasta):
+    """O andar de 12 quadros do Guerreiro e da Maga: o quadro segue a distância andada, parar volta ao parado e trocar de roupa refaz os quadros."""
+    t = Tela(p, pasta, salvo(etapa=3))
+    t.ir('Vila')
+    quantos = t.pg.evaluate("['warrior', 'mage', 'rogue', 'dwarf'].map((c) => jogo.anims.get(c + '-walk').frames.length)")
+    assert quantos == [12, 12, 3, 3], quantos
+    for cls, x in (('warrior', 500), ('mage', 700)):
+        r = t.pg.evaluate("""async ([cls, x]) => {
+          const { criarHeroi } = await import('/js/combate.js'), { ciclo, PASSOS } = await import('/js/passo.js');
+          const s = cena('Vila'), u = criarHeroi(s, cls, x, 500, 125), spr = u.spr;
+          const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
+          const quadro = () => Number(spr.texture.key.split('-passo-')[1]);
+          const passo = ciclo(cls) / PASSOS * Math.abs(spr.scaleX); // px de tela por quadro
+          spr.play(cls + '-walk'); await um(); await um();
+          const vistos = [quadro()];
+          await new Promise((ok) => setTimeout(ok, 300));
+          const parado_no_lugar = quadro();
+          for (let i = 0; i < 12; i++) { spr.x += passo; await um(); vistos.push(quadro()); }
+          spr.x += passo * 3; await um();
+          const salto = quadro();
+          spr.play(cls + '-idle');
+          await new Promise((ok) => setTimeout(ok, 500));
+          const depois = spr.texture.key;
+          spr.destroy();
+          return { vistos, parado_no_lugar, salto, depois };
+        }""", [cls, x])
+        v = r['vistos']
+        assert r['parado_no_lugar'] == v[0], (cls, 'o quadro andou sem o herói sair do lugar', r)
+        assert v == [(v[0] + i) % 12 for i in range(13)], (cls, v)
+        assert r['salto'] == (v[0] + 3) % 12, (cls, r)
+        assert r['depois'].startswith(f'{cls}-idle-1-parado-'), (cls, r['depois'])
+    # andando pela vila de verdade, o líder passa pelos quadros e volta a parar
+    t.pg.evaluate("(() => { const q = cena('Vila').passeio; q.destino = { x: q.x + 150, y: q.y }; })()")
+    t.pg.wait_for_function("() => cena('Vila').passeio.lider.spr.texture.key.startsWith('warrior-passo-')", timeout=4000)
+    t.foto('andar-passo-vila')
+    t.pg.wait_for_function("() => !cena('Vila').passeio.andando && cena('Vila').passeio.lider.spr.texture.key.startsWith('warrior-idle-1-parado-')", timeout=8000)
+    FOTOS = "(c) => [0, 3, 6, 9].map((i) => jogo.textures.get(c + '-passo-' + i).getSourceImage().toDataURL())"
+    for cls, veste in (('warrior', {'corpo': 'warrior-corpo-5', 'pernas': 'warrior-pernas-5'}), ('mage', {'corpo': 'mage-corpo-5'})):
+        antes = t.pg.evaluate(FOTOS, cls)
+        assert len(set(antes)) == 4, (cls, 'quadros repetidos')
+        t.pg.evaluate("""async ([cls, veste]) => { const { jogo: j } = await import('/js/progresso.js'), V = await import('/js/vestido.js');
+          for (const [l, id] of Object.entries(veste)) j.veste[cls][l] = { id, r: 'comum' }; await V.vestir(window.jogo, cls); }""", [cls, veste])
+        assert all(a != d for a, d in zip(antes, t.pg.evaluate(FOTOS, cls))), (cls, 'a roupa nova não refez os quadros')
+    t.fechar()
+
+
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
+PARTES['andar-passo'] = andar_passo
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
 

@@ -16,6 +16,7 @@ import { guardarParaOffline } from '../aparelho.js';
 import { MORADORES } from '../falas.js';
 import { CIDADES } from '../cidades.js';
 import { gancho } from '../progresso.js';
+import { andaPorPasso, quadrosPasso } from '../passo.js';
 
 // cada desenho uma vez só: dois heróis podem usar o mesmo efeito, e um tiro pode reaproveitar o de outro
 const EFEITOS = () => [...new Set(Object.values(EFEITO_DE).map((e) => e.nome))];
@@ -60,7 +61,7 @@ export class Carga extends Phaser.Scene {
     const quadros = (k, n) => Array.from({ length: n }, (_, i) => ({ key: `${k}-${i + 1}` }));
     const taxa = { idle: TAXA, walk: 9, defend: 4 };
     for (const c of CLASSES) for (const [p, n] of Object.entries(POSES)) {
-      this.anims.create({ key: `${c}-${p}`, frames: p === 'idle' ? quadrosParado(`${c}-idle-1`) : quadros(`${c}-${p}`, n), frameRate: taxa[p], repeat: p === 'idle' || p === 'walk' ? -1 : 0 });
+      this.anims.create({ key: `${c}-${p}`, frames: p === 'idle' ? quadrosParado(`${c}-idle-1`) : p === 'walk' && andaPorPasso(c) ? quadrosPasso(c) : quadros(`${c}-${p}`, n), frameRate: taxa[p], repeat: p === 'idle' || p === 'walk' ? -1 : 0 });
     }
     for (const e of EFEITOS()) this.anims.create({ key: `fx-${e}`, frames: quadros(`fx-${e}`, 5), frameRate: 16 });
     for (const p of TIROS()) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
