@@ -46,7 +46,7 @@ export const fogoDe = () => ({});
 globalThis.qualquer = new Proxy(function () {}, { get: (o, k) => (k === 'then' ? undefined : k === Symbol.toPrimitive ? () => 0 : qualquer), apply: () => qualquer, set: () => true });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.Phaser = {
-  Scene: class { constructor() { this.add = this.input = this.tweens = this.cameras = qualquer; this.time = { delayedCall: (ms, f) => setImmediate(f) }; } },
+  Scene: class { constructor() { this.add = this.input = this.tweens = this.cameras = this.load = this.textures = this.anims = this.events = qualquer; this.time = { delayedCall: (ms, f) => setImmediate(f) }; } },
   Utils: { Array: { GetRandom: (a) => a[Math.floor(Math.random() * a.length)] } },
 };
 registerHooks({ resolve(alvo, ctx, prox) {

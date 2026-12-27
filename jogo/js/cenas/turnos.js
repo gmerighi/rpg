@@ -6,7 +6,7 @@ import { L, A, COR } from '../cores.js';
 import { vencerNaConta } from '../conta.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, numero, aDistancia, auraDeItem, posar, pararRespiro, sumir, dispensar } from '../combate.js';
-import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar, drenar, esqueleto, favorPronto, golpeDoFavor, herdar, pintarAura, marcarAura, doVeneno, passarMal, depoisDoGolpe, noOsso } from '../habilidades.js';
+import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar, drenar, esqueleto, favorPronto, golpeDoFavor, herdar, carregarAuras, pintarAura, marcarAura, doVeneno, passarMal, depoisDoGolpe, noOsso } from '../habilidades.js';
 import { clima, tocar, tocarMagia, botaoSom, musicaFinal } from '../som.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { decidir, completar, tomaVez, prepara } from '../monstros.js';
@@ -41,6 +41,7 @@ export class Turnos extends Phaser.Scene {
   // Contra o bando de uma cidade tomada vêm `cidade` e `onde`: é para lá que o grupo volta.
   create({ solta = null, aoVencer = null, aoFugir = null, n = 0, cidade = null, onde = null, pronta = null } = {}) { // `pronta`: a luta que o servidor montou
     entrar(this);
+    carregarAuras(this);
     this.volta = { solta, aoVencer, aoFugir, cidade: cidade && { cidade, n: onde } };
     this.fim = false; this.fila = []; this.aoEscolher = null; this.amigos = null; this.ativo = null; this.frascos = null; this.levantou = false;
     this.alvo = null; this.escolherParte = null; this.ficha = null; this.fundiu = false;

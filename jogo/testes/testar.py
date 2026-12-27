@@ -8882,35 +8882,61 @@ def livro_m_forca(p, pasta):
 
 
 def livro_m_aura(p, pasta):
-    """Uma aura por herói, a da última magia que ainda vale: estouro, fraca, e some no fim. Não fica sobre o herói nem sobre o anel."""
+    """Uma aura por herói, a da última magia que ainda vale: estouro, ciclo, e some no fim. Não fica sobre o herói nem sobre o anel.
+    A luta carrega só as folhas das magias que o grupo leva ou tem valendo, e as solta no fim."""
     t = luta_livro(p, pasta, {}, efeitos={'warrior': {'manto': 2}})
+    folhas = "jogo.textures.getTextureKeys().filter((k) => /^aura-.*-quadros$/.test(k)).sort().join()"
+    chegar = lambda: t.pg.wait_for_function(f"() => {folhas} === 'aura-furia-quadros,aura-manto-quadros,aura-muralha-quadros,aura-provocar-quadros'", timeout=9000)
+    chegar()
     t.pg.evaluate("acelerar(1); S.update(S.time.now)")
     aura = "[h.warrior.aura?.id ?? null, h.warrior.aura?.im.texture.key ?? null]"
-    assert t.pg.evaluate(aura) == ['manto', 'aura-manto']  # veio da luta anterior
+    assert t.pg.evaluate(aura) == ['manto', 'aura-manto-quadros']  # veio da luta anterior
     t.pg.evaluate("vez('warrior'); S.apoiar(M('warrior', 'muralha')); 0")
     t.pg.wait_for_timeout(1100)
-    assert t.pg.evaluate(aura) == ['muralha', 'aura-muralha']
-    r = t.pg.evaluate("(() => { const u = h.warrior, im = u.aura.im; return [im.depth < 1 && im.depth < u.spr.depth, Math.abs(im.alpha - 0.55) < 0.01, S.herois.filter((x) => x.aura).length]; })()")
+    assert t.pg.evaluate(aura) == ['muralha', 'aura-muralha-quadros']
+    r = t.pg.evaluate("(() => { const u = h.warrior, im = u.aura.im; return [im.depth < 1 && im.depth < u.spr.depth, im.alpha === 1 && im.anims.currentAnim.key === 'aura-muralha-fica', S.herois.filter((x) => x.aura).length]; })()")
     assert r == [True, True, 4], r
     t.pg.evaluate("S.menu()")
     t.pg.wait_for_timeout(500)
     t.foto('livro-m-aura-turnos')
     t.pg.evaluate("h.warrior.armadura = null; S.update(S.time.now)")
-    assert t.pg.evaluate(aura) == ['manto', 'aura-manto']  # a anterior ainda vale
+    assert t.pg.evaluate(aura) == ['manto', 'aura-manto-quadros']  # a anterior ainda vale
     t.pg.evaluate("h.warrior.preso = S.inimigos[0]; S.update(S.time.now)")
     assert t.pg.evaluate(aura) == [None, None]  # engolido: some, e volta quando ele sai
     t.pg.evaluate("h.warrior.preso = null; S.update(S.time.now)")
-    assert t.pg.evaluate(aura) == ['manto', 'aura-manto']
+    assert t.pg.evaluate(aura) == ['manto', 'aura-manto-quadros']
     t.pg.evaluate("delete h.warrior.efeitos.manto; S.update(S.time.now)")
     assert t.pg.evaluate(aura) == [None, None]
     t.pg.evaluate("vez('warrior'); S.apoiar(M('warrior', 'provocar')); 0")
     t.pg.wait_for_timeout(900)
-    assert t.pg.evaluate(aura) == ['provocar', 'aura-provocar']
+    assert t.pg.evaluate(aura) == ['provocar', 'aura-provocar-quadros']
     tabuleiro(t)
+    chegar()
     t.pg.evaluate("acelerar(1); S.sel = h.warrior; h.warrior.cargas = 3; S.mirarApoio(M('warrior', 'muralha')); S.confirmar(); 0")
     t.pg.wait_for_timeout(1100)
-    assert t.pg.evaluate(aura) == ['muralha', 'aura-muralha']
+    assert t.pg.evaluate(aura) == ['muralha', 'aura-muralha-quadros']
     t.foto('livro-m-aura-tabuleiro')
+    t.ir('Mapa')
+    assert t.pg.evaluate(folhas) == ''
+    t.fechar()
+
+
+def livro_m_aura_sem_rede(p, pasta):
+    """Sem as folhas, a aura é a imagem parada e a luta segue; a folha que chega depois entra no lugar dela."""
+    t = Tela(p, pasta, salvo(versao=5, etapa=3, xp={**todos(NIVEL_14), 'priestess': NIVEL_14}), **SEM_SW)
+    t.pg.evaluate(LIVRO_AJUDA)
+    t.pg.route('**/aura-*-quadros.webp*', lambda r: r.abort())
+    t.pg.evaluate("async () => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); await new Promise((ok) => setTimeout(ok, 80)); jogo.scene.start('Turnos', { solta: D.lutaSolta(['green-slime', 'green-slime']) }); }")
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(150)
+    t.pg.evaluate(TURNOS_L)
+    t.pg.evaluate("vez('warrior'); S.apoiar(M('warrior', 'muralha')); 0")
+    t.pg.wait_for_function("() => h.warrior.aura && Math.abs(h.warrior.aura.im.alpha - 0.55) < 0.01", timeout=9000)
+    assert t.pg.evaluate("h.warrior.aura.im.texture.key") == 'aura-muralha'
+    t.pg.unroute('**/aura-*-quadros.webp*')
+    t.pg.evaluate("import('/js/habilidades.js').then((m) => m.carregarAuras(S))")
+    t.pg.wait_for_function("() => h.warrior.aura?.im.texture.key === 'aura-muralha-quadros'", timeout=9000)
+    t.erros[:] = [e for e in t.erros if '-quadros.webp' not in e]  # as folhas cortadas de propósito
     t.fechar()
 
 
@@ -8951,7 +8977,7 @@ def livro_m_sons(p, pasta):
 
 
 PARTES.update({f.__name__.replace('_', '-'): f for f in (livro_m_sons, livro_m_menu, livro_m_quebra, livro_m_redemoinho, livro_m_terremoto, livro_m_fogo, livro_m_chuva, livro_m_veneno,
-               livro_m_veneno_fim, livro_m_sombras, livro_m_marcar, livro_m_fumaca, livro_m_fumaca_tatico, livro_m_fumaca_torre, livro_m_abalo, livro_m_luz, livro_m_casca, livro_m_reforjar, livro_m_forca, livro_m_aura)})
+               livro_m_veneno_fim, livro_m_sombras, livro_m_marcar, livro_m_fumaca, livro_m_fumaca_tatico, livro_m_fumaca_torre, livro_m_abalo, livro_m_luz, livro_m_casca, livro_m_reforjar, livro_m_forca, livro_m_aura, livro_m_aura_sem_rede)})
 
 
 # ---- telas da onda C: livros, armas, ferreiro, mochila, magias e o que vem depois do título ----

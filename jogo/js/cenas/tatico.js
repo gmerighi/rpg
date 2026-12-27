@@ -10,7 +10,7 @@ import { texto, fundo, botao, trocarCena, entrar, barraVida, barraMp, espera, tw
 import { criarHeroi, criarInimigo, posar, pular, ferir, numero, golpear, adagar, projetil, efeito, aDistancia, auraDeItem, dispensar } from '../combate.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { COLS, LINHAS, C, OX, OY, chave, casas, dist } from '../grade.js';
-import { habilidades, temPocao, atkDe, rapido, passarPocoes, pulsar, iconesPocao, magiasDe, esqueleto, favorPronto, golpeDoFavor, herdar, pintarAura, doVeneno, erra } from '../habilidades.js';
+import { habilidades, temPocao, atkDe, rapido, passarPocoes, pulsar, iconesPocao, magiasDe, esqueleto, favorPronto, golpeDoFavor, herdar, carregarAuras, pintarAura, doVeneno, erra } from '../habilidades.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { chicotear, erguerMartelo, martelar, punho, chover, soprar, facada, erguerCajado, atirarFogo, montante, girar, correr, convocar, fogoDe, socar, pisar, desviar } from '../golpes.js';
 import { icone, porIcone } from '../icones.js';
@@ -35,6 +35,7 @@ export class Tatico extends Phaser.Scene {
 
   create({ chefe } = {}) { // `chefe`: o que está fora das etapas, a torre da ponte
     entrar(this);
+    carregarAuras(this);
     Object.assign(this, { fim: false, ocupado: false, sel: null, moveu: false, alcance: new Map(), alvos: [], marca: null, mira: null, frascos: null, rodada: 0, reforcou: false, levantou: false, marcadas: 0, fogo: null, aceso: null, labaredas: [], aviso: '', passo: null, ameaca: null, armadoFim: null, portador: null, escolha: null });
     const cfg = this.cfg = CHEFES[chefe] ?? ETAPAS[jogo.etapa]?.chefe ?? CHEFES['red-slime'], etapa = this.etapa = cfg.torre ? ETAPA_RUINAS - 1 : jogo.etapa;
     this.torre = !!cfg.torre;

@@ -2,7 +2,8 @@
 import { HEROIS, INIMIGOS, MAGIAS, rolar, acoesDe, daTempo, magiaEm } from './dados.js';
 import { comDegrau } from './magias.js';
 import { POCAO } from './itens.js';
-import { jogo, gastarPocao, rende, degrauDe } from './progresso.js';
+import { jogo, gastarPocao, rende, degrauDe, emCampo, magiasEmUso, efeitosDe } from './progresso.js';
+import { VERSAO } from './versao.js';
 import { casaItem, caber } from './pecas.js';
 import { espera, tween } from './interface.js';
 import { tocar, tocarMagia } from './som.js';
@@ -159,12 +160,33 @@ const DE_AURA = { bencao: 'bencao', cura: 'cura', fonte: 'fonte', furia: 'furia'
   casca: 'muralha', reforjar: 'furia' };
 export const AURAS = [...new Set(Object.values(DE_AURA))].map((a) => `aura-${a}`);
 const FRACA = 0.55;
-// Auras em quadros: acendem, ficam em ciclo e apagam sozinhas; a transparência já vem na folha.
-export const ANIMADAS = { 'aura-furia': { largura: 196, altura: 220, entra: [0, 3], fica: [4, 15], sai: [16, 19] } };
-export function criarAuras(scene) {
-  for (const [k, a] of Object.entries(ANIMADAS)) for (const fase of ['entra', 'fica', 'sai']) {
-    scene.anims.create({ key: `${k}-${fase}`, frames: scene.anims.generateFrameNumbers(k, { start: a[fase][0], end: a[fase][1] }), duration: (a[fase][1] - a[fase][0] + 1) * 70, repeat: fase === 'fica' ? -1 : 0 });
+// As mesmas auras em quadros: acendem, ficam em ciclo e apagam sozinhas; a transparência já vem na folha. O número é o tempo de cada quadro do ciclo, em ms.
+const RITMO = { 'aura-furia': 70, 'aura-provocar': 80, 'aura-cura': 110, 'aura-fonte': 100, 'aura-purificar': 110, 'aura-bencao': 120, 'aura-manto': 120, 'aura-muralha': 120 };
+const FASES = { entra: [0, 3], fica: [4, 15], sai: [16, 19] };
+const folhaDaAura = (k) => `${k}-quadros`;
+// Só as das magias que o grupo leva ou ainda tem valendo, e sem segurar a luta: até a folha chegar, ou sem internet, fica a imagem parada.
+// Saem da memória no fim da luta.
+export function carregarAuras(scene) {
+  const { load, textures, anims } = scene, quem = emCampo({ historia: true, chefe: true });
+  const ids = quem.flatMap((c) => [...magiasEmUso(c).map((m) => m.id), ...Object.keys(efeitosDe(c))]).filter((id) => Object.hasOwn(DE_AURA, id));
+  const quais = [...new Set(ids.map((id) => `aura-${DE_AURA[id]}`))];
+  for (const k of quais) {
+    const folha = folhaDaAura(k);
+    if (textures.exists(folha)) continue;
+    load.once(`filecomplete-spritesheet-${folha}`, () => {
+      for (const [fase, [start, end]] of Object.entries(FASES)) {
+        anims.create({ key: `${k}-${fase}`, frames: anims.generateFrameNumbers(folha, { start, end }), duration: (end - start + 1) * (fase === 'fica' ? RITMO[k] : 70), repeat: fase === 'fica' ? -1 : 0 });
+      }
+    });
+    load.spritesheet(folha, `img/efeitos/${folha}.webp?v=${VERSAO}`, { frameWidth: 196, frameHeight: 220 });
   }
+  load.start();
+  scene.events.once('shutdown', () => {
+    for (const k of quais) {
+      for (const fase of Object.keys(FASES)) if (anims.exists(`${k}-${fase}`)) anims.remove(`${k}-${fase}`);
+      if (textures.exists(folhaDaAura(k))) textures.remove(folhaDaAura(k));
+    }
+  });
 }
 export function marcarAura(u, id) {
   if (!Object.hasOwn(DE_AURA, id)) return;
@@ -181,17 +203,18 @@ const valendo = (scene, u, id) => (id === 'muralha' ? !!u.armadura : id === 'pro
 // A cada quadro. Fica abaixo dos anéis (1) e dos sprites: não cobre ninguém.
 export function pintarAura(scene, u) {
   const id = u.vivo && !u.preso ? u.auras?.findLast((i) => valendo(scene, u, i)) : undefined;
-  if (u.aura && (u.aura.id !== id || u.estouro === id)) {
-    const { im } = u.aura;
+  const viva = !!id && scene.anims.exists(`aura-${DE_AURA[id]}-fica`);
+  if (u.aura && (u.aura.id !== id || u.estouro === id || (viva && !u.aura.im.anims))) { // a folha pode chegar com a parada já no chão
+    const { im, id: antiga } = u.aura;
     u.aura = null;
     scene.tweens.killTweensOf(im);
-    if (ANIMADAS[im.texture.key]) im.play(`${im.texture.key}-sai`).once('animationcomplete', () => im.destroy());
+    if (im.anims) im.play(`aura-${DE_AURA[antiga]}-sai`).once('animationcomplete', () => im.destroy());
     else scene.tweens.add({ targets: im, alpha: 0, duration: 250, onComplete: () => im.destroy() });
   }
   if (!id) return;
   if (!u.aura) {
-    const chave = `aura-${DE_AURA[id]}`, viva = !!ANIMADAS[chave], fica = viva ? 1 : FRACA;
-    const im = scene.add[viva ? 'sprite' : 'image'](u.spr.x, u.spr.y, chave).setOrigin(0.5, 0.83).setDepth(0.5), k = (u.alt * 1.45) / im.height;
+    const chave = `aura-${DE_AURA[id]}`, fica = viva ? 1 : FRACA;
+    const im = scene.add[viva ? 'sprite' : 'image'](u.spr.x, u.spr.y, viva ? folhaDaAura(chave) : chave).setOrigin(0.5, 0.83).setDepth(0.5), k = (u.alt * 1.45) / im.height;
     u.aura = { id, im };
     if (u.estouro === id) {
       im.setScale(k * 0.6).setAlpha(1);
