@@ -8856,7 +8856,7 @@ def livro_m_casca(p, pasta):
     """Casca de pedra: metade do dano por duas vezes dele, com a força do livro e o teto de 60%; aura da muralha, que some no fim."""
     t = luta_livro(p, pasta, {'dwarf': {'casca': 3}})
     r = t.pg.evaluate("""(async () => { const u = vez('dwarf'); u.protecao = 0; const mp = u.mp; await S.apoiar(M('dwarf', 'casca')); S.update(S.time.now);
-      const dano = [D.danoEm(u, 100)], aura = [u.aura?.id, u.aura?.im.texture.key], turnos = [u.efeitos.casca], gasto = [mp - u.mp, u.cargasMax - u.cargas];
+      const dano = [D.danoEm(u, 100)], aura = [u.aura?.id, u.aura?.im.texture.key.replace('-quadros', '')], turnos = [u.efeitos.casca], gasto = [mp - u.mp, u.cargasMax - u.cargas];
       const P = await import('/js/habilidades.js'); for (let i = 0; i < 3; i++) { P.passarPocoes(u); turnos.push(u.efeitos.casca ?? 0); } dano.push(D.danoEm(u, 100)); S.update(S.time.now);
       return { dano, aura, turnos, gasto, depois: u.aura }; })()""")
     assert r == {'dano': [40, 100], 'aura': ['casca', 'aura-muralha'], 'turnos': [2, 2, 1, 0], 'gasto': [5, 1], 'depois': None}, r
@@ -8953,6 +8953,16 @@ def livro_m_aura_sem_rede(p, pasta):
     t.pg.evaluate("import('/js/habilidades.js').then((m) => m.carregarAuras(S))")
     t.pg.wait_for_function("() => h.warrior.aura?.im.texture.key === 'aura-muralha-quadros'", timeout=9000)
     t.erros[:] = [e for e in t.erros if '-quadros.webp' not in e]  # as folhas cortadas de propósito
+    # a folha que chega depois do fim da luta fica sem animações: a luta seguinte as cria
+    r = t.pg.evaluate("""async () => { const { textures, anims } = jogo, k = 'aura-muralha-quadros', im = new Image(); im.src = 'img/efeitos/' + k + '.webp'; await im.decode();
+      S.scene.stop(); await new Promise((ok) => setTimeout(ok, 150)); const limpo = [textures.exists(k), anims.exists('aura-muralha-fica')];
+      textures.addSpriteSheet(k, im, { frameWidth: 196, frameHeight: 220 }); jogo.scene.start('Turnos', { solta: D.lutaSolta(['green-slime', 'green-slime']) }); return limpo; }""")
+    assert r == [False, False], r
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(150)
+    t.pg.evaluate(TURNOS_L)
+    t.pg.evaluate("vez('warrior'); S.apoiar(M('warrior', 'muralha')); 0")
+    t.pg.wait_for_function("() => h.warrior.aura?.im.anims?.currentAnim?.key === 'aura-muralha-fica'", timeout=9000)
     t.fechar()
 
 

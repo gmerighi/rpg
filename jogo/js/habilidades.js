@@ -172,12 +172,13 @@ export function carregarAuras(scene) {
   const quais = [...new Set(ids.map((id) => `aura-${DE_AURA[id]}`))];
   for (const k of quais) {
     const folha = folhaDaAura(k);
-    if (textures.exists(folha)) continue;
-    load.once(`filecomplete-spritesheet-${folha}`, () => {
+    const animar = () => {
       for (const [fase, [start, end]] of Object.entries(FASES)) {
-        anims.create({ key: `${k}-${fase}`, frames: anims.generateFrameNumbers(folha, { start, end }), duration: (end - start + 1) * (fase === 'fica' ? RITMO[k] : 70), repeat: fase === 'fica' ? -1 : 0 });
+        if (!anims.exists(`${k}-${fase}`)) anims.create({ key: `${k}-${fase}`, frames: anims.generateFrameNumbers(folha, { start, end }), duration: (end - start + 1) * (fase === 'fica' ? RITMO[k] : 70), repeat: fase === 'fica' ? -1 : 0 });
       }
-    });
+    };
+    if (textures.exists(folha)) { animar(); continue; } // a que chegou depois do fim da luta anterior ficou sem as animações
+    load.once(`filecomplete-spritesheet-${folha}`, animar);
     load.spritesheet(folha, `img/efeitos/${folha}.webp?v=${VERSAO}`, { frameWidth: 196, frameHeight: 220 });
   }
   load.start();
