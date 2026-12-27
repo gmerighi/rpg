@@ -56,7 +56,7 @@ registerHooks({ resolve(alvo, ctx, prox) {
   if (alvo.endsWith('/golpes.js')) return { url: `data:text/javascript,${encodeURIComponent(GOLPES)}`, shortCircuit: true };
   // quem leva as brasas: PORTADOR=warrior|mage|rogue|dwarf; sem isto, o primeiro em campo
   if (alvo.endsWith('/brasas.js')) return { url: 'data:text/javascript,export const escolherPortador = async (s, g) => (g.includes(process.env.PORTADOR) ? process.env.PORTADOR : g[0]);', shortCircuit: true };
-  if (alvo.endsWith('/som.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const clima = q, tocar = q, botaoSom = q, musicaFinal = q, temMusica = q;', shortCircuit: true };
+  if (alvo.endsWith('/som.js')) return { url: 'data:text/javascript,const q = globalThis.qualquer; export const clima = q, tocar = q, tocarMagia = q, botaoSom = q, musicaFinal = q, temMusica = q;', shortCircuit: true };
   return prox(alvo, ctx);
 } });
 const { Turnos } = await import('../js/cenas/turnos.js');

@@ -20,7 +20,7 @@ const LISTA = [
   { cls: 'mage', id: 'manto', nome: 'Manto de brasa', nivel: 5, custo: 10, em: 'amigos', turnos: 3, corte: 0.25, icone: 'barreira' },
   { cls: 'mage', id: 'furia', nome: 'Fúria da brasa', nivel: 7, custo: 12, em: 'amigos', turnos: 3, atk: 1.25, icone: 'fogo' },
   { cls: 'mage', id: 'fumaca', nome: 'Fumaça', livro: true, nivel: 7, custo: 10, em: 'inimigos', turnos: 1, erro: 0.4, icone: 'atordoado' },
-  { cls: 'mage', id: 'meteoro', nome: 'Meteoro', livro: true, nivel: 10, acoes: 3, custo: 16, mult: 2.7, golpes: 1, todos: true, tatico: { mult: 2.7, area: 'mira', raio: 1 }, icone: 'martelo' },
+  { cls: 'mage', id: 'meteoro', nome: 'Meteoro', livro: true, nivel: 10, acoes: 3, custo: 16, mult: 2.7, golpes: 1, todos: true, tatico: { mult: 4.4, area: 'mira', raio: 1 }, icone: 'martelo' },
 
   { cls: 'rogue', id: 'flecha-dupla', nome: 'Flecha dupla', nivel: 1, acoes: 2, custo: 6, mult: 1.5, golpes: 2, outro: true, icone: 'perfuracao' },
   { cls: 'rogue', id: 'veneno', nome: 'Flecha envenenada', livro: true, nivel: 3, acoes: 2, custo: 7, mult: 1.5, golpes: 1, veneno: { mult: 0.6, vezes: 3 }, icone: 'acido' },
