@@ -32,10 +32,11 @@ const RIG = {
     longe: { quadril: [2, -80], joelho: [7, -50], tornozelo: [10, -26], coxa: [[-12, -80], [13, -80], [17, -62], [17, -48], [0, -46], [-8, -64]] },
     divisa: -10, virilha: [-17, -58, -5, -40], quadrilTapado: -62,
     vao: [[-22, -100], [8, -100], [9, -76], [-2, -70], [-24, -72]], vaoSombra: 0.5, // o forro na abertura do gibão
-    claro: 175, // a calça tapada se completa com o couro, e não com o remendo cinza
+    claro: 175, pano: [-57, -36], // a calça tapada se completa com a cor do pano entre a joelheira e a bota
     axila: [[-38, -130], [-30, -136], [-22, -124], [-22, -80], [-40, -74], [-46, -86], [-40, -104]],
     braco: {
-      ombro: [-38, -142], fica: -132, ate: -96, leva: 'apoio', angulo: 0.17, forma: [[-70, -148], [-38, -148], [-35, -124], [-38, -106], [-28, -94], [-28, -66], [-70, -66]],
+      ombro: [-38, -142], fica: -132, ate: -96, aba: -90, leva: 'apoio', // abaixo de `aba` fica a aba do casaco, que não anda com o braço
+      angulo: 0.17, forma: [[-70, -148], [-38, -148], [-35, -124], [-38, -106], [-28, -94], [-28, -66], [-70, -66]],
       costas: [[-70, -195], [-36, -195], [-36, -148], [-70, -148]], // a aljava vem na folha da arma e fica presa às costas
     },
   },
@@ -98,7 +99,7 @@ export function recolherPasso(cls, w, h, celula) {
 
 // Inteira uma peça dentro da `forma`: o que a arte não tem (tapado pela arma ou pela túnica) é copiado do ponto pintado mais próximo.
 // Antes, come a beira do corte, que guarda o contorno da arma que passava ali.
-function inteirar(c, forma, { come = 2, descendo = false, sombra = 1, claro = 130 } = {}) {
+function inteirar(c, forma, { come = 2, descendo = false, sombra = 1, claro = 130, cor = null } = {}) {
   const { width: w, height: h } = c, m = tela(w, h), mg = ctx(m);
   poligono(mg, forma, w, h); mg.fill();
   const dentro = mg.getImageData(0, 0, w, h).data, g = ctx(c), im = g.getImageData(0, 0, w, h), d = im.data;
@@ -132,8 +133,9 @@ function inteirar(c, forma, { come = 2, descendo = false, sombra = 1, claro = 13
         if (feito[j] || !em(j)) continue;
         feito[j] = 1;
         if (d[j * 4 + 3] <= 230) {
-          d.set(d.subarray(i * 4, i * 4 + 4), j * 4);
-          if (borda === semente) { // o que estava tapado fica na sombra, e o metal claro escurece mais
+          if (cor) d.set([...cor, 255], j * 4);
+          else d.set(d.subarray(i * 4, i * 4 + 4), j * 4);
+          if (!cor && borda === semente) { // o que estava tapado fica na sombra, e o metal claro escurece mais
             const f = d[j * 4] + d[j * 4 + 1] + d[j * 4 + 2] > 300 ? sombra * 0.65 : sombra;
             for (let n = 0; n < 3; n++) d[j * 4 + n] *= f;
           }
@@ -147,6 +149,17 @@ function inteirar(c, forma, { come = 2, descendo = false, sombra = 1, claro = 13
   for (let i = w; i < w * h - w; i++) if (em(i) && d[i * 4 + 3] > 200 && [i - 1, i + 1, i + w].some((j) => d[j * 4 + 3] < 40)) d.set([34, 24, 22, 255], i * 4);
   g.putImageData(im, 0, 0);
   m.width = m.height = 0;
+}
+
+// A cor do pano entre as alturas `de` e `ate`: o tom do meio dos pontos sem cor viva. Nulo se a roupa não mostra pano ali (o couro é marrom).
+function corDoPano(c, [de, ate]) {
+  const { data: d } = ctx(c).getImageData(0, c.height + de, c.width, ate - de), tons = [];
+  for (let o = 0; o < d.length; o += 4) {
+    const alto = Math.max(d[o], d[o + 1], d[o + 2]);
+    if (d[o + 3] > 230 && alto > 48 && alto < 140 && alto - Math.min(d[o], d[o + 1], d[o + 2]) < 26) tons.push([d[o], d[o + 1], d[o + 2]]);
+  }
+  if (tons.length < 60) return null;
+  return tons.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2])[tons.length >> 1];
 }
 
 // Pinta por trás da peça, dentro da `forma`, o que há ao lado espelhado e na sombra: fica com o desenho do pano ou da armadura.
@@ -316,7 +329,7 @@ export function fazerPasso(textures, cls, r) {
   catar(torso, rig.barra ? h - 30 : h);
   const pes = [['longe', false], ['perto', true]].map(([k, esquerda]) => {
     const p = rig[k], c = metade(pernas, rig.divisa, esquerda);
-    if (p.coxa) { ctx(c).clearRect(0, 0, w, Y(rig.quadrilTapado)); inteirar(c, p.coxa, { sombra: 0.94, claro: rig.claro }); catar(c); }
+    if (p.coxa) { ctx(c).clearRect(0, 0, w, Y(rig.quadrilTapado)); inteirar(c, p.coxa, { sombra: 0.94, claro: rig.claro, cor: rig.pano && corDoPano(c, rig.pano) }); catar(c); }
     if (p.canela) { catar(c, c.height, true); canela(c, p); }
     const px = ctx(c).getImageData(0, 0, w, h);
     c.width = c.height = 0;
@@ -325,7 +338,7 @@ export function fazerPasso(textures, cls, r) {
   // o braço da arma sai do corpo, com a mão e a arma, e gira no ombro
   let braco = null, livre = null, costas = null;
   if (rig.braco) {
-    const { forma, fica, ate = -96, leva, costas: atras } = rig.braco, tronco = tela(w, h);
+    const { forma, fica, ate = -96, aba, leva, costas: atras } = rig.braco, tronco = tela(w, h);
     let solta = arma, presa = apoio;
     if (atras) { // o que é das costas sai da folha da arma e vai com o tronco
       costas = tela(w, h);
@@ -343,7 +356,7 @@ export function fazerPasso(textures, cls, r) {
     bg.drawImage(solta, 0, 0);
     const tg = ctx(tronco);
     tg.drawImage(torso, 0, 0);
-    tg.save(); poligono(tg, forma, w, h); tg.clip(); tg.clearRect(0, Y(fica), w, h); tg.restore();
+    tg.save(); poligono(tg, forma, w, h); tg.clip(); tg.clearRect(0, Y(fica), w, aba ? aba - fica : h); tg.restore();
     ctx(torso).clearRect(0, 0, w, h); ctx(torso).drawImage(tronco, 0, 0);
     if (rig.axila) sombrear(torso, rig.axila);
     ctx(livre).drawImage(metade(maos, 0, false), 0, 0);
