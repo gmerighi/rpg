@@ -132,15 +132,15 @@ export const torre = {
     const vista = this.vivos(true).filter((h) => this.aVista(h)), quem = this.provocador(this.chefe);
     const alvo = vista.includes(quem) ? quem : vista.sort((a, b) => a.vida - b.vida)[0];
     if (!alvo) return;
-    const aparo = armarAparo(this, this.chefe, alvo);
+    const aparo = this.esquiva ? null : armarAparo(this, this.chefe, alvo); // na Fumaça, o que vai errar não se apara
     this.puxar();
-    aparo.anel(650);
+    aparo?.anel(650);
     await espera(this, 400);
     await this.flecha(alvo.spr.x, alvo.spr.y - alvo.alt / 2);
-    if (!aparo.aparou()) await ferir(this, alvo, rolar(this.chefe.atk, this.cfg.basico.mult));
+    if (!aparo?.aparou()) await ferir(this, alvo, rolar(this.chefe.atk, this.cfg.basico.mult));
     this.relaxar();
     this.autor = alvo; this.adaga = dist(alvo, this.chefe) === 1; // o revide de quem está encostado é de adaga
-    await aparo.revidar();
+    await aparo?.revidar();
     this.autor = null; this.adaga = false;
   },
 
@@ -181,7 +181,7 @@ export const torre = {
       await Promise.all(caminhos.map(({ r, c }) => this.flecha(OX + (c + 0.5) * C, OY + (r + 0.5) * C)));
       for (const { herois, barricada } of caminhos) {
         for (const h of herois) dano.push(ferir(this, h, rolar(atk, golpe.mult)));
-        if (barricada) dano.push(ferir(this, barricada, rolar(atk, golpe.mult * golpe.barricada)));
+        if (barricada && !this.esquiva) dano.push(ferir(this, barricada, rolar(atk, golpe.mult * golpe.barricada)));
       }
     } else {
       tocar(this, 'flecha', 0.9);

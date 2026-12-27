@@ -8783,6 +8783,22 @@ def livro_m_fumaca_tatico(p, pasta):
     t.fechar()
 
 
+def livro_m_fumaca_torre(p, pasta):
+    """Fumaça na ponte: pega na torre e não nas barricadas; a rajada que erra não gasta barricada, e o tiro que erra não mostra o anel de aparar."""
+    t = na_torre(p, pasta)
+    r = t.pg.evaluate("""(async () => { const { MAGIAS } = await import('/js/magias.js'), { lancar } = await import('/js/habilidades.js');
+      await lancar(S, h.mage, MAGIAS.fumaca, S.vivos(false)); return [!!T.fumaca, S.pecas.filter((u) => u.fumaca).length]; })()""")
+    assert r == [True, 0], r
+    t.pg.evaluate("por(h.rogue, 2, 1); por(h.mage, 5, 3); por(h.warrior, 6, 3); por(h.dwarf, 8, 3); S.marca = { tipo: 'rajada', linhas: [1, 3], area: new Set() }; S.esquiva = true; window.vidas = () => String([...S.vivos(true), ...S.pecas].map((u) => u.vida)); window.antes = vidas(); 0")
+    esperar(t, 'S.cuspir()')
+    assert t.pg.evaluate('vidas() === antes')
+    aneis = "(async () => { const arco = S.add.graphics; let n = 0; S.add.graphics = function (...a) { n++; return arco.apply(this, a); }; await S.tiroDaTorre(); S.add.graphics = arco; return n; })()"
+    assert t.pg.evaluate(aneis) == 0 and t.pg.evaluate('vidas() === antes')
+    t.pg.evaluate('S.esquiva = false')
+    assert t.pg.evaluate(aneis) > 0 and t.pg.evaluate('vidas() !== antes')
+    t.fechar()
+
+
 def livro_m_abalo(p, pasta):
     """Abalo: fere e joga a vez do monstro para o fim, nas duas lutas."""
     t = luta_livro(p, pasta, {'dwarf': {'abalo': 0}}, monstros=('green-slime',) * 3)
@@ -8870,6 +8886,10 @@ def livro_m_aura(p, pasta):
     t.foto('livro-m-aura-turnos')
     t.pg.evaluate("h.warrior.armadura = null; S.update(S.time.now)")
     assert t.pg.evaluate(aura) == ['manto', 'aura-manto']  # a anterior ainda vale
+    t.pg.evaluate("h.warrior.preso = S.inimigos[0]; S.update(S.time.now)")
+    assert t.pg.evaluate(aura) == [None, None]  # engolido: some, e volta quando ele sai
+    t.pg.evaluate("h.warrior.preso = null; S.update(S.time.now)")
+    assert t.pg.evaluate(aura) == ['manto', 'aura-manto']
     t.pg.evaluate("delete h.warrior.efeitos.manto; S.update(S.time.now)")
     assert t.pg.evaluate(aura) == [None, None]
     t.pg.evaluate("vez('warrior'); S.apoiar(M('warrior', 'provocar')); 0")
@@ -8920,7 +8940,7 @@ def livro_m_sons(p, pasta):
 
 
 PARTES.update({f.__name__.replace('_', '-'): f for f in (livro_m_sons, livro_m_menu, livro_m_quebra, livro_m_redemoinho, livro_m_terremoto, livro_m_fogo, livro_m_chuva, livro_m_veneno,
-               livro_m_veneno_fim, livro_m_sombras, livro_m_marcar, livro_m_fumaca, livro_m_fumaca_tatico, livro_m_abalo, livro_m_luz, livro_m_casca, livro_m_reforjar, livro_m_forca, livro_m_aura)})
+               livro_m_veneno_fim, livro_m_sombras, livro_m_marcar, livro_m_fumaca, livro_m_fumaca_tatico, livro_m_fumaca_torre, livro_m_abalo, livro_m_luz, livro_m_casca, livro_m_reforjar, livro_m_forca, livro_m_aura)})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).

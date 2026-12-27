@@ -113,7 +113,7 @@ export async function lancar(scene, u, a, alvos) {
       continue;
     }
     if (a.sofre) { o.sofre = { mult: a.sofre, turnos: a.turnos }; continue; } // Marcar alvo: no monstro
-    if (a.erro) { o.fumaca = { chance: a.erro, turnos: a.turnos }; continue; } // Fumaça: idem
+    if (a.erro) { if (!o.estrutura || o === scene.chefe) o.fumaca = { chance: a.erro, turnos: a.turnos }; continue; } // Fumaça: idem; barricada não golpeia
     if (a.id === 'purificar') { o.acido = null; o.atordoado = false; }
     (o.forca ??= {})[a.id] = a; // com a força do livro de quem lançou (magiaEm)
     marcarAura(o, a.id);
@@ -180,7 +180,7 @@ export function herdar(u) {
 const valendo = (scene, u, id) => (id === 'muralha' ? !!u.armadura : id === 'provocar' ? scene.todos.some((e) => e.vivo && e.provocado?.por === u) : !!u.efeitos[id]);
 // A cada quadro. Fica abaixo dos anéis (1) e dos sprites: não cobre ninguém.
 export function pintarAura(scene, u) {
-  const id = u.vivo ? u.auras?.findLast((i) => valendo(scene, u, i)) : undefined;
+  const id = u.vivo && !u.preso ? u.auras?.findLast((i) => valendo(scene, u, i)) : undefined;
   if (u.aura && (u.aura.id !== id || u.estouro === id)) {
     const { im } = u.aura;
     u.aura = null;
