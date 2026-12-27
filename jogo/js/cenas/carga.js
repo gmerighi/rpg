@@ -70,7 +70,7 @@ export class Carga extends Phaser.Scene {
       this.scene.start('Titulo');
       if (window.catalogo) return;
       guardarParaOffline(true);
-      const resto = () => baixarResto(this.game).then(() => guardarParaOffline()); // de novo, agora com o que veio depois do título
+      const resto = () => baixarResto(this.game).then((tudo) => guardarParaOffline(!tudo)); // de novo, agora com o que veio depois do título
       resto();
       window.addEventListener('online', resto); // o que faltou sem internet
     });

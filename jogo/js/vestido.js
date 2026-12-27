@@ -77,11 +77,13 @@ export function garantir(game, chave) {
   }
   return buscando.get(chave);
 }
-// Tudo o que ficou para depois, poucos pedidos por vez, sem prender a troca de tela. No fim, veste quem estava esperando uma peça.
+// Tudo o que ficou para depois, poucos pedidos por vez, sem prender a troca de tela. No fim, veste quem estava esperando uma peça
+// e diz se veio tudo.
 export async function baixarResto(game, juntos = 3) {
   const falta = [...adiados.keys()];
   await Promise.all(Array.from({ length: juntos }, async () => { while (falta.length) await garantir(game, falta.shift()); }));
   await Promise.all(CLASSES.map((c) => vestir(game, c)));
+  return [...adiados.keys()].every((k) => chegou(game, k));
 }
 
 // Ficam guardadas como arquivo, e não como textura: abertas, as folhas não caberiam na memória do celular.

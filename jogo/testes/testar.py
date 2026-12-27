@@ -5208,8 +5208,8 @@ def com_ela(etapa=2, nivel_xp=600, **k):
 
 
 def heroi_som(p, pasta):
-    """Os sons do golpe comum: sino na Sacerdotisa, fogo e explosão no Mago e no Necromante."""
-    for grupo, cls, sons in ((com_ela(), 'priestess', ['som-sino-lanca', 'som-sino-acerta']), (com_ele(), 'necromancer', ['som-fogo', 'som-explosao']), (salvo(versao=5, etapa=2), 'mage', ['som-fogo', 'som-explosao'])):
+    """Os sons do golpe comum: sino na Sacerdotisa, fogo e explosão no Mago, a chama da lanterna no Necromante."""
+    for grupo, cls, sons in ((com_ela(), 'priestess', ['som-sino-lanca', 'som-sino-acerta']), (com_ele(), 'necromancer', ['som-lanterna', 'som-explosao']), (salvo(versao=5, etapa=2), 'mage', ['som-fogo', 'som-explosao'])):
         t = Tela(p, pasta, grupo)
         t.ir('Turnos')
         t.pg.evaluate(TURNOS_0)
@@ -8563,10 +8563,10 @@ TATICO_L = "(() => { const s = cena('Tatico'); (" + PREPARAR + """)(s);
 
 
 def luta_livro(p, pasta, livros, monstros=('skeleton-warrior',) * 3, **k):
-    """Abre o jogo com os livros comprados ({classe: {magia: degrau}}) e os heróis no nível 14, e começa a luta em turnos."""
-    t = Tela(p, pasta, salvo(versao=5, etapa=3, xp=todos(NIVEL_14), **k))
+    """Abre o jogo com os livros comprados ({classe: {magia: degrau}}) e os heróis no nível 14, com cinco espaços, e começa a luta em turnos."""
+    t = Tela(p, pasta, salvo(versao=5, etapa=3, xp={**todos(NIVEL_14), 'priestess': NIVEL_14}, **k))
     t.pg.evaluate(LIVRO_AJUDA)
-    t.pg.evaluate("(l) => { jogo_.magias = Object.fromEntries(Object.entries(l).map(([c, v]) => [c, { livros: v, uso: [] }])); }", livros)
+    t.pg.evaluate("(l) => { jogo_.magias = Object.fromEntries(Object.entries(l).map(([c, v]) => [c, { livros: v, uso: Object.keys(v), minimo: 5 }])); }", livros)
     if monstros:
         t.pg.evaluate("async (g) => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); await new Promise((ok) => setTimeout(ok, 80)); jogo.scene.start('Turnos', { solta: D.lutaSolta(g) }); }", list(monstros))
         t.cena('Turnos')
@@ -8661,7 +8661,7 @@ def livro_m_fogo(p, pasta):
     r = t.pg.evaluate("(async () => [await bater('mage', 'meteoro'), esp(h.mage.atk, 2.7, S.inimigos[0], 'fogo')])()")
     assert r[0] == {'dano': [r[1]] * 3, 'mp': 16, 'acoes': 3}, r
     tabuleiro(t)
-    r = t.pg.evaluate("(async () => [await usar('mage', 'meteoro', [4, 2]), esp(h.mage.atk, 2.7, S.chefe, 'fogo')])()")
+    r = t.pg.evaluate("(async () => [await usar('mage', 'meteoro', [4, 2]), esp(h.mage.atk, 4.4, S.chefe, 'fogo')])()")
     d = r[0]['dano']
     assert d[0] == r[1] and d[1] > 0 and d[2:] == [0, 0, 0] and r[0]['mp'] == 16 and r[0]['acoes'] == 3, r
     t.fechar()
@@ -9209,7 +9209,7 @@ def tela_tamanho(p, pasta, tam='844'):
 
 
 def boneco_lento(p, pasta):
-    """A calça que ainda não chegou não muda o tamanho do herói na mochila, e na luta ele a veste assim que ela vem. Com a bolsa cheia, a loja não vende arma."""
+    """A calça que ainda não chegou não muda o tamanho do herói na mochila. Com a bolsa cheia, a loja não vende arma."""
     versao = re.search(r"VERSAO = '([\d.]+)'", (JOGO / 'js/versao.js').read_text())[1]
     Mudo.lento = f'/img/vestir/warrior-forro-pernas-15.webp?v={versao}'
     try:
