@@ -19,13 +19,13 @@ const LISTA = [
   { cls: 'mage', id: 'lanca', nome: 'Lança de fogo', livro: true, nivel: 3, acoes: 2, custo: 9, mult: 3.6, golpes: 1, icone: 'perfuracao' },
   { cls: 'mage', id: 'manto', nome: 'Manto de brasa', nivel: 5, custo: 10, em: 'amigos', turnos: 3, corte: 0.25, icone: 'barreira' },
   { cls: 'mage', id: 'furia', nome: 'Fúria da brasa', nivel: 7, custo: 12, em: 'amigos', turnos: 3, atk: 1.25, icone: 'fogo' },
-  { cls: 'mage', id: 'fumaca', nome: 'Fumaça', livro: true, nivel: 7, custo: 10, em: 'inimigos', turnos: 1, erro: 0.4, icone: 'atordoado' },
+  { cls: 'mage', id: 'fumaca', nome: 'Fumaça', livro: true, nivel: 7, custo: 10, em: 'inimigos', turnos: 1, erro: 0.3, icone: 'atordoado' },
   { cls: 'mage', id: 'meteoro', nome: 'Meteoro', livro: true, nivel: 10, acoes: 3, custo: 16, mult: 2.7, golpes: 1, todos: true, tatico: { mult: 4.4, area: 'mira', raio: 1 }, icone: 'martelo' },
 
   { cls: 'rogue', id: 'flecha-dupla', nome: 'Flecha dupla', nivel: 1, acoes: 2, custo: 6, mult: 1.5, golpes: 2, outro: true, icone: 'perfuracao' },
   { cls: 'rogue', id: 'veneno', nome: 'Flecha envenenada', livro: true, nivel: 3, acoes: 2, custo: 7, mult: 1.5, golpes: 1, veneno: { mult: 0.6, vezes: 3 }, icone: 'acido' },
   { cls: 'rogue', id: 'sombras', nome: 'Golpe das sombras', livro: true, nivel: 5, acoes: 2, custo: 7, mult: 3.2, golpes: 1, perto: true, certo: true, icone: 'adaga' },
-  { cls: 'rogue', id: 'marcar', nome: 'Marcar alvo', livro: true, nivel: 7, custo: 6, em: 'inimigo', turnos: 2, sofre: 1.2, icone: 'alvo' },
+  { cls: 'rogue', id: 'marcar', nome: 'Marcar alvo', livro: true, nivel: 7, custo: 6, em: 'inimigo', turnos: 2, sofre: 1.15, icone: 'alvo' },
   { cls: 'rogue', id: 'chuva', nome: 'Chuva de flechas', livro: true, nivel: 9, acoes: 2, custo: 12, mult: 1.5, golpes: 1, todos: true, tatico: { mult: 1.5, area: 'mira', raio: 1 }, icone: 'perfuracao' },
 
   { cls: 'dwarf', id: 'martelada', nome: 'Martelada', nivel: 1, acoes: 2, custo: 6, mult: 2.9, golpes: 1, respinga: 0.15, icone: 'impacto' },

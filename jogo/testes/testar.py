@@ -8731,7 +8731,7 @@ def livro_m_sombras(p, pasta):
 
 
 def livro_m_marcar(p, pasta):
-    """Marcar alvo: toca no monstro; ele sofre 20% a mais de qualquer herói por duas vezes dele."""
+    """Marcar alvo: toca no monstro; ele sofre 15% a mais de qualquer herói por duas vezes dele."""
     t = luta_livro(p, pasta, {'rogue': {'marcar': 0}})
     t.pg.evaluate("vez('rogue'); S.anunciar = () => {}; S.menu()")
     t.pg.evaluate('acelerar(1)')
@@ -8747,7 +8747,7 @@ def livro_m_marcar(p, pasta):
     r = t.pg.evaluate("""(async () => { const e = S.inimigos[1], dano = [], icone = []; S.update(S.time.now); icone.push(!!e.icones.get('marcar'));
       for (let i = 0; i < 3; i++) { const u = vez('warrior'), v = e.vida; await S.agir(u, [e], D.ataquesDe('warrior')[0], 'nucleo'); dano.push(v - e.vida); e.golpe = null; S.ativo = e; await S.vezDoInimigo(e); }
       S.update(S.time.now); icone.push(!!e.icones.get('marcar'));
-      return [dano, esp(h.warrior.atk, 1, e, 'corte', 'nucleo'), esp(h.warrior.atk, 1, e, 'corte', 'nucleo', 1.2), icone]; })()""")
+      return [dano, esp(h.warrior.atk, 1, e, 'corte', 'nucleo'), esp(h.warrior.atk, 1, e, 'corte', 'nucleo', 1.15), icone]; })()""")
     dano, normal, marcado, icone = r
     assert dano == [marcado, marcado, normal] and marcado > normal and icone == [True, False], r
     tabuleiro(t)
@@ -8755,28 +8755,28 @@ def livro_m_marcar(p, pasta):
       const pede = S.mira.um; S.tocarMira(6, 3, S.chefe); while (S.ocupado) await new Promise((ok) => setTimeout(ok, 30));
       const marcado = [S.chefe.sofre?.turnos, e.sofre ?? null, h.rogue.cargas]; const a = await usar('warrior', 'golpe-forte');
       S.passarEfeitos(); const um = S.chefe.sofre?.turnos; S.passarEfeitos();
-      return [pede, marcado, a.dano[0], Math.round(esp(h.warrior.atk, 3, S.chefe, 'corte') * 1.2), um, S.chefe.sofre]; })()""")
+      return [pede, marcado, a.dano[0], Math.round(esp(h.warrior.atk, 3, S.chefe, 'corte') * 1.15), um, S.chefe.sofre]; })()""")
     assert r[0] is True and r[1] == [2, None, 2] and abs(r[2] - r[3]) <= 1 and r[4:] == [1, None], r
     t.fechar()
 
 
 def livro_m_fumaca(p, pasta):
-    """Fumaça em turnos: cada monstro erra com 40% na próxima vez dele; com o golpe na cabeça, vale a maior chance, sem somar."""
+    """Fumaça em turnos: cada monstro erra com 30% na próxima vez dele; com o golpe na cabeça, vale a maior chance, sem somar."""
     t = luta_livro(p, pasta, {'mage': {'fumaca': 0}}, monstros=('green-slime',) * 3)
     r = t.pg.evaluate("""(async () => { S.anunciar = () => {}; const u = vez('mage'), mp = u.mp; await S.apoiar(M('mage', 'fumaca'));
       return [S.inimigos.map((e) => e.fumaca), mp - u.mp, u.cargasMax - u.cargas, h.mage.efeitos]; })()""")
-    assert r == [[{'chance': 0.4, 'turnos': 1}] * 3, 10, 1, {}], r
+    assert r == [[{'chance': 0.3, 'turnos': 1}] * 3, 10, 1, {}], r
     t.pg.evaluate("S.update(S.time.now)")
     t.foto('livro-m-fumaca-turnos')
     assert t.pg.evaluate("S.inimigos.every((e) => !!e.icones.get('fumaca'))")
     golpe = """async ([i, sorte_, tonto]) => { const e = S.inimigos[i]; window.sorte = sorte_; e.tonto = tonto; h.warrior.vida = 9000; e.golpe = { id: 'chicote', alvo: h.warrior }; e.depois = []; e.cargas = 1;
       S.ativo = e; await S.vezDoInimigo(e); window.sorte = null; return [h.warrior.vida < 9000, e.fumaca]; }"""
-    assert t.pg.evaluate(golpe, [0, 0.39, False]) == [False, None]  # errou, e a fumaça acabou
-    assert t.pg.evaluate(golpe, [0, 0.39, False]) == [True, None]  # a vez seguinte acerta
-    assert t.pg.evaluate(golpe, [1, 0.41, False]) == [True, None]  # fora dos 40%
-    t.pg.evaluate("S.inimigos[2].fumaca = { chance: 0.4, turnos: 1 }")
-    assert t.pg.evaluate(golpe, [2, 0.6, True]) == [True, None]  # somadas dariam 85%
-    t.pg.evaluate("S.inimigos[2].fumaca = { chance: 0.4, turnos: 1 }")
+    assert t.pg.evaluate(golpe, [0, 0.29, False]) == [False, None]  # errou, e a fumaça acabou
+    assert t.pg.evaluate(golpe, [0, 0.29, False]) == [True, None]  # a vez seguinte acerta
+    assert t.pg.evaluate(golpe, [1, 0.31, False]) == [True, None]  # fora dos 30%
+    t.pg.evaluate("S.inimigos[2].fumaca = { chance: 0.3, turnos: 1 }")
+    assert t.pg.evaluate(golpe, [2, 0.6, True]) == [True, None]  # somadas dariam 75%
+    t.pg.evaluate("S.inimigos[2].fumaca = { chance: 0.3, turnos: 1 }")
     assert t.pg.evaluate(golpe, [2, 0.43, True]) == [False, None]  # vale a da cabeça, 45%
     t.fechar()
 
@@ -8790,7 +8790,7 @@ def livro_m_fumaca_tatico(p, pasta):
       window.sorte = 0.1; marca(); let golpes = 0; const bater = S.bater.bind(S); S.bater = (...a) => { golpes++; return bater(...a); };
       const v = String(vidas()); await S.vezDosInimigos(); const errou = String(vidas()) === v, n = golpes, sumiu = S.chefe.fumaca;
       marca(); const w = h.warrior.vida; await S.vezDosInimigos(); return [posta, errou, n > 0, sumiu, h.warrior.vida < w, S.esquiva]; })()""")
-    assert r == [{'chance': 0.4, 'turnos': 1}, True, True, None, True, False], r
+    assert r == [{'chance': 0.3, 'turnos': 1}, True, True, None, True, False], r
     t.fechar()
 
 
