@@ -2,7 +2,7 @@
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
 import { INIMIGOS, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_FIM, TORRE_NOSSA, TORRE_NO_MAPA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
-import { jogo, gancho, abrirBau, fimPendente, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, lugarLivre, entregue, faltaMissao, lutaDaqui, capitaoDe, lutaDoCapitao } from '../progresso.js';
+import { jogo, gancho, abrirBau, fimPendente, lugarAtual, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, lugarLivre, entregue, faltaMissao, lutaDaqui, capitaoDe, lutaDoCapitao } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
 import { MISSOES, cumprida } from '../missoes.js';
 import { pedir } from '../conta.js';
@@ -21,6 +21,7 @@ import { posto } from './posto.js';
 const TORRE = { x: TORRE_NO_MAPA[0], y: TORRE_NO_MAPA[1], alt: 110 }; // na ponte entre a floresta e as Ruínas
 // O que o mapa em duas partes mostra na Mina: a porta da frente da forja do clã, riscada, e a boca do túnel de serviço.
 const PORTA = { x: 1575, y: 235 }, TUNEL = { x: 2185, y: 228 };
+const SEMPRE_ABRE = [0, 10]; // a Vila e a Coveira
 const VOLTA = 45000; // ms até o grupo de slimes vencido reaparecer
 const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
 const BORDA = { x: 44, cima: 130, baixo: 44 }; // até onde a seta chega; em cima ficam os botões
@@ -90,6 +91,8 @@ export class Mapa extends Phaser.Scene {
         .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: c.x, y: c.y }; this.rumo = c; });
     }
     this.paradas = [...this.lugares, ...cidades]; // onde se entra
+    // lugar já vencido só abre com toque; continuam abrindo ao encostar a Vila, a Coveira, o de agora e o do fim de fase por contar
+    for (const p of this.lugares) p.soToque = p.i < jogo.etapa && !SEMPRE_ABRE.includes(p.i) && p.i !== lugarAtual();
     this.porTorre();
     this.porPostos();
 
@@ -370,7 +373,7 @@ export class Mapa extends Phaser.Scene {
     const acao = eu.acao();
     if (this.obra && eu.dist(this.obra) < 60 && (acao || this.rumo === this.obra)) { this.abrirObra(); return; }
     const l = this.paradas.find((q) => q.aberto && eu.dist(q) < 44 && (!this.rota || q === this.rota.alvo) && !(this.obra && this.rumo === this.obra)); // de passagem pela estrada, ou a caminho da nossa torre, não se entra
-    // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele; no posto vazio, passar andando não basta
+    // entra quem clicou no lugar, chegou andando até ele, ou apertou a tecla em cima dele; no lugar já vencido, passar andando não basta
     if (l && (acao || this.rumo === l || (!l.soToque && !this.trava.includes(l)))) {
       // a vila de dia, depois da primeira luta; no fim da fase 1, só depois da conversa final, que é na outra
       const falta = fimPendente() === 'fim';

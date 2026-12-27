@@ -5,7 +5,7 @@ import { jogo, postoDe, lugarLivre, rendePosto, podeDescansarNoPosto, erguerPost
 import { LUGARES_DOS_POSTOS, OBRAS, TORRE_DO_POSTO, CONSERTO, MADEIRA_MAX, SOLDADOS, CHAMAR, DEFESA } from '../postos.js';
 import { caber, ponto, losangos } from '../pecas.js';
 import { chapa } from '../chapas.js';
-import { L, A, COR } from '../cores.js';
+import { L, A, COR, BARRA } from '../cores.js';
 import { texto, botao, painel } from '../interface.js';
 import { adiar, garantir } from '../vestido.js';
 import { guardarParaOffline } from '../aparelho.js';
@@ -75,7 +75,7 @@ export const posto = {
       if (im) { im.setScale(Math.min(NO_MAPA.larg / im.width, NO_MAPA.alt / im.height)); p.marcas.push(im); }
       const alto = p.y - 46; // no alto da arte: mais acima, o sinal do lugar 7 cobria a cidade das Ruínas
       if (atacada(p.i)) {
-        const seta = this.add.triangle(p.x, alto, 0, 0, 30, 0, 15, 22, COR.ouroN).setStrokeStyle(3, COR.noite).setDepth(5999);
+        const seta = this.add.triangle(p.x, alto, 0, 0, 30, 0, 15, 22, BARRA.inimigo[0]).setStrokeStyle(3, COR.noite).setDepth(5999); // vermelha: a dourada é a do objetivo
         p.marcas.push(seta);
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
           this.tweens.add({ targets: im ?? p.im, alpha: 0.35, duration: 450, yoyo: true, repeat: -1 });

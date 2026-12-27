@@ -10227,6 +10227,24 @@ def posto_tela_construir(p, pasta):
     t.fechar()
 
 
+def posto_tela_passar(p, pasta):
+    """Fora da Floresta também: o lugar vencido só abre com toque; a Vila, a Coveira, o de agora e o do fim de fase por contar abrem ao encostar."""
+    ABREM = "cena('Mapa').lugares.filter((q) => q.i < 13 && !q.soToque).map((q) => q.i)"
+    t = na_tela(p, pasta, salvo_tela(etapa=12))
+    abrem = t.pg.evaluate(ABREM)
+    assert abrem == [0, 10, 11, 12], ('o fim da fase 3 ainda se conta no 11', abrem)
+    t.fechar()
+    for i, toca, abre in ((2, False, False), (2, True, True), (10, False, True)):
+        x, y = json.loads((JOGO / 'dados/mapa.json').read_text(encoding='utf-8'))['lugares'][i]
+        t = na_tela(p, pasta, salvo_tela(etapa=12, fim3Contado=True, mapa=[x, y + 70]))
+        assert t.pg.evaluate(ABREM) == [0, 10, 12]
+        t.pg.evaluate("([i, toca]) => { const m = cena('Mapa'), l = m.lugares[i]; m.trava = []; m.rumo = toca ? l : null; m.passeio.destino = { x: l.x, y: l.y }; }", [i, toca])
+        t.pg.wait_for_function("(i) => ativa('Vila') || cena('Mapa').passeio.dist(cena('Mapa').lugares[i]) < 25", arg=i, timeout=8000)
+        t.pg.wait_for_timeout(500)
+        assert t.pg.evaluate("ativa('Vila')") == abre, (i, toca)
+        t.fechar()
+
+
 def posto_tela_melhorar(p, pasta):
     """Melhorar, erguer as duas torres e trocar de obra, cada um com o seu preço."""
     t = na_tela(p, pasta, salvo_tela({4: obra('serraria'), 5: obra('quartel')}, madeira=300, moedas=3000))
@@ -10490,7 +10508,7 @@ def posto_tela_toque(p, pasta, larg, alt):
 
 
 PARTES.update({**{f'posto-tela-{f.__name__[11:]}': f for f in (posto_tela_construir, posto_tela_melhorar, posto_tela_recolher, posto_tela_soldados, posto_tela_consertar,
-                                                             posto_tela_preco, posto_tela_defender, posto_tela_lugar7, posto_tela_mapa, posto_tela_arte)},
+                                                             posto_tela_preco, posto_tela_defender, posto_tela_lugar7, posto_tela_mapa, posto_tela_passar, posto_tela_arte)},
                'posto-tela-toque-844': partial(posto_tela_toque, larg=844, alt=390), 'posto-tela-toque-667': partial(posto_tela_toque, larg=667, alt=375)})
 
 
