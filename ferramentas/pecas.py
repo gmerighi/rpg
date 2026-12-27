@@ -153,7 +153,10 @@ LUGARES = {
 
 
 # As casas do boneco, em px de tela (as mesmas de `NICHOS`, em jogo/js/pecas.js), e o lado da silhueta entalhada em cada uma.
-NICHOS = {'cabeca': (63, 63, 39), 'corpo': (71, 88, 44), 'pernas': (71, 88, 44), 'maos': (71, 71, 44), 'pes': (71, 71, 44), 'arma': (88, 204, 60), 'apoio': (88, 204, 60)}
+NICHOS = {'cabeca': (63, 63, 39), 'corpo': (71, 88, 44), 'pernas': (71, 88, 44), 'maos': (71, 71, 44), 'pes': (71, 71, 44), 'arma': (88, 204, 60), 'apoio': (88, 204, 60), 'amuleto': (63, 63, 39), 'fivela': (63, 63, 39)}
+# Casas sem desenho em `LUGARES`: a silhueta sai da arte do item.
+DA_ARTE = {'amuleto': 'amuleto-5', 'fivela': 'fivela-5'}
+ENGROSSA = {'amuleto': 5}  # o cordão do amuleto some na casa: engorda o traço (px no dobro do tamanho)
 
 
 def nicho(w, h):
@@ -176,12 +179,15 @@ def nicho(w, h):
 
 
 def gravado(lugar, lado):
-    """Silhueta entalhada na pedra, a partir de `lugar-<nome>.webp`: luz embaixo, sombra em cima."""
-    a = Image.open(D / f'lugar-{lugar}.webp').convert('RGBA').getchannel('A')
+    """Silhueta entalhada na pedra, a partir de `lugar-<nome>.webp` ou da arte do item (`DA_ARTE`): luz embaixo, sombra em cima."""
+    arte = D.parent / 'itens' / f'{DA_ARTE[lugar]}.webp' if lugar in DA_ARTE else D / f'lugar-{lugar}.webp'
+    a = Image.open(arte).convert('RGBA').getchannel('A')
     a = a.crop(a.getbbox())
     a.thumbnail((lado * 2, lado * 2), Image.LANCZOS)
     t = Image.new('L', (a.width + 20, a.height + 20))
     t.paste(a, (10, 10))
+    if lugar in ENGROSSA:
+        t = t.filter(ImageFilter.MaxFilter(ENGROSSA[lugar]))
     v = np.asarray(t.filter(ImageFilter.GaussianBlur(1))).astype(float) / 255
     sombra, luz = np.roll(v, (3, 2), (0, 1)), np.roll(v, (-3, -2), (0, 1))
     borda = np.clip(sombra - v, 0, 1)

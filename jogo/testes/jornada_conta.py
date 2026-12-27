@@ -707,6 +707,50 @@ def montar(T):
         confere('o resto')
         m.fechar()
 
+    def telas_c(p, pasta):
+        """Com a conta, pelo dedo: compra dois livros, troca a magia, melhora a roupa e veste a fivela; o servidor grava o mesmo."""
+        i = lambda id: {'id': id, 'r': 'comum'}
+        m, a = com_conta(p, pasta, forte(versao=6, moedas=5000, etapa=12, brasas=3, torre='aberta', xp=T.todos(6750), bolsa=[i('fivela-5')],
+                                         veste={'warrior': {'arma': i('espada-aco'), 'corpo': i('warrior-corpo-5')}}))
+
+        def abrir(cena, dados):
+            a.pg.evaluate("([c, d]) => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start(c, d), 80); }", [cena, dados])
+            a.cena(cena)
+            a.pg.wait_for_timeout(400)
+
+        def confere(onde):
+            a.quieto()
+            s, meu = m.salvo(), a.meu()
+            dif = [k for k in ('moedas', 'bolsa', 'veste', 'magias') if s.get(k) != meu.get(k)]
+            assert not dif, (onde, {k: (s.get(k), meu.get(k)) for k in dif})
+            return s
+
+        abrir('Loja', {'quem': 'maga'})
+        a.clicar(30 + 176 + 85, 42, 300)  # aba Livros
+        a.clicar(1130, 254, 300)
+        a.clicar(1130, 254, 300)
+        s = confere('livros')
+        assert s['magias']['warrior']['livros'] == {'quebra-guarda': 0, 'redemoinho': 0} and s['moedas'] == 4250, (s['magias'], s['moedas'])
+        abrir('Magias', {'cls': 'warrior', 'volta': {'de': 'Mapa'}})
+        antes = a.js("return P.magiasEmUso('warrior').map((x) => x.id);")
+        a.clicar(265, 320, 250)
+        a.clicar(265, 484, 250)
+        a.clicar(990, 628, 300)
+        s = confere('troca')
+        assert antes[0] not in s['magias']['warrior']['uso'], (antes, s['magias'])
+        abrir('Loja', {'quem': 'aprendiz'})
+        a.clicar(835 - 56, 362, 250)  # o peitoral
+        a.clicar(835, 612, 300)
+        s = confere('melhorar a roupa')
+        assert s['veste']['warrior']['corpo']['m'] == 1 and s['moedas'] == 4220, (s['veste'], s['moedas'])
+        abrir('Mochila', {'de': 'Mapa'})
+        a.clicar(1173, 145, 300)  # aba Acessórios
+        a.clicar(1130, 628, 300)
+        s = confere('fivela')
+        assert s['veste']['warrior']['fivela'] == i('fivela-5') and s['bolsa'] == [], s['veste']
+        a.foto('conta-telas-c')
+        m.fechar()
+
     def salvo_antigo(p, pasta):
         """Um salvo da primeira versão, sem os campos de hoje, entra na conta já convertido."""
         m = Mundo(p, pasta)
@@ -1560,7 +1604,7 @@ def montar(T):
               'conta-links': links, 'conta-trocar-senha': trocar_senha, 'conta-termos': termos_novos, 'conta-termos-na-luta': termos_na_luta,
               'conta-sair-sem-rede': sair_sem_rede, 'conta-sair-rede-muda': sair_rede_muda, 'conta-sair-sem-rede-outra': sair_sem_rede_outra, 'conta-sair-atrasado': sair_atrasado,
               'conta-sair-reabrir': sair_e_reabrir, 'conta-trava-retomada': trava_retomada, 'conta-apagada-a-mao': apagada_a_mao,
-              'conta-infesta': infesta, 'conta-infesta-outro': infesta_outro}
+              'conta-telas-c': telas_c, 'conta-infesta': infesta, 'conta-infesta-outro': infesta_outro}
     for w, h in ((667, 375), (844, 390), (1024, 768), (1280, 720)):
         partes[f'conta-telas-{w}'] = partial(telas, largura=w, altura=h)
         partes[f'conta-telas-novas-{w}'] = partial(telas_novas, largura=w, altura=h)

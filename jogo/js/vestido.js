@@ -50,15 +50,49 @@ const semPeca = (cls, lugar) => !!SEM_PECA[cls]?.includes(lugar);
 const nomeArma = (id, cls) => ITENS[id].img.replace('arma-', '').replace(`${cls}-`, '');
 const pecaDe = (cls, lugar, veste) => (lugar === 'arma' ? chaveDe(cls, 'punho', nomeArma(veste.arma?.id ?? ARMA_INICIAL[cls], cls)) : chaveDe(cls, lugar, ITENS[veste[lugar]?.id]?.n ?? 1));
 
-// Ficam guardadas como arquivo, e não como textura: abertas, as folhas não caberiam na memória do celular. Assim as das armas vêm todas
-// (cerca de 40 KB cada), e equipar outra funciona sem internet.
-export function carregarVestido(scene) {
-  const pedir = (cls, lugar, n) => scene.load.binary(chaveDe(cls, lugar, n), `img/vestido/${cls}-${lugar}-${n}.webp?v=${VERSAO}`);
+// ---- o que fica para depois do título ----
+// Na abertura vem o que não tem nível ou vai até o 10, mais o que os heróis vestem ou têm na bolsa. O resto é baixado em segundo plano,
+// e quem precisar antes de chegar pede aqui: `garantir` é o único lugar que busca a peça que falta.
+const adiados = new Map(); // chave -> [endereço, 'binario' ou 'imagem']
+const buscando = new Map();
+export function naAbertura() {
+  const tem = new Set([...CLASSES.flatMap((c) => Object.values(jogo.veste[c])), ...jogo.bolsa].map((i) => i.id));
+  return (id) => !(ITENS[id].n > 10) || tem.has(id);
+}
+export const adiar = (chave, url, tipo = 'imagem') => adiados.set(chave, [url, tipo]);
+export const adiada = (chave) => adiados.has(chave);
+const chegou = (game, chave) => game.textures.exists(chave) || game.cache.binary.exists(chave);
+// Promessa de true com o arquivo na memória; false se não veio (sem internet): a próxima chamada tenta de novo.
+export function garantir(game, chave) {
+  if (chegou(game, chave)) return Promise.resolve(true);
+  if (!adiados.has(chave)) return Promise.resolve(false);
+  if (!buscando.has(chave)) {
+    const [url, tipo] = adiados.get(chave);
+    const pedido = tipo === 'binario'
+      ? fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((b) => { game.cache.binary.add(chave, b); })
+      : new Promise((ok, falha) => { const im = new Image(); im.onload = () => { if (!game.textures.exists(chave)) game.textures.addImage(chave, im); ok(); }; im.onerror = falha; im.src = url; });
+    buscando.set(chave, pedido.then(() => true, () => false).finally(() => buscando.delete(chave)));
+  }
+  return buscando.get(chave);
+}
+// Tudo o que ficou para depois, poucos pedidos por vez, sem prender a troca de tela.
+export async function baixarResto(game, juntos = 3) {
+  const fila = [...adiados.keys()];
+  await Promise.all(Array.from({ length: juntos }, async () => { while (fila.length) await garantir(game, fila.shift()); }));
+}
+
+// Ficam guardadas como arquivo, e não como textura: abertas, as folhas não caberiam na memória do celular.
+export function carregarVestido(scene, cedo = () => true) {
+  const pedir = (cls, lugar, n, ja = true) => {
+    const chave = chaveDe(cls, lugar, n), url = `img/vestido/${cls}-${lugar}-${n}.webp?v=${VERSAO}`;
+    if (ja) scene.load.binary(chave, url); else adiar(chave, url, 'binario');
+  };
   for (const c of CLASSES) for (const l of ORDEM) if (l !== 'arma' && !semPeca(c, l)) pedir(c, l, 1);
-  for (const c of CLASSES) for (const id of Object.keys(ITENS)) if (cabeEm(id, c, 'arma')) pedir(c, 'punho', nomeArma(id, c));
-  for (const { de, lugar, n } of ROUPAS) pedir(de, lugar, n);
-  const apoios = new Set(CLASSES.flatMap((c) => Object.keys(ITENS).filter((id) => cabeEm(id, c, 'apoio')).map((id) => `${c} ${nomeApoio(id)}`)));
-  for (const a of apoios) { const [c, n] = a.split(' '); pedir(c, 'apoio', n); }
+  for (const c of CLASSES) for (const id of Object.keys(ITENS)) if (cabeEm(id, c, 'arma')) pedir(c, 'punho', nomeArma(id, c), cedo(id));
+  for (const { de, lugar, n } of ROUPAS) pedir(de, lugar, n, cedo(`${de}-${lugar}-${n}`));
+  const apoios = new Map(); // `herói folha` -> algum item que a usa já é da abertura
+  for (const c of CLASSES) for (const id of Object.keys(ITENS)) if (cabeEm(id, c, 'apoio')) apoios.set(`${c} ${nomeApoio(id)}`, apoios.get(`${c} ${nomeApoio(id)}`) || cedo(id));
+  for (const [a, ja] of apoios) { const [c, n] = a.split(' '); pedir(c, 'apoio', n, ja); }
 }
 
 // Cria as texturas vazias (as animações precisam delas) e veste todos. A promessa termina com os heróis desenhados.
@@ -78,13 +112,16 @@ let fila = Promise.resolve();
 const pronto = {}; // o que cada herói tem desenhado, para não refazer à toa
 export const vestir = (game, cls) => (fila = fila.then(() => montar(game, cls)).catch((e) => console.error('roupa', cls, e)));
 
-async function montar({ textures, cache }, cls) {
+async function montar(game, cls) {
+  const { textures, cache } = game;
   const veste = jogo.veste[cls];
   const pecas = ORDEM.filter((l) => !semPeca(cls, l)).map((l) => pecaDe(cls, l, veste));
   // a segunda mão só existe com item nela e arma de uma mão na outra; entra antes da arma
   const apoio = veste.apoio && !ITENS[veste.arma?.id]?.duas ? chaveDe(cls, 'apoio', nomeApoio(veste.apoio.id)) : null;
   if (apoio) pecas.splice(-1, 0, apoio);
   if (pronto[cls] === pecas.join()) return;
+  // sem o arquivo (sem internet), o herói segue como estava desenhado, e a próxima vez tenta de novo
+  if (!(await Promise.all(pecas.map((k) => garantir(game, k)))).every(Boolean)) return;
   const folha = document.createElement('canvas');
   folha.width = LARG; folha.height = ALT;
   const f = folha.getContext('2d');

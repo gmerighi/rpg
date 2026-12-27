@@ -6,7 +6,7 @@ import { ITENS, ROUPAS } from '../itens.js';
 import { RUNAS, GOLPES_RUNICOS } from '../runas.js';
 import { carregarPecas, carregarRoupas } from '../pecas.js';
 import { carregarIcones } from '../icones.js';
-import { carregarVestido, prepararVestido } from '../vestido.js';
+import { carregarVestido, prepararVestido, naAbertura, baixarResto } from '../vestido.js';
 import { quadrosParado, TAXA } from '../parado.js';
 import { FX_MONSTROS, POSES_MONSTROS } from '../golpes.js';
 import { VERSAO } from '../versao.js';
@@ -43,13 +43,14 @@ export class Carga extends Phaser.Scene {
     img('inimigos', 'arqueiro-torre', 'arqueiro-torre-atirar', 'arqueiro-torre-caido');
     img('efeitos', 'flecha-torre', 'chuva-flechas', 'flechas-chao', 'torre-fogo', 'aro', ...AURAS.filter((a) => !ANIMADAS[a]));
     for (const [k, a] of Object.entries(ANIMADAS)) this.load.spritesheet(k, `img/efeitos/${k}-quadros.webp?v=${VERSAO}`, { frameWidth: a.largura, frameHeight: a.altura });
-    img('itens', 'vela', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas').map((i) => i.img)), ...Object.values(ITENS).filter((i) => i.de === 'necromancer' && i.tipo === 'Armas').map((i) => `${i.img}-mao`));
+    img('itens', 'vela', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas' || i.tipo === 'Acessórios').map((i) => i.img)), ...Object.values(ITENS).filter((i) => i.de === 'necromancer' && i.tipo === 'Armas').map((i) => `${i.img}-mao`));
     img('itens', ...Object.keys(RUNAS).map((r) => `runa-${r}`));
     img('efeitos', ...Object.keys(GOLPES_RUNICOS).map((g) => `runico-${g}`));
-    carregarVestido(this);
+    const cedo = naAbertura();
+    carregarVestido(this, cedo);
     carregarPecas(this);
     carregarIcones(this);
-    carregarRoupas(this, ROUPAS);
+    carregarRoupas(this, ROUPAS, cedo);
     for (const e of EFEITOS()) img('efeitos', ...serie(`fx-${e}`, 5));
     for (const p of [...TIROS(), ...Object.keys(FX_MONSTROS)]) img('efeitos', ...serie(`fx-${p}`, 4));
   }
@@ -65,6 +66,11 @@ export class Carga extends Phaser.Scene {
     for (const p of TIROS()) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
     for (const [n, taxaFx] of Object.entries(FX_MONSTROS)) this.anims.create({ key: `fx-${n}`, frames: quadros(`fx-${n}`, 4), frameRate: taxaFx });
     // o texto do jogo é desenhado uma vez: a fonte precisa ter chegado antes. Se falhar, segue com a do aparelho.
-    Promise.all([vestidos, Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })])]).then(() => { this.scene.start('Titulo'); if (!window.catalogo) guardarParaOffline(); });
+    Promise.all([vestidos, Promise.race([this.fontes, new Promise((ok) => { setTimeout(ok, 3000); })])]).then(() => {
+      this.scene.start('Titulo');
+      if (window.catalogo) return;
+      guardarParaOffline();
+      baixarResto(this.game).then(guardarParaOffline); // de novo, agora com o que veio depois do título
+    });
   }
 }
