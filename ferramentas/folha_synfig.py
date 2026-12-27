@@ -7,6 +7,7 @@ from PIL import Image
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MOVIMENTOS = ['parado', 'golpe', 'dano', 'caido', 'caido-chao', 'grito', 'cuspir', 'encher', 'boca', 'cheio', 'bracos', 'erguer', 'atirar', 'agachar', 'salto']
 KB, MB = 350, 20  # por monstro: tamanho baixado e memória de vídeo (quatro diferentes numa luta somam até 80 MB)
+KB_DE = {'slime-glacial': 480}  # os cristais e a joia borram abaixo da qualidade 64; a memória fica a mesma
 LADO = 4096  # a maior textura que o iPhone aceita com folga
 
 
@@ -65,10 +66,10 @@ def main(pasta):
     for k, q in tentativas:
         folhas = {m: montar(ims, k, q) for m, (ims, _) in movs.items()}
         peso, memoria = sum(len(f[0]) for f in folhas.values()), sum(f[1] for f in folhas.values())
-        if peso <= KB * 1024 and memoria <= MB * 2 ** 20:
+        if peso <= KB_DE.get(quem, KB) * 1024 and memoria <= MB * 2 ** 20:
             break
     else:
-        sys.exit(f'{quem}: não cabe em {KB} KB e {MB} MB nem reduzido à metade ({peso // 1024} KB, {memoria / 2 ** 20:.1f} MB); use menos quadros')
+        sys.exit(f'{quem}: não cabe em {KB_DE.get(quem, KB)} KB e {MB} MB nem reduzido à metade ({peso // 1024} KB, {memoria / 2 ** 20:.1f} MB); use menos quadros')
     entrada = {'k': k}
     for m, (bytes_, mem, w, h) in folhas.items():
         open(f'{RAIZ}/jogo/img/folhas/{quem}-{m}.webp', 'wb').write(bytes_)

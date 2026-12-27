@@ -920,9 +920,9 @@ def golpes(p, pasta):
     assert r == [True, True, True, None, None, True], r
     # o martelo seguinte não se cancela e bate; depois dele, o núcleo volta a cancelar
     r = t.pg.evaluate("""(async () => { const e = S.inimigos[1], m = h.mage, erguer = async () => { e.fechadas.clear(); e.golpe = { id: 'martelo', alvo: m }; await S.executar(e, e.golpe); await S.sentir(e, 'nucleo'); };
-      Object.assign(m, { vida: 900, defendendo: false }); await erguer(); const segue = [!!e.golpe?.erguido, !!e.arma, pose(e)]; await S.executar(e, e.golpe); const bateu = m.vida < 900 && m.atordoado;
+      Object.assign(m, { vida: 900, defendendo: false }); await erguer(); const segue = [!!e.golpe?.erguido, !!e.arma, naPose(e, 'armar')]; await S.executar(e, e.golpe); const bateu = m.vida < 900 && m.atordoado;
       m.atordoado = false; await erguer(); return [...segue, bateu, e.golpe]; })()""")
-    assert r == [True, True, 'blue-slime-armar', True, None], r
+    assert r == [True, True, True, True, None], r
     assert sai(1, 'engolir', 'rogue', False)['preso']
     r = t.pg.evaluate("""(async () => { const e = S.inimigos[1], livres = S.livres().length; e.fechadas.add('nucleo'); await S.sentir(e, 'nucleo'); const preso = !!h.rogue.preso;
       e.fechadas.clear(); await S.sentir(e, 'nucleo'); return [livres, preso, h.rogue.preso, e.dentro, Math.round(h.rogue.spr.x), h.rogue.casa.x]; })()""")

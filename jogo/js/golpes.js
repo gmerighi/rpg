@@ -131,13 +131,15 @@ export function desfazerMartelo(scene, u) {
 export async function martelar(scene, u, alvo, aoAcertar) {
   const x0 = u.spr.x, y0 = u.spr.y, magma = u.tex === 'red-slime', { x, y } = alvo.spr;
   await pular(scene, u, x + (magma ? u.alt * 0.75 : 195 * u.esc), y + 1, 110, 400);
-  await espera(scene, 120);
+  // com folha, a martelada leva 110 ms até o chão: saem desta pausa, para o golpe chegar na mesma hora (CHEGA, em turnos.js)
+  const desce = !magma && temFolha(u.spr, u.tex, 'bater') ? 110 : 0;
+  await espera(scene, 120 - desce);
   if (magma) {
     const p = novo(scene, 'punho', x, y - 210, 0.8, true).setRotation(-Math.PI / 2);
     posar(u, 'cuspir');
     await tween(scene, { targets: p, y: y - 24, duration: 150, ease: 'Quad.easeIn' });
     p.destroy();
-  } else posar(u, 'bater');
+  } else { posar(u, 'bater'); if (desce) await espera(scene, desce); }
   u.arma = u.base = null;
   tocar(scene, 'marreta', 0.9);
   scene.cameras.main.shake(200, 0.008);
