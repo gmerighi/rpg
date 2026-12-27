@@ -3071,6 +3071,23 @@ def posto_luta_ondas(p, pasta):
     t.fechar()
 
 
+def posto_luta_forca(p, pasta):
+    """Os monstros da defesa têm 30% a mais de vida e ataque só no Padrão. E abrir o mapa com a defesa em curso é perdê-la."""
+    medido = {}
+    for d in ('facil', 'padrao', 'dificil'):
+        t = na_defesa(p, pasta, dificuldade=d)
+        medido[d] = t.pg.evaluate("""Promise.all([import('/js/dados.js'), import('/js/progresso.js')]).then(([D, P]) => { const u = S.vivos(false)[0], f = P.forcaDosMonstros(), m = D.INIMIGOS[u.tex];
+          const k = D.fatorNaLuta({ ...S.luta, inimigos: [u.tex] }, 0); return [u.max / (m.vida * k * f.vida), u.atk / (m.atk * k * f.atk)]; })""")
+        if d == 'padrao':
+            t.pg.evaluate("(() => { S.scene.start('Mapa'); })()")
+            t.pg.wait_for_function("() => cena('Mapa').scene.isActive() && cena('Mapa').lugares?.length > 4", timeout=9000)
+            s = t.dados()
+            assert s['postos']['floresta']['ataque'] is None and s['postos']['floresta']['obras']['4']['danificada'] is True and s['vida'] and 'luta' not in s, s['postos']
+        t.fechar()
+    for d, certo in (('facil', 1), ('padrao', 1.3), ('dificil', 1)):
+        assert all(abs(x - certo) < 0.02 for x in medido[d]), medido
+
+
 def posto_luta_soldados(p, pasta):
     """Os soldados tiram monstros das duas primeiras ondas; a onda que eles esvaziam é pulada. A obra e a torre crescem com o grupo."""
     t = na_defesa(p, pasta, soldados=4)
@@ -3083,6 +3100,14 @@ def posto_luta_soldados(p, pasta):
     vez_deles(t)
     vez_deles(t)
     assert t.pg.evaluate(ONDA)['texto'] == 'Onda 3 de 3'
+    t.fechar()
+    # Quartel danificado não ajuda outra obra; o atacado, sim: é ele que se defende
+    quebra = "import('/js/progresso.js').then((m) => { m.jogo.postos.floresta.obras[%d].danificada = true; })"
+    t = na_defesa(p, pasta, soldados=4, antes=quebra % 5)
+    assert t.pg.evaluate("[S.vivos(false).length, S.ondas.map((o) => o.monstros.length)]") == [2, [3, 3]]
+    t.fechar()
+    t = na_defesa(p, pasta, soldados=4, obra='quartel', nivel=2)
+    assert t.pg.evaluate("[S.vivos(false).length, S.ondas.map((o) => o.monstros.length)]") == [1, [2, 3]]
     t.fechar()
     # nível 9 no Difícil: 300 e 14 sobem com o grupo, e a dificuldade não mexe neles
     t = na_defesa(p, pasta, torres=2, xp=todos(2600), dificuldade='dificil')
@@ -10094,7 +10119,7 @@ PARTES.update({'capitao-regras': capitao_regras, 'capitao-salvo': capitao_salvo,
                'capitao-fotos-340': partial(capitao_fotos, tam='844x340', lutas=('elites', 'elite-3')), 'capitao-quadros': capitao_quadros})
 
 
-PARTES.update({**{f'posto-luta-{f.__name__[11:].replace("_", "-")}': f for f in (posto_luta_ondas, posto_luta_soldados, posto_luta_alvo, posto_luta_area, posto_luta_torre,
+PARTES.update({**{f'posto-luta-{f.__name__[11:].replace("_", "-")}': f for f in (posto_luta_ondas, posto_luta_forca, posto_luta_soldados, posto_luta_alvo, posto_luta_area, posto_luta_torre,
                                                                posto_luta_grupo, posto_luta_inteira, posto_luta_derrota, posto_luta_outras, posto_luta_recolher, posto_luta_sem_arte, posto_luta_retomar, posto_luta_casas)},
                'posto-luta-fotos-844': partial(posto_luta_fotos, larg=844, alt=390), 'posto-luta-fotos-667': partial(posto_luta_fotos, larg=667, alt=375)})
 

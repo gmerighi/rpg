@@ -462,13 +462,17 @@ export function condicao(cls) {
 // Derrota: nada se perde; o grupo acorda na vila com parte da vida e o MP que tinha antes da luta.
 export function perder(quem = jogo.grupo) {
   ficarCapitao(); // antes: lê a luta e o ponto do mapa, que saem logo abaixo
+  cair(quem);
+  delete jogo.luta;
+  salvar();
+  feito('perder');
+}
+// O que toda derrota custa; na defesa, também a obra atacada.
+function cair(quem) {
   if (jogo.luta?.defesa) encerrarAtaque(jogo.luta.defesa, false);
   for (const c of quem) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDoHeroi(c), jogo.veste[c]).vida * VIDA_DERROTA));
   jogo.mapa = null;
   jogo.efeitos = {};
-  delete jogo.luta;
-  salvar();
-  feito('perder');
 }
 
 // ---- capitães (dados.js) ----
@@ -584,8 +588,10 @@ export function fotografarLuta(solta, torre = false, defesa = null, casas = null
   jogo.luta = { ...(mais && { mais }), solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }), ...(defesa && { defesa }), ...(marcadas.length && { casas: marcadas }) };
   salvar();
 }
-export function apagarLuta() {
+// Largar a defesa no meio é perdê-la; `abandono` falso é a luta que chega num jogo importado, que só some.
+export function apagarLuta(abandono = true) {
   if (!jogo.luta) return;
+  if (abandono && postoDe(jogo.luta.defesa)?.ataque) cair(emCampo());
   delete jogo.luta;
   salvar();
   feito('apagarLuta');
@@ -949,7 +955,9 @@ export function lutaDaDefesa(regiao) {
   const ondas = DEFESA.ondas.map((o) => [...o]);
   ondas.at(-1).push(p.ataque.elite);
   const todos = lutaDeDefesa(ondas.flat());
-  let tirar = Math.floor(p.time.filter((s) => s.dePe).length / DEFESA.soldados);
+  // Quartel danificado não manda ninguém; o atacado ainda manda, porque é ele que se defende
+  const quartel = Object.values(p.obras).some((o) => o.tipo === 'quartel' && !o.danificada);
+  let tirar = quartel ? Math.floor(p.time.filter((s) => s.dePe).length / DEFESA.soldados) : 0;
   for (let i = 0; tirar > 0 && ondas.slice(0, 2).some((o) => o.length); i++) if (ondas[i % 2].length) { ondas[i % 2].pop(); tirar -= 1; }
   // o prêmio (`xp` aqui e as moedas em `premiados`) é o da lista inteira
   return { ...todos, inimigos: ondas.flat(), ondas, premiados: todos.inimigos, xp: Math.round(todos.xp * DEFESA.xp), defesa: regiao };

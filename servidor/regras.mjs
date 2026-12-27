@@ -255,8 +255,9 @@ export const ATOS = {
     P.reporMemoria({ ...P.lerMemoria(), feitos: {} }); // a luta recomeça: o que foi feito nela também
     if (aux.luta) Object.assign(aux.luta, { levado: 0, devolvido: 0 });
   },
-  apagarLuta(d, aux) {
+  apagarLuta(d, aux, ctx) {
     campos(d, {});
+    if (aux.luta?.tipo === 'defesa') ctx.defesa = aux.luta.regiao; // largar a defesa é perdê-la
     P.apagarLuta();
     aux.luta = null;
   },
@@ -454,7 +455,7 @@ function eraDeFora(ato, dados, aux, ctx) {
   if (ato === 'tratar' && dados.tipo === 'entrega') return tirar(f.pessoas, dados.id);
   if (ato === 'receber' || ato === 'desistir') return tirar(f.listas, dados.cidade);
   if (ato === 'vencer' && ctx.capitao) return tirar(f.capitaes ?? [], ctx.capitao);
-  if ((ato === 'vencer' || ato === 'perder') && ctx.defesa) return tirar(f.defesas ?? [], ctx.defesa); // o ataque trazido se gasta, vencido ou não
+  if (['vencer', 'perder', 'apagarLuta'].includes(ato) && ctx.defesa) return tirar(f.defesas ?? [], ctx.defesa); // o ataque trazido se gasta, vencido ou não
   if (ato === 'recolherTorre' && f.torre) { f.torre = false; return true; }
   return false;
 }
@@ -486,7 +487,7 @@ export function responder({ agora, salvo = null, aux = null, ops = [], importar 
   relogio = agora * 1000;
   if (importar) { // o progresso do aparelho: o que sobra da conferência do jogo, sem luta em aberto
     try { carregar(importar); } catch (e) { if (e instanceof Recusado) return { recusado: 0, motivo: e.motivo }; throw e; }
-    if (P.jogo.luta) { P.retomarLuta(); P.apagarLuta(); }
+    if (P.jogo.luta) { P.retomarLuta(); P.apagarLuta(false); }
     for (const c of CLASSES) P.jogo.xp[c] = Math.min(10 ** 7, P.jogo.xp[c]);
     P.salvar();
     return { salvo: P.jogo, aux: { importado: pendenteDeFora() }, resumo: resumo() };
