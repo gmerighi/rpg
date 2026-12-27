@@ -8557,6 +8557,122 @@ def folha_orc(p, pasta):
 PARTES['folha-orc'] = folha_orc
 
 
+# As folhas só existem na memória durante a luta: texturas, animações e o que cada monstro está mostrando.
+FOLHAS_NA_MEMORIA = """[jogo.textures.getTextureKeys().filter((k) => k.startsWith('folha-')).sort(), Object.keys(jogo.anims.anims.entries).filter((k) => k.startsWith('folha-')).length]"""
+
+
+def folha_luta(p, pasta):
+    "A folha entra quando a luta abre, antes dos monstros, sai da memória quando ela acaba e volta na luta seguinte."
+    t = Tela(p, pasta, salvo(etapa=12, xp=todos(3000)))
+    assert t.pg.evaluate(FOLHAS_NA_MEMORIA) == [[], 0], 'a folha entrou antes da luta'
+    for _ in range(2):
+        solta(t, ['orc-berserker', 'orc-warrior'])
+        folhas, anims = t.pg.evaluate(FOLHAS_NA_MEMORIA)
+        assert folhas == ['folha-orc-berserker-golpe', 'folha-orc-berserker-parado'] and anims == 1, (folhas, anims)
+        r = t.pg.evaluate("cena('Turnos').inimigos.map((e) => [e.spr.texture.key, !!e.respiro])")
+        assert r[0] == ['folha-orc-berserker-parado', False] and r[1][0].startswith('orc-warrior') and r[1][1], ('só quem tem folha deixa de respirar por código', r)
+        t.ir('Mapa')
+        assert t.pg.evaluate(FOLHAS_NA_MEMORIA) == [[], 0], 'a folha ficou na memória depois da luta'
+    t.fechar()
+
+
+def folha_chamado(p, pasta):
+    "Na luta do chefe, a folha de quem ele chama no meio já está lá quando a luta abre. A do orc faz de conta que é a do esqueleto."
+    original = Mudo.translate_path
+    Mudo.translate_path = lambda self, path: original(self, path.replace('folhas/skeleton-warrior-', 'folhas/orc-berserker-'))
+    try:
+        t = Tela(p, pasta, salvo(etapa=12, xp=todos(3000)))
+        t.pg.evaluate("""Promise.all([import('/js/folhas.js'), import('/js/dados.js'), import('/js/progresso.js')]).then(([f, d, g]) => {
+          f.FOLHAS['skeleton-warrior'] = f.FOLHAS['orc-berserker']; g.jogo.etapa = d.ETAPAS.findIndex((e) => e.chefe?.tex === 'two-handed-skeleton'); })""")
+        t.ir('Tatico')
+        assert t.pg.evaluate(FOLHAS_NA_MEMORIA)[0] == ['folha-skeleton-warrior-golpe', 'folha-skeleton-warrior-parado']
+        t.pg.evaluate("cena('Tatico').chamar(); 0")
+        t.pg.wait_for_function("() => cena('Tatico').todos.some((u) => u.spr.texture.key === 'folha-skeleton-warrior-parado')", timeout=9000)
+        t.ir('Mapa')
+        assert t.pg.evaluate(FOLHAS_NA_MEMORIA) == [[], 0]
+        t.fechar()
+    finally:
+        Mudo.translate_path = original
+
+
+def folha_sem_rede(p, pasta, demora=0):
+    "Sem internet, ou com ela se arrastando, a luta abre com as imagens de antes, sem travar."
+    original = Mudo.do_GET
+
+    def devagar(self):
+        if self.path.startswith('/img/folhas/'):
+            time.sleep(demora)
+        original(self)
+    Mudo.do_GET = devagar
+    try:
+        t = Tela(p, pasta, salvo(etapa=12, xp=todos(3000)))
+        t.pg.context.set_offline(not demora)
+        t0 = time.monotonic()
+        solta(t, ['orc-berserker', 'orc-warrior'])
+        gasto = time.monotonic() - t0
+        assert t.pg.evaluate(FOLHAS_NA_MEMORIA) == [[], 0]
+        r = t.pg.evaluate("cena('Turnos').inimigos.map((e) => [pose(e), !!e.respiro, e.spr.originY])")
+        assert r[0] == ['orc-berserker', True, 1], r
+        assert not demora or 5 < gasto < 9, ('não respeitou o prazo de 6 s', gasto)
+        t.foto(f'folha-sem-rede-{demora}')
+        t.pg.context.set_offline(False)
+        t.erros[:] = [e for e in t.erros if 'img/folhas' not in e]  # a queda é o que se está provando
+        t.fechar()
+        return f'a luta abriu em {gasto:.1f} s'
+    finally:
+        Mudo.do_GET = original
+
+
+def folha_queda(p, pasta):
+    "Queda em duas partes: `caido`, emendado no `caido-chao`, e só então a imagem de sempre. A folha do parado faz as vezes das duas."
+    original = Mudo.translate_path
+    Mudo.translate_path = lambda self, path: original(self, path.replace('folhas/orc-berserker-caido-chao', 'folhas/orc-berserker-parado').replace('folhas/orc-berserker-caido', 'folhas/orc-berserker-parado'))
+    try:
+        t = Tela(p, pasta, salvo(etapa=12, xp=todos(3000)))
+        t.pg.evaluate("import('/js/folhas.js').then(({ FOLHAS }) => { const o = FOLHAS['orc-berserker']; o.caido = o['caido-chao'] = o.parado; })")
+        solta(t, ['orc-berserker', 'orc-warrior'])
+        t.pg.wait_for_timeout(1500)  # logo que a luta abre o relógio dá um salto
+        r = t.pg.evaluate("""() => new Promise((ok) => import('/js/combate.js').then((m) => { const s = cena('Turnos'), e = s.inimigos[0], v = [], t0 = performance.now(); s.esconder();
+          m.ferir(s, e, 99999); const olha = () => { const c = e.spr.texture.key.startsWith('folha') ? e.spr.anims.currentAnim.key : e.spr.texture.key, ms = performance.now() - t0;
+            if (v.at(-1)?.[0] !== c) v.push([c, ms, e.spr.alpha]); if (ms < 1600) requestAnimationFrame(olha); else ok([v, e.spr.alpha]); }; olha(); }))""")
+        nomes, tempos = [x[0] for x in r[0]], [x[1] for x in r[0]]
+        assert nomes == ['folha-orc-berserker-caido-caido', 'folha-orc-berserker-caido-chao-caido-chao', 'orc-berserker-caido'], r
+        assert 350 < tempos[1] < 900 and 100 < tempos[2] - tempos[1] < 600 and r[0][2][2] == 1 and r[1] == 0, ('tempos da queda, ou o monstro sumiu antes da imagem', r)
+        t.fechar()
+    finally:
+        Mudo.translate_path = original
+
+
+def folha_grito(p, pasta):
+    "O grito usa a folha própria quando o monstro tem, sem inchar o corpo; sem ela, a pose de armar de sempre. Os anéis saem nos dois."
+    original = Mudo.translate_path
+    Mudo.translate_path = lambda self, path: original(self, path.replace('folhas/orc-warrior-parado', 'folhas/orc-berserker-parado').replace('folhas/orc-warrior-grito', 'folhas/orc-berserker-parado'))
+    try:
+        t = Tela(p, pasta, salvo(etapa=12, xp=todos(3000)))
+        for com in (False, True):
+            if com:
+                t.ir('Mapa')
+                t.pg.evaluate("import('/js/folhas.js').then(({ FOLHAS }) => { const o = FOLHAS['orc-berserker']; FOLHAS['orc-warrior'] = { k: 1, parado: o.parado, grito: o.parado }; })")
+            solta(t, ['orc-warrior', 'orc-warrior'])
+            r = t.pg.evaluate("""() => new Promise((ok) => import('/js/golpes.js').then((g) => { const s = cena('Turnos'), e = s.inimigos[0]; s.esconder();
+              let inchou = 0, aneis = 0, desenho; const olha = () => { inchou = Math.max(inchou, e.spr.scaleX / e.esc);
+                aneis = Math.max(aneis, s.children.list.filter((o) => o.type === 'Graphics' && o.depth === 8450 && o.visible).length);
+                desenho ??= e.spr.texture.key.startsWith('folha') ? e.spr.anims.currentAnim.key : e.spr.texture.key; };
+              s.events.on('postupdate', olha); const feito = g.gritar(s, e); olha(); feito.then(() => { s.events.off('postupdate', olha); ok([desenho, inchou, aneis]); }); }))""")
+            assert r[2] == 2, ('faltou anel', r)
+            if com:
+                assert r[0] == 'folha-orc-warrior-grito-grito' and r[1] < 1.01, r
+            else:
+                assert r[0] == 'orc-warrior-armar' and r[1] > 1.06, r
+        t.fechar()
+    finally:
+        Mudo.translate_path = original
+
+
+PARTES.update({'folha-grito': folha_grito, 'folha-luta': folha_luta, 'folha-queda': folha_queda, 'folha-chamado': folha_chamado, 'folha-sem-rede': folha_sem_rede,
+               'folha-rede-lenta': partial(folha_sem_rede, demora=8)})
+
+
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 

@@ -13,6 +13,7 @@ import { decidir, completar, tomaVez, prepara } from '../monstros.js';
 import { carregar, recarregar, desenharCargas } from '../cargas.js';
 import { cuspir, chicotear, erguerMartelo, desfazerMartelo, martelar, engolir, digerir, devolver, fundir, desviar, respingar, facada, duplo, agachar, saltar, moedas, montante, varrida, erguerEscudo, erguerDoChao, machadada, machados, socar, tremer, enredar, gritar, brotar } from '../golpes.js';
 import { icone, iconesDoQuadro } from '../icones.js';
+import { carregarFolhas } from '../folhas.js';
 import { prepararPalco, comando, emLeque, ordemDaLuta, anelDoGolpe } from '../comando.js';
 import { controleDeRitmo } from '../ritmo.js';
 import { caber } from '../pecas.js';
@@ -39,21 +40,28 @@ export class Turnos extends Phaser.Scene {
   // `solta`: luta do mapa, fora da história; `aoVencer` e `aoFugir` avisam o mapa; `n`: qual grupo do mapa é
   // Com `solta.emboscada` não há grupo do mapa: na primeira rodada os monstros agem antes de todos os heróis.
   // Contra o bando de uma cidade tomada vêm `cidade` e `onde`: é para lá que o grupo volta.
-  create({ solta = null, aoVencer = null, aoFugir = null, n = 0, cidade = null, onde = null, pronta = null } = {}) { // `pronta`: a luta que o servidor montou
+  // A luta se decide antes de carregar, porque as folhas animadas dependem de quem vem (folhas.js). `pronta`: a que o servidor montou
+  init({ solta = null, n = 0, cidade = null, onde = null, pronta = null } = {}) {
+    // o elite só surge na luta solta do mapa: o bando da cidade e a história ficam como estão
+    this.luta = pronta ?? (solta ? (solta.bando ? solta : talvezElite(solta)) : ETAPAS[jogo.etapa].luta);
+    const emboscada = !!solta?.emboscada;
+    comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
+    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
+  }
+
+  preload() { carregarFolhas(this, this.luta.inimigos); }
+
+  create({ solta = null, aoVencer = null, aoFugir = null, cidade = null, onde = null } = {}) {
     entrar(this);
     this.volta = { solta, aoVencer, aoFugir, cidade: cidade && { cidade, n: onde } };
     this.fim = false; this.fila = []; this.aoEscolher = null; this.amigos = null; this.ativo = null; this.frascos = null; this.levantou = false;
     this.alvo = null; this.escolherParte = null; this.ficha = null; this.fundiu = false;
-    // o elite só surge na luta solta do mapa: o bando da cidade e a história ficam como estão
-    this.luta = pronta ?? (solta ? (solta.bando ? solta : talvezElite(solta)) : ETAPAS[jogo.etapa].luta);
     const emboscada = this.emboscada = !!solta?.emboscada;
     // grupo solto luta no cenário da região: esqueletos nas Ruínas, goblins na floresta, slimes no último lugar da vila a que o grupo chegou
     // golens e orcs, no primeiro lugar da fase deles na Mina
     const primeiro = baseDe(solta?.inimigos[0]); // o elite luta no cenário do monstro base
     this.lugar = !solta ? ETAPAS[jogo.etapa].lugar : /golem/.test(primeiro) ? ETAPA_MINA : /^orc-/.test(primeiro) ? ETAPA_ORCS
       : INIMIGOS[primeiro].goblin ? ETAPA_FLORESTA : INIMIGOS[primeiro].corpo ? ETAPA_RUINAS : Math.min(jogo.etapa, 2);
-    comecarLuta(solta ? 'mapa' : `luta-${jogo.etapa + 1}`);
-    fotografarLuta(solta && { ...(emboscada ? { emboscada } : { n }), grupo: [...this.luta.inimigos], ...(this.luta.regiao && { regiao: this.luta.regiao }), ...(this.luta.mais && { mais: this.luta.mais }), ...(this.luta.visita && { visita: this.luta.visita }), ...(cidade && { cidade, onde }) });
     this.vela = this.luta.inimigos.some((t) => INIMIGOS[t].osso) && gastarVela(); // com a vela da Coveira, esqueleto que cai não se levanta
     clima(this, 'luta');
     this.palco = prepararPalco(this);

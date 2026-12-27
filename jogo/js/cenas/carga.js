@@ -9,7 +9,6 @@ import { carregarIcones } from '../icones.js';
 import { carregarVestido, prepararVestido } from '../vestido.js';
 import { quadrosParado, TAXA } from '../parado.js';
 import { FX_MONSTROS, POSES_MONSTROS } from '../golpes.js';
-import { carregarFolhas } from '../folhas.js';
 import { VERSAO } from '../versao.js';
 import { carregarSons } from '../som.js';
 import { guardarParaOffline } from '../aparelho.js';
@@ -45,7 +44,6 @@ export class Carga extends Phaser.Scene {
     img('itens', 'vela', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas').map((i) => i.img)), ...Object.values(ITENS).filter((i) => i.de === 'necromancer' && i.tipo === 'Armas').map((i) => `${i.img}-mao`));
     img('itens', ...Object.keys(RUNAS).map((r) => `runa-${r}`));
     img('efeitos', ...Object.keys(GOLPES_RUNICOS).map((g) => `runico-${g}`));
-    carregarFolhas(this, VERSAO);
     carregarVestido(this);
     carregarPecas(this);
     carregarIcones(this);
