@@ -144,7 +144,7 @@ function montar(ref) {
   if (ref.tipo === 'solta') {
     exigir(!P.capitaoDe({ n: ref.n }), 'monstro'); // com o capitão ali, o grupo normal não está
     const s = exigir(mapa.slimes[ref.n], 'monstro'), r = exigir(regiaoEm(...s.em), 'etapa');
-    if (ref.feridos) exigir(r.id === 'floresta' && P.esquadraoDe(r.id).length, 'etapa'); // só com soldado de pé e o Quartel valendo
+    if (ref.feridos) exigir(P.esquadraoDe(r.id).length, 'etapa'); // só na região com soldado de pé e o Quartel valendo
     return { tipo: 'solta', n: ref.n, luta: P.lutaDaqui(s.grupo, r.id, ref.feridos), foto: { n: ref.n } };
   }
   const r = exigir(mapa.regioes.find((x) => x.id === ref.regiao && aberta(x)), 'etapa');
@@ -437,7 +437,7 @@ export const ATOS = {
 export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
   'nivelDoHeroi', 'degrauDe', 'conhecidas', 'espacosDoHeroi', 'magiasEmUso', 'livrosA', 'cabeNaBolsa', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
   'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'capitaoDe', 'lutaDoCapitao', 'hoje', 'rendeTorre', 'emboscar', 'podeInfestar', 'lutaDaqui', 'misturar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria',
-  'postoDe', 'lugarLivre', 'obraAtiva', 'esquadraoDe', 'rendePosto', 'podeDescansarNoPosto', 'lutaDaDefesa'];
+  'postoDe', 'estoque', 'precoDeChamar', 'lugarLivre', 'obraAtiva', 'esquadraoDe', 'rendePosto', 'podeDescansarNoPosto', 'lutaDaDefesa'];
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
   'mover', 'mudarDificuldade', 'comecarNovo'];
