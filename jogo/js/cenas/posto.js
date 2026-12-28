@@ -1,8 +1,8 @@
 // Os Postos no mapa: a marca de cada lugar limpo, a arte da obra e a tela em camada. São métodos da cena Mapa (`this` é a cena).
 // As regras e os atos estão em progresso.js e postos.js; aqui só se mostra o que dá para fazer e se chama o ato.
 import { jogo, postoDe, lugarLivre, rendePosto, podeDescansarNoPosto, erguerPosto, trocarPosto, melhorarPosto, erguerTorreDoPosto, consertarPosto,
-  recolherPosto, descansarNoPosto, contratarSoldado, chamarSoldado } from '../progresso.js';
-import { LUGARES_DOS_POSTOS, OBRAS, TORRE_DO_POSTO, CONSERTO, MADEIRA_MAX, SOLDADOS, CHAMAR, DEFESA } from '../postos.js';
+  recolherPosto, descansarNoPosto, contratarSoldado, chamarSoldado, estoque, precoDeChamar } from '../progresso.js';
+import { POSTOS, LUGARES_DOS_POSTOS, OBRAS, RECURSO_MAX, SOLDADOS, regiaoDoPosto } from '../postos.js';
 import { caber, ponto, losangos } from '../pecas.js';
 import { chapa } from '../chapas.js';
 import { L, A, COR, BARRA } from '../cores.js';
@@ -13,39 +13,42 @@ import { tocar } from '../som.js';
 import { VERSAO } from '../versao.js';
 import { fixar } from './mapa.js';
 
-const REGIAO = 'floresta';
-const NOMES = { serraria: 'Serraria', quartel: 'Quartel', acampamento: 'Acampamento', mirante: 'Mirante' };
+const NOMES = { serraria: 'Serraria', fazenda: 'Fazenda', quartel: 'Quartel', acampamento: 'Acampamento', mirante: 'Mirante' };
 const NOMES_SOLDADOS = { guerreiro: 'Guerreiro', arqueiro: 'Arqueiro', anao: 'Anão', mago: 'Mago' };
 const arteSoldado = (tipo) => `soldado-${tipo === 'arqueiro' ? 'arqueira' : tipo}`;
 const PARADO = 0, CAIDO = 7, QUADROS = 8; // a tira de cada soldado
-const MADEIRA = 'recurso-madeira';
+const RECURSOS = { madeira: 'Madeira', comida: 'Comida' }; // o nome só aparece enquanto o ícone não chegou
+const arteDoRecurso = (r) => `recurso-${r}`;
 const arteDaObra = (o) => `posto-${o.tipo}-${o.danificada ? 'danificada' : o.nivel}`;
-const caminho = (k) => (k.startsWith('posto-') ? `postos/${k.slice(6)}` : k === MADEIRA ? `itens/${k}` : `soldados/${k}`);
-const ARTES = [...Object.keys(OBRAS).flatMap((t) => [1, 2, 'danificada'].map((n) => `posto-${t}-${n}`)), ...Object.keys(SOLDADOS).map(arteSoldado), MADEIRA];
+const caminho = (k) => (k.startsWith('posto-') ? `postos/${k.slice(6)}` : k.startsWith('recurso-') ? `itens/${k}` : `soldados/${k}`);
+// Só as obras das regiões que já têm posto; os soldados e os dois recursos, sempre (a comida paga a volta do soldado em qualquer lugar).
+const artesDe = (regioes) => [...new Set(regioes.flatMap((r) => Object.keys(POSTOS[r].precos)))].flatMap((t) => [1, 2, 'danificada'].map((n) => `posto-${t}-${n}`))
+  .concat(Object.keys(SOLDADOS).map(arteSoldado), Object.keys(RECURSOS).map(arteDoRecurso));
 const PAUSA = 350; // ms sem aceitar toque depois de a tela mudar: o segundo de um toque duplo comprava o que surgisse debaixo do dedo
 const ALTURA_DO_SOLDADO = 244; // a do quadro mais alto das tiras, em pixels da arte
 const NO_MAPA = { larg: 112, alt: 100, pe: 42 }; // a arte da obra no lugar; `pe`: o chão dela, abaixo do meio do lugar
 // o tabuleiro pequeno das casas das torres
 const CASA = 76, TAB = { x: 60, y: 146 };
 
-const obraDe = (lugar) => postoDe(REGIAO)?.obras[lugar] ?? null;
-const madeira = () => postoDe(REGIAO)?.madeira ?? 0;
-const daPara = ({ moedas, madeira: m = 0 }) => jogo.moedas >= moedas && madeira() >= m;
-const atacada = (lugar) => postoDe(REGIAO)?.ataque?.lugar === lugar;
-const recolhivel = (lugar) => Math.max(0, Math.min(rendePosto(lugar), MADEIRA_MAX - madeira()));
+const postoAqui = (lugar) => postoDe(regiaoDoPosto(lugar));
+const obraDe = (lugar) => postoAqui(lugar)?.obras[lugar] ?? null;
+const recursoDe = (lugar) => POSTOS[regiaoDoPosto(lugar)].recurso;
+const daPara = ({ moedas = 0, ...recursos }) => jogo.moedas >= moedas && Object.entries(recursos).every(([r, n]) => estoque(r) >= n);
+const atacada = (lugar) => postoAqui(lugar)?.ataque?.lugar === lugar;
+const recolhivel = (lugar) => Math.max(0, Math.min(rendePosto(lugar), RECURSO_MAX - estoque(recursoDe(lugar))));
 
 export const posto = {
-  // No `create`, depois dos lugares: os vencidos da Floresta passam a ser postos. A arte só é pedida se houver algum.
+  // No `create`, depois dos lugares: os vencidos das regiões com posto passam a ser postos. A arte só é pedida se houver algum.
   porPostos() {
     Object.assign(this, { posto: null, arteNova: false });
-    this.postos = LUGARES_DOS_POSTOS[REGIAO].flatMap((i) => (lugarLivre(i) && this.lugares[i].im ? [this.lugares[i]] : []));
+    this.postos = Object.values(LUGARES_DOS_POSTOS).flat().flatMap((i) => (lugarLivre(i) && this.lugares[i].im ? [this.lugares[i]] : []));
     if (!this.postos.length) return;
     for (const p of this.postos) {
       p.marcas = [];
       this.add.zone(p.x, p.y, 100, 96).setInteractive({ useHandCursor: true })
         .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
     }
-    ARTES.forEach((k) => this.pedirArte(k));
+    artesDe([...new Set(this.postos.map((p) => regiaoDoPosto(p.i)))]).forEach((k) => this.pedirArte(k));
     this.verPostos();
   },
   // Vem sem segurar nada: até chegar (ou se não chegar), fica o desenho de antes. Falhou, o próximo mapa pede de novo.
@@ -103,7 +106,7 @@ export const posto = {
   abrirPosto(p) {
     this.rota = null; this.rumo = null; this.segurando = false;
     this.passeio.parar();
-    this.posto = { p, vista: null, casas: [] };
+    this.posto = { p, regiao: regiaoDoPosto(p.i), vista: null, casas: [] };
     this.mudarTela();
   },
   // Fechada, o lugar entra em `trava`: com o grupo em cima dele, a tela reabria na hora.
@@ -134,7 +137,8 @@ export const posto = {
     const titulo = vista === 'soldados' ? 'Soldados' : vista === 'trocar' ? 'Trocar' : vista === 'casas' ? 'Defender' : o ? NOMES[o.tipo] : 'Posto';
     this.porNaTela(texto(this, L / 2, 84, titulo, 42, { titulo: true, color: COR.ouro }));
     this.botaoDoPosto(150, 84, 170, 'Voltar', () => (vista ? this.verVista(null) : this.fecharPosto()));
-    if (vista !== 'casas') this.porNaTela(this.enfileirar(1090, 84, [...this.pecaMadeira(madeira(), 32), this.moeda(32), texto(this, 0, 0, String(jogo.moedas), 32, { color: COR.ouro })]));
+    const { recurso } = POSTOS[this.posto.regiao]; // no alto, o que há do recurso da região e as moedas
+    if (vista !== 'casas') this.porNaTela(this.enfileirar(1090, 84, [...this.pecaRecurso(recurso, estoque(recurso), 32), this.moeda(32), texto(this, 0, 0, String(jogo.moedas), 32, { color: COR.ouro })]));
     if (vista === 'casas') this.telaCasas(o);
     else if (vista === 'soldados') this.telaSoldados();
     else if (!o || vista === 'trocar') this.telaObras(o);
@@ -148,13 +152,14 @@ export const posto = {
 
   // ---- peças ----
   moeda(lado) { return caber(this.add.image(0, 0, 'icone-moeda'), lado); },
-  // O ícone da madeira e a quantidade; sem o ícone ainda, a palavra.
-  pecaMadeira(n, tam) {
-    const icone = this.textures.exists(MADEIRA) ? caber(this.add.image(0, 0, MADEIRA), tam + 8) : texto(this, 0, 0, 'Madeira', tam - 6);
+  // O ícone do recurso e a quantidade; sem o ícone ainda, a palavra.
+  pecaRecurso(r, n, tam) {
+    const k = arteDoRecurso(r), icone = this.textures.exists(k) ? caber(this.add.image(0, 0, k), tam + 8) : texto(this, 0, 0, RECURSOS[r], tam - 6);
     return [icone, texto(this, 0, 0, String(n), tam, { color: COR.ouro })];
   },
-  precoEm({ moedas, madeira: m = 0 }, tam = 28) {
-    return [this.moeda(tam), texto(this, 0, 0, String(moedas), tam, { color: COR.ouro }), ...(m ? this.pecaMadeira(m, tam) : [])];
+  precoEm({ moedas, ...recursos }, tam = 28) {
+    return [...(moedas ? [this.moeda(tam), texto(this, 0, 0, String(moedas), tam, { color: COR.ouro })] : []),
+      ...Object.entries(recursos).flatMap(([r, n]) => (n ? this.pecaRecurso(r, n, tam) : []))];
   },
   // Lado a lado, centradas em (x, y).
   enfileirar(x, y, pecas, vao = 10) {
@@ -189,9 +194,9 @@ export const posto = {
   // ---- as telas ----
   // Vazio (Construir) ou troca (Trocar): as quatro obras. Apagada a que a região já tem, ou que o dinheiro não paga.
   telaObras(atual) {
-    const { p } = this.posto, ha = new Set(Object.values(postoDe(REGIAO)?.obras ?? {}).map((o) => o.tipo));
-    Object.keys(OBRAS).forEach((tipo, i) => {
-      const x = 190 + i * 300, preco = OBRAS[tipo].niveis[0].preco, pode = !ha.has(tipo) && daPara(preco);
+    const { p, regiao } = this.posto, ha = new Set(Object.values(postoDe(regiao)?.obras ?? {}).map((o) => o.tipo));
+    Object.entries(POSTOS[regiao].precos).forEach(([tipo, [preco]], i) => {
+      const x = 190 + i * 300, pode = !ha.has(tipo) && daPara(preco);
       this.porNaTela(this.add.image(x, 395, chapa(this, 270, 500, 'casa')));
       const pecas = [this.figura(x, 275, `posto-${tipo}-1`, 240, 230, `lugar-mapa-${p.i}`), texto(this, x, 425, NOMES[tipo], 32, { titulo: true, color: COR.ouro }),
         this.enfileirar(x, 482, this.precoEm(preco))];
@@ -201,24 +206,24 @@ export const posto = {
   },
   // A obra: a arte, o nível e só os botões que valem.
   telaObra(lugar, o) {
-    const ataque = atacada(lugar), parada = ataque || o.danificada;
+    const ataque = atacada(lugar), parada = ataque || o.danificada, { regiao } = this.posto, R = POSTOS[regiao];
     this.porNaTela(this.figura(330, 355, arteDaObra(o), 460, 400, `lugar-mapa-${lugar}`));
     const nivel = losangos(this, { marcas: o.nivel, corN: COR.ouroN }, 0).setPosition(330, 570).setScale(2);
     this.porNaTela(nivel);
     const botoes = [];
     const rende = recolhivel(lugar);
-    const recolher = () => botoes.push((y) => this.botaoCom(880, y, 560, 'Recolher', this.pecaMadeira(rende, 30), rende > 0, () => this.agir(() => recolherPosto(lugar) !== null), { principal: !ataque && rende > 0 }));
+    const recolher = () => botoes.push((y) => this.botaoCom(880, y, 560, 'Recolher', this.pecaRecurso(R.recurso, rende, 30), rende > 0, () => this.agir(() => recolherPosto(lugar) !== null), { principal: !ataque && rende > 0 }));
     if (ataque) {
       botoes.push((y) => this.botaoDoPosto(880, y, 560, 'Defender', () => this.defender(), { principal: true }));
       if (rendePosto(lugar) > 0) recolher();
     } else if (o.danificada) {
-      botoes.push((y) => this.botaoCom(880, y, 560, 'Consertar', this.precoEm(CONSERTO), daPara(CONSERTO), () => this.agir(() => consertarPosto(lugar)), { principal: true }));
+      botoes.push((y) => this.botaoCom(880, y, 560, 'Consertar', this.precoEm(R.conserto), daPara(R.conserto), () => this.agir(() => consertarPosto(lugar)), { principal: true }));
       if (rendePosto(lugar) > 0) recolher();
     }
     if (!parada) {
-      if (o.tipo === 'serraria') {
+      if (OBRAS[o.tipo].dias) {
         recolher();
-        this.porNaTela(this.enfileirar(330, 628, this.pecaMadeira(`${OBRAS.serraria.niveis[o.nivel - 1].porDia}/dia`, 32)));
+        this.porNaTela(this.enfileirar(330, 628, this.pecaRecurso(R.recurso, `${OBRAS[o.tipo].niveis[o.nivel - 1].porDia}/dia`, 32)));
       }
       if (o.tipo === 'acampamento') {
         const pode = podeDescansarNoPosto(lugar);
@@ -226,19 +231,19 @@ export const posto = {
       }
       if (o.tipo === 'quartel') botoes.push((y) => this.botaoDoPosto(880, y, 560, 'Soldados', () => this.verVista('soldados'), { principal: true }));
       if (o.nivel === 1) {
-        const { preco } = OBRAS[o.tipo].niveis[1];
+        const preco = R.precos[o.tipo][1];
         botoes.push((y) => this.botaoCom(880, y, 560, 'Melhorar', this.precoEm(preco), daPara(preco), () => this.agir(() => melhorarPosto(lugar))));
       }
       botoes.push((y) => this.botaoDoPosto(880, y, 560, 'Trocar', () => this.verVista('trocar')));
-      const torres = postoDe(REGIAO).torres, cheio = torres >= TORRE_DO_POSTO.max;
-      botoes.push((y) => this.botaoCom(880, y, 560, `Torre de arco ${torres}/${TORRE_DO_POSTO.max}`, cheio ? [] : this.precoEm(TORRE_DO_POSTO.preco),
-        !cheio && daPara(TORRE_DO_POSTO.preco), () => this.agir(() => erguerTorreDoPosto(REGIAO))));
+      const torres = postoDe(regiao).torres, { preco, max } = R.torre, cheio = torres >= max;
+      botoes.push((y) => this.botaoCom(880, y, 560, `Torre de arco ${torres}/${max}`, cheio ? [] : this.precoEm(preco),
+        !cheio && daPara(preco), () => this.agir(() => erguerTorreDoPosto(regiao))));
     }
     botoes.forEach((por, i) => por(200 + i * 112));
   },
   // As vagas do Quartel, com quem está em cada uma, e os quatro tipos para contratar.
   telaSoldados() {
-    const { time } = postoDe(REGIAO), o = obraDe(this.posto.p.i), vagas = OBRAS.quartel.niveis[o.nivel - 1].vagas;
+    const { regiao } = this.posto, { time } = postoDe(regiao), precos = POSTOS[regiao].soldados, o = obraDe(this.posto.p.i), vagas = OBRAS.quartel.niveis[o.nivel - 1].vagas;
     this.porNaTela(texto(this, 850, 84, `${time.length}/${vagas}`, 32));
     for (let i = 0; i < vagas; i++) {
       const x = L / 2 + (i - (vagas - 1) / 2) * 300, s = time[i];
@@ -247,13 +252,13 @@ export const posto = {
       this.porNaTela(this.soldado(x, 220, s.tipo, s.dePe ? PARADO : CAIDO, 160));
       this.porNaTela(texto(this, x, 312, NOMES_SOLDADOS[s.tipo], 28, { titulo: true, color: COR.ouro }));
       if (s.dePe) continue;
-      const b = this.botaoDoPosto(x, 380, 250, '', () => this.agir(() => chamarSoldado(REGIAO, i), 'soldados'), { h: 92, principal: true });
-      b.add(this.add.container(0, -1, [texto(this, 0, -18, 'Chamar de volta', 26), this.enfileirar(0, 19, this.precoEm({ moedas: CHAMAR.moedas }, 26))]));
-      b.ligar(jogo.moedas >= CHAMAR.moedas);
+      const preco = precoDeChamar(), b = this.botaoDoPosto(x, 380, 250, '', () => this.agir(() => chamarSoldado(regiao, i), 'soldados'), { h: 92, principal: true });
+      b.add(this.add.container(0, -1, [texto(this, 0, -18, 'Chamar de volta', 26), this.enfileirar(0, 19, this.precoEm(preco, 26))]));
+      b.ligar(daPara(preco));
     }
     Object.keys(SOLDADOS).forEach((tipo, i) => {
-      const x = 190 + i * 300, { moedas } = SOLDADOS[tipo];
-      const b = this.botaoDoPosto(x, 562, 270, '', () => this.agir(() => contratarSoldado(REGIAO, tipo), 'soldados'), { h: 214 });
+      const x = 190 + i * 300, moedas = precos[tipo];
+      const b = this.botaoDoPosto(x, 562, 270, '', () => this.agir(() => contratarSoldado(regiao, tipo), 'soldados'), { h: 214 });
       b.add(this.add.container(0, -1, [this.soldado(0, -40, tipo, PARADO, 120), texto(this, 0, 38, NOMES_SOLDADOS[tipo], 28), this.enfileirar(0, 76, this.precoEm({ moedas }))]));
       b.ligar(time.length < vagas && jogo.moedas >= moedas);
     });
@@ -261,12 +266,12 @@ export const posto = {
 
   // Sem torre na região, a luta abre direto; com torre, escolhem-se as casas, com as primeiras já marcadas.
   defender() {
-    const n = postoDe(REGIAO).torres;
+    const { regiao } = this.posto, n = postoDe(regiao).torres;
     if (!n) { this.lutar(); return; }
-    this.posto.casas = DEFESA.torres.slice(0, n);
+    this.posto.casas = POSTOS[regiao].defesa.torres.slice(0, n);
     this.verVista('casas');
   },
-  lutar(torres) { this.sair('Tatico', { defesa: REGIAO, ...(torres && { torres }) }); },
+  lutar(torres) { this.sair('Tatico', { defesa: this.posto.regiao, ...(torres && { torres }) }); },
   telaCasas(o) {
     const g = this.porNaTela(this.add.graphics()), meio = ([c, r]) => [TAB.x + (c + 0.5) * CASA, TAB.y + (r + 0.5) * CASA];
     g.fillStyle(0x34402a, 1).fillRect(TAB.x, TAB.y, 12 * CASA, 7 * CASA).lineStyle(2, COR.noite, 0.55);
@@ -274,7 +279,7 @@ export const posto = {
     const obra = this.figura(TAB.x + CASA, TAB.y + 4 * CASA, arteDaObra(o), 2 * CASA, 2.4 * CASA, `lugar-mapa-${this.posto.p.i}`).setOrigin(0.5, 1);
     this.porNaTela(obra);
     const { casas } = this.posto;
-    DEFESA.torres.forEach((casa) => {
+    POSTOS[this.posto.regiao].defesa.torres.forEach((casa) => {
       const [x, y] = meio(casa), marcada = casas.some((t) => String(t) === String(casa));
       g.fillStyle(marcada ? COR.brasa : COR.noite, marcada ? 0.55 : 0.4).fillRect(x - CASA / 2 + 3, y - CASA / 2 + 3, CASA - 6, CASA - 6);
       g.lineStyle(4, COR.ouroN, 1).strokeRect(x - CASA / 2 + 3, y - CASA / 2 + 3, CASA - 6, CASA - 6);

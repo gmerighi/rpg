@@ -17,7 +17,7 @@ import { caminho } from '../rota.js';
 import { temMelhor } from '../melhor.js';
 import { enfeitar } from '../capitao.js';
 import { posto } from './posto.js';
-import { limiteDaRonda } from '../postos.js';
+import { LUGARES_DOS_POSTOS, limiteDaRonda } from '../postos.js';
 import { ronda, derrubado } from './ronda.js';
 
 const TORRE = { x: TORRE_NO_MAPA[0], y: TORRE_NO_MAPA[1], alt: 110 }; // na ponte entre a floresta e as Ruínas
@@ -140,8 +140,10 @@ export class Mapa extends Phaser.Scene {
     this.input.on('pointerdown', () => { if (this.camada) return; this.segurando = true; this.rumo = null; });
     this.input.on('pointerup', () => { this.segurando = false; });
     this.grupos = m.slimes; // o que volta depois que os soldados derrubam
-    const floresta = abertas.find((r) => r.id === 'floresta')?.terra;
-    this.limite = limiteDaRonda(floresta ? m.slimes.filter((s) => floresta.contains(...s.em)).length : 0); // quantos os soldados podem deixar fora
+    this.limites = Object.fromEntries(Object.keys(LUGARES_DOS_POSTOS).map((id) => { // quantos os soldados de cada região podem deixar fora
+      const terra = abertas.find((r) => r.id === id)?.terra;
+      return [id, limiteDaRonda(terra ? m.slimes.filter((s) => terra.contains(...s.em)).length : 0)];
+    }));
     this.verEsquadrao();
   }
 
@@ -382,7 +384,7 @@ export class Mapa extends Phaser.Scene {
     const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q) && !(Date.now() - fugidos.get(q.i) < FOLGA));
     if (s) {
       const feridos = !!s.brigando;
-      if (feridos) this.largarBriga();
+      if (feridos) this.largarBriga(s);
       this.sair('Turnos', s.capitao ? lutaDeRevanche(lutaDoCapitao(s.capitao, s.regiao)) : lutaDoMapa(s.i, s.grupo, s.regiao, null, feridos));
       return;
     }
