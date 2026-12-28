@@ -1,0 +1,6 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": { "namespace": "android_app", "package_name": "online.glamos.forja", "sha256_cert_fingerprints": ["0E:27:4D:E3:09:C2:F7:2B:C2:00:D5:AF:EE:77:4B:90:7A:46:E5:E5:09:45:DE:8F:AD:DB:36:F4:BE:3F:F9:DB"] }
+  }
+]

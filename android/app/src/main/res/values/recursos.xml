@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nome">Última Forja</string>
+    <string name="dono_do_site" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://forja.glamos.online\"}}]</string>
+    <color name="fundo">#0a0708</color>
+    <style name="Tema" parent="@android:style/Theme.Translucent.NoTitleBar" />
+</resources>
