@@ -27,6 +27,8 @@ const artesDe = (regioes) => [...new Set(regioes.flatMap((r) => Object.keys(POST
 const PAUSA = 350; // ms sem aceitar toque depois de a tela mudar: o segundo de um toque duplo comprava o que surgisse debaixo do dedo
 const ALTURA_DO_SOLDADO = 244; // a do quadro mais alto das tiras, em pixels da arte
 const NO_MAPA = { larg: 112, alt: 100, pe: 42 }; // a arte da obra no lugar; `pe`: o chão dela, abaixo do meio do lugar
+const AFASTA = { 1: 28 }; // o quanto a arte sai do meio do lugar: no 1, a cerca da Fazenda cobria a estrada
+export const xDaArte = (p) => p.x + (AFASTA[p.i] ?? 0);
 // o tabuleiro pequeno das casas das torres
 const CASA = 76, TAB = { x: 60, y: 146 };
 
@@ -45,7 +47,7 @@ export const posto = {
     if (!this.postos.length) return;
     for (const p of this.postos) {
       p.marcas = [];
-      this.add.zone(p.x, p.y, 100, 96).setInteractive({ useHandCursor: true })
+      this.add.zone((p.x + xDaArte(p)) / 2, p.y, 100 + Math.abs(xDaArte(p) - p.x), 96).setInteractive({ useHandCursor: true })
         .on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
     }
     artesDe([...new Set(this.postos.map((p) => regiaoDoPosto(p.i)))]).forEach((k) => this.pedirArte(k));
@@ -76,17 +78,17 @@ export const posto = {
       p.soToque = !o;
       p.im.setVisible(!tem);
       if (!o) { p.marcas.push(this.marcaNoChao(p)); continue; }
-      const im = tem ? this.add.image(p.x, p.y + NO_MAPA.pe, k).setOrigin(0.5, 1).setDepth(p.y) : null;
+      const im = tem ? this.add.image(xDaArte(p), p.y + NO_MAPA.pe, k).setOrigin(0.5, 1).setDepth(p.y) : null;
       if (im) { im.setScale(Math.min(NO_MAPA.larg / im.width, NO_MAPA.alt / im.height)); p.marcas.push(im); }
       const alto = p.y - 40; // no alto da arte: mais acima, o sinal do lugar 7 cobria a cidade das Ruínas
       if (atacada(p.i)) {
-        const seta = this.add.triangle(p.x, alto, 0, 0, 30, 0, 15, 22, BARRA.inimigo[0]).setStrokeStyle(3, COR.noite).setDepth(5999); // vermelha: a dourada é a do objetivo
+        const seta = this.add.triangle(xDaArte(p), alto, 0, 0, 30, 0, 15, 22, BARRA.inimigo[0]).setStrokeStyle(3, COR.noite).setDepth(5999); // vermelha: a dourada é a do objetivo
         p.marcas.push(seta);
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
           this.tweens.add({ targets: im ?? p.im, alpha: 0.35, duration: 450, yoyo: true, repeat: -1 });
           this.tweens.add({ targets: seta, y: alto + 9, duration: 450, yoyo: true, repeat: -1 });
         }
-      } else if (recolhivel(p.i) > 0 || podeDescansarNoPosto(p.i)) p.marcas.push(ponto(this, p.x, alto).setDepth(6000));
+      } else if (recolhivel(p.i) > 0 || podeDescansarNoPosto(p.i)) p.marcas.push(ponto(this, xDaArte(p), alto).setDepth(6000));
     }
     if (this.soltos) this.verEsquadrao(); // contratar, chamar de volta, trocar o Quartel ou a arte que chega mudam quem ronda
   },
@@ -137,13 +139,20 @@ export const posto = {
     const titulo = vista === 'soldados' ? 'Soldados' : vista === 'trocar' ? 'Trocar' : vista === 'casas' ? 'Defender' : o ? NOMES[o.tipo] : 'Posto';
     this.porNaTela(texto(this, L / 2, 84, titulo, 42, { titulo: true, color: COR.ouro }));
     this.botaoDoPosto(150, 84, 170, 'Voltar', () => (vista ? this.verVista(null) : this.fecharPosto()));
-    const { recurso } = POSTOS[this.posto.regiao]; // no alto, o que há do recurso da região e as moedas
-    if (vista !== 'casas') this.porNaTela(this.enfileirar(1090, 84, [...this.pecaRecurso(recurso, estoque(recurso), 32), this.moeda(32), texto(this, 0, 0, String(jogo.moedas), 32, { color: COR.ouro })]));
+    if (vista !== 'casas') this.porNaTela(this.saldoDoPosto());
     if (vista === 'casas') this.telaCasas(o);
     else if (vista === 'soldados') this.telaSoldados();
     else if (!o || vista === 'trocar') this.telaObras(o);
     else this.telaObra(p.i, o);
     this.camada.forEach(fixar);
+  },
+  // No alto: o recurso da região, a comida havendo posto nos Campos (ela paga a volta do soldado em qualquer lugar) e as moedas.
+  saldoDoPosto() {
+    const recursos = [...new Set([POSTOS[this.posto.regiao].recurso, ...(postoDe('vila') ? ['comida'] : [])])], tam = recursos.length > 1 ? 28 : 32;
+    const pecas = [...recursos.flatMap((r) => this.pecaRecurso(r, estoque(r), tam)), this.moeda(tam), texto(this, 0, 0, String(jogo.moedas), tam, { color: COR.ouro })];
+    const linha = this.enfileirar(1090, 84, pecas), larg = pecas.reduce((n, o) => n + o.displayWidth, 10 * (pecas.length - 1));
+    linha.x = Math.min(linha.x, 1220 - larg / 2); // com os dois recursos, não passa da borda
+    return linha;
   },
   porNaTela(obj, prof = 8002) { this.camada.push(obj.setDepth(prof)); return obj; },
   botaoDoPosto(x, y, w, rotulo, cb, { h = 90, tam = 30, ...opc } = {}) {

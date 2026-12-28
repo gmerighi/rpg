@@ -10,6 +10,7 @@ import { pararRespiro } from '../combate.js';
 import { texturasFumaca } from '../pecas.js';
 import { tocar } from '../som.js';
 import { fugidos } from './mapa.js';
+import { xDaArte } from './posto.js';
 
 const VEL = 0.09; // px por ms: devagar, para o jogador alcançar
 const ALT = 66; // a dos heróis do mapa
@@ -27,6 +28,11 @@ const VAGAS = [[56, 6], [88, -30], [98, 34], [128, 0]]; // e na briga, a partir 
 
 const ATRAS = { larg: 58, alto: 60, pe: 46 }; // a sombra da obra, em volta do meio do lugar: ali o soldado pareceria em pé na parede
 const FOLGA = 26; // entre um soldado e outro na briga
+
+// Nos Campos o esquadrão para no chão limpo à beira da estrada que chega à obra: abaixo dela ficam as copas. [x, y] do mapa, por lugar;
+// o que não está aqui para logo abaixo da arte. Com uma obra só, estes andam pela estrada em volta dela (`VOLTA_NA_ESTRADA`, as distâncias).
+const PARADAS = { 1: [665, 912], 2: [765, 920], 3: [915, 1165] };
+const VOLTA_NA_ESTRADA = [70, 170];
 
 const DESVIOS = [0, 0.8, -0.8, 1.5, -1.5], DESVIO = [0, 0]; // os ângulos que se tentam, e o passo escolhido
 
@@ -80,8 +86,25 @@ export const ronda = {
     this.fimDaBriga(t);
     t.soldados.forEach((s) => s.im.destroy());
   },
-  // Onde o esquadrão para: logo abaixo da arte da obra.
-  peDaObra(p) { return this.livre(p.x, p.y + 78) ? { x: p.x, y: p.y + 78 } : { x: p.x, y: p.y }; },
+  // Onde o esquadrão para: o de PARADAS ou logo abaixo da arte da obra.
+  peDaObra(p) {
+    const [x, y] = PARADAS[p.i] ?? [p.x, p.y + 78];
+    return this.livre(x, y) ? { x, y } : { x: p.x, y: p.y };
+  },
+  // Os pontos de estrada em volta da obra em que a fila inteira cabe, sem ninguém na frente dela.
+  pontosNaEstrada(p) {
+    const [de, ate] = VOLTA_NA_ESTRADA, pontos = [this.peDaObra(p)];
+    for (const linha of this.estradas) {
+      for (let i = 1; i < linha.length; i++) {
+        const [ax, ay] = linha[i - 1], [bx, by] = linha[i], passos = Math.ceil(Math.hypot(bx - ax, by - ay) / 12);
+        for (let k = 0; k <= passos; k++) {
+          const x = ax + ((bx - ax) * k) / passos, y = ay + ((by - ay) * k) / passos, d = Math.hypot(x - p.x, y - p.y);
+          if (d >= de && d <= ate && FORMA.every(([dx, dy]) => this.livre(x + dx, y + dy) && !this.obraNaFrente(x + dx, y + dy))) pontos.push({ x, y });
+        }
+      }
+    }
+    return pontos;
+  },
   // O lugar do soldado na fila; na borda do chão, chega mais para o meio. Escreve em `s.ate`, para não criar objeto a cada passo.
   pontoNaFila(t, s) {
     const [dx, dy] = FORMA[s.i];
@@ -96,7 +119,7 @@ export const ronda = {
   obraNaFrente(x, y) {
     for (const regiao of REGIOES) for (const l in postoDe(regiao)?.obras) {
       const p = this.lugares[l];
-      if (Math.abs(x - p.x) < ATRAS.larg && y > p.y - ATRAS.alto && y < p.y + ATRAS.pe) return p;
+      if (Math.abs(x - xDaArte(p)) < ATRAS.larg && y > p.y - ATRAS.alto && y < p.y + ATRAS.pe) return p;
     }
     return null;
   },
@@ -186,6 +209,9 @@ export const ronda = {
     if (outras.length) {
       t.obra = outras[Math.floor(Math.random() * outras.length)];
       ate = this.peDaObra(this.lugares[t.obra]);
+    } else if (PARADAS[obras[0]]) {
+      const pontos = this.pontosNaEstrada(this.lugares[obras[0]]);
+      ate = pontos[Math.floor(Math.random() * pontos.length)];
     } else {
       const p = this.lugares[obras[0]];
       for (let k = 0; k < 12 && !ate; k++) {
@@ -194,7 +220,7 @@ export const ronda = {
       }
     }
     t.ignora = null;
-    if (ate) t.rota = outras.length ? caminho(this.estradas, [t.x, t.y], [ate.x, ate.y], this.livre) : [ate]; // em volta, é perto: vai direto
+    if (ate) t.rota = outras.length || PARADAS[obras[0]] ? caminho(this.estradas, [t.x, t.y], [ate.x, ate.y], this.livre) : [ate]; // em volta, é perto: vai direto
     else t.espera = PARADA;
   },
 
