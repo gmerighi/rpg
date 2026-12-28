@@ -80,7 +80,7 @@ with sync_playwright() as p:
     assert not set(primeiro['vistas']) & set(segundo['vistas'])  # a marca de visita vai uma vez só
     assert any(t['p'] == 'fases' and t['f'] in (4, 5, 6) for t in primeiro['tempo']), primeiro['tempo']
     assert 18 <= sum(t['s'] for t in primeiro['tempo']) <= 20 and sum(t['s'] for t in segundo['tempo']) <= 6  # só o que é novo
-    assert [(c['p'], c['a']) for c in primeiro['cliques']] == [('final', 'rodape')] and primeiro['cliques'][0]['y'] == 9
+    assert [(c['p'], c['a']) for c in primeiro['cliques']] == [('final', 'rodape')] and primeiro['cliques'][0]['y'] >= 7  # abaixo dos links ainda vem a linha da empresa
     assert [(c['p'], c['a']) for c in segundo['cliques']] == [('abertura', 'design')]
     print('rolagem e cliques ok')
 

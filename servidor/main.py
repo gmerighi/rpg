@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from atos import montar_atos
 from calor import montar_calor
 from contas import montar_contas
-from mensagens import boas_vindas, confirmacao
+from mensagens import boas_vindas, confirmacao, recado
 from partidas import montar
 from ranking import montar_ranking
 
@@ -30,6 +30,9 @@ VALE = '-48 hours'  # validade do link
 ESPERA = '-1 hour'  # intervalo entre dois pedidos para o mesmo endereço
 POR_PESSOA = 3  # e-mails de confirmação por dia para o mesmo endereço
 TETO = 200  # por dia no total, para ninguém usar o serviço para encher caixas alheias
+
+RECADOS = 40  # mensagens do site por dia, dentro do mesmo teto
+DONO = os.environ.get('AVISO_EMAIL') or 'gmerighi@glamos.com.br'  # o contato que já está nos termos
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 log = logging.getLogger('uvicorn.error')
@@ -93,6 +96,12 @@ class Pedido(BaseModel):
     site: str = Field(default='', max_length=200)  # campo escondido: só robô preenche
 
 
+class Recado(BaseModel):
+    mensagem: str = Field(max_length=1000)
+    email: str = Field(default='', max_length=254)
+    site: str = Field(default='', max_length=200)  # campo escondido: só robô preenche
+
+
 class Chave(BaseModel):
     chave: str = Field(min_length=20, max_length=100)
 
@@ -139,6 +148,27 @@ def cancelar(c: Chave):
     with closing(abrir()) as con, con:
         if not con.execute("UPDATE inscritos SET cancelado_em = coalesce(cancelado_em, datetime('now')), pedido = NULL WHERE codigo = ?", (c.chave,)).rowcount:
             raise HTTPException(410, 'Link inválido')
+    return {'ok': True}
+
+
+@app.post('/api/mensagem')
+def mensagem(r: Recado):
+    """Vai direto para o e-mail do dono do jogo. O texto e o endereço não são guardados; o banco conta só que houve um envio."""
+    texto, email = r.mensagem.replace('\x00', '').strip(), r.email.strip().lower()
+    if not texto or (email and not EMAIL.fullmatch(email)):
+        raise HTTPException(422, 'Mensagem ou e-mail inválido')
+    if r.site:
+        return {'ok': True}
+    if not all(os.environ.get(v) for v in ('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM')):
+        raise HTTPException(503, 'Envio não configurado')
+    with closing(abrir()) as con, con:
+        con.execute('BEGIN IMMEDIATE')
+        total, recados = con.execute("SELECT count(*), coalesce(sum(email = 'recado'), 0) FROM envios WHERE em > datetime('now', '-1 day')").fetchone()
+        if total >= TETO or recados >= RECADOS:
+            raise HTTPException(503, 'Muitas mensagens hoje')
+        con.execute("INSERT INTO envios (email) VALUES ('recado')")
+    if not enviar(DONO, recado(texto, email)):  # espera o envio: quem escreveu precisa saber se foi
+        raise HTTPException(503, 'Mensagem não enviada')
     return {'ok': True}
 
 

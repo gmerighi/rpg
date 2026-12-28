@@ -41,6 +41,7 @@ main h2 { font-size: clamp(2rem, 1.4rem + 2.2vw, 3.2rem); color: var(--ouro); ma
 .botao:active { transform: translateY(1px) scale(.985); }
 .botao.vazado { background: rgb(10 7 8 / .55); color: var(--osso); box-shadow: inset 0 0 0 1.5px rgb(240 228 207 / .55); }
 .botao.vazado:hover { box-shadow: inset 0 0 0 1.5px var(--ouro); color: var(--ouro); }
+@media (display-mode: fullscreen), (display-mode: standalone) { #apk { display: none; } }
 a:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
 
 /* trilha sonora */
@@ -123,6 +124,28 @@ a:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
 .menor { position: absolute; left: 27%; bottom: 6%; height: 36%; width: auto; }
 .menor + .menor { left: 6%; }
 
+/* apoio */
+.botao.apoie { background: var(--ouro); }
+.botao.apoie:hover { background: #ffd98f; }
+#apoio p { max-width: 44rem; }
+#apoio p + p { margin-top: .8rem; }
+#apoio .acoes { display: grid; grid-template-columns: repeat(4, max-content); margin-top: 1.5rem; justify-content: start; }
+#apoio .adultos { margin-top: 1.2rem; font-size: .9em; }
+.recado { display: grid; gap: .5rem; max-width: 40rem; margin-top: 2rem; }
+.recado textarea, .recado input[type=email] { width: 100%; font: inherit; color: var(--osso); background: var(--carvao); border: 1.5px solid rgb(242 196 107 / .55); border-radius: 3px; padding: .62em .9em; }
+.recado textarea + label { margin-top: .8rem; }
+.recado textarea { resize: vertical; min-height: 7rem; }
+.recado textarea:focus-visible, .recado input[type=email]:focus-visible { outline: 3px solid var(--ouro); outline-offset: 2px; }
+.recado [aria-invalid=true] { border-color: #ff7d68; }
+.recado .botao { justify-self: start; margin-top: .5rem; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+.recado .botao:disabled { opacity: .55; cursor: wait; }
+.recado .botao:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
+.recado .isca { position: absolute; left: -200vw; width: 1px; height: 1px; opacity: 0; }
+.recado .retorno { min-height: 1.5em; color: var(--ouro); }
+.recado .retorno.erro { color: #ff9c8a; }
+@media (max-width: 30rem) { #apoio .acoes { grid-template-columns: 1fr 1fr; justify-content: stretch; text-align: center; } }
+@media (display-mode: fullscreen), (display-mode: standalone) { #apoio, a[href="#apoio"] { display: none; } }
+
 /* final */
 #final { margin-top: clamp(3rem, 6vw, 5rem); padding: clamp(2.5rem, 5vw, 4rem) var(--margem) 0; text-align: center; background: linear-gradient(0deg, var(--noite), rgb(20 18 40 / .75)), url(img/batalha-1.webp) 50% 60% / cover; }
 .chamado h2 { margin: .3em auto .6em; }
@@ -132,6 +155,9 @@ a:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
 footer { position: relative; z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem 2.5rem; padding: 2rem var(--margem) calc(2rem + env(safe-area-inset-bottom)); }
 footer a { color: var(--osso); text-underline-offset: .3em; text-decoration-color: rgb(240 228 207 / .35); padding: .4rem 0; }
 footer a:hover { color: var(--ouro); text-decoration-color: currentColor; }
+footer p { flex-basis: 100%; text-align: center; font-size: .85em; }
+footer span { white-space: nowrap; }
+@media (max-width: 44rem) { footer span { display: block; } footer i { display: none; } }
 
 @media (max-width: 60rem) {
   .topo nav { display: none; }

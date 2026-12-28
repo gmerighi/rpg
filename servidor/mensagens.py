@@ -1,4 +1,5 @@
-"""Os dois e-mails do jogo: confirmar a inscrição e dar as boas-vindas. Nada do que a pessoa digitou entra no corpo."""
+"""Os dois e-mails do jogo: confirmar a inscrição e dar as boas-vindas. Nada do que a pessoa digitou entra no corpo,
+menos no recado do site (recado), que só vai para o dono do jogo e em texto puro."""
 from email.message import EmailMessage
 
 MOLDE = """<!doctype html>
@@ -47,6 +48,15 @@ def novidade(site, codigo, e):
     """Uma edição das novidades (novidades.py): o texto vem do arquivo aprovado."""
     return montar(e['assunto'], e['titulo'], e['paragrafos'], e['botao'], f'{site}/jogar/', imagem=f'{site}/img/email-forja.jpg',
                   rodape=('Cancelar inscrição', f'{site}/novidades.html#cancelar={codigo}'))
+
+
+def recado(texto, email=''):
+    m = EmailMessage()
+    m['Subject'] = 'Mensagem do site: A Última Forja'
+    if email:
+        m['Reply-To'] = email
+    m.set_content(f'{texto}\n\nE-mail: {email or "não informado"}\n')
+    return m
 
 
 # ---- contas (contas.py) ----

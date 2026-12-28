@@ -30,7 +30,7 @@
 <header class="topo">
   <a class="marca" href="#abertura">A Última Forja</a>
   <nav aria-label="Página">
-    <a href="#jogo">O jogo</a><a href="#personagens">Personagens</a><a href="#drops">Drops</a><a href="#fases">Fases</a><a href="#novidades">Novidades</a>
+    <a href="#jogo">O jogo</a><a href="#personagens">Personagens</a><a href="#drops">Drops</a><a href="#fases">Fases</a><a href="#novidades">Novidades</a><a href="#apoio">Apoie</a>
   </nav>
   <button class="som" type="button" aria-pressed="false" aria-label="Trilha sonora" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path class="caixa" d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="onda" d="M15 9.200a4 4 0 0 1 0 5.600M17.600 6.600a7.600 7.600 0 0 1 0 10.800"/><path class="mudo" d="M15.500 9.500l5 5M20.500 9.500l-5 5"/></svg>
@@ -45,6 +45,8 @@
       <p>O RPG que estou criando com IA.</p>
       <div class="acoes">
         <a class="botao" href="jogar/">Jogar</a>
+        <a class="botao" id="apk" href="ultima-forja.apk" download>Baixe Aqui</a>
+        <a class="botao apoie" href="#apoio">Apoie o jogo</a>
         <a class="botao vazado" href="https://youtu.be/X2KI2-3B_Hc" target="_blank" rel="noopener">Ver o vídeo</a>
         <a class="botao vazado" href="design/">Design system</a>
       </div>
@@ -98,6 +100,28 @@
     <ol class="trilho"></ol>
   </section>
 
+  <!-- pagamento na InfinitePay: o mesmo link serve para todos. Some dentro do app Android (estilo.css): a loja não aceita pagamento por fora -->
+  <section id="apoio">
+    <h2>Apoie o jogo</h2>
+    <p>A Última Forja é grátis e feita por uma pessoa só. Seu apoio ajuda a manter o jogo no ar e a criar as próximas regiões.</p>
+    <div class="acoes">
+      <a class="botao apoie" href="https://checkout.infinitepay.io/glam-analytics?lenc=G6kAAMX_ODWD5FNsAG_RuV4mUAISje_u81K55wWrTg7c_-1S2AKLgkwDzTxwk6WIB3RdH9f2xj3KnUI8NS74nIa9ZGMX1P7y_8vU71upkIAcUIoIpNBnzrukcMhEkzprF3qRaAUq9N21cXlYfZP_hPdPEQogmQi0Uu4mOxUSLAk.v1.745d9ec6af8057ed">R$ 10</a>
+      <a class="botao apoie" href="https://checkout.infinitepay.io/glam-analytics?lenc=G6kAAMX_OPWCEfsUG8BbdK6XCZSARONjtz0vtdrz6uTA_d8uhS2wKMg00MwDN1mKeEDX9X5ub9xBamX8qXHC59CtJRszofaP_R5Tv2-pQASyQDECkESfMW2izCIdVWzNXehFohGo0DZn5fIw2ir9c--fwhdAMBGohdxNtApEWBI.v1.86b91b355e0eb20d">R$ 25</a>
+      <a class="botao apoie" href="https://checkout.infinitepay.io/glam-analytics?lenc=G6kAAMX_OPUCHJBPsQG8Red6mUBbo_HRMc9L5Z5XJwfu_3YpbIFFQaaBZh64yVLEA7qu93t74xGkVsafGjd8Lt2pZGM21P6x83Xq9yMViEAWKEYAkui7pk2UWaSjiq29C71JNAIV2uZWuTyMtkr_3Pun8AUQTARqIXcTrQIRlgQ.v1.9bba6a67d144e3d7">R$ 50</a>
+      <a class="botao apoie" href="https://checkout.infinitepay.io/glam-analytics?lenc=G6kAAI2TXMH-nv9x6oXsU0IDeIvO9TKBEpBofI32vFTueQNCJwfu_3YpbIFFQaaBZh64yVLEA7qu93N74w5SK-NPjRM-h24t2ZgJtX_cMfX7kQpEIAsUIwBJ9B3TJsos0lHF1tyF3iQagQptc1YuD6Ot0j_7_il8AQQTgVrI3USrQIQlAQ.v1.a9459974bc027f53">R$ 100</a>
+    </div>
+    <p class="adultos">Para maiores de 18 anos.</p>
+    <form class="recado" novalidate>
+      <label for="recado">Mensagem</label>
+      <textarea id="recado" name="mensagem" rows="4" maxlength="1000" required></textarea>
+      <label for="recado-email">E-mail (opcional)</label>
+      <input id="recado-email" name="email" type="email" autocomplete="email" inputmode="email" maxlength="254">
+      <input class="isca" name="site" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="botao" type="submit">Enviar</button>
+      <p class="retorno" role="status"></p>
+    </form>
+  </section>
+
   <section id="novidades">
     <h2>Novidades por e-mail</h2>
     <form class="inscrever" novalidate>
@@ -132,11 +156,13 @@
   <a href="https://github.com/gmerighi/rpg">GitHub</a>
   <a href="termos.html">Termos de uso</a>
   <a href="privacidade.html">Política de privacidade</a>
+  <p><span>GLAM Analytics &amp; Solutions LTDA</span><i> · </i><span>CNPJ 54.707.422/0001-20</span><i> · </i><span>Ribeirão Preto/SP</span></p>
 </footer>
 
 <script src="pagina.js"></script>
 <script src="som.js"></script>
 <script src="inscrever.js"></script>
+<script src="recado.js"></script>
 <script src="calor.js"></script>
 </body>
 </html>

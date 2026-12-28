@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import main  # noqa: E402
 
-caixa, boas, fora = [], [], False
+caixa, boas, recados, fora = [], [], [], False
 
 
 class Correio:  # no lugar do servidor de e-mail
@@ -28,6 +28,10 @@ class Correio:  # no lugar do servidor de e-mail
     def send_message(self, m, from_addr, to_addrs):
         assert to_addrs == [m['To'].addresses[0].addr_spec]
         texto = m.get_body(('plain',)).get_content()
+        if m['Subject'].startswith('Mensagem do site'):
+            assert b'\r\n\r\n' in m.as_bytes(policy=m.policy.clone(linesep='\r\n'))
+            recados.append((m['To'], m['Reply-To'], texto))
+            return
         confirma, cancela = re.search(r'#confirmar=(\S+)', texto), re.search(r'#cancelar=(\S+)', texto)
         (caixa if confirma else boas).append((m['To'], (confirma or cancela)[1]))
 
@@ -93,6 +97,24 @@ assert [m[0] for m in caixa[n:]] == ['ana.b@gmail.com', 'anab+1@gmail.com', 'a.n
 main.TETO = 1
 assert manda(email='outro@exemplo.com') == 503
 print('inscrição: ok')
+
+# recado do site: chega ao dono, sem guardar texto nem endereço
+fala = lambda **k: c.post('/api/mensagem', json=k).status_code
+assert fala(mensagem='oi') == 503 and not recados  # teto do dia
+main.TETO = 200
+assert fala(mensagem='Olá, <b>Guilherme</b>!\n\nQue tal um dragão? 🐉', email=' Ana@Exemplo.com ') == 200 and fala(mensagem='x' * 1000) == 200
+assert recados[0][0] == main.DONO and recados[0][1] == 'ana@exemplo.com' and '<b>Guilherme</b>!\n\nQue tal um dragão? 🐉' in recados[0][2] and recados[1][1] is None
+for ruim in (dict(mensagem=''), dict(mensagem=' \n '), dict(mensagem='x' * 1001), dict(), dict(mensagem='oi', email='a@b'), dict(mensagem='oi', email='a@c.com\nBcc: b@c.com')):
+    assert fala(**ruim) == 422, ruim
+assert fala(mensagem='robô', site='x') == 200 and len(recados) == 2
+assert c.post('/api/mensagem', data='mensagem=oi').status_code == 422
+fora = True
+assert fala(mensagem='oi') == 503 and len(recados) == 2  # não saiu: quem escreveu fica sabendo
+fora = False
+assert 'dragão' not in str(sql('SELECT * FROM envios')) and 'ana@' not in str(sql('SELECT * FROM envios')) and sql("SELECT count(*) FROM envios WHERE email = 'recado'") == [(3,)]
+main.RECADOS = 3
+assert fala(mensagem='oi') == 503
+print('recado: ok')
 
 # partidas: a luta conta, o tempo no mapa entra só no tempo de jogo
 joga = lambda **k: c.post('/api/partida', json={'id': 'a' * 32, 'visita': 'c' * 32, 'modo': 'luta-1', **k}).status_code

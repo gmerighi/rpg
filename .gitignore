@@ -15,3 +15,4 @@ trilha/**/*.wav
 videos/**/*.m4a
 # refeitas por ferramentas/folha_roupas.py
 artes/roupas/base-*.png
+landing/*.apk
