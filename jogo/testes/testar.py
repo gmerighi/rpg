@@ -10266,7 +10266,7 @@ def posto_tela_passar(p, pasta):
     abrem = t.pg.evaluate(ABREM)
     assert abrem == [0, 10, 11, 12], ('o fim da fase 3 ainda se conta no 11', abrem)
     t.fechar()
-    for i, toca, abre in ((2, False, False), (2, True, True), (10, False, True)):
+    for i, toca, abre in ((8, False, False), (8, True, True), (10, False, True)):  # o 2 agora é posto dos Campos
         x, y = json.loads((JOGO / 'dados/mapa.json').read_text(encoding='utf-8'))['lugares'][i]
         t = na_tela(p, pasta, salvo_tela(etapa=12, fim3Contado=True, mapa=[x, y + 70]))
         assert t.pg.evaluate(ABREM) == [0, 10, 12]
@@ -10458,7 +10458,7 @@ def posto_tela_defender(p, pasta):
 def posto_tela_lugar7(p, pasta):
     """O lugar 7 só vira posto depois de contado o fim da fase; e não se confunde com a cidade das Ruínas, logo acima."""
     t = na_tela(p, pasta, salvo_tela(etapa=8, fim2Contado=False, junto_de=7), arte=False)
-    assert t.pg.evaluate("cena('Mapa').postos.map((q) => q.i)") == [4, 5, 6]
+    assert t.pg.evaluate("cena('Mapa').postos.map((q) => q.i)") == [4, 5, 6, 1, 2, 3]  # Floresta e, com o Vermelho vencido, os Campos
     no_lugar(t, 7, abre=False)
     t.cena('Vila', 9000)
     assert t.pg.evaluate("cena('Vila').n") == 7
@@ -10488,9 +10488,10 @@ def posto_tela_mapa(p, pasta):
             t.fechar()
     t = na_tela(p, pasta, salvo_tela(obras, ataque=7))
     tem = t.pg.evaluate("cena('Mapa').postos.map((q) => [q.i, q.marcas.map((o) => o.texture?.key.startsWith('posto') ? o.texture.key : o.type).join(), q.im.visible])")
-    assert tem == [[4, 'posto-serraria-1,Arc', False], [5, 'posto-quartel-2', False], [6, 'posto-acampamento-danificada', False], [7, 'posto-mirante-1,Triangle', False]], tem
+    assert tem == [[4, 'posto-serraria-1,Arc', False], [5, 'posto-quartel-2', False], [6, 'posto-acampamento-danificada', False], [7, 'posto-mirante-1,Triangle', False],
+                   [1, 'Graphics', True], [2, 'Graphics', True], [3, 'Graphics', True]], tem  # os Campos, ainda vazios
     t.fechar()
-    t = Tela(p, pasta, salvo_tela(etapa=4, junto_de=4))
+    t = Tela(p, pasta, salvo_tela(etapa=3, junto_de=4))
     no_mapa_limpo(t)
     t.pg.wait_for_timeout(600)
     assert t.pg.evaluate("[cena('Mapa').postos.length, jogo.textures.exists('posto-serraria-1'), performance.getEntriesByType('resource').some((r) => /img\\/(postos|soldados)/.test(r.name))]") == [0, False, False]
@@ -10663,10 +10664,10 @@ RONDA_AJUDA = """async () => {
   window.andar = (ms) => { for (let k = 0; k < ms / 50; k++) cena('Mapa').andarEsquadrao(50); };
   m.procurarBriga = () => {}; // só briga quem o teste mandar
   m.largarBriga(); // com a máquina lenta, uma já podia ter começado, com o sorteio de verdade
-  window.atacar = (i) => { const m = cena('Mapa'), t = m.tropa, s = m.soltos.find((q) => q.i === i); s.fora = true; t.x = s.x - 85; t.y = s.y; t.ignora = null;
+  window.atacar = (i) => { const m = cena('Mapa'), t = m.tropas.floresta, s = m.soltos.find((q) => q.i === i); s.fora = true; t.x = s.x - 85; t.y = s.y; t.ignora = null;
     for (const q of t.soldados) Object.assign(q, { x: t.x, y: t.y }); t.alvo = null; t.rota = []; delete m.procurarBriga; m.andarEsquadrao(50); m.procurarBriga = () => {}; return t.briga?.s === s; };
 }"""
-BRIGA = "(() => { const b = cena('Mapa').tropa?.briga; return b ? [b.dados.n, Math.round(b.dados.t), b.dados.venceu] : null; })()"
+BRIGA = "(() => { const b = cena('Mapa').tropas?.floresta?.briga; return b ? [b.dados.n, Math.round(b.dados.t), b.dados.venceu] : null; })()"
 NO_CHAO = "cena('Mapa').soltos.filter((s) => s.regiao === 'floresta').map((s) => s.i).sort((a, b) => a - b)"
 
 
@@ -10704,10 +10705,10 @@ def posto_ronda_anda(p, pasta):
           return { n: s.i, lado, junto: Math.min(...v.flatMap((a, i) => v.slice(i + 1).map((c) => Math.hypot(a.x - c.x, a.y - c.y)))), parede: v.filter((a) => m.obraNaFrente(a.x, a.y)).length, fora: v.filter((a) => !m.livre(a.x, a.y)).length }; })); }""")
         assert b and all(v['parede'] == 0 for v in b), b
         assert all(v['junto'] >= 26 and v['fora'] == 0 for v in b), b
-        r = t.pg.evaluate("""async (n) => { const P = await import('/js/progresso.js'), m = cena('Mapa'); m.soltos = []; let tr = m.tropa; const casa = m.lugares[n === 1 ? 6 : 4];
+        r = t.pg.evaluate("""async (n) => { const P = await import('/js/progresso.js'), m = cena('Mapa'); m.soltos = []; let tr = m.tropas.floresta; const casa = m.lugares[n === 1 ? 6 : 4];
           const q = m.lugares[n === 1 ? 6 : 4];
-          m.tirarEsquadrao(); m.verEsquadrao(); tr = m.tropa; // o mapa recém-aberto
-          const inicio = Math.hypot(m.tropa.x - q.x, m.tropa.y - q.y - 78), visitadas = new Set(); let fora = 0, junto = 1e9, longe = 0, atras = 0;
+          m.tirarEsquadrao(); m.verEsquadrao(); tr = m.tropas.floresta; // o mapa recém-aberto
+          const inicio = Math.hypot(m.tropas.floresta.x - q.x, m.tropas.floresta.y - q.y - 78), visitadas = new Set(); let fora = 0, junto = 1e9, longe = 0, atras = 0;
           const naParede = (x, y) => [4, 5, 6, 7].filter((i) => i in m.lugares && P.postoDe('floresta').obras[i]).some((i) => Math.abs(x - m.lugares[i].x) < 56 && y > m.lugares[i].y - 58 && y < m.lugares[i].y + 44);
           for (let k = 0; k < 6000; k++) { m.andarEsquadrao(50);
             if (!m.livre(tr.x, tr.y)) fora++;
@@ -10731,7 +10732,7 @@ def posto_ronda_vitoria(p, pasta):
     t = na_ronda(p, pasta)
     antes = t.dados()
     t.pg.evaluate("sorte(() => 0)")
-    r = t.pg.evaluate(f"(() => {{ atacar(9); const dura = cena('Mapa').tropa.briga.dados.dura; andar(4800); return [dura, {BRIGA}, {NO_CHAO}]; }})()")  # tudo num quadro só
+    r = t.pg.evaluate(f"(() => {{ atacar(9); const dura = cena('Mapa').tropas?.floresta.briga.dados.dura; andar(4800); return [dura, {BRIGA}, {NO_CHAO}]; }})()")  # tudo num quadro só
     assert 5000 <= r[0] <= 7000 and r[1][0] == 9 and 9 in r[2], ('a briga dura de 5 a 7 s', r)
     t.pg.evaluate("andar(3000)")
     assert t.pg.evaluate(BRIGA) is None and t.pg.evaluate(NO_CHAO) == [7, 8, 10] and t.dados() == antes, (t.pg.evaluate(NO_CHAO), t.dados())
@@ -10760,9 +10761,9 @@ def posto_ronda_limite(p, pasta):
     for i in (9, 10):
         assert t.pg.evaluate("(i) => atacar(i)", i)
         t.pg.evaluate("andar(7500)")
-    assert t.pg.evaluate(NO_CHAO) == [7, 8] and t.pg.evaluate("cena('Mapa').limite") == 2
+    assert t.pg.evaluate(NO_CHAO) == [7, 8] and t.pg.evaluate("cena('Mapa').limites.floresta") == 2
     assert not t.pg.evaluate("atacar(8)"), 'o terceiro'
-    r = t.pg.evaluate("""(() => { const m = cena('Mapa'), tr = m.tropa, s = m.soltos.find((q) => q.i === 8); tr.alvo = null; tr.x = s.x + 160; tr.y = s.y; tr.rota = [{ x: s.x - 160, y: s.y }]; tr.espera = 0;
+    r = t.pg.evaluate("""(() => { const m = cena('Mapa'), tr = m.tropas.floresta, s = m.soltos.find((q) => q.i === 8); tr.alvo = null; tr.x = s.x + 160; tr.y = s.y; tr.rota = [{ x: s.x - 160, y: s.y }]; tr.espera = 0;
       let perto = 1e9; for (let k = 0; k < 120 && tr.rota.length; k++) { m.andarEsquadrao(50); perto = Math.min(perto, Math.hypot(tr.x - s.x, tr.y - s.y)); } return [Math.round(perto), !!tr.briga]; })()""")
     assert r[0] > 80 and not r[1], ('passa longe', r)
     t.pg.evaluate("window.adiante = 181000; andar(100)")
@@ -10781,16 +10782,16 @@ def posto_ronda_derrota(p, pasta):
     t.pg.evaluate("sorte(() => 0.999)")
     assert t.pg.evaluate("atacar(9)")
     t.pg.evaluate("andar(7100)")
-    assert t.pg.evaluate("cena('Mapa').tropa.soldados.map((s) => s.im.frame.name)") == [7, 7, 7, 7]
+    assert t.pg.evaluate("cena('Mapa').tropas?.floresta.soldados.map((s) => s.im.frame.name)") == [7, 7, 7, 7]
     assert [s['dePe'] for s in floresta_de(t)['time']] == [False] * 4 and 9 in t.pg.evaluate(NO_CHAO)
     t.pg.evaluate("andar(2500)")
-    assert t.pg.evaluate("cena('Mapa').tropa") is None
+    assert t.pg.evaluate("cena('Mapa').tropas?.floresta") is None
     t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[4]); })()")
     t.pg.wait_for_timeout(420)
     apertar(t, 'Soldados')
     assert rotulos(t).count('Chamar de volta') == 4, rotulos(t)
     apertar(t, 'Chamar de volta')
-    assert t.pg.evaluate("cena('Mapa').tropa.soldados.map((s) => s.tipo)") == ['guerreiro']
+    assert t.pg.evaluate("cena('Mapa').tropas?.floresta.soldados.map((s) => s.tipo)") == ['guerreiro']
     t.fechar()
 
 
@@ -10802,7 +10803,7 @@ def posto_ronda_sem(p, pasta):
         t.ir('Mapa')
         chegou_arte(t)
         t.pg.wait_for_timeout(300)
-        assert t.pg.evaluate("[!!cena('Mapa').tropa, cena('Mapa').children.list.filter((o) => o.texture?.key.startsWith('soldado')).length]") == [False, 0], progresso
+        assert t.pg.evaluate("[!!cena('Mapa').tropas?.floresta, cena('Mapa').children.list.filter((o) => o.texture?.key.startsWith('soldado')).length]") == [False, 0], progresso
         t.fechar()
 
 
@@ -10811,9 +10812,9 @@ def posto_ronda_entrar(p, pasta):
     t = na_ronda(p, pasta, ronda_salvo(mapa=[960, 800]), viewport={'width': 844, 'height': 390}, has_touch=True, is_mobile=True)
     t.pg.evaluate("sorte(() => 0.5)")
     assert t.pg.evaluate("atacar(9)")
-    t.pg.evaluate("cena('Mapa').tropa.briga.dados.dura = 60000")
+    t.pg.evaluate("cena('Mapa').tropas.floresta.briga.dados.dura = 60000")
     t.pg.wait_for_timeout(300)
-    x, y = t.pg.evaluate("(() => { const m = cena('Mapa'), v = m.cameras.main.worldView, b = m.tropa.briga; return [b.x - 40 - v.x, b.y - 30 - v.y]; })()")
+    x, y = t.pg.evaluate("(() => { const m = cena('Mapa'), v = m.cameras.main.worldView, b = m.tropas.floresta.briga; return [b.x - 40 - v.x, b.y - 30 - v.y]; })()")
     dedo(t, x, y, 0)
     t.cena('Turnos')
     t.pg.wait_for_timeout(500)
@@ -10835,7 +10836,7 @@ def posto_ronda_entrar(p, pasta):
     t.cena('Mapa')
     chegou_arte(t)
     t.pg.evaluate(RONDA_AJUDA)
-    t.pg.evaluate("(() => { const m = cena('Mapa'), tr = m.tropa, s = m.soltos.find((q) => q.i === 9); tr.x = s.x - 85; tr.y = s.y; tr.espera = 9000; delete m.procurarBriga; andar(500); })()")
+    t.pg.evaluate("(() => { const m = cena('Mapa'), tr = m.tropas.floresta, s = m.soltos.find((q) => q.i === 9); tr.x = s.x - 85; tr.y = s.y; tr.espera = 9000; delete m.procurarBriga; andar(500); })()")
     assert t.pg.evaluate(BRIGA) is None, 'do grupo de que se fugiu, por um tempo, não se chega'
     t.fechar()
     # a marca só passa com soldado de pé e o Quartel valendo
@@ -10853,7 +10854,7 @@ def posto_ronda_pausa(p, pasta):
     t = na_ronda(p, pasta)
     t.pg.evaluate("sorte(() => 0.999)")
     assert t.pg.evaluate("atacar(9)")
-    t.pg.evaluate("cena('Mapa').tropa.briga.dados.dura = 60000")
+    t.pg.evaluate("cena('Mapa').tropas.floresta.briga.dados.dura = 60000")
     t.pg.wait_for_timeout(600)
     t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[4]); })()")
     antes = t.pg.evaluate(BRIGA)
@@ -10883,14 +10884,14 @@ def posto_ronda_arte(p, pasta):
         Mudo.derrubar = '/img/soldados/'
         t.ir('Mapa')
         t.pg.wait_for_timeout(1500)
-        assert t.pg.evaluate("[!!cena('Mapa').tropa, cena('Mapa').soltos.length > 3, ativa('Mapa')]") == [False, True, True]
+        assert t.pg.evaluate("[!!cena('Mapa').tropas?.floresta, cena('Mapa').soltos.length > 3, ativa('Mapa')]") == [False, True, True]
         assert t.erros
     finally:
         Mudo.derrubar = None
     t.erros.clear()  # as derrubadas de propósito
     t.ir('Mapa')
     chegou_arte(t)
-    assert t.pg.evaluate("cena('Mapa').tropa.soldados.length") == 4
+    assert t.pg.evaluate("cena('Mapa').tropas?.floresta.soldados.length") == 4
     t.fechar()
 
 
@@ -10900,15 +10901,15 @@ def posto_ronda_fotos(p, pasta, larg, alt, vence):
                  viewport={'width': larg, 'height': alt}, device_scale_factor=2)
     t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(870, 720); })()")
     if vence:
-        t.pg.evaluate("(() => { const m = cena('Mapa'), tr = m.tropa; tr.espera = 0; tr.rota = [{ x: 900, y: 790 }]; })()")
+        t.pg.evaluate("(() => { const m = cena('Mapa'), tr = m.tropas.floresta; tr.espera = 0; tr.rota = [{ x: 900, y: 790 }]; })()")
         t.pg.wait_for_timeout(1500)
         t.foto(f'posto-ronda-andando-{larg}')
-    t.pg.evaluate("(v) => { sorte(() => (v ? 0 : 0.999)); atacar(9); cena('Mapa').tropa.briga.dados.dura = 60000; }", vence)
+    t.pg.evaluate("(v) => { sorte(() => (v ? 0 : 0.999)); atacar(9); cena('Mapa').tropas.floresta.briga.dados.dura = 60000; }", vence)
     t.pg.wait_for_timeout(1100)
     t.foto(f'posto-ronda-briga-{larg}')
-    t.pg.evaluate("(() => { const b = cena('Mapa').tropa.briga; b.dados.dura = b.dados.t + 30; })()")
+    t.pg.evaluate("(() => { const b = cena('Mapa').tropas?.floresta.briga; b.dados.dura = b.dados.t + 30; })()")
     t.pg.wait_for_timeout(650)
-    assert t.pg.evaluate("(() => { const m = cena('Mapa'); return [m.soltos.some((s) => s.i === 9), (m.tropa?.queda ?? 0) > 0]; })()") == [not vence, not vence]
+    assert t.pg.evaluate("(() => { const m = cena('Mapa'); return [m.soltos.some((s) => s.i === 9), (m.tropas.floresta?.queda ?? 0) > 0]; })()") == [not vence, not vence]
     t.foto(f"posto-ronda-{'vitoria' if vence else 'derrota'}-{larg}")
     t.fechar()
 
@@ -10916,6 +10917,416 @@ def posto_ronda_fotos(p, pasta, larg, alt, vence):
 PARTES.update({**{f'posto-ronda-{f.__name__[12:]}': f for f in (posto_ronda_chance, posto_ronda_anda, posto_ronda_vitoria, posto_ronda_limite, posto_ronda_derrota,
                                                               posto_ronda_sem, posto_ronda_entrar, posto_ronda_pausa, posto_ronda_arte)},
                **{f"posto-ronda-{'vitoria' if v else 'derrota'}-fotos-{w}": partial(posto_ronda_fotos, larg=w, alt=h, vence=v) for w, h in ((844, 390), (667, 375)) for v in (True, False)}})
+
+
+# ---- postos dos Campos da Vila (região `vila`, lugares 1 a 3) ----
+NO_LUGAR.update({1: (638, 980), 2: (899, 890), 3: (957, 1240)})  # mapa.json
+RECOLHIVEL = 1  # dias atrás em que a Fazenda começou a juntar
+
+
+def salvo_campos(obras=None, comida=0, torres=0, time=(), ataque=None, moedas=1000, floresta=None, etapa=4, junto_de=1, elite='slime-geada', lutas=0, **k):
+    """Nível 3 (o piso da defesa dos Campos), com o Slime Vermelho vencido e o grupo ao lado do lugar `junto_de`."""
+    x, y = NO_LUGAR[junto_de]
+    postos = {'floresta': floresta} if floresta else {}
+    if obras:
+        postos['vila'] = {'comida': comida, 'torres': torres, 'obras': {str(i): o for i, o in obras.items()}, 'time': list(time), 'lutas': lutas,
+                          'ataque': ataque and {'lugar': ataque, 'elite': elite}}
+    return salvo(**{'versao': 6, 'liberados': GRUPO, 'etapa': etapa, 'xp': todos(130), 'brasas': 1, 'mapa': [x + 90, y], 'mapaLargo': True,
+                    'moedas': moedas, **({'postos': postos} if postos else {}), **k})
+
+
+def posto_da_floresta(obras, madeira=0, time=(), lutas=0, ataque=None, torres=0):
+    return {'madeira': madeira, 'torres': torres, 'obras': {str(i): o for i, o in obras.items()}, 'time': list(time), 'lutas': lutas,
+            'ataque': ataque and {'lugar': ataque, 'elite': 'goblin-tormenta'}}
+
+
+def arte_dos_campos(t):
+    t.pg.wait_for_function("() => ['posto-fazenda-1', 'posto-fazenda-danificada', 'posto-mirante-1', 'soldado-mago', 'recurso-comida', 'recurso-madeira']"
+                           ".every((k) => jogo.textures.exists(k)) && !cena('Mapa').arteNova", timeout=9000)
+    t.pg.wait_for_timeout(200)
+
+
+def nos_campos(p, pasta, progresso, **ctx):
+    t = na_tela(p, pasta, progresso, arte=False, **ctx)
+    arte_dos_campos(t)
+    return t
+
+
+def vila_de(t):
+    return t.dados()['postos']['vila']
+
+
+def campos_abre(p, pasta):
+    """Antes da etapa 4 os lugares 1 a 3 são os de sempre; dali em diante viram postos, e a arte só é pedida então."""
+    for etapa in (3, 4):
+        t = na_tela(p, pasta, salvo_campos(etapa=etapa), arte=False)
+        t.pg.wait_for_timeout(600)
+        assert t.pg.evaluate("cena('Mapa').postos.map((q) => q.i)") == ([] if etapa == 3 else [1, 2, 3])
+        if etapa == 3:
+            assert not t.pg.evaluate("performance.getEntriesByType('resource').some((r) => /img\\/(postos|soldados)/.test(r.name))")
+            no_lugar(t, 1, abre=False)
+            t.cena('Vila')
+        else:
+            arte_dos_campos(t)
+            assert not t.pg.evaluate("jogo.textures.exists('posto-serraria-1')"), 'sem posto na Floresta, a arte dela não vem'
+            for i in (1, 2, 3):
+                no_lugar(t, i)
+                assert 'Posto' in t.pg.evaluate(ESCRITO) and t.pg.evaluate("cena('Mapa').posto.regiao") == 'vila'
+                apertar(t, 'Voltar')
+                fechada(t)
+        t.fechar()
+
+
+def campos_obras(p, pasta):
+    """As quatro obras, pelo toque, com os preços dos Campos; em comida só se paga com comida."""
+    t = nos_campos(p, pasta, salvo_campos())
+    no_lugar(t, 1)
+    escrito = t.pg.evaluate(ESCRITO)
+    assert [n for n in ('Fazenda', 'Quartel', 'Acampamento', 'Mirante') if n in escrito] == ['Fazenda', 'Quartel', 'Acampamento', 'Mirante'] and 'Serraria' not in escrito, escrito
+    assert [b['ligado'] for b in botoes(t) if b['t'][0] == 'Construir'] == [True, False, False, False], 'sem comida, só a Fazenda'
+    assert {'190', '115', '150', '25', '20'} <= set(escrito), escrito
+    t.foto('campos-vazio')
+    apertar(t, 'Construir', 0)
+    d = t.dados()
+    assert d['moedas'] == 810 and d['postos']['vila']['obras']['1'] == {'tipo': 'fazenda', 'nivel': 1, 'desde': d['postos']['vila']['obras']['1']['desde'], 'junto': 0}, d['postos']
+    assert set(d['postos']) == {'vila'} and vila_de(t)['comida'] == 0, d['postos']
+    t.fechar()
+    t = nos_campos(p, pasta, salvo_campos({1: obra('fazenda', desde=1, junto=0)}, comida=100))
+    for lugar, tipo, n, custo in ((2, 'quartel', 1, (190, 25)), (3, 'acampamento', 2, (115, 20))):
+        antes = (t.dados()['moedas'], vila_de(t)['comida'])
+        no_lugar(t, lugar)
+        apertar(t, 'Construir', n)
+        assert vila_de(t)['obras'][str(lugar)]['tipo'] == tipo and (antes[0] - t.dados()['moedas'], antes[1] - vila_de(t)['comida']) == custo, (tipo, t.dados())
+        apertar(t, 'Voltar')
+    # o quarto não tem lugar: entra trocando
+    antes = (t.dados()['moedas'], vila_de(t)['comida'])
+    no_lugar(t, 3)
+    apertar(t, 'Trocar')
+    apertar(t, 'Trocar', 3)
+    assert vila_de(t)['obras']['3'] == {'tipo': 'mirante', 'nivel': 1} and (antes[0] - t.dados()['moedas'], antes[1] - vila_de(t)['comida']) == (150, 20), vila_de(t)
+    apertar(t, 'Voltar')
+    t.pg.wait_for_timeout(300)
+    t.foto('campos-mapa-obras')
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => { m.sorteio.emboscada = () => 0.0001; return true; })")
+    assert t.pg.evaluate("cena('Mapa').postos.map((q) => q.marcas.some((o) => o.texture?.key.startsWith('posto-')))") == [True, True, True]
+    t.fechar()
+
+
+def campos_fazenda(p, pasta):
+    """Recolher a comida dos dias, melhorar (o ritmo sobe), a torre (até duas) e o que a troca da Fazenda deixa."""
+    t = nos_campos(p, pasta, salvo_campos({1: obra('fazenda', desde=1, junto=0)}, moedas=2000))
+    no_lugar(t, 1)
+    assert t.pg.evaluate(ESCRITO).count('10/dia') == 1
+    apertar(t, 'Recolher')
+    assert vila_de(t)['comida'] == 30 and not achar(t, 'Recolher')['ligado'], vila_de(t)  # três dias, o teto
+    assert not achar(t, 'Melhorar')['ligado'], 'pede 40 de comida'
+    apertar(t, 'Torre de arco')
+    assert vila_de(t)['torres'] == 1 and vila_de(t)['comida'] == 15 and t.dados()['moedas'] == 1925, vila_de(t)
+    apertar(t, 'Torre de arco')
+    assert vila_de(t)['torres'] == 2 and vila_de(t)['comida'] == 0 and not achar(t, 'Torre de arco')['ligado']
+    t.fechar()
+    t = nos_campos(p, pasta, salvo_campos({1: obra('fazenda', desde=1, junto=0)}, comida=40, moedas=2000))
+    no_lugar(t, 1)
+    t.foto('campos-fazenda')
+    apertar(t, 'Melhorar')
+    d = vila_de(t)
+    assert d['obras']['1']['nivel'] == 2 and d['obras']['1']['junto'] == 30 and d['comida'] == 0 and t.dados()['moedas'] == 1750, d
+    assert '15/dia' in t.pg.evaluate(ESCRITO)
+    apertar(t, 'Recolher')
+    assert vila_de(t)['comida'] == 30
+    t.fechar()
+    # trocar a Fazenda: o que estava por recolher fica guardado
+    t = nos_campos(p, pasta, salvo_campos({1: obra('fazenda', desde=1, junto=0)}, comida=20))
+    no_lugar(t, 1)
+    apertar(t, 'Trocar')
+    apertar(t, 'Trocar', 3)
+    assert vila_de(t)['obras']['1']['tipo'] == 'mirante' and vila_de(t)['comida'] == 20 - 20 + 30, vila_de(t)
+    t.fechar()
+
+
+CAIDOS = [{'tipo': 'guerreiro', 'dePe': False, 'lutas': 0}, {'tipo': 'mago', 'dePe': False, 'lutas': 0}]
+
+
+def campos_soldados(p, pasta):
+    """Contratar pelo preço dos Campos; chamar de volta com comida havendo 10, senão com moedas, nos Campos e na Floresta."""
+    t = nos_campos(p, pasta, salvo_campos({1: obra('quartel', nivel=2)}, moedas=500))
+    no_lugar(t, 1)
+    apertar(t, 'Soldados')
+    for n in range(4):
+        dedo(t, 190 + n * 300, 562)
+    assert [s['tipo'] for s in vila_de(t)['time']] == ['guerreiro', 'arqueiro', 'anao', 'mago'] and t.dados()['moedas'] == 0, t.dados()
+    t.foto('campos-quartel')
+    t.fechar()
+    floresta = posto_da_floresta({4: obra('quartel', nivel=2)}, madeira=7, time=CAIDOS)
+    # com 15 de comida nos Campos: o primeiro sai por comida, o segundo já não tem 10 e sai por moedas
+    for onde, lugar in (('floresta', 4), ('vila', 1)):
+        fz = posto_da_floresta({4: obra('serraria')}) if onde == 'vila' else floresta
+        obras = {1: obra('quartel', nivel=2)} if onde == 'vila' else {1: obra('fazenda', desde=10**5, junto=0)}
+        t = nos_campos(p, pasta, salvo_campos(obras, comida=15, time=CAIDOS if onde == 'vila' else (), floresta=fz, etapa=10, fim2Contado=True, torre='aberta',
+                                              moedas=100, junto_de=lugar))
+        no_lugar(t, lugar)
+        apertar(t, 'Soldados')
+        b = achar(t, 'Chamar de volta')
+        assert '10' in b['t'] and '25' not in b['t'], b
+        t.foto(f'campos-chamar-comida-{onde}')
+        apertar(t, 'Chamar de volta')
+        d = t.dados()
+        assert d['moedas'] == 100 and d['postos']['vila']['comida'] == 5 and [s['dePe'] for s in d['postos'][onde]['time']] == [True, False], d['postos']
+        assert d['postos']['floresta']['madeira'] == (7 if onde == 'floresta' else 0), 'a madeira não paga'
+        b = achar(t, 'Chamar de volta')
+        assert '25' in b['t'] and '10' not in b['t'], b
+        apertar(t, 'Chamar de volta')
+        d = t.dados()
+        assert d['moedas'] == 75 and d['postos']['vila']['comida'] == 5 and all(s['dePe'] for s in d['postos'][onde]['time']), d['postos']
+        t.fechar()
+
+
+def na_defesa_dos_campos(p, pasta, torres=1, soldados=0, **k):
+    """Toca na obra atacada, em "Defender" e, havendo torre, em "Defender" nas casas."""
+    time = [{'tipo': s, 'dePe': True} for s in ('guerreiro', 'arqueiro', 'anao', 'mago')[:soldados]]
+    obras = {1: obra('fazenda', desde=10**5, junto=0), **({2: obra('quartel', nivel=2)} if soldados else {})}
+    ctx = {c: k.pop(c) for c in ('viewport', 'device_scale_factor') if c in k}
+    t = nos_campos(p, pasta, salvo_campos(obras, torres=torres, time=time, ataque=1, **k), **ctx)
+    no_lugar(t, 1)
+    apertar(t, 'Defender')
+    if torres:
+        apertar(t, 'Defender')
+    t.cena('Tatico')
+    t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+    t.pg.wait_for_timeout(250)
+    t.pg.evaluate("""(() => { const s = window.S = cena('Tatico'); window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u]));
+      window.por = (u, c, r) => { u.c = c; u.r = r; const q = s.pe(u, c, r); u.spr.setPosition(q.x, q.y).setDepth(q.y); }; })()""")
+    return t
+
+
+def campos_defesa_vitoria(p, pasta):
+    """Ondas de slimes no campo do Slime Vermelho, o elite por último, obra de 300 e torre de 14 no nível 3; vencer paga e solta o ataque."""
+    t = na_defesa_dos_campos(p, pasta, elite='slime-glacial')
+    numeros = t.pg.evaluate("import('/js/postos.js').then((m) => m.POSTOS.vila.defesa)")
+    d = t.pg.evaluate(ONDA)
+    assert d['vivos'] == ['green-slime'] * 2 and d['texto'] == 'Onda 1 de 3', d
+    assert t.pg.evaluate("[S.luta.piso, S.etapa, S.obra.max, S.vigias[0].atk, S.obra.spr.texture.key]") == [3, 3, numeros['obra'], numeros['torre'], 'posto-fazenda-1']
+    assert t.pg.evaluate("S.ondas.map((o) => o.monstros)") == [['blue-slime', 'blue-slime', 'green-slime'], ['green-slime', 'blue-slime', 'slime-glacial']]
+    assert t.dados()['luta']['defesa'] == 'vila'
+    premio = t.pg.evaluate("Promise.all([import('/js/progresso.js'), import('/js/dados.js')]).then(([p, d]) => { const l = p.lutaDaDefesa('vila'); return [l.xp, l.premiados.reduce((n, x) => n + d.INIMIGOS[x].moedas, 10)]; })")
+    for _ in range(2):
+        t.pg.evaluate(f"({DERRUBAR})(); S.rodada += 0")
+        t.pg.evaluate("S.bater = async () => {}; acelerar(6); 0")
+        vez_deles(t)
+        vez_deles(t)
+    assert 'slime-glacial' in t.pg.evaluate("S.vivos(false).map((u) => u.tex)")
+    t.pg.evaluate(f"({DERRUBAR})(); S.acabou(); 0")
+    t.cena('Resultado')
+    t.pg.wait_for_timeout(500)
+    t.foto('campos-defesa-vitoria')
+    j = t.dados()
+    assert j['moedas'] == 1000 + premio[1] and j['xp']['mage'] == 130 + premio[0] and j['etapa'] == 4, (j['moedas'], j['xp'], premio)
+    assert vila_de(t)['ataque'] is None and 'danificada' not in vila_de(t)['obras']['1'] and 'luta' not in j, j['postos']
+    t.fechar()
+
+
+def campos_defesa_derrota(p, pasta):
+    """Perdida: a Fazenda fica danificada, com a arte dela, e o conserto pede 25 moedas e 15 de comida."""
+    t = na_defesa_dos_campos(p, pasta, torres=0, comida=14)
+    t.pg.evaluate("for (const u of S.vivos(true)) u.vivo = false; S.acabou(); 0")
+    t.pg.wait_for_function("() => cena('Tatico').fim", timeout=9000)
+    t.pg.wait_for_timeout(600)
+    j = t.dados()
+    assert vila_de(t)['obras']['1']['danificada'] is True and vila_de(t)['ataque'] is None and 'luta' not in j and j['etapa'] == 4, j['postos']
+    nos = "import('/js/progresso.js').then((m) => { m.jogo.postos.vila.comida = %d; })"
+    t.ir('Mapa')
+    arte_dos_campos(t)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos.forEach((s) => s.u.spr.setVisible(false)); m.soltos = []; m.abrirPosto(m.lugares[1]); })()")
+    t.pg.wait_for_timeout(420)
+    b = achar(t, 'Consertar')
+    assert not b['ligado'] and {'25', '15'} <= set(b['t']), b
+    t.pg.evaluate(nos % 15)
+    t.pg.evaluate("cena('Mapa').desenharPosto()")
+    antes = t.dados()['moedas']
+    apertar(t, 'Consertar')
+    assert 'danificada' not in vila_de(t)['obras']['1'] and vila_de(t)['comida'] == 0 and t.dados()['moedas'] == antes - 25, vila_de(t)
+    t.fechar()
+
+
+def campos_defesa_golpes(p, pasta):
+    """No tabuleiro: o Verde e a Geada chicoteiam; o Azul e o Glacial erguem o martelo numa vez e batem na outra, na obra ou no herói; cada um do seu tamanho."""
+    t = na_defesa_dos_campos(p, pasta, torres=0, soldados=0)
+    t.pg.evaluate("S.ondas = []; for (const x of S.vivos(true)) { x.vida = x.max = 900; } S.obra.vida = S.obra.max = 9000; 0")
+    t.pg.evaluate("(async () => { for (const u of S.vivos(false)) { u.vivo = false; u.spr.setVisible(false); } let r = 0; for (const tex of ['green-slime', 'blue-slime', 'slime-geada', 'slime-glacial']) { await S.entrar(tex, 9, r, 3); r += 2; } window.M = S.vivos(false); })()")
+    t.pg.wait_for_function("() => window.M && M.every((u) => !u.spr.isTweening)", timeout=8000)
+    alt = t.pg.evaluate("M.map((u) => Math.round(u.alt))")
+    assert alt == [58, 64, 66, 84], alt
+    azul = "(async () => { por(h.warrior, 7, 0); por(h.mage, 7, 6); por(h.rogue, 9, 0); por(h.dwarf, 9, 6); for (const [i, u] of M.entries()) { if (i !== %d) { u.vivo = false; } } const u = M[%d]; u.vivo = true; u.spr.setVisible(true); por(u, 2, 2); S.obra.vida = 9000; })()"
+    t.pg.evaluate("acelerar(4); 0")
+    for i, ergue in ((0, False), (1, True), (2, False), (3, True)):
+        t.pg.evaluate(f"(() => {{ M.forEach((u) => {{ u.vivo = false; u.spr.setVisible(false); }}); const u = M[{i}]; u.vivo = true; u.spr.setVisible(true).setAlpha(1); por(u, 2, 2); u.cargas = 1; S.obra.vida = 9000; }})()")
+        esperar(t, f"S.bater(M[{i}], S.obra)", 15000)
+        if ergue:
+            assert t.pg.evaluate(f"[!!M[{i}].arma, S.obra.vida, naPose(M[{i}], 'armar') || M[{i}].base === 'armar']") == [True, 9000, True], i
+            t.foto(f'campos-martelo-{i}')
+            esperar(t, f"S.bater(M[{i}], S.obra)", 15000)
+        assert t.pg.evaluate(f"[!!M[{i}].arma, S.obra.vida < 9000]") == [False, True], (i, t.pg.evaluate("S.obra.vida"))
+    t.fechar()
+
+
+def campos_defesa_soldados(p, pasta):
+    """Cada dois soldados de pé tiram um monstro das duas primeiras ondas."""
+    t = na_defesa_dos_campos(p, pasta, torres=0, soldados=4)
+    assert t.pg.evaluate("[S.vivos(false).length, S.ondas.map((o) => o.monstros.length)]") == [1, [2, 3]]
+    t.fechar()
+
+
+def vencer_na_tela(t, vezes, regiao='vila'):
+    """Vitórias em luta solta, pelas funções da cena de luta."""
+    return t.pg.evaluate("""async (n) => { const P = await import('/js/progresso.js'); for (let k = 0; k < n; k++) { P.fotografarLuta({ n: 1, grupo: ['green-slime'] });
+      P.vencer({ xp: 0, solta: true, inimigos: ['green-slime'] }, { herois: [] }); }
+      return Object.fromEntries(Object.entries(P.jogo.postos).map(([r, p]) => [r, { lutas: p.lutas, ataque: p.ataque, comida: p.comida, madeira: p.madeira }])); }""", vezes)
+
+
+def campos_um_ataque(p, pasta):
+    """Um ataque só no mapa todo: a contagem é uma, vale a maior, o ataque cai numa região só e com ele aberto nada conta; de um salvo com dois, fica um."""
+    floresta = posto_da_floresta({4: obra('serraria')}, lutas=6)
+    for azar, alvo in ((0.0, 'floresta'), (0.99, 'vila')):
+        t = Tela(p, pasta, salvo_campos({1: obra('fazenda', desde=10**5, junto=0)}, lutas=2, floresta=floresta, etapa=10, fim2Contado=True))
+        d = vencer_na_tela(t, 1)
+        assert [d[r]['lutas'] for r in ('floresta', 'vila')] == [7, 7] and not d['vila']['ataque'] and not d['floresta']['ataque'], d
+        assert d['vila']['comida'] == 2 and d['floresta']['madeira'] == 2, d
+        t.pg.evaluate("async (a) => (await import('/js/sorte.js')).trocarSorte(() => a)", azar)
+        d = vencer_na_tela(t, 1)
+        outra = 'vila' if alvo == 'floresta' else 'floresta'
+        assert d[alvo]['ataque'] and d[outra]['ataque'] is None and d['vila']['lutas'] == d['floresta']['lutas'] == 0, (alvo, d)
+        assert d[alvo]['ataque']['elite'] in (('goblin-tormenta', 'saltador-trovao') if alvo == 'floresta' else ('slime-geada', 'slime-glacial')), d
+        d2 = vencer_na_tela(t, 9)
+        assert d2[outra]['ataque'] is None and d2['vila']['lutas'] == d2['floresta']['lutas'] == 0 and d2[alvo]['ataque'] == d[alvo]['ataque'], d2
+        t.fechar()
+    t = Tela(p, pasta, salvo_campos({1: obra('fazenda', desde=1, junto=0)}, ataque=1, floresta=posto_da_floresta({4: obra('serraria')}, ataque=4), etapa=10, fim2Contado=True))
+    d = t.pg.evaluate("import('/js/progresso.js').then((m) => [m.jogo.postos.floresta.ataque?.lugar ?? null, m.jogo.postos.vila.ataque])")
+    assert d == [4, None], d
+    t.fechar()
+
+
+def campos_emboscada(p, pasta):
+    """Nos Campos a emboscada vem como antes; o Mirante de lá corta pela metade, e no nível 2 acaba; a torre e o Mirante não valem na outra região."""
+    for obras, certo in (({1: obra('fazenda', desde=1, junto=0)}, 1), ({1: obra('mirante')}, 0.5), ({1: obra('mirante', nivel=2)}, 0)):
+        t = Tela(p, pasta, salvo_campos(obras))
+        r = t.pg.evaluate("""async () => { const P = await import('/js/progresso.js'), D = await import('/js/dados.js');
+          const chance = (regiao) => { let lo = 0, hi = 1; for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; P.sorteio.emboscada = () => m;
+            P.emboscar(D.EMBOSCADA.folga + 1, regiao); const g = P.emboscar(1000, regiao); if (g) lo = m; else hi = m; } return lo / (1 - Math.exp(-1000 / D.EMBOSCADA.media)); };
+          return [chance('vila'), chance('floresta')]; }""")
+        assert abs(r[0] - certo) < 0.01 and abs(r[1] - 1) < 0.01, (obras, r)
+        t.fechar()
+
+
+def campos_ronda(p, pasta):
+    """Um esquadrão por região com Quartel, cada um nos grupos da sua; a derrota de um não derruba o outro."""
+    floresta = posto_da_floresta({4: obra('quartel', nivel=2)}, time=TIME_DE_PE)
+    t = nos_campos(p, pasta, salvo_campos({2: obra('quartel', nivel=2)}, time=TIME_DE_PE, floresta=floresta, etapa=10, fim2Contado=True, torre='aberta', junto_de=1))
+    t.ir('Mapa')  # o mapa com os grupos soltos, que a abertura limpa tira
+    arte_dos_campos(t)
+    t.pg.evaluate(RONDA_AJUDA)
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate("Object.keys(cena('Mapa').tropas).sort()") == ['floresta', 'vila']
+    assert t.pg.evaluate("[cena('Mapa').limites.vila, cena('Mapa').limites.floresta]") == [3, 2]
+    r = t.pg.evaluate("""(() => { const m = cena('Mapa'); m.soltos.forEach((s) => { s.fora = true; }); const casa = (i) => m.lugares[i];
+      const longe = { floresta: 0, vila: 0 }; for (let k = 0; k < 600; k++) { m.andarEsquadrao(50);
+        for (const [r, i] of [['floresta', 4], ['vila', 2]]) { const tr = m.tropas[r]; longe[r] = Math.max(longe[r], Math.hypot(tr.x - casa(i).x, tr.y - casa(i).y)); } }
+      return longe; })()""")
+    assert 50 < r['vila'] < 200 and 50 < r['floresta'] < 200, r
+    # cada um só briga com grupo da região dele
+    r = t.pg.evaluate("""(() => { const m = cena('Mapa'); delete m.procurarBriga; const out = {};
+      for (const [r, n] of [['vila', 9], ['vila', 4], ['floresta', 4], ['floresta', 9]]) { const tr = m.tropas[r], s = m.soltos.find((q) => q.i === n);
+        tr.x = s.x - 85; tr.y = s.y; tr.alvo = null; tr.ignora = null; tr.rota = []; tr.espera = 0; tr.briga && m.fimDaBriga(tr); s.brigando = false;
+        const soZinho = m.soltos; m.soltos = [s]; m.procurarBriga(tr); m.soltos = soZinho; out[`${r}-${n}`] = tr.briga?.s === s; if (tr.briga) m.fimDaBriga(tr); }
+      return out; })()""")
+    assert r == {'vila-9': False, 'vila-4': True, 'floresta-4': False, 'floresta-9': True}, r
+    t.pg.evaluate("""(async () => { const m = cena('Mapa'), S = await import('/js/sorte.js'); S.trocarSorte(() => 0.999); m.largarBriga(); m.procurarBriga = () => {};
+      const tr = m.tropas.vila, s = m.soltos.find((q) => q.i === 4); tr.x = s.x - 85; tr.y = s.y; m.comecarBriga(tr, s); for (let k = 0; k < 150; k++) m.andarEsquadrao(50); })()""")
+    t.pg.wait_for_timeout(300)
+    d = t.dados()['postos']
+    assert [s['dePe'] for s in d['vila']['time']] == [False] * 4 and all(s['dePe'] for s in d['floresta']['time']), d
+    t.pg.evaluate("for (let k = 0; k < 60; k++) cena('Mapa').andarEsquadrao(50); 0")
+    assert t.pg.evaluate("Object.keys(cena('Mapa').tropas)") == ['floresta']
+    t.fechar()
+
+
+def campos_salvo_antigo(p, pasta):
+    """O salvo com posto da Floresta abre igual, sem ganhar região vazia; dali o jogador abre os Campos."""
+    floresta = posto_da_floresta({4: obra('serraria', desde=10**5, junto=0), 5: obra('quartel', nivel=2)}, madeira=123, time=CAIDOS, lutas=5, torres=1)
+    t = nos_campos(p, pasta, salvo_campos(floresta=floresta, etapa=10, fim2Contado=True, torre='aberta'))
+    lido = t.pg.evaluate("import('/js/progresso.js').then((m) => JSON.parse(JSON.stringify(m.jogo.postos)))")
+    assert set(lido) == {'floresta'} and lido['floresta']['madeira'] == 123 and lido['floresta']['lutas'] == 5 and lido['floresta']['torres'] == 1, lido
+    assert lido['floresta']['time'] == CAIDOS and set(lido['floresta']['obras']) == {'4', '5'}, lido
+    assert list(t.dados()['postos']) == ['floresta']
+    no_lugar(t, 1)
+    apertar(t, 'Construir', 0)
+    d = t.dados()['postos']
+    assert set(d) == {'floresta', 'vila'} and d['floresta']['madeira'] == 123, d
+    t.fechar()
+
+
+def campos_sem_arte(p, pasta):
+    """Sem as artes da Fazenda e do recurso, o mapa e as telas seguem, com o desenho do lugar e a palavra no lugar do ícone; e a defesa abre."""
+    try:
+        Mudo.derrubar = ('/img/postos/', '/img/itens/recurso-')
+        t = na_tela(p, pasta, salvo_campos({1: obra('fazenda', desde=1, junto=0)}, comida=50, torres=0), arte=False)
+        t.pg.wait_for_timeout(1500)
+        assert t.pg.evaluate("[cena('Mapa').lugares[1].im.visible, jogo.textures.exists('posto-fazenda-1')]") == [True, False]
+        no_lugar(t, 1)
+        assert 'Comida' in t.pg.evaluate(ESCRITO) and 'Fazenda' in t.pg.evaluate(ESCRITO)
+        apertar(t, 'Recolher')
+        assert vila_de(t)['comida'] == 80
+        t.foto('campos-sem-arte')
+        t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.postos.vila.ataque = { lugar: 1, elite: 'slime-geada' }; })")
+        t.pg.wait_for_timeout(100)
+        t.pg.evaluate("cena('Mapa').desenharPosto()")
+        apertar(t, 'Defender')
+        t.cena('Tatico')
+        t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+        assert t.pg.evaluate("cena('Tatico').obra.spr.texture.key") == 'torre-nossa'
+        assert t.erros
+        t.erros.clear()  # as derrubadas de propósito
+        Mudo.faltando.clear()
+        t.fechar()
+    finally:
+        Mudo.derrubar = None
+
+
+def campos_fotos(p, pasta, larg, alt):
+    """Fotos para conferir: mapa com as obras, tela vazia, Fazenda, Quartel, defesa no começo e no meio."""
+    tam = {'viewport': {'width': larg, 'height': alt}, 'device_scale_factor': 2}
+    cheio = {1: obra('fazenda', nivel=2, desde=1, junto=0), 2: obra('quartel', nivel=2), 3: obra('mirante')}
+    t = nos_campos(p, pasta, salvo_campos(cheio, comida=120, time=TIME_DE_PE[:2], junto_de=1), **tam)
+    t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(780, 1050); })()")
+    t.pg.wait_for_timeout(500)
+    t.foto(f'campos-mapa-{larg}')
+    for lugar, nome in ((1, 'fazenda'), (2, 'quartel')):
+        t.pg.evaluate("(i) => { const m = cena('Mapa'); m.abrirPosto(m.lugares[i]); }", lugar)
+        t.pg.wait_for_timeout(500)
+        t.foto(f'campos-{nome}-{larg}')
+        if nome == 'quartel':
+            apertar(t, 'Soldados')
+            t.foto(f'campos-soldados-{larg}')
+            apertar(t, 'Voltar')
+        t.pg.evaluate("cena('Mapa').fecharPosto()")
+    t.fechar()
+    t = nos_campos(p, pasta, salvo_campos(), **tam)
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[1]); })()")
+    t.pg.wait_for_timeout(500)
+    t.foto(f'campos-vazio-{larg}')
+    t.fechar()
+    t = na_defesa_dos_campos(p, pasta, torres=2, elite='slime-glacial', **tam)
+    t.foto(f'campos-defesa-inicio-{larg}')
+    t.pg.evaluate("S.ondas.length && (S.fila.push(...S.ondas.shift().monstros), 0); acelerar(3); 0")
+    t.pg.evaluate("autoTatico(); 0")
+    t.pg.wait_for_function("() => cena('Tatico').rodada >= 2 && !cena('Tatico').ocupado", timeout=14000)
+    t.foto(f'campos-defesa-meio-{larg}')
+    t.fechar()
+
+
+PARTES.update({**{f.__name__.replace('_', '-'): f for f in (campos_abre, campos_obras, campos_fazenda, campos_soldados, campos_defesa_vitoria, campos_defesa_derrota,
+                                                             campos_defesa_golpes, campos_defesa_soldados, campos_um_ataque, campos_emboscada, campos_ronda,
+                                                             campos_salvo_antigo, campos_sem_arte)},
+               'campos-fotos-844': partial(campos_fotos, larg=844, alt=390), 'campos-fotos-667': partial(campos_fotos, larg=667, alt=375)})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
