@@ -97,8 +97,10 @@ const chaveDaBanca = (c) => (c === 'vila' ? 'banca' : `banca${c[0].toUpperCase()
 const LUGARES = Object.values(LUGARES_DOS_POSTOS).flat(), noLugar = { lugar: um(LUGARES) }, naRegiao = { regiao: de(LUGARES_DOS_POSTOS) };
 
 // As casas das torres na defesa: até duas, diferentes, das marcadas na tabela.
+// As casas de antes das torres grandes: o ato que esperava na fila do aparelho ainda passa, e fotografarLuta fica só com as marcadas.
+const CASAS_ANTIGAS = [[3, 0], [3, 6], [1, 5]];
 const casasMarcadas = (v) => Array.isArray(v) && v.length <= 2
-  && v.every((c) => Array.isArray(c) && c.length === 2 && DEFESA.torres.some((m) => m[0] === c[0] && m[1] === c[1])) && new Set(v.map(String)).size === v.length;
+  && v.every((c) => Array.isArray(c) && c.length === 2 && [...DEFESA.torres, ...CASAS_ANTIGAS].some((m) => m[0] === c[0] && m[1] === c[1])) && new Set(v.map(String)).size === v.length;
 
 // ---- lutas: o aparelho diz qual é, o servidor monta com as tabelas do jogo ----
 const FORMA_DA_LUTA = {

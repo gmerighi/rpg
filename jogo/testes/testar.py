@@ -3228,8 +3228,9 @@ def posto_luta_area(p, pasta):
 
 def posto_luta_torre(p, pasta):
     """As torres ocupam as casas marcadas, não são alvo e atiram, antes de os monstros andarem, no mais perto da obra."""
-    for torres, pedidas, esperadas in ((0, [[1, 0]], []), (1, None, [[3, 0]]), (2, None, [[3, 0], [3, 6]]), (2, [[1, 0], [1, 5]], [[1, 0], [1, 5]]),
-                                       (2, [[9, 9], [1, 5]], [[1, 5], [3, 0]]), (2, [[1, 5], [1, 5]], [[1, 5], [3, 0]]), (1, [[1, 5], [1, 0]], [[1, 5]])):
+    for torres, pedidas, esperadas in ((0, [[1, 0]], []), (1, None, [[1, 0]]), (2, None, [[1, 0], [1, 6]]), (2, [[5, 1], [5, 5]], [[5, 1], [5, 5]]),
+                                       (2, [[9, 9], [5, 5]], [[5, 5], [1, 0]]), (2, [[5, 5], [5, 5]], [[5, 5], [1, 0]]), (1, [[5, 5], [1, 0]], [[5, 5]]),
+                                       (2, [[3, 0], [1, 5]], [[1, 0], [1, 6]])):  # casas de antes: caem nas primeiras livres
         t = na_defesa(p, pasta, torres=torres, casas=pedidas)
         d = t.pg.evaluate("S.vigias.map((v) => [v.c, v.r])")
         assert d == esperadas and t.pg.evaluate("S.vigias.every((v) => !S.cabe(h.mage, v.c, v.r) && !S.em(v.c, v.r))"), (torres, pedidas, d)
@@ -10424,7 +10425,7 @@ def posto_tela_defender(p, pasta):
     t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
     assert t.pg.evaluate("cena('Tatico').vigias.length") == 0 and 'casas' not in t.dados()['luta']
     t.fechar()
-    for torres, marcadas, toque, fica in ((2, [[3, 0], [3, 6]], (1, 5), [[3, 6], [1, 5]]), (1, [[3, 0]], (1, 0), [[1, 0]])):
+    for torres, marcadas, toque, fica in ((2, [[1, 0], [1, 6]], (5, 5), [[1, 6], [5, 5]]), (1, [[1, 0]], (5, 1), [[5, 1]])):
         t = na_tela(p, pasta, salvo_tela({4: obra('serraria')}, torres=torres, ataque=4))
         no_lugar(t, 4)
         apertar(t, 'Defender')
@@ -10450,8 +10451,8 @@ def posto_tela_defender(p, pasta):
         assert t.pg.evaluate(vigias) == fica, ('as casas de antes', t.pg.evaluate(vigias))
         t.fechar()
     # o que vier adulterado na foto não passa
-    t = Tela(p, pasta, salvo_tela({4: obra('serraria')}, torres=1, ataque=4, luta={'defesa': 'floresta', 'casas': [[9, 9], [1, 5], [3, 0], '__proto__'], 'vida': {}, 'mp': {}, 'pocoes': {}}))
-    assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.luta.casas)") == [[1, 5]]
+    t = Tela(p, pasta, salvo_tela({4: obra('serraria')}, torres=1, ataque=4, luta={'defesa': 'floresta', 'casas': [[9, 9], [3, 0], [5, 5], [1, 0], '__proto__'], 'vida': {}, 'mp': {}, 'pocoes': {}}))
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.luta.casas)") == [[5, 5]]
     t.fechar()
 
 
@@ -11555,6 +11556,73 @@ PARTES.update({'campos-ataque-grande-sorteio': campos_ataque_grande_sorteio,
                'campos-ataque-grande-retomar': campos_ataque_grande_retomar, 'campos-ataque-grande-salvo-antigo': campos_ataque_grande_salvo_antigo,
                'campos-comida-floresta': campos_comida_floresta, 'campos-parada': campos_parada,
                'campos-fotos-mapa-844': partial(campos_fotos_mapa, larg=844, alt=390), 'campos-fotos-mapa-667': partial(campos_fotos_mapa, larg=667, alt=375)})
+
+
+# ---- a torre do jogador na defesa ----
+SEIS_NA_DEFESA = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer']
+# o que a torre pintada cobre na tela do jogo: a barra do topo, a obra e o corpo de cada herói que ela desenha por cima
+TORRE_NA_TELA = """(() => { const s = S, caixa = (o, l = 1) => { const w = o.displayWidth * l, h = o.displayHeight; return [o.x - w / 2, o.y - h, o.x + w / 2, o.y]; };
+  const cruza = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  return s.vigias.map((v) => { const t = caixa(v.spr, 0.92), herois = s.vivos(true).filter((u) => cruza(t, [u.spr.x - 26, u.spr.y - u.alt, u.spr.x + 26, u.spr.y + 14]));
+    return { alt: Math.round(v.spr.displayHeight), barra: cruza(t, [440, 56, 840, 82]), obra: cruza(t, caixa(s.obra.spr)), cobre: herois.filter((u) => u.spr.depth <= v.spr.depth).map((u) => u.cls),
+      encostados: herois.length, sombra: v.sombra.depth < v.spr.depth, fundo: v.spr.depth > s.marcas.depth }; }); })()"""
+
+
+# na defesa entram quatro; a Sacerdotisa e o Necromante nascem ao lado das duas casas de sempre
+COM_OS_DOIS, OS_OUTROS = ['warrior', 'dwarf', 'priestess', 'necromancer'], ['warrior', 'mage', 'rogue', 'dwarf']
+
+
+def com_grupo(s, grupo):
+    "O salvo com os seis liberados e `grupo` escolhido."
+    d = json.loads(s)
+    d.update(grupo=grupo, liberados=SEIS_NA_DEFESA, xp=dict.fromkeys(SEIS_NA_DEFESA, 950), brasas=3, ouvidas=list(REVELADO))  # o Necromante pede a 3ª brasa
+    return json.dumps(d)
+
+
+def abrir_torre(p, pasta, onde, torres, casas=None, soldados=0, grande=None, grupo=COM_OS_DOIS, **ctx):
+    if onde == 'vila':
+        time = [{'tipo': x, 'dePe': True} for x in ('guerreiro', 'arqueiro')[:soldados]]
+        obras = {1: obra('fazenda', desde=10**5, junto=0), **({2: obra('quartel', nivel=2)} if soldados else {})}
+        s = salvo_campos(obras, torres=torres, time=time, ataque=1, grande=grande)
+    else:
+        s = salvo_tela({4: obra('serraria')}, torres=torres, ataque=4)
+    t = Tela(p, pasta, com_grupo(s, grupo), **ctx)
+    t.pg.wait_for_timeout(300)
+    t.pg.evaluate("(() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); })()")
+    t.pg.wait_for_timeout(80)
+    t.pg.evaluate("([defesa, torres]) => { jogo.scene.start('Tatico', { defesa, ...(torres && { torres }) }); }", [onde, casas])
+    na_cena_da_defesa(t)
+    return t
+
+
+def campos_defesa_torre(p, pasta):
+    """Nas duas regiões, nas quatro casas: a torre é bem maior que o herói, não cobre herói, obra nem a barra do topo."""
+    for onde in ('vila', 'floresta'):
+        for casas, grupo in [(c, g) for c in ([[1, 0], [1, 6]], [[5, 1], [5, 5]]) for g in (COM_OS_DOIS, OS_OUTROS)]:
+            t = abrir_torre(p, pasta, onde, 2, casas, grupo=grupo)
+            assert sorted(t.pg.evaluate("S.vivos(true).map((u) => u.cls)")) == sorted(grupo) and t.pg.evaluate("S.vigias.map((v) => [v.c, v.r])") == casas
+            r = t.pg.evaluate(TORRE_NA_TELA)
+            maior = t.pg.evaluate("Math.max(...S.vivos(true).map((u) => u.alt))")
+            for v in r:
+                assert 155 <= v['alt'] <= 180 and v['alt'] > 1.5 * maior and not v['barra'] and not v['obra'] and v['cobre'] == [] and v['sombra'] and v['fundo'], (onde, casas, v, maior)
+            t.fechar()
+
+
+def defesa_torre_fotos(p, pasta, larg, alt):
+    tam = {'viewport': {'width': larg, 'height': alt}, 'device_scale_factor': 2}
+    for onde, nome in (('vila', 'campos'), ('floresta', 'floresta')):
+        for torres, casas in ((1, None), (2, None), (2, [[5, 1], [5, 5]])):
+            t = abrir_torre(p, pasta, onde, torres, casas, **tam)
+            t.foto(f"defesa-torre-{nome}-{torres}{'-frente' if casas else ''}-{larg}")
+            t.fechar()
+    t = abrir_torre(p, pasta, 'vila', 2, soldados=1, grande=True, **tam)
+    assert t.pg.evaluate("S.vivos(false).length") == 8
+    t.foto(f'defesa-torre-grande-8-{larg}')
+    t.fechar()
+
+
+PARTES.update({'campos-defesa-torre': campos_defesa_torre,
+               'defesa-torre-fotos-844': partial(defesa_torre_fotos, larg=844, alt=390), 'defesa-torre-fotos-667': partial(defesa_torre_fotos, larg=667, alt=375)})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).

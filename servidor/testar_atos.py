@@ -1337,16 +1337,20 @@ def postos():
     # as casas das torres: só as marcadas, sem repetir; ficam na foto e voltam ao retomar, mesmo sem o aparelho repeti-las
     atacado = floresta({'4': obra('serraria')}, torres=2, ataque={'lugar': 4, 'elite': 'goblin-tormenta'})
     w = com_tudo('Casas', etapa=10, fim2Contado=True, postos=atacado)
-    for ruim in ([[9, 9]], [[1, 5], [1, 5]], [[1, 5], [1, 0], [3, 0]], [[1, 5, 0]], ['1,5'], [[1.5, 5]], '__proto__', 7, {'0': [1, 5]}):
+    for ruim in ([[9, 9]], [[5, 5], [5, 5]], [[5, 5], [1, 0], [1, 6]], [[1, 5, 0]], ['1,5'], [[1.5, 5]], '__proto__', 7, {'0': [5, 5]}):
         w.recusa('campos', ('fotografarLuta', {'luta': {**DEF, 'torres': ruim}}))
-    w.campo({**DEF, 'torres': [[1, 5], [1, 0]]})
-    assert w.salvo()['luta']['casas'] == [[1, 5], [1, 0]], w.salvo()['luta']
+    w.campo({**DEF, 'torres': [[5, 5], [1, 0]]})
+    assert w.salvo()['luta']['casas'] == [[5, 5], [1, 0]], w.salvo()['luta']
     w.faz(('retomarLuta', {}), ('fotografarLuta', {'luta': DEF}))
-    assert w.salvo()['luta']['casas'] == [[1, 5], [1, 0]], w.salvo()['luta']
+    assert w.salvo()['luta']['casas'] == [[5, 5], [1, 0]], w.salvo()['luta']
     u = com_tudo('Umatorre', etapa=10, fim2Contado=True, postos=floresta({'4': obra('serraria')}, torres=1, ataque={'lugar': 4, 'elite': 'goblin-tormenta'}))
-    u.campo({**DEF, 'torres': [[1, 5], [1, 0]]})
-    assert u.salvo()['luta']['casas'] == [[1, 5]], 'não mais casas que torres'
+    u.campo({**DEF, 'torres': [[5, 5], [1, 0]]})
+    assert u.salvo()['luta']['casas'] == [[5, 5]], 'não mais casas que torres'
 
+    # o ato com as casas de antes das torres grandes (na fila do aparelho) passa, e a luta fica sem escolha: caem nas primeiras livres
+    v = com_tudo('Casasantigas', etapa=10, fim2Contado=True, postos=atacado)
+    v.campo({**DEF, 'torres': [[3, 0], [1, 5]]})
+    assert 'casas' not in v.salvo()['luta'], v.salvo()['luta']
     # lugar não vencido na história, e o último da floresta só depois da conversa
     n = com_tudo('Antes', etapa=5, brasas=0, moedas=3000)
     n.recusa('regra', erguer(5, 'serraria'))
