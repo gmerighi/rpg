@@ -1549,13 +1549,14 @@ def campos():
                                                                         'ataque': {'lugar': 2, 'elite': 'goblin-tormenta'}}})
     lido = z.salvo()['postos']['vila']
     assert (lido['comida'], lido['torres'], lido['lutas'], lido['ataque'], list(lido['obras'])) == (999, 2, 7, None, ['2']) and 'madeira' not in lido, lido
-    # o ataque grande: o servidor sorteia com o ataque, só com soldado de pé e o Quartel valendo; o aparelho não diz nada
+    # o ataque grande: o servidor sorteia com o ataque, só com 2 ou mais soldados de pé e o Quartel valendo; o aparelho não diz nada
     def atacado(nome, time, **extra):
         x = com_tudo(f'Vila{nome}', etapa=4, brasas=1, postos=vila({'1': obra('quartel')}, time=time, lutas=7, **extra))
         vence(x)
         return x, do(x)['ataque']
 
-    de_pe, caidos = [{'tipo': 'mago', 'dePe': True}], [{'tipo': 'mago', 'dePe': False, 'lutas': 0}]
+    um, caido = {'tipo': 'mago', 'dePe': True}, {'tipo': 'mago', 'dePe': False, 'lutas': 0}
+    de_pe = [um, um]
     marcas = []
     grande = normal = None
     for k in range(40):
@@ -1565,14 +1566,15 @@ def campos():
         if grande and normal and k >= 7:
             break
     assert set(marcas) == {None, True}, marcas
-    assert not any('grande' in atacado(f'S{k}', caidos)[1] for k in range(25)), 'sem soldado de pé, nunca'
+    for quantos, time in enumerate(([caido, caido], [um, caido])):
+        assert not any('grande' in atacado(f'S{quantos}{k}', time)[1] for k in range(25)), f'com {quantos} de pé, nunca'
     assert moedas(grande) >= 0
     for extra in ({'grande': False}, {'inimigos': []}):
         grande.recusa('campos', ('fotografarLuta', {'luta': {**DEF, **extra}}))
     # vencido, perdido ou largado: os soldados caem uma vez só; no ataque normal, ficam
-    def marcado(nome, grande=True):
+    def marcado(nome, grande=True, time=[um] * 4):
         return com_tudo(f'Vila{nome}', etapa=4, brasas=1, nivel_xp=130, moedas=100,
-                        postos=vila({'1': obra('fazenda'), '2': obra('quartel', nivel=2)}, time=[{'tipo': 'mago', 'dePe': True}] * 4,
+                        postos=vila({'1': obra('fazenda'), '2': obra('quartel', nivel=2)}, time=time,
                                     ataque={'lugar': 1, 'elite': 'slime-geada', **({'grande': True} if grande else {})}))
 
     no_chao = [{'tipo': 'mago', 'dePe': False, 'lutas': 0}] * 4
@@ -1589,10 +1591,20 @@ def campos():
         v.campo(DEF)
         v.faz((ato, {}))
         assert do(v)['time'] == no_chao and do(v)['ataque'] is None and do(v)['obras']['1']['danificada'] is True, (ato, v.salvo()['postos'])
-    # os soldados caem na ronda antes da luta: o ataque segue grande
+    # marcado grande (salvo antigo, ou queda entre o sorteio e a luta) com menos de 2 de pé: é o ataque comum, e ninguém cai no fim
+    for nome, ato in (('UmVence', 'vencer'), ('UmPerde', 'perder'), ('UmLarga', 'apagarLuta')):
+        v = marcado(nome, time=[um, caido])
+        herois = v.campo(DEF)
+        passar(5)
+        v.faz((ato, {'herois': herois} if ato == 'vencer' else {}))
+        assert do(v)['ataque'] is None and do(v)['time'][0] == um, (ato, v.salvo()['postos'])
     v = marcado('GAntes')
     v.faz(aqui('cairSoldados'))
-    assert do(v)['ataque']['grande'] is True
+    assert do(v)['ataque']['grande'] is True and not any(s['dePe'] for s in do(v)['time'])  # a marca fica; quem decide é a hora da luta
+    herois = v.campo(DEF)
+    passar(5)
+    v.faz(('vencer', {'herois': herois}))
+    assert do(v)['ataque'] is None
     # a marca só vale onde há ataque grande, e só `true`
     z = com_tudo('Vilamarca', etapa=10, fim2Contado=True, postos={**floresta({'4': obra('serraria')}, ataque={'lugar': 4, 'elite': 'goblin-tormenta', 'grande': True}),
                                                                   **vila({'1': obra('fazenda')}, ataque={'lugar': 1, 'elite': 'slime-geada', 'grande': 'sim'})})

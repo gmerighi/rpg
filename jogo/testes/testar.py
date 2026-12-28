@@ -11365,17 +11365,18 @@ DE_PE = "import('/js/progresso.js').then((m) => m.jogo.postos.vila.time.map((s) 
 
 
 def campos_ataque_grande_sorteio(p, pasta):
-    """O sorteio sai com o ataque: 1 em 4, só com soldado de pé e o Quartel valendo; a Floresta não tem."""
+    """O sorteio sai com o ataque: 1 em 4, só com 2 ou mais soldados de pé e o Quartel valendo; a Floresta não tem."""
     fz, q = obra('fazenda', desde=10**5, junto=0), obra('quartel', nivel=2)
-    casos = [({1: fz, 2: q}, quem('mago'), 0.249, True), ({1: fz, 2: q}, quem('mago'), 0.25, False), ({1: fz, 2: q}, (), 0.0, False),
-             ({1: fz, 2: q}, quem('mago', 'anao', caidos=2), 0.0, False), ({1: fz, 2: obra('quartel', danificada=True)}, quem('mago'), 0.0, False), ({1: fz}, (), 0.0, False)]
+    casos = [({1: fz, 2: q}, quem('mago', 'anao'), 0.249, True), ({1: fz, 2: q}, quem('mago', 'anao'), 0.25, False), ({1: fz, 2: q}, (), 0.0, False),
+             ({1: fz, 2: q}, quem('mago'), 0.0, False), ({1: fz, 2: q}, quem('mago', 'anao', caidos=1), 0.0, False),
+             ({1: fz, 2: q}, quem('mago', 'anao', caidos=2), 0.0, False), ({1: fz, 2: obra('quartel', danificada=True)}, quem('mago', 'anao'), 0.0, False), ({1: fz}, (), 0.0, False)]
     for obras, time, azar, grande in casos:
         t = Tela(p, pasta, salvo_campos(obras, time=time, lutas=7))
         t.pg.evaluate("async (a) => (await import('/js/sorte.js')).trocarSorte(() => a)", azar)
         a = vencer_na_tela(t, 1)['vila']['ataque']
         assert a and a.get('grande', False) is grande and ('grande' in a) is grande, (obras, time, azar, a)
         t.fechar()
-    floresta = posto_da_floresta({4: obra('serraria'), 5: obra('quartel', nivel=2)}, time=quem('mago'), lutas=7)
+    floresta = posto_da_floresta({4: obra('serraria'), 5: obra('quartel', nivel=2)}, time=quem('mago', 'anao'), lutas=7)
     t = Tela(p, pasta, salvo_campos(floresta=floresta, etapa=10, fim2Contado=True))
     t.pg.evaluate("async () => (await import('/js/sorte.js')).trocarSorte(() => 0)")
     a = vencer_na_tela(t, 1)['floresta']['ataque']
@@ -11385,7 +11386,7 @@ def campos_ataque_grande_sorteio(p, pasta):
 
 def campos_ataque_grande_soldados(p, pasta, soldados):
     """Todos numa onda só, já sem os que os soldados tiraram, todos no campo de uma vez, cada um na sua casa; e os soldados seguem de pé até o fim."""
-    certo = {1: 8, 2: 7, 4: 6}[soldados]
+    certo = {2: 7, 4: 6}[soldados]
     t = abrir_grande(p, pasta, torres=2, soldados=soldados)
     d = t.pg.evaluate(ONDA)
     assert d['texto'] == 'Onda 1 de 1' and len(d['vivos']) == certo and d['fila'] == 0 and 'slime-geada' in d['vivos'], (soldados, d)
@@ -11396,6 +11397,18 @@ def campos_ataque_grande_soldados(p, pasta, soldados):
     assert t.pg.evaluate(DE_PE) == [True] * soldados
     if soldados == 4:
         t.foto('campos-grande-defesa')
+    t.fechar()
+
+
+def campos_ataque_grande_pouco(p, pasta):
+    """Marcado grande, mas com um soldado só de pé na hora: vem o ataque comum, em três ondas, e o soldado não cai no fim."""
+    t = abrir_grande(p, pasta, soldados=1)
+    d = t.pg.evaluate(ONDA)
+    assert d['texto'] == 'Onda 1 de 3' and t.pg.evaluate("[S.luta.grande ?? null, S.luta.inimigos.length]") == [None, 8], d
+    t.pg.evaluate(f"S.ondas = []; S.fila = []; ({DERRUBAR})(); S.acabou(); 0")
+    t.cena('Resultado')
+    v = t.dados()['postos']['vila']
+    assert v['ataque'] is None and v['time'] == [{'tipo': 'guerreiro', 'dePe': True}], v
     t.fechar()
 
 
@@ -11427,7 +11440,7 @@ def campos_ataque_grande_fim(p, pasta, como):
 
 
 def campos_ataque_grande_retomar(p, pasta):
-    """Fechar o jogo no meio: "Continuar" recomeça o ataque grande, igual, com os soldados de pé; caídos ou sem Quartel antes da luta, segue grande com o que houver."""
+    """Fechar o jogo no meio: "Continuar" recomeça o ataque grande, igual, com os soldados de pé. Caídos (na ronda) ou sem Quartel antes da luta, vem o comum."""
     t = abrir_grande(p, pasta)
     t.pg.reload()
     t.cena('Titulo')
@@ -11438,10 +11451,12 @@ def campos_ataque_grande_retomar(p, pasta):
     assert d['texto'] == 'Onda 1 de 1' and len(d['vivos']) == 6 and t.pg.evaluate(DE_PE) == [True] * 4, d
     assert t.dados()['postos']['vila']['ataque']['grande'] is True
     t.fechar()
-    for mudar in ("m.cairSoldados('vila')", "m.jogo.postos.vila.obras[2].danificada = true"):
+    caem = "m.jogo.postos.vila.time.slice({}).forEach((s) => {{ s.dePe = false; s.lutas = 0; }})"
+    for mudar, certo in (("m.cairSoldados('vila')", [None, 3, 8]), ("m.jogo.postos.vila.obras[2].danificada = true", [None, 3, 8]),
+                         (caem.format(1), [None, 3, 8]), (caem.format(2), [True, 1, 7])):
         t = Tela(p, pasta, salvo_grande())
-        d = t.pg.evaluate(f"import('/js/progresso.js').then((m) => {{ {mudar}; const l = m.lutaDaDefesa('vila'); return [l.grande, l.ondas.length, l.inimigos.length]; }})")
-        assert d == [True, 1, 8], (mudar, d)
+        d = t.pg.evaluate(f"import('/js/progresso.js').then((m) => {{ {mudar}; const l = m.lutaDaDefesa('vila'); return [l.grande ?? null, l.ondas.length, l.inimigos.length]; }})")
+        assert d == certo, (mudar, d)
         t.fechar()
 
 
@@ -11451,6 +11466,11 @@ def campos_ataque_grande_salvo_antigo(p, pasta):
         t = Tela(p, pasta, salvo_grande(grande=marca))
         d = t.pg.evaluate("import('/js/progresso.js').then((m) => [m.jogo.postos.vila.ataque, m.lutaDaDefesa('vila').ondas.length])")
         assert d == [{'lugar': 1, 'elite': 'slime-geada'}, 3], (marca, d)
+        t.fechar()
+    for soldados, ondas in ((0, 3), (1, 3), (2, 1)):  # salvo já marcado grande: vale quem está de pé
+        t = Tela(p, pasta, salvo_grande(soldados))
+        d = t.pg.evaluate("import('/js/progresso.js').then((m) => [m.jogo.postos.vila.ataque.grande, m.lutaDaDefesa('vila').ondas.length])")
+        assert d == [True, ondas], (soldados, d)
         t.fechar()
     floresta = posto_da_floresta({4: obra('serraria'), 5: obra('quartel', nivel=2)}, time=quem('mago', 'anao'), ataque=4)
     floresta['ataque']['grande'] = True
@@ -11551,7 +11571,8 @@ def campos_fotos_mapa(p, pasta, larg, alt):
 
 
 PARTES.update({'campos-ataque-grande-sorteio': campos_ataque_grande_sorteio,
-               **{f'campos-ataque-grande-{n}': partial(campos_ataque_grande_soldados, soldados=n) for n in (1, 2, 4)},
+               **{f'campos-ataque-grande-{n}': partial(campos_ataque_grande_soldados, soldados=n) for n in (2, 4)},
+               'campos-ataque-grande-pouco': campos_ataque_grande_pouco,
                **{f'campos-ataque-grande-{c}': partial(campos_ataque_grande_fim, como=c) for c in ('vencer', 'perder', 'largar')},
                'campos-ataque-grande-retomar': campos_ataque_grande_retomar, 'campos-ataque-grande-salvo-antigo': campos_ataque_grande_salvo_antigo,
                'campos-comida-floresta': campos_comida_floresta, 'campos-parada': campos_parada,
@@ -11615,9 +11636,9 @@ def defesa_torre_fotos(p, pasta, larg, alt):
             t = abrir_torre(p, pasta, onde, torres, casas, **tam)
             t.foto(f"defesa-torre-{nome}-{torres}{'-frente' if casas else ''}-{larg}")
             t.fechar()
-    t = abrir_torre(p, pasta, 'vila', 2, soldados=1, grande=True, **tam)
-    assert t.pg.evaluate("S.vivos(false).length") == 8
-    t.foto(f'defesa-torre-grande-8-{larg}')
+    t = abrir_torre(p, pasta, 'vila', 2, soldados=2, grande=True, **tam)
+    assert t.pg.evaluate("S.vivos(false).length") == 7  # o máximo: com menos de 2 soldados não há ataque grande
+    t.foto(f'defesa-torre-grande-7-{larg}')
     t.fechar()
 
 

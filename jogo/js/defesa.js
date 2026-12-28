@@ -100,12 +100,12 @@ export const defesa = {
     }
     const entrando = [];
     const livre = ([c, r]) => !this.em(c, r) && !this.obst.has(chave(c, r)), folgada = ([c, r]) => !this.em(c, r - 1) && !this.em(c, r + 1);
-    const { grande } = this.luta, teto = grande ? POSTOS[this.regiao].defesa.grande.vivos : DEFESA.vivos, casas = grande ? ENTRADAS_DO_GRANDE : ENTRADAS;
+    const grande = this.luta.grande ? POSTOS[this.regiao].defesa.grande : null, teto = grande?.vivos ?? DEFESA.vivos, casas = grande ? ENTRADAS_DO_GRANDE : ENTRADAS;
     while (this.fila.length && this.vivos(false).length < teto) {
       // primeiro a casa sem ninguém logo acima ou abaixo; as outras, só se não houver
       const casa = casas.find((q) => livre(q) && folgada(q)) ?? casas.find(livre);
       if (!casa) break;
-      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0) * (POSTOS[this.regiao].defesa.forca[jogo.dificuldade] ?? 1)), { x, y } = u.spr;
+      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0) * ((grande ?? POSTOS[this.regiao].defesa).forca[jogo.dificuldade] ?? 1)), { x, y } = u.spr;
       u.spr.setPosition(x + 260, y);
       entrando.push(pular(this, u, x, y, 80));
     }

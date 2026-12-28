@@ -958,6 +958,11 @@ function derrubarTime(regiao) {
 }
 // O Quartel que manda gente à defesa: o danificado não manda; o atacado ainda manda, porque é ele que se defende.
 const quartelDefende = (p) => Object.values(p.obras).some((o) => o.tipo === 'quartel' && !o.danificada);
+// O ataque grande só existe com soldados bastantes de pé. A mesma conta vale no sorteio, no começo da luta e no fim dela.
+const cabeGrande = (regiao, p) => {
+  const g = POSTOS[regiao].defesa.grande;
+  return !!g && quartelDefende(p) && p.time.filter((s) => s.dePe).length >= g.soldados;
+};
 // O que custa chamar um soldado de volta agora, em qualquer região: o botão mostra e o ato cobra pelo mesmo lugar.
 export const precoDeChamar = () => (estoque('comida') >= CHAMAR.comida ? { comida: CHAMAR.comida } : { moedas: CHAMAR.moedas });
 // Chama de volta, pagando, o soldado `n` do time (a posição dele).
@@ -981,7 +986,7 @@ export function lutaDaDefesa(regiao) {
   for (let i = 0; tirar > 0 && ondas.slice(0, 2).some((o) => o.length); i++) if (ondas[i % 2].length) { ondas[i % 2].pop(); tirar -= 1; }
   // o prêmio (`xp` aqui e as moedas em `premiados`) é o da lista inteira
   // o ataque grande junta o que sobrou numa onda só
-  const grande = !!p.ataque.grande && !!defesa.grande;
+  const grande = !!p.ataque.grande && cabeGrande(regiao, p); // marcado e sem gente para isso, vem o ataque comum
   return { ...todos, inimigos: ondas.flat(), ondas: grande ? [ondas.flat()] : ondas, premiados: todos.inimigos, xp: Math.round(todos.xp * defesa.xp), defesa: regiao, ...(grande && { grande }) };
 }
 // Sem região nem Infestação: a força é a média do grupo, com piso.
@@ -992,8 +997,8 @@ function encerrarAtaque(regiao, venceu) {
   const p = postoDe(regiao);
   if (!p?.ataque) return;
   const parados = Object.keys(p.obras).map(Number).filter((l) => !obraAtiva(l));
+  const grande = !!p.ataque.grande && cabeGrande(regiao, p); // antes de a derrota danificar o Quartel
   if (!venceu) p.obras[p.ataque.lugar].danificada = true;
-  const grande = !!p.ataque.grande;
   p.ataque = null;
   p.lutas = 0;
   if (venceu) for (const l of parados) voltar(p.obras[l]);
@@ -1026,8 +1031,8 @@ function contarNosPostos(defesa) {
   if (OBRAS[obra.tipo].dias) obra.junto = juntado(obra, obraAtiva(lugar)); // separa antes de parar
   const { elites, grande } = POSTOS[regiao].defesa;
   p.ataque = { lugar, elite: um(elites) };
-  // sorteado junto com o ataque, e só com soldado de pé para ser sobrepujado
-  if (grande && quartelDefende(p) && p.time.some((s) => s.dePe) && sorte() < grande.chance) p.ataque.grande = true;
+  // sorteado junto com o ataque, e só com soldados de pé para serem sobrepujados
+  if (cabeGrande(regiao, p) && sorte() < grande.chance) p.ataque.grande = true;
 }
 
 export function comprarPocao(id) {
