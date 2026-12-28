@@ -14,6 +14,10 @@ const JEITO = {
   'orc-warrior': { desce: 4.4, peito: 0.034, tomba: 2, pano: 2.2 }, 'orc-berserker': { desce: 5, peito: 0.042, tomba: 2.6, pano: 2.4 },
   'stone-golem': { desce: 3.4, peito: 0.016, tomba: 1.2, pano: 0 }, 'moss-golem': { desce: 3.6, peito: 0.018, tomba: 1.4, pano: 1.6 },
   'iron-golem': { desce: 3, peito: 0.012, tomba: 1, pano: 0 }, 'orc-shaman': { desce: 4.4, peito: 0.024, tomba: 2, pano: 4.6, brilho: 'verde' },
+  // o Espectro e o Espreitador flutuam: o pano balança muito e o corpo quase não pesa nos pés
+  'ghost-wraith': { desce: 6, peito: 0.012, tomba: 3, pano: 7.5, brilho: 'azul' }, 'shadow-stalker': { desce: 5.4, peito: 0.015, tomba: 3, pano: 6.5 },
+  'ice-elemental': { desce: 3.4, peito: 0.016, tomba: 1.2, pano: 0 }, 'dark-knight': { desce: 3.6, peito: 0.018, tomba: 1.4, pano: 2.8 },
+  'fire-elemental': { desce: 4.2, peito: 0.03, tomba: 2.2, pano: 3.4, brilho: 'fogo' }, 'blue-flame-elemental': { desce: 4.2, peito: 0.03, tomba: 2.2, pano: 3.4, brilho: 'azul' },
   'green-slime': { gosma: 4.5 }, 'blue-slime': { gosma: 4 }, 'red-slime': { gosma: 3.6 },
 };
 const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

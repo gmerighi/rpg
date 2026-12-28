@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro infesta capitao regras vestir forja tenda postos campos]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro infesta capitao monstros regras vestir forja tenda postos campos]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -484,7 +484,7 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 43  # semente em que os 2.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 19  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
@@ -647,12 +647,12 @@ def niveis():
     a = Jogador('Nara')
     turma = ['warrior', 'mage', 'rogue', 'dwarf']
     assert a.post('salvo', {'salvo': {'versao': 5, 'liberados': turma, 'grupo': turma, 'etapa': 16, 'brasas': 2, 'torre': 'aberta', 'xp': {c: 3400 for c in turma}}}).status_code == 200
-    for n, regiao, xp in ((12, None, 68), (20, 'montanha', 126)):  # um esqueleto e um guarda nos dois lugares
-        ref = {'tipo': 'solta', 'n': n}
+    for n, regiao, xp in ((12, None, 68), (20, 'montanha', 132)):  # nas Ruínas um esqueleto e um guarda; na Montanha, o Espectro e o Gelo
+        ref = {'tipo': 'solta', 'n': n, 'novos': True}
         herois = a.campo(ref, sorteia=True)
         solta = a.salvo()['luta']['solta']
         assert solta.get('regiao') == regiao and len(solta['grupo']) == 2, solta
-        com_elite = any(t not in ('skeleton-warrior', 'temple-guard') for t in solta['grupo'])
+        com_elite = any(t not in ('skeleton-warrior', 'temple-guard', 'ghost-wraith', 'ice-elemental') for t in solta['grupo'])
         passar(5)
         r = a.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
         assert r['xp'] == xp if not com_elite else r['xp'] > xp, (n, r['xp'], solta)
@@ -663,8 +663,8 @@ def niveis():
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
     # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida ou um herói a mais, as antigas deixam atos de fora
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '43', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '43', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '19', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '19', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -798,7 +798,7 @@ def infesta():
         return j
 
     def aberta(j, n):
-        herois = j.campo({'tipo': 'solta', 'n': n}, sorteia=True)
+        herois = j.campo({'tipo': 'solta', 'n': n, 'novos': True}, sorteia=True)
         return herois, j.salvo()['luta']['solta']
 
     def vence(j, herois):
@@ -823,7 +823,7 @@ def infesta():
     m.faz(('apagarLuta', {}))
     assert 'piso' not in aberta(m, 20)[1]
 
-    for n, mais, casa in ((15, 5, comuns_mina), (20, 10, {'skeleton-warrior', 'temple-guard'})):  # na Mina, +5; na Montanha, +10
+    for n, mais, casa in ((15, 5, comuns_mina), (20, 10, {'ghost-wraith', 'ice-elemental'})):  # na Mina, +5; na Montanha, +10
         herois, solta = aberta(a, n)
         i, era = solta['visita']['i'], solta['visita']['era']
         # o primeiro só dá lugar ao visitante quando todos os outros são elites (de fora da `casa`)
@@ -888,6 +888,53 @@ def com_tudo(nome, brasas=6, nivel_xp=2600, **k):
              'xp': {c: nivel_xp for c in SEIS}, **k}
     assert j.post('salvo', {'salvo': salvo}).status_code == 200
     return j
+
+
+def monstros():
+    """A virada da 0.16.0: o jogo novo marca o pedido e luta com os monstros novos; o antigo ainda aberto continua com os esqueletos de antes."""
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    base = {'versao': 5, 'liberados': turma, 'grupo': turma, 'etapa': 16, 'brasas': 2, 'torre': 'aberta', 'xp': {c: 9950 for c in turma}}
+
+    def entra(nome):
+        j = Jogador(nome)
+        assert j.post('salvo', {'salvo': base}).status_code == 200
+        return j
+
+    def vence(j, ref):
+        herois = j.campo(ref, sorteia=True)
+        solta, luta = j.salvo()['luta']['solta'], json.loads(sql('SELECT aux FROM salvos WHERE conta = ?', j.id)[0][0])['luta']['luta']
+        assert solta['grupo'] == luta['inimigos'], (solta, luta)
+        passar(5)
+        return luta['inimigos'], j.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']['xp']
+
+    ossos = ['skeleton-warrior', 'temple-guard']
+    velho, novo = entra('Antigo'), entra('Novato')
+    assert vence(velho, {'tipo': 'solta', 'n': 20}) == (ossos, 126)
+    assert vence(novo, {'tipo': 'solta', 'n': 20, 'novos': True}) == (['ghost-wraith', 'ice-elemental'], 132)
+    for n, especies in ((23, {'shadow-stalker', 'dark-knight'}), (26, {'fire-elemental', 'blue-flame-elemental'})):
+        assert set(vence(novo, {'tipo': 'solta', 'n': n, 'novos': True})[0]) == especies
+    # a emboscada: cada jogo com os monstros que conhece
+    for regiao, par in (('montanha', ['ghost-wraith', 'ice-elemental']), ('arcana', ['dark-knight', 'shadow-stalker']), ('vulcao', ['fire-elemental', 'blue-flame-elemental'])):
+        ref = {'tipo': 'emboscada', 'regiao': regiao, 'monstros': par}
+        velho.recusa('monstro', ('talvezElite', {'luta': ref}))
+        assert vence(novo, {**ref, 'novos': True})[0] == par
+        novo.recusa('monstro', ('talvezElite', {'luta': {**ref, 'monstros': ossos, 'novos': True}}))
+        assert [t.replace('esqueleto-rubro', ossos[0]).replace('guarda-sangrento', ossos[1]) for t in vence(velho, {**ref, 'monstros': ossos})[0]] == ossos  # o elite dos Ossos ainda aparece
+    # retomar a luta aberta não troca os monstros; o jogo antigo (outra aba) não recebe a luta que não sabe desenhar
+    ref = {'tipo': 'solta', 'n': 21, 'novos': True}
+    novo.campo(ref, sorteia=True)
+    novo.faz(('retomarLuta', {}))
+    novo.campo(ref, sorteia=True)
+    assert novo.salvo()['luta']['solta']['grupo'] == ['ice-elemental'] * 2
+    novo.faz(('retomarLuta', {}))
+    novo.recusa('sem_luta', ('talvezElite', {'luta': {'tipo': 'solta', 'n': 21}}))
+    novo.faz(('apagarLuta', {}))
+    # quem começou antes da virada termina com o que começou, seja qual for o jogo
+    velho.campo({'tipo': 'solta', 'n': 21}, sorteia=True)
+    velho.faz(('retomarLuta', {}))
+    velho.campo({'tipo': 'solta', 'n': 21, 'novos': True}, sorteia=True)
+    assert set(velho.salvo()['luta']['solta']['grupo']) <= {'temple-guard', 'guarda-sangrento'}, velho.salvo()['luta']
+    print('monstros novos: ok')
 
 
 def regras():
@@ -1626,7 +1673,7 @@ def campos():
     print('campos: ok')
 
 
-PARTES = {f.__name__: f for f in (postos, campos, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao)}
+PARTES = {f.__name__: f for f in (postos, campos, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao, monstros)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

@@ -340,9 +340,9 @@ else if (modo === 'medir') {
         5: 'blue-slime blue-slime', 6: 'blue-slime green-slime blue-slime', 7: 'goblin-scout hopper-goblin', 8: 'goblin-scout hopper-goblin goblin-scout',
         9: 'hopper-goblin goblin-scout', 10: 'hopper-goblin goblin-scout hopper-goblin', 11: 'skeleton-warrior skeleton-warrior', 12: 'skeleton-warrior temple-guard',
         13: 'temple-guard temple-guard', 14: 'skeleton-warrior temple-guard skeleton-warrior', 15: 'stone-golem moss-golem', 18: 'orc-warrior orc-berserker',
-        20: 'skeleton-warrior temple-guard', 25: 'temple-guard skeleton-warrior temple-guard' };
+        20: 'ghost-wraith ice-elemental', 25: 'dark-knight shadow-stalker dark-knight' };
       if (P.capitaoDe({ n: num })) return;
-      ref = { tipo, n: num };
+      ref = { tipo, n: num, novos: true };
       // a região do grupo no mapa, como o servidor: onde o lugar tem nível, os monstros e a XP sobem
       base = P.lutaDaqui(grupos[num].split(' '), regiaoEm(mapa.slimes[num].em));
       foto = { n: num };

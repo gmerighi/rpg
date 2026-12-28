@@ -2,6 +2,15 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.16.0 (28/12/2026)
+
+- Seis monstros novos, cada um com seus golpes e sons
+- Montanha: Espectro e Elemental de Gelo
+- Cidade Arcana: Cavaleiro Sombrio e Espreitador
+- Vulcão: Elemental de Fogo e Elemental Azul
+- Cenário de luta próprio nas três regiões
+- Livro dos monstros com as sete regiões, e Dano Mestre de até 35%
+
 ## 0.15.0 (28/12/2026)
 
 - Postos nos Campos da Vila: Fazenda, Quartel, Acampamento e Mirante

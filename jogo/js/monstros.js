@@ -10,6 +10,10 @@ const mira = (e) => (e.golpe?.alvo?.vivo ? e.golpe.alvo : null);
 // o Grito só sai se for servir a alguém; o Musgo, com o golem ferido e sem o de antes
 const podeGritar = (e, monstros = []) => monstros.some((m) => m !== e && !m.grito);
 const podeMusgo = (e) => !e.musgo && e.vida <= e.max * GOLPES.musgo.ferido;
+// o Sugar alma vai em quem tem mais MP; sem ninguém com MP, não sai
+const comMp = (herois) => herois.filter((h) => h.mp > 0).sort((a, b) => b.mp - a.mp)[0];
+// o Quebra-escudo procura quem está se defendendo
+const quebra = (herois, alvo) => { const d = herois.find((h) => h.defendendo); return { id: 'quebra', alvo: d && sorte(GOLPES.quebra.chance) ? d : alvo }; };
 
 // `herois`: os que podem ser atingidos (vivos e fora da barriga de um slime); `monstros`: os vivos; `moedas`: as que dá para roubar.
 export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
@@ -22,6 +26,15 @@ export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
   if (e.golpes.includes('facada')) return { id: moedas > 0 && !e.saco && sorte(0.4) ? 'roubo' : 'facada', alvo: fragil() };
   if (e.golpes.includes('salto')) return { id: sorte(0.45) ? 'salto' : 'duplo', alvo: fragil() };
   if (e.golpes.includes('escudo')) return !e.escudo && sorte(0.35) ? { id: 'escudo' } : { id: 'espadada', alvo: fragil() }; // com o escudo ainda erguido, ele bate
+  if (e.golpes.includes('espectral')) return comMp(herois) && sorte(GOLPES.sugar.chance) ? { id: 'sugar', alvo: comMp(herois) } : { id: 'espectral', alvo: fragil() };
+  if (e.golpes.includes('geada')) return { id: sorte(0.45) ? 'congelar' : 'geada', alvo: fragil() };
+  if (e.golpes.includes('quebra')) { // quem está se defendendo vem antes do Montante
+    const g = quebra(herois, fragil());
+    return !g.alvo.defendendo && sorte(0.45) ? { id: 'montante', alvo: g.alvo } : g;
+  }
+  if (e.golpes.includes('rasgo')) return !e.sombra && sorte(GOLPES.sombra.chance) ? { id: 'sombra' } : { id: 'rasgo', alvo: fragil() };
+  if (e.golpes.includes('labareda')) return { id: sorte(0.45) ? 'explosao' : 'labareda', alvo: fragil() };
+  if (e.golpes.includes('chama-azul')) return podeGritar(e, monstros) && sorte(GOLPES.avivar.chance) ? { id: 'avivar' } : { id: 'chama-azul', alvo: fragil() };
   if (e.golpes.includes('montante')) return { id: sorte(0.45) ? 'montante' : 'varrida', alvo: fragil() };
   if (!fundiu && !INIMIGOS[e.tex].elite) { // fusão e engolir, só entre slimes; o elite não se funde
     const ferido = (m) => m.vida <= m.max * GOLPES.fusao.ferido && !m.dentro;
@@ -44,9 +57,9 @@ export function decidir(e, { herois, monstros, fundiu, moedas = 0 }) {
 
 // Golpes pesados. Fusão e engolir tomam a vez inteira. Os de `prepara` saem no fim da vez, depois dos leves: erguer ou agachar gasta o que sobrou,
 // e o golpe cai na vez seguinte, com tempo de interromper. Depois de erguido, bater gasta uma carga só.
-export const PESADOS = ['martelo', 'montante', 'soco', 'salto', 'fusao', 'engolir'];
+export const PESADOS = ['martelo', 'montante', 'soco', 'salto', 'congelar', 'explosao', 'fusao', 'engolir'];
 export const tomaVez = (g) => PESADOS.includes(g.id) && !g.erguido;
-export const prepara = (g) => ['martelo', 'montante', 'soco', 'salto'].includes(g.id) && !g.erguido;
+export const prepara = (g) => ['martelo', 'montante', 'soco', 'salto', 'congelar', 'explosao'].includes(g.id) && !g.erguido;
 // Os golpes leves que completam a vez, além de `e.golpe`: um por carga que sobra.
 export function completar(e, { herois, monstros, moedas = 0 }) {
   const lista = [e.golpe], tem = (id) => e.golpes.includes(id), ja = (id) => lista.some((g) => g.id === id);
@@ -59,6 +72,12 @@ export function completar(e, { herois, monstros, moedas = 0 }) {
     else if (tem('facada')) lista.push({ id: moedas > 0 && !e.saco && !ja('roubo') && sorte(0.4) ? 'roubo' : 'facada', alvo });
     else if (tem('salto')) lista.push({ id: 'duplo', alvo });
     else if (tem('escudo')) lista.push(!e.escudo && !ja('escudo') && sorte(0.35) ? { id: 'escudo' } : { id: 'espadada', alvo });
+    else if (tem('espectral')) lista.push(!ja('sugar') && comMp(herois) && sorte(GOLPES.sugar.chance) ? { id: 'sugar', alvo: comMp(herois) } : { id: 'espectral', alvo });
+    else if (tem('geada')) lista.push({ id: 'geada', alvo });
+    else if (tem('quebra')) lista.push(quebra(herois, alvo));
+    else if (tem('rasgo')) lista.push(!e.sombra && !ja('sombra') && sorte(GOLPES.sombra.chance) ? { id: 'sombra' } : { id: 'rasgo', alvo });
+    else if (tem('labareda')) lista.push({ id: 'labareda', alvo });
+    else if (tem('chama-azul')) lista.push(!ja('avivar') && podeGritar(e, monstros) && sorte(GOLPES.avivar.chance) ? { id: 'avivar' } : { id: 'chama-azul', alvo });
     else if (tem('montante')) lista.push({ id: 'varrida', alvo });
     else if (tem('acido') && !ja('acido') && secos.length && sorte(0.55)) lista.push({ id: 'acido', alvo: quase(secos, fraco) });
     else lista.push({ id: 'chicote', alvo });

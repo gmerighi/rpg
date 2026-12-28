@@ -3,7 +3,7 @@
 import { INIMIGOS, PARTES } from './dados.js';
 import { VERSAO } from './versao.js';
 
-const DA_ARTE = ['corte', 'impacto', 'perfuracao', 'fogo', 'acido', 'chicote', 'chicote-azul', 'martelo', 'engolir', 'fusao', 'facada', 'duplo', 'salto', 'adaga', 'espadada', 'escudo', 'montante', 'varrida', 'levantar', 'barreira', 'machadada', 'grito', 'machados', 'soco', 'tremor', 'cipo', 'musgo'];
+const DA_ARTE = ['corte', 'impacto', 'perfuracao', 'fogo', 'acido', 'chicote', 'chicote-azul', 'martelo', 'engolir', 'fusao', 'facada', 'duplo', 'salto', 'adaga', 'espadada', 'escudo', 'montante', 'varrida', 'levantar', 'barreira', 'machadada', 'grito', 'machados', 'soco', 'tremor', 'cipo', 'musgo', 'espectral', 'sugar', 'geada', 'congelar', 'quebra', 'rasgo', 'sombra', 'labareda', 'explosao', 'chama-azul', 'avivar', 'montante-dark-knight', 'selo-sombra', 'selo-avivar'];
 const DESENHADOS = ['roubo', 'atordoado', 'alvo', 'defender', 'voltar', 'muralha', 'provocar'];
 const COM_PARTES = Object.keys(INIMIGOS).filter((m) => INIMIGOS[m].fracos && !INIMIGOS[m].base); // só quem luta em turnos mostra as partes
 export function carregarIcones(scene) {

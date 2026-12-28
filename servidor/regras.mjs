@@ -32,7 +32,7 @@ globalThis.Date = class extends DataReal {
 
 const modulo = (m) => import(`${JOGO}js/${m}.js`);
 const P = await modulo('progresso');
-const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, CHEFES, REGIOES, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
+const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, CHEFES, REGIOES, REGIOES_DA_INFESTACAO, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
   atributos, nivelDe, forcaDoCapitao } = await modulo('dados');
 const { ITENS, POCAO, LUGARES_EM_USO } = await modulo('itens');
 const { RUNAS } = await modulo('runas');
@@ -105,11 +105,25 @@ const CASAS_ANTIGAS = [[3, 0], [3, 6], [1, 5]];
 const casasMarcadas = (v) => Array.isArray(v) && v.length <= 2
   && v.every((c) => Array.isArray(c) && c.length === 2 && [...DEFESA.torres, ...CASAS_ANTIGAS].some((m) => m[0] === c[0] && m[1] === c[1])) && new Set(v.map(String)).size === v.length;
 
+// O que havia, até a 0.15.0, nas três regiões que ganharam monstros próprios na 0.16.0. O jogo novo manda `novos` no pedido; sem a marca é o jogo
+// antigo ainda aberto, ou a fila de quem jogou sem internet: os grupos saem com os esqueletos de antes, e a emboscada de lá aceita os dois.
+// Dá para tirar quando ninguém mais usar a 0.15.0.
+const ESQUELETO = 'skeleton-warrior', GUARDA = 'temple-guard';
+const GRUPOS_ANTES = {
+  20: [ESQUELETO, GUARDA], 21: [GUARDA, GUARDA], 22: [ESQUELETO, GUARDA, ESQUELETO], 23: [ESQUELETO, ESQUELETO, GUARDA], 24: [GUARDA, ESQUELETO],
+  25: [GUARDA, ESQUELETO, GUARDA], 26: [ESQUELETO, GUARDA], 27: [GUARDA, GUARDA], 28: [ESQUELETO, GUARDA, ESQUELETO],
+};
+const REGIOES_NOVAS = ['montanha', 'arcana', 'vulcao'];
+const grupoDoMapa = (n, novos) => (!novos && Object.hasOwn(GRUPOS_ANTES, n) ? [...GRUPOS_ANTES[n]] : mapa.slimes[n].grupo);
+const daEmboscada = (regiao, novos) => REGIOES[!novos && REGIOES_NOVAS.includes(regiao) ? EMBOSCADA.regiao.ruinas : EMBOSCADA.regiao[regiao] ?? 0].monstros;
+// O jogo antigo não conhece os monstros novos: a luta que o novo abriu não se entrega a ele, que quebraria a tela.
+const conheceALuta = (f, ref) => !!ref.novos || !f.luta?.inimigos?.some((t) => REGIOES.slice(REGIOES_DA_INFESTACAO).some((r) => r.monstros.includes(t)));
+
 // ---- lutas: o aparelho diz qual é, o servidor monta com as tabelas do jogo ----
 const FORMA_DA_LUTA = {
-  historia: {}, torre: {}, solta: { n: inteiro(0, 99), feridos: talvez(um([true])) }, defesa: { ...naRegiao, torres: talvez(casasMarcadas) },
+  historia: {}, torre: {}, solta: { n: inteiro(0, 99), feridos: talvez(um([true])), novos: talvez(um([true])) }, defesa: { ...naRegiao, torres: talvez(casasMarcadas) },
   capitao: { n: talvez(inteiro(0, 99)), id: talvez(inteiro(1, 1e9)) }, // um dos dois: o do grupo do mapa ou o de emboscada
-  emboscada: { regiao: talvez((v) => typeof v === 'string'), monstros: talvez((v) => Array.isArray(v) && v.length <= 8) },
+  emboscada: { regiao: talvez((v) => typeof v === 'string'), monstros: talvez((v) => Array.isArray(v) && v.length <= 8), novos: talvez(um([true])) },
   bando: { cidade: qualCidade, n: inteiro(0, 99), onde: talvez(ponto) },
 };
 function referencia(ref) {
@@ -150,11 +164,11 @@ function montar(ref) {
     exigir(!P.capitaoDe({ n: ref.n }), 'monstro'); // com o capitão ali, o grupo normal não está
     const s = exigir(mapa.slimes[ref.n], 'monstro'), r = exigir(regiaoEm(...s.em), 'etapa');
     if (ref.feridos) exigir(P.esquadraoDe(r.id).length, 'etapa'); // só na região com soldado de pé e o Quartel valendo
-    return { tipo: 'solta', n: ref.n, luta: P.lutaDaqui(s.grupo, r.id, ref.feridos), foto: { n: ref.n } };
+    return { tipo: 'solta', n: ref.n, luta: P.lutaDaqui([...grupoDoMapa(ref.n, ref.novos)], r.id, ref.feridos), foto: { n: ref.n } };
   }
   const r = exigir(mapa.regioes.find((x) => x.id === ref.regiao && aberta(x)), 'etapa');
   exigir(j.etapa || Object.keys(j.abates).length, 'etapa');
-  const { monstros } = REGIOES[EMBOSCADA.regiao[r.id] ?? 0], max = EMBOSCADA.max - (P.mediaEmCampo() < EMBOSCADA.cheio);
+  const monstros = daEmboscada(r.id, ref.novos), max = EMBOSCADA.max - (P.mediaEmCampo() < EMBOSCADA.cheio);
   exigir(Array.isArray(ref.monstros) && ref.monstros.length >= EMBOSCADA.min && ref.monstros.length <= max && ref.monstros.every(um(monstros)), 'monstro');
   return { tipo: 'emboscada', luta: { ...P.lutaDaqui([...ref.monstros], r.id), emboscada: true }, foto: { emboscada: true, daRegiao: r.id } };
 }
@@ -223,7 +237,7 @@ export const ATOS = {
   talvezElite(d, aux) {
     const ref = referencia(campos(d, { luta: objeto }).luta);
     exigir(['solta', 'emboscada'].includes(ref.tipo), 'campos');
-    if (P.jogo.luta) { exigir(mesmaLuta(aux.luta, ref), 'sem_luta'); return aux.luta.luta; } // recomeço de luta fica como estava
+    if (P.jogo.luta) { exigir(mesmaLuta(aux.luta, ref) && conheceALuta(aux.luta, ref), 'sem_luta'); return aux.luta.luta; } // recomeço de luta fica como estava
     const base = montar(ref).luta, regiao = regiaoDe(base.inimigos), chave = chaveDaLuta(ref);
     // Um sorteio por região, que vale até uma vitória solta nela: chamar de novo, trocar de luta, fugir, perder ou largar não sorteia outro.
     const guardado = ((aux.sorteios ??= {})[regiao] ??= sortearDe(base, chave));

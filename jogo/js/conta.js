@@ -628,8 +628,9 @@ async function prepararLuta(cena, dados) {
   else if (!s) luta = { tipo: 'historia' };
   else if (s.bando) luta = { tipo: 'bando', cidade: dados.cidade, n: dados.n, ...(dados.onde && { onde: dados.onde }) };
   else if (s.capitao) luta = { tipo: 'capitao', ...(s.capitao.n !== undefined ? { n: s.capitao.n } : { id: s.capitao.id }) };
-  else if (s.emboscada) luta = retomada ? { tipo: 'emboscada' } : { tipo: 'emboscada', regiao: s.doMapa, monstros: s.inimigos };
-  else luta = { tipo: 'solta', n: dados.n, ...(s.feridos && { feridos: true }) };
+  // `novos`: este jogo conhece os monstros da Montanha, da Arcana e do Vulcão; sem a marca o servidor manda os de antes (regras.mjs)
+  else if (s.emboscada) luta = retomada ? { tipo: 'emboscada', novos: true } : { tipo: 'emboscada', regiao: s.doMapa, monstros: s.inimigos, novos: true };
+  else luta = { tipo: 'solta', n: dados.n, novos: true, ...(s.feridos && { feridos: true }) };
   if (!s || s.bando || s.capitao) { // sem sorteio: o capitão é o que o servidor já tem
     await pedir(['fotografarLuta', { luta }]);
     return dados;

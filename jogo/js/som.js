@@ -4,6 +4,9 @@ import { chapa } from './chapas.js';
 
 const CAMADAS = { misterio: 48, forja: 48, luta: 24 * 240 / 130, chefe: 48 * 240 / 150 }; // duração do laço, em s (compassos inteiros)
 const EFEITOS = ['espada', 'martelo', 'flecha', 'fogo', 'explosao', 'pulo', 'gosma', 'tapa', 'poca', 'nivel', 'item', 'derrota', 'toque', 'adaga', 'cuspe', 'chicote', 'marreta', 'engolir', 'chiado', 'sino-lanca', 'sino-acerta', 'lanterna', 'flecha-acerta', 'defesa', 'critico', 'erra', 'melhorar', 'livro', 'comprar', 'equipar'];
+// Os monstros com som próprio: `<nome>-ataque`, `-dano` e `-queda`.
+export const SOM_DE = { 'ghost-wraith': 'espectro', 'ice-elemental': 'gelo', 'dark-knight': 'cavaleiro', 'shadow-stalker': 'espreitador', 'fire-elemental': 'fogo', 'blue-flame-elemental': 'azul' };
+EFEITOS.push(...Object.values(SOM_DE).flatMap((n) => ['ataque', 'dano', 'queda'].map((q) => `${n}-${q}`)));
 // Uma por magia (`som-m-<id>`); as que não têm arquivo próprio usam o de outra, em outro tom.
 const DAS_MAGIAS = ['golpe-forte', 'muralha', 'provocar', 'quebra-guarda', 'redemoinho', 'chama', 'lanca', 'manto', 'furia', 'meteoro', 'fumaca', 'flecha-dupla', 'veneno', 'sombras', 'marcar', 'chuva',
   'martelada', 'casca', 'abalo', 'reforjar', 'terremoto', 'cura', 'levantar', 'luz', 'dreno'];

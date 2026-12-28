@@ -23,7 +23,7 @@ const spr = (x, y) => new Proxy({ x, y }, { get: (o, k) => (k in o ? o[k] : q) }
 export const criarHeroi = (s, cls, x, y, alt = 1) => ({ cls, heroi: true, vivo: true, spr: spr(x, y), alt });
 export const criarInimigo = (s, tex, x, y, alt = 1) => ({ tex, heroi: false, vivo: true, spr: spr(x, y), alt });
 export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
-export const ferir = async (s, u, d) => { if (!u.vivo || (s.esquiva && u.heroi)) return; u.vida = Math.max(0, u.vida - danoEm(u, d * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0)))); u.vivo = u.vida > 0; if (!u.vivo) u.favor = null; u.estrutura?.(); };
+export const ferir = async (s, u, d, critico, golpe) => { if (!u.vivo || (s.esquiva && u.heroi)) return; u.vida = Math.max(0, u.vida - danoEm(u, d * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0)), golpe)); u.vivo = u.vida > 0; if (!u.vivo) u.favor = null; u.estrutura?.(); };
 export const pararRespiro = q, sumir = q;
 export const dispensar = (u) => { u.favor = null; };
 export const numero = q, auraDeItem = q, PROJETEIS = q;
@@ -47,6 +47,8 @@ export const montante = desce, varrida = async (s, u, alvo, outro, f) => { await
 export const erguerEscudo = nada, erguerDoChao = pose(null), girar = pose(null), correr = pose(null), convocar = pose('armar'), pisar = pose(null);
 export const machadada = bate, machados = async (s, u, alvo, f) => { await f(alvo); await f(alvo); }, socar = desce, enredar = bate;
 export const tremer = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); }, gritar = nada, brotar = nada;
+export const explodir = async (s, u, alvos, f) => { solta(u); for (const a of alvos) await f(a); };
+export const sumirNaSombra = nada, soltarAlma = nada;
 export const fogoDe = () => ({});
 `;
 // objeto que aceita qualquer chamada ou propriedade e não faz nada
@@ -70,7 +72,8 @@ registerHooks({ resolve(alvo, ctx, prox) {
 const { Turnos } = await import('../js/cenas/turnos.js');
 const { Tatico } = await import('../js/cenas/tatico.js');
 const { jogo } = await import('../js/progresso.js');
-const { MAGIAS, acoesDe, INFESTACAO, CLASSES, NO_CAMPO, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, INIMIGOS, LUTAS, lutaSolta, ataquesDe, daTempo, ETAPAS } = await import('../js/dados.js');
+const { MAGIAS, acoesDe, INFESTACAO, CLASSES, NO_CAMPO, HEROIS, PARTES, XP_NIVEL, DIFICULDADES, INIMIGOS, LUTAS, lutaSolta, ataquesDe, daTempo, ETAPAS, GOLPES: GOLPES_DO_JOGO, REGIOES, EMBOSCADA } = await import('../js/dados.js');
+const ERGUEM = ['martelo', 'montante', 'soco', 'congelar', 'explosao']; // os pesados que o golpe no peito cancela
 const { ITENS, LUGARES_EM_USO } = await import('../js/itens.js');
 const { CIDADES } = await import('../js/cidades.js');
 const respiro = () => new Promise((r) => { setImmediate(r); });
@@ -159,9 +162,9 @@ async function turnos(atento, apoio, solta = null) {
     const lista = ataquesDe(u.cls), hab = HEROIS[u.cls].hab, tem = !!hab && u.mp >= hab.custo && daTempo(u, hab);
     if (u.runico && runicoPronto(u.carga)) { s.mirarRunico(); s.aoEscolher?.(v[0]); return; }
     if (atento) {
-      const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((['martelo', 'montante', 'soco'].includes(e.golpe?.id) && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
+      const aberta = (e, p) => !e.fechadas.has(p), nucleo = v.find((e) => aberta(e, 'nucleo') && ((ERGUEM.includes(e.golpe?.id) && e.golpe.erguido) || e.dentro || e.golpe?.id === 'fusao'));
       const armado = v.find((e) => aberta(e, 'base') && e.golpe?.id === 'salto' && e.golpe.erguido && !e.firme), urgente = nucleo ?? armado;
-      const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && e.golpe.id !== 'chicote' && (!['martelo', 'montante', 'soco', 'salto'].includes(e.golpe.id) || e.golpe.erguido));
+      const alvejado = v.filter((e) => e.golpe?.alvo === u && !e.tonto && !GOLPES_DO_JOGO[e.golpe.id].quebraDefesa && (![...ERGUEM, 'salto'].includes(e.golpe.id) || e.golpe.erguido));
       if (!urgente && u.cargas === 1 && alvejado.length && (alvejado.length > 1 || u.vida < u.max * 0.45)) { s.defender(); return; }
       const cura = apoio && !urgente && (favor(s, u) ?? curar(s, u) ?? doLivro(s, u, alvejado.length));
       if (cura) { s.apoiar(...cura); return; }
@@ -179,7 +182,7 @@ async function turnos(atento, apoio, solta = null) {
       if (LIVROS.length) {
         if (usa && !urgente && melhor.todos) { s.mirar(melhor); return; }
       } else if (!urgente && u.cls === 'mage' && tem && v.length > 1) { s.mirar(HEROIS.mage.hab); return; }
-      const alvo = urgente ?? v[0], ordem = urgente ? [nucleo ? 'nucleo' : 'base'] : alvo.escudo ? ['base', 'nucleo', 'cabeca'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
+      const alvo = urgente ?? v[0], ordem = urgente ? [nucleo ? 'nucleo' : 'base'] : alvo.sombra ? ['cabeca', 'base', 'nucleo'] : alvo.escudo ? ['base', 'nucleo', 'cabeca'] : alvo.tonto ? ['nucleo', 'base', 'cabeca'] : ['cabeca', 'nucleo', 'base'];
       if (LIVROS.length) s.mirar(usa && !melhor.todos ? melhor : lista.at(-1));
       else s.mirar(tem && u.cls !== 'mage' && (vale(hab, v.length) || drena(u)) ? hab : lista.at(-1));
       s.aoEscolher(alvo);
@@ -297,7 +300,7 @@ jogo.dificuldade = process.argv[4] ?? 'facil'; // facil, padrao ou dificil
 if (process.env.FORCA) [DIFICULDADES[jogo.dificuldade].vida, DIFICULDADES[jogo.dificuldade].atk] = process.env.FORCA.split(',').map(Number); // para experimentar números
 if (process.env.LUTA) { const [i, vida, atk] = process.env.LUTA.split(',').map(Number); Object.assign(LUTAS[i], { vida, atk }); } // idem, numa luta só: índice em LUTAS, vida, atk
 if (process.env.HIST) { const [de, vida, atk] = process.env.HIST.split(',').map(Number); for (const l of LUTAS.slice(de)) Object.assign(l, { vida: l.vida * vida, atk: l.atk * atk }); } // idem, em todas as da história a partir de uma: índice, e os dois fatores
-if (process.env.CHEFE) { const [tex, vida, atk] = process.env.CHEFE.split(','); Object.assign(INIMIGOS[tex], { vida: +vida, atk: +atk }); } // idem, num chefe
+if (process.env.CHEFE) for (const c of process.env.CHEFE.split(';')) { const [tex, vida, atk] = c.split(','); Object.assign(INIMIGOS[tex], { vida: +vida, atk: +atk }); } // idem, num chefe ou em vários monstros (separados por ;)
 // para comparar o custo em ações: ACOES=1 é como era (tudo 1); ACOES=ataque deixa só as habilidades de ataque em 2
 if (process.env.ACOES) for (const h of Object.values(HEROIS)) {
   if (process.env.ACOES === '1' && h.hab) delete h.hab.acoes;
@@ -358,13 +361,26 @@ const postos = [0, 1, 2].flatMap((t) => [0, 2, 4].map((sold) => [`Posto t${t} s$
 // Os Campos: nível 3 (o piso), com o que a história dá até o Slime Vermelho (a espada de aço e a roupa inicial).
 const campos = [0, 1, 2].flatMap((t) => [0, 2, 4].map((sold) => [`Campos t${t} s${sold} nv3`, defenderNosCampos(t, sold), 4, NV(3), true]));
 const grandes = [0, 1, 2].flatMap((t) => [1, 2, 4].map((sold) => [`Grande t${t} s${sold} nv3`, defenderNosCampos(t, sold, true), 4, NV(3), true])); // o ataque grande
+// Montanha, Cidade Arcana e Vulcão (casos "Novo"): os grupos de mapa.json e emboscadas de 2, 3 e 4, com roupa e arma raras do degrau 15, 20 e 25
+// (não há roupa 20: vale a 15), no nível do lugar e no seguinte. Ficam no fim, para não mudar o acaso dos outros casos.
+const degrau = (conjuntos, [g, m, l, a, s, n]) => traje('raro', conjuntos, { warrior: [g], mage: [m], rogue: [l, 'adaga-aco'], dwarf: [a], priestess: [s], necromancer: [n] });
+const novos = [
+  ['Montanha', 'montanha', [17, 18], degrau([5, 10, 15], ['espada-geada', 'cajado-runico', 'arco-vento', 'martelo-trovao', 'cetro-prata', 'lanterna-cristal'])],
+  ['Arcana', 'arcana', [22, 23], degrau([5, 10, 15], ['espada-sol', 'cajado-fogo-vivo', 'arco-noite', 'martelo-magma', 'cetro-lua', 'lanterna-ouro'])],
+  ['Vulcao', 'vulcao', [27, 28], degrau([5, 10, 15, 25], ['lamina-osso', 'cajado-estrelas', 'arco-penas', 'martelo-colosso', 'cetro-marfim', 'lanterna-osso'])],
+].flatMap(([onde, id, herois, roupa]) => {
+  const monstros = REGIOES[EMBOSCADA.regiao[id]].monstros;
+  return herois.flatMap((nv) => [
+    ...slimes.filter((s) => s.grupo.every((t) => monstros.includes(t))).map((s, i) => [`Novo ${onde} ${i + 1} nv${nv}`, (a, b) => turnos(a, b, lutaDaqui(s.grupo, id)), 16, NV(nv), false, roupa]),
+    ...[2, 3, 4].map((n) => [`Novo ${onde} emb x${n} nv${nv}`, (a, b) => turnos(a, b, { ...lutaDaqui(sortear(monstros, n), id), emboscada: true }), 16, NV(nv), false, roupa])]);
+});
 for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...soltas, ...soltasMina, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
   ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5], ['Nível 10 Mago raro', tatico, 7, 3400, false, RARO], ['Nível 10 Slime raro', tatico, 3, 3400, false, RARO],
-  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases, ...postos, ...campos, ...grandes].filter(([n]) => !SO || n.startsWith(SO))) {
+  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases, ...postos, ...campos, ...grandes, ...novos].filter(([n]) => !SO || n.startsWith(SO))) {
   for (const [modo, atento, apoio] of [['atento', true, true], ['sem apoio', true, false], ['distraído', false, false]].filter(([m]) => !process.env.MODOS || process.env.MODOS.split(',').includes(m))) {
     let v = 0, vida = 0, pe = 0, rod = 0, obra = 0, perdeuObra = 0;
     for (let i = 0; i < N; i++) {

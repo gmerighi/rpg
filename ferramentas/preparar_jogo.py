@@ -146,6 +146,18 @@ def mina():
             yield recorte, f, f'cenarios/{nome}' + ('', '-2', '-3')[i], x, y, i == 2, larg
 
 
+# O fundo de luta da Montanha, da Cidade Arcana e do Vulcão (CENARIOS_DE_REGIAO, em dados.js): [esquerda, topo, largura] na tela de 1280x720,
+# escolhidos para os lugares fixos da luta (cenas/turnos.js), com o zoom de 1,25, caírem em chão limpo.
+CENARIOS_DE_REGIAO = (('montanha', '4-niveis-16-20-montanha', (183, 40, 960)), ('arcana', '5-niveis-21-25-arcana', (140, 20, 960)),
+                      ('vulcao', '6-niveis-26-30-vulcao', (195, 92, 880)))
+
+
+def regioes():
+    """ARTES=<pasta> lê as artes de outro lugar."""
+    for nome, arq, (x, y, larg) in CENARIOS_DE_REGIAO:
+        yield recorte, Path(os.environ.get('ARTES', R / 'artes')) / f'batalhas/batalha-{arq}.jpeg', f'cenarios/regiao-{nome}', x, y, False, larg
+
+
 # medalhões do mapa das etapas 16 a 23: (cenário, caixa em fração da largura), como em mapa_mundi.py
 MEDALHOES_MINA = (('mina', (.22, .0, .26)), ('mina-2', (.1, .1, .3)), ('mina-3', (.3, .05, .3)), ('mina', (.4, .0, .24)),
                   ('mina-orcs', (.62, .05, .28)), ('mina-orcs-2', (.5, .1, .3)), ('mina-orcs-3', (.02, .1, .3)), ('mina-orcs', (.02, .1, .28)))
@@ -160,6 +172,7 @@ def medalhoes_mina():
 
 def tarefas():
     yield from mina()
+    yield from regioes()
     yield from ruinas()
     yield (cidade_ruinas,)
     for c in CIDADES_NOVAS:

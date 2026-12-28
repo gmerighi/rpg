@@ -9,15 +9,17 @@ import { texto } from './interface.js';
 export function danoPrevisto(e, golpe, livres, antes = []) {
   const cfg = GOLPES[golpe.id === 'engolir' && livres < 2 ? 'martelo' : golpe.id];
   const alvo = { ...golpe.alvo };
-  if (golpe.id === 'chicote') alvo.defendendo = false; // o chicote derruba a defesa antes
+  if (cfg.quebraDefesa) alvo.defendendo = false; // o Chicote e o Quebra-escudo derrubam a defesa antes
   for (const { id } of antes.filter((a) => a.alvo === golpe.alvo)) {
-    if (id === 'chicote') alvo.defendendo = false;
+    if (GOLPES[id].quebraDefesa) alvo.defendendo = false;
     if (id === 'acido' && !alvo.defendendo) alvo.acido = true;
   }
-  return danoEm(alvo, Math.max(1, Math.round(ataqueDe(e) * cfg.mult))) * (cfg.golpes ?? 1); // as mesmas contas de `rolar` no sorteio do meio
+  return danoEm(alvo, Math.max(1, Math.round(ataqueDe(e) * cfg.mult)), cfg) * (cfg.golpes ?? 1); // as mesmas contas de `rolar` no sorteio do meio
 }
 
 // `x` e `y`: os mesmos dos ícones do golpe, em `avisos`.
+// O desenho do golpe anunciado: o mesmo nome de golpe muda de ícone conforme quem bate.
+export const iconeDoGolpe = (e, id) => (id === 'chicote' && (e.base ?? e.tex) === 'blue-slime' ? 'chicote-azul' : id === 'montante' && e.tex === 'dark-knight' ? 'montante-dark-knight' : id);
 export function mostrarPrevisto(scene, e, golpe, x, y) {
   const livres = golpe?.alvo ? scene.livres() : [];
   if (!golpe?.alvo || !livres.includes(golpe.alvo)) { e.previsto?.setVisible(false); return; }
@@ -45,7 +47,7 @@ export function mostrarSeguintes(scene, sinais, e, primeiro, x) {
     if (!golpe) return;
     const x0 = e.acima ? e.aviso.x + e.aviso.displayWidth + 4 : cabe ? ao : x + 66 + k * 20; // embaixo, o terceiro sai de cima do nome do monstro
     const y = (e.acima ? e.aviso.y : cabe ? e.casa.y - (golpes.length > 2 ? 42 : 50) : e.aviso.y + e.aviso.displayHeight / 2 + 15) + k * 32;
-    sinais.por(golpe.id === 'chicote' && (e.base ?? e.tex) === 'blue-slime' ? 'chicote-azul' : golpe.id, x0 + 18, y, 34);
+    sinais.por(iconeDoGolpe(e, golpe.id), x0 + 18, y, 34);
     if (!mira) return;
     // o que só se prepara nesta vez não soma com os de antes: o golpe dele cai na seguinte
     const antes = golpes.slice(0, k + 1), dano = danoPrevisto(e, golpe, livres.length, antes);

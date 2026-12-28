@@ -77,6 +77,13 @@ export const INIMIGOS = {
   'orc-berserker': { nome: 'Orc Berserker', nivel: 12, xp: 52, moedas: 18, vida: 130, atk: 24, vel: 11, alt: 132, golpes: ['machados'], fracos: ['base', 'perfuracao'], corpo: true, furia: { ferido: 0.5, atk: 1.3 } },
   'stone-golem': { nome: 'Golem de Pedra', nivel: 12, xp: 54, moedas: 19, vida: 210, atk: 20, vel: 6, alt: 140, golpes: ['soco', 'tremor'], fracos: ['nucleo', 'impacto'], corpo: true },
   'moss-golem': { nome: 'Golem de Musgo', nivel: 11, xp: 50, moedas: 18, vida: 180, atk: 19, vel: 6, alt: 138, golpes: ['cipo', 'musgo'], fracos: ['nucleo', 'fogo'], corpo: true },
+  // os da Montanha, da Cidade Arcana e do Vulcão: um golpe leve e um especial cada
+  'ghost-wraith': { nome: 'Espectro', nivel: 17, xp: 64, moedas: 23, vida: 640, atk: 15, vel: 10, alt: 140, golpes: ['espectral', 'sugar'], fracos: ['nucleo', 'fogo'], forte: 'corte', corpo: true },
+  'ice-elemental': { nome: 'Elemental de Gelo', nivel: 17, xp: 68, moedas: 25, vida: 750, atk: 14, vel: 6, alt: 146, golpes: ['geada', 'congelar'], fracos: ['nucleo', 'impacto', 'fogo'], forte: 'perfuracao', corpo: true },
+  'dark-knight': { nome: 'Cavaleiro Sombrio', nivel: 22, xp: 82, moedas: 31, vida: 1500, atk: 13, vel: 8, alt: 148, golpes: ['quebra', 'montante'], fracos: ['cabeca', 'impacto'], forte: 'corte', corpo: true },
+  'shadow-stalker': { nome: 'Espreitador', nivel: 22, xp: 78, moedas: 29, vida: 1350, atk: 10, vel: 12, alt: 140, golpes: ['rasgo', 'sombra'], fracos: ['cabeca', 'fogo'], forte: 'impacto', corpo: true },
+  'fire-elemental': { nome: 'Elemental de Fogo', nivel: 27, xp: 94, moedas: 37, vida: 1720, atk: 16, vel: 9, alt: 144, golpes: ['labareda', 'explosao'], fracos: ['nucleo', 'perfuracao'], forte: 'fogo', corpo: true },
+  'blue-flame-elemental': { nome: 'Elemental Azul', nivel: 27, xp: 98, moedas: 39, vida: 1620, atk: 15, vel: 10, alt: 144, golpes: ['chama-azul', 'avivar'], fracos: ['base', 'impacto'], forte: 'fogo', corpo: true },
   // os chefes da Mina (vida e ataque medidos e aprovados em 26/12/2026)
   'iron-golem': { nome: 'Golem de Ferro', moedas: 140, vida: 3700, atk: 35, vel: 6, alt: 190, chefe: true, forte: 'corte', corpo: true },
   'orc-shaman': { nome: 'Orc Xamã', moedas: 170, vida: 2700, atk: 44, vel: 8, alt: 165, chefe: true, forte: 'fogo', corpo: true },
@@ -88,8 +95,8 @@ export const INIMIGOS = {
 // Golpes dos monstros na luta por turnos. Todo golpe é anunciado uma vez antes de sair.
 export const GOLPES = {
   acido: { nome: 'Cuspe ácido', mult: 0.8, turnos: 2, queima: 0.35, abre: 1.2 }, // `queima`: fração do ataque por vez do herói; `abre`: dano a mais que ele sofre
-  chicote: { nome: 'Chicote de gosma', mult: 1.1 }, // derruba a defesa antes de bater
-  martelo: { nome: 'Martelo de gosma', mult: 2.1 }, // uma vez erguendo, outra batendo; atordoa quem não se defendeu
+  chicote: { nome: 'Chicote de gosma', mult: 1.1, quebraDefesa: true }, // derruba a defesa antes de bater
+  martelo: { nome: 'Martelo de gosma', mult: 2.1, atordoa: true }, // uma vez erguendo, outra batendo; atordoa quem não se defendeu
   engolir: { nome: 'Engolir', mult: 0.5, digere: 0.6 }, // prende até acertarem o núcleo; `digere`: fração do ataque a cada vez do monstro
   fusao: { nome: 'Fusão', ferido: 0.5, vida: 1.25, atk: 1.35 }, // Verde e Azul com até metade da vida viram um só; uma vez por luta
   facada: { nome: 'Facada', mult: 1.2 },
@@ -108,6 +115,17 @@ export const GOLPES = {
   tremor: { nome: 'Tremor', mult: 0.75, alvos: 2 }, // como a varrida
   cipo: { nome: 'Cipó', mult: 0.9 }, // joga a vez do herói para o fim da rodada, uma vez por rodada; aparar ou defender anula
   musgo: { nome: 'Musgo', cura: 0.08, vezes: 3, ferido: 0.7, chance: 0.5 }, // com `ferido` da vida ou menos: recupera `cura` da máxima no começo das `vezes` seguintes dele
+  espectral: { nome: 'Garra espectral', mult: 1.2 },
+  sugar: { nome: 'Sugar alma', mult: 0.7, mp: 8, chance: 0.4 }, // tira `mp` do alvo; aparar ou defender anula
+  geada: { nome: 'Garras de gelo', mult: 1.2 },
+  congelar: { nome: 'Congelar', mult: 1.9, atordoa: true }, // como o martelo; golpe no peito cancela
+  quebra: { nome: 'Quebra-escudo', mult: 1.2, quebraDefesa: true, chance: 0.6 }, // `chance` de procurar quem está defendendo
+  rasgo: { nome: 'Rasgo duplo', mult: 0.7, golpes: 2 }, // um aparo anula os dois
+  sombra: { nome: 'Sumir na sombra', corte: 0.5, chance: 0.35 }, // até a próxima vez dele, corta o dano no peito e na base; golpe na cabeça, ou de fogo, desfaz
+  labareda: { nome: 'Labareda', mult: 0.75, alvos: 2 }, // como a varrida
+  explosao: { nome: 'Explosão', mult: 1.3, todos: true }, // uma vez erguendo, outra batendo em todos os livres; o aparo cancela para todos, o golpe no peito também
+  'chama-azul': { nome: 'Chama azul', mult: 0.9, furaArmadura: true }, // a armadura do herói não corta
+  avivar: { nome: 'Avivar', atk: 1.25, vezes: 2, chance: 0.35 }, // o Grito
 };
 // O ataque do monstro agora: com o Grito de outro e, no Berserker ferido, a fúria.
 export function ataqueDe(e) {
@@ -130,7 +148,10 @@ export const FECHADA = 0.5; // com as três fechadas ainda dá para bater, com m
 export const ABATES = 10, POR_FRAQUEZA = 0.1, CORTE_FORTE = 0.7, DANO_MESTRE = 0.05;
 // Região do mapa: com todas as fraquezas dos seus monstros reveladas, o grupo ganha o Dano Mestre dela, que soma com os das outras.
 export const REGIOES = [{ monstros: ['green-slime', 'blue-slime'] }, { monstros: ['goblin-scout', 'hopper-goblin'] }, { monstros: ['skeleton-warrior', 'temple-guard'] },
-  { monstros: ['orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem'] }]; // a Mina
+  { monstros: ['orc-warrior', 'orc-berserker', 'stone-golem', 'moss-golem'] }, // a Mina
+  { monstros: ['ghost-wraith', 'ice-elemental'] }, { monstros: ['dark-knight', 'shadow-stalker'] }, { monstros: ['fire-elemental', 'blue-flame-elemental'] }]; // Montanha, Cidade Arcana e Vulcão
+// O visitante da Infestação sai só destas primeiras regiões.
+export const REGIOES_DA_INFESTACAO = 4;
 export const reveladas = (abates, tex) => (INIMIGOS[tex].fracos ?? []).slice(0, Math.floor((abates[INIMIGOS[tex].base ?? tex] ?? 0) / ABATES)); // o elite conta como o base
 export const mestres = (abates) => REGIOES.filter((r) => r.monstros.every((m) => reveladas(abates, m).length === INIMIGOS[m].fracos.length)).length;
 export const textoMestre = (regioes) => `+${Math.round(regioes * DANO_MESTRE * 100)}%`; // arredonda: 3 x 0,05 dá 0,15000000000000002
@@ -307,7 +328,7 @@ export const maisDaInfestacao = (regiao) => (regiao === 'mina' ? INFESTACAO.mina
 // Cada nível a mais soma isto à vida e ao ataque: dos heróis (`atributos`) e dos monstros.
 export const POR_NIVEL = 0.18;
 const forcaDoNivel = (nivel) => 1 + POR_NIVEL * (nivel - 1);
-// Regiões em que os monstros soltos sobem até o nível do lugar (até terem os delas); nas outras, cada um fica no `nivel` dele.
+// Regiões em que os monstros soltos sobem até o nível do lugar; nas outras, cada um fica no `nivel` dele.
 export const NIVEL_DA_REGIAO = { montanha: 17, arcana: 22, vulcao: 27 };
 export const nivelDoLugar = (regiao) => (Object.hasOwn(NIVEL_DA_REGIAO, regiao) ? NIVEL_DA_REGIAO[regiao] : 0);
 // Regiões em que os monstros soltos acompanham a média do grupo, de `de` a `ate` (aprovado em 26/12/2026); abaixo de `de`, cada um no nível dele.
@@ -350,7 +371,7 @@ export const fatorDoChefe = (tex, mais) => forcaDoNivel(CHEFES[tex].nivelBase + 
 // Emboscada no mapa: depois de `folga` ms andando sem luta, a chance é constante, com `media` ms até pegar. De `min` a `max` monstros (o último só
 // com a média de níveis de quem está em campo a partir de `cheio`),
 // sorteados entre os da região de REGIOES onde o grupo está (`regiao`: id da região em mapa.json -> posição em REGIOES).
-export const EMBOSCADA = { folga: 30000, media: 10000, min: 2, max: 4, cheio: 8, regiao: { vila: 0, floresta: 1, ruinas: 2, mina: 3, montanha: 2, arcana: 2, vulcao: 2 } };
+export const EMBOSCADA = { folga: 30000, media: 10000, min: 2, max: 4, cheio: 8, regiao: { vila: 0, floresta: 1, ruinas: 2, mina: 3, montanha: 4, arcana: 5, vulcao: 6 } };
 
 // XP acumulada para chegar a cada nível (posição 0 = nível 1). A história leva ao 3; a floresta, ao 5; o resto, até o 10, vem de farmar no mapa.
 export const XP_NIVEL = [0, 60, 130, 330, 600, 950, 1400, 1950, 2600, 3400, 4350, 5450, 6750, 8250, 9950, 11900, 14100, 16550, 19250, 22250,
@@ -374,8 +395,9 @@ export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => 
 // `u.forca[id]`: a magia com a força do livro de quem a lançou (comDegrau); sem isso, vale a da tabela.
 export const magiaEm = (u, id) => (u.efeitos?.[id] ? u.forca?.[id] ?? MAGIAS[id] : null);
 const corteDeMagia = (u) => Math.min(TETO_MAGIA, Math.max(u.armadura?.corte ?? 0, magiaEm(u, 'manto')?.corte ?? 0, magiaEm(u, 'casca')?.corte ?? 0));
-export function danoEm(u, dano) {
-  if (u.protecao) dano *= 1 - u.protecao;
+// `furaArmadura`: a Chama azul passa pela armadura; a defesa, a magia e a poção continuam valendo.
+export function danoEm(u, dano, { furaArmadura } = {}) {
+  if (u.protecao && !furaArmadura) dano *= 1 - u.protecao;
   if (u.defendendo) dano /= 2;
   if (u.acido) dano *= GOLPES.acido.abre;
   dano *= 1 - corteDeMagia(u);
@@ -466,6 +488,12 @@ export const LUGARES = [
   mina('mina-orcs-3', CHAO_FORJA, [200, 80, 980], true, [444, 509], [901, 444], 0xe4b8a8, 0xeac8ba),
   mina('mina-orcs', CHAO_FORJA, [180, 120, 900], false, [384, 498], [953, 427], 0xd8a8a0, 0xe0bab2),
 ];
+// A luta na Montanha, na Cidade Arcana e no Vulcão tem o fundo da região (fora de LUGARES, que são os da história e têm miniatura no mapa).
+export const CENARIOS_DE_REGIAO = {
+  montanha: { fundo: 'regiao-montanha', tomLuta: 0xffffff, zoomLuta: 1.25 },
+  arcana: { fundo: 'regiao-arcana', tomLuta: 0xffffff, zoomLuta: 1.25 },
+  vulcao: { fundo: 'regiao-vulcao', tomLuta: 0xffffff, zoomLuta: 1.25 },
+};
 // Os de sempre: a história só abre o mapa depois que todos eles entram.
 export const TURMA = ['warrior', ...Object.keys(vila.pessoas)];
 export const AMANHECER = { ...vila, tom: 0xffe2c0, tomLuta: 0xffffff };

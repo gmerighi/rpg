@@ -4,7 +4,7 @@ import { COR, RARIDADE } from './cores.js';
 import { COR_RUNA } from './runas.js';
 import { fumaca } from './pecas.js';
 import { texto, espera, tween } from './interface.js';
-import { tocar } from './som.js';
+import { tocar, SOM_DE } from './som.js';
 import { QUADROS, mexerParado } from './parado.js';
 import { andaPorPasso, andarPorDistancia } from './passo.js';
 import { FOLHAS, TOTAL, tocarFolha, temFolha } from './folhas.js';
@@ -116,15 +116,17 @@ function cair(scene, u) {
 }
 
 // Tira vida, mostra o número, a reação e a queda.
-export async function ferir(scene, u, dano, critico = false) {
+export async function ferir(scene, u, dano, critico = false, golpe = undefined) { // `golpe`: o do monstro, para o que fura a armadura
   if (!u.vivo) return;
   // `esquiva`: o golpe anunciado do chefe que a Fumaça fez errar (tatico.js); o herói se desvia e nada entra
   if (scene.esquiva && u.heroi) { tocar(scene, 'erra'); await tween(scene, { targets: u.spr, x: u.spr.x - 46, duration: 130, yoyo: true, hold: 90, ease: 'Quad.easeOut' }); return; }
-  dano = danoEm(u, dano * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0))); // `barreira`: a do Esqueleto Mago, enquanto houver esqueleto dele em pé
+  dano = danoEm(u, dano * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0)), golpe); // `barreira`: a do Esqueleto Mago, enquanto houver esqueleto dele em pé
   u.vida = Math.max(0, u.vida - dano);
   numero(scene, u.spr.x, u.spr.y - u.alt - 10, dano, u.heroi, critico);
   const corpo = !u.heroi && !!INIMIGOS[u.tex]?.corpo; // a obra do posto não é monstro
-  if (!u.estrutura) tocar(scene, critico && !u.heroi ? 'critico' : u.heroi && u.defendendo ? 'defesa' : u.heroi || corpo ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
+  const proprio = !u.heroi && SOM_DE[u.tex]; // quem tem som de dano e de queda próprios; o crítico continua valendo com ele de pé
+  if (proprio && !(critico && u.vida > 0)) tocar(scene, `${proprio}-${u.vida > 0 ? 'dano' : 'queda'}`);
+  else if (!u.estrutura) tocar(scene, critico && !u.heroi ? 'critico' : u.heroi && u.defendendo ? 'defesa' : u.heroi || corpo ? 'tapa' : u.vida > 0 ? 'gosma' : 'poca');
   u.spr.setTintMode(Phaser.TintModes.FILL).setTint(0xffffff);
   scene.time.delayedCall(100, () => { u.spr.clearTint(); u.spr.setTintMode(Phaser.TintModes.MULTIPLY); if (u.heroi && (!u.vivo || u.agiu)) u.spr.setTint(u.vivo ? 0x8a8a9a : 0x666666); });
   if (u.estrutura) { // torre e barricada (torre.js) trocam o próprio desenho: não têm pose de dano nem respiração

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 from scipy import ndimage
 
 from recortar_goblins import VIRADAS
@@ -31,6 +31,12 @@ MONSTROS = {
     'orc-berserker': dict(cabeca=0.33, base=0.66, perto={'cabeca': (0.07, 0.19, 0.54), 'nucleo': (0.07, 0.48, 0.54), 'base': (0.08, 0.81, 0.58)}),
     'stone-golem': dict(cabeca=0.3, base=0.66, perto={'cabeca': (-0.1, 0.2, 0.56), 'nucleo': (-0.02, 0.45, 0.6), 'base': (0, 0.79, 0.6)}),
     'moss-golem': dict(cabeca=0.33, base=0.66, perto={'cabeca': (-0.08, 0.22, 0.56), 'nucleo': (-0.02, 0.47, 0.6), 'base': (0, 0.8, 0.6)}),
+    'ghost-wraith': dict(cabeca=0.36, base=0.62, perto={'cabeca': (-0.04, 0.2, 0.56), 'nucleo': (0, 0.47, 0.5), 'base': (0.08, 0.75, 0.56)}),
+    'ice-elemental': dict(cabeca=0.42, base=0.67, perto={'cabeca': (-0.08, 0.3, 0.52), 'nucleo': (0, 0.52, 0.5), 'base': (-0.04, 0.8, 0.52)}),
+    'dark-knight': dict(cabeca=0.33, base=0.63, perto={'cabeca': (-0.02, 0.2, 0.54), 'nucleo': (0, 0.44, 0.48), 'base': (-0.02, 0.77, 0.56)}),
+    'shadow-stalker': dict(cabeca=0.38, base=0.62, perto={'cabeca': (-0.1, 0.27, 0.52), 'nucleo': (0, 0.48, 0.5), 'base': (0, 0.77, 0.56)}),
+    'fire-elemental': dict(cabeca=0.38, base=0.66, perto={'cabeca': (-0.06, 0.26, 0.54), 'nucleo': (-0.02, 0.49, 0.5), 'base': (0, 0.79, 0.52)}),
+    'blue-flame-elemental': dict(cabeca=0.4, base=0.68, perto={'cabeca': (-0.08, 0.3, 0.54), 'nucleo': (-0.02, 0.52, 0.5), 'base': (0, 0.8, 0.52)}),
 }
 GOLPES = {  # arte e recorte (esquerda, alto, direita, baixo), em fração da figura
     'martelo': ('inimigos/blue-slime-armar', (0.24, 0, 1, 0.56)), 'engolir': ('inimigos/blue-slime-boca', (0, 0, 1, 1)),
@@ -42,6 +48,13 @@ GOLPES = {  # arte e recorte (esquerda, alto, direita, baixo), em fração da fi
     'machados': ('inimigos/orc-berserker-armar', (0, 0, 1, 0.5)), 'soco': ('inimigos/stone-golem-armar', (0, 0, 1, 0.55)),
     'tremor': ('inimigos/stone-golem-bater', (0, 0.3, 0.62, 1)), 'cipo': ('inimigos/moss-golem-armar', (0.4, 0, 1, 0.6)),
     'musgo': ('inimigos/moss-golem', (0.18, 0, 0.82, 0.46)),
+    'espectral': ('inimigos/ghost-wraith-bater', (0, 0, 0.55, 0.8)), 'sugar': ('inimigos/ghost-wraith-armar', (0.12, 0.3, 0.78, 0.78)),
+    'geada': ('inimigos/ice-elemental-bater', (0, 0, 0.3, 1)), 'congelar': ('inimigos/ice-elemental-armar', (0.2, 0, 1, 0.58)),
+    'quebra': ('inimigos/dark-knight-bater', (0, 0, 0.45, 0.85)), 'rasgo': ('inimigos/shadow-stalker-bater', (0, 0.05, 0.48, 0.85)),
+    'sombra': ('inimigos/shadow-stalker', (0.14, 0.05, 0.7, 0.48)), 'labareda': ('inimigos/fire-elemental-bater', (0, 0, 0.3, 1)),
+    'explosao': ('inimigos/fire-elemental-armar', (0, 0, 1, 0.6)), 'chama-azul': ('inimigos/blue-flame-elemental-bater', (0, 0, 0.3, 1)),
+    'avivar': ('inimigos/blue-flame-elemental-armar', (0.1, 0, 1, 0.55)),
+    'montante-dark-knight': ('inimigos/dark-knight-armar', (0, 0, 0.88, 0.56)),
     'levantar': ('inimigos/skeleton-warrior', (0.3, 0, 0.72, 0.4)), 'faca': ('inimigos/goblin-scout', (0, 0.18, 0.3, 0.61)),
 }
 OURO = np.array([255, 205, 96])
@@ -142,6 +155,30 @@ def sem_corte(im, faixa=0.16):
     return Image.fromarray(p.astype(np.uint8), 'RGBA')
 
 
+def garra(im):
+    """Só a garra com o rastro: o contorno do corte segue o punho, e o rosto fica de fora sem borda reta."""
+    mascara = Image.new('L', im.size)
+    pontos = [(0, 0), (1, 0), (0.66, 0.26), (0.58, 0.5), (0.95, 0.68), (0.8, 0.86), (0.7, 1), (0, 1)]
+    ImageDraw.Draw(mascara).polygon([(x * im.width, y * im.height) for x, y in pontos], fill=255)
+    p = im.copy()
+    p.putalpha(Image.composite(im.getchannel('A'), Image.new('L', im.size), mascara.filter(ImageFilter.GaussianBlur(2))))
+    return p
+
+
+def selo(im, fundo):
+    """O estado do monstro num selo redondo com aro, para não parecer um pedaço solto dele."""
+    k = 4  # desenhado maior e reduzido, para o aro sair liso
+    tela = Image.new('RGBA', (LADO * k, LADO * k))
+    d = ImageDraw.Draw(tela)
+    d.ellipse((0, 0, LADO * k - 1, LADO * k - 1), fill=(12, 7, 9, 255))
+    d.ellipse((3 * k, 3 * k, (LADO - 3) * k, (LADO - 3) * k), fill=(*map(int, OURO), 255))
+    d.ellipse((12 * k, 12 * k, (LADO - 12) * k, (LADO - 12) * k), fill=(*fundo, 255))
+    tela = tela.resize((LADO, LADO), Image.LANCZOS)
+    dentro = im.resize((96, 96), Image.LANCZOS)
+    tela.alpha_composite(dentro, ((LADO - 96) // 2, (LADO - 96) // 2))
+    return tela
+
+
 def contorno(im):
     """Traço escuro em volta, para a arma não sumir no fundo da ficha."""
     a = im.getchannel('A').point(lambda v: 255 if v > 90 else 0).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.8))
@@ -211,12 +248,15 @@ if __name__ == '__main__':
         im = do_lado_da_folha(Image.open(R / f'jogo/img/{arq}.webp').convert('RGBA'), Path(arq).name)
         im = im.crop(im.getbbox())
         im = im.crop((round(a * im.width), round(b * im.height), round(c * im.width), round(d * im.height)))
-        recortes[golpe] = quadro({'faca': sem_mao, 'martelo': sem_corte, 'escudo': redondo, 'grito': redondo, 'musgo': redondo}.get(golpe, lambda i: i)(im))
+        recortes[golpe] = quadro({'faca': sem_mao, 'martelo': sem_corte, 'escudo': redondo, 'grito': redondo, 'musgo': redondo, 'sombra': redondo, 'sugar': redondo, 'espectral': redondo, 'geada': garra, 'quebra': redondo, 'rasgo': redondo, 'congelar': redondo, 'labareda': garra, 'explosao': redondo, 'chama-azul': garra, 'avivar': redondo, 'montante-dark-knight': redondo}.get(golpe, lambda i: i)(im))
+    recortes['montante-dark-knight'] = ImageEnhance.Brightness(recortes['montante-dark-knight']).enhance(1.5)  # a armadura some no chão da luta
     faca = recortes.pop('faca')
     recortes['facada'] = faca
     recortes['duplo'] = Image.alpha_composite(contorno(faca), contorno(faca.transpose(Image.FLIP_LEFT_RIGHT)))
     for golpe, im in recortes.items():
         salvar(contorno(seta_de_subir(im) if golpe == 'levantar' else im), golpe)
+    for golpe, fundo in (('sombra', (150, 105, 205)), ('avivar', (24, 62, 112))):  # o mesmo desenho do golpe, agora como estado
+        salvar(selo(contorno(recortes[golpe]), fundo), f'selo-{golpe}')
     salvar(barreira(), 'barreira')
     for nome, cfg in MONSTROS.items():
         im = do_lado_da_folha(Image.open(R / f'jogo/img/inimigos/{nome}.webp').convert('RGBA'), nome)

@@ -1,7 +1,7 @@
 // Golpes dos monstros na tela. Aqui só há desenho e movimento: dano e regras ficam em turnos.js e tatico.js.
 // As artes saem de ferramentas/recortar_golpes.py: as poses de cada slime e os efeitos, quase todos virados para a esquerda.
 import { espera, tween } from './interface.js';
-import { tocar } from './som.js';
+import { tocar, SOM_DE } from './som.js';
 import { INIMIGOS } from './dados.js';
 import { ELITES, baseDe } from './elites.js';
 import { pular, efeito, numero, projetil, respirar, pararRespiro, posar } from './combate.js';
@@ -24,6 +24,12 @@ export const POSES_MONSTROS = {
   'moss-golem': ['dano', 'armar', 'bater', 'caido'],
   'iron-golem': ['dano', 'armar', 'bater', 'caido'],
   'orc-shaman': ['dano', 'erguer', 'atirar', 'caido'],
+  'ghost-wraith': ['dano', 'armar', 'bater', 'caido'],
+  'ice-elemental': ['dano', 'armar', 'bater', 'caido'],
+  'dark-knight': ['dano', 'armar', 'bater', 'caido'],
+  'shadow-stalker': ['dano', 'armar', 'bater', 'caido'],
+  'fire-elemental': ['dano', 'armar', 'bater', 'caido'],
+  'blue-flame-elemental': ['dano', 'armar', 'bater', 'caido'],
   'torre-arco': ['rachada', 'caida'],
   barricada: ['rachada', 'caida'],
 };
@@ -63,6 +69,10 @@ function murchar(scene, u) {
   u.spr.setFlipX(false);
   scene.tweens.add({ targets: u.spr, scaleX: u.esc, scaleY: u.esc, duration: 180, onComplete: () => { if (u.vivo && !u.respiro) respirar(scene, u); } });
 }
+// O monstro que tem som de ataque próprio usa o dele no lugar do de sempre.
+const somDoGolpe = (scene, u, padrao, volume) => tocar(scene, SOM_DE[u.tex] ? `${SOM_DE[u.tex]}-ataque` : padrao, volume);
+// O estouro a mais de quem é feito de fogo, de gelo ou de alma (efeitos de combate.js).
+const ESTOUROS = { 'ghost-wraith': 'alma', 'ice-elemental': 'alma', 'fire-elemental': 'mage', 'blue-flame-elemental': 'alma' };
 // Quem escapa dá um passo para trás e volta.
 export async function desviar(scene, h) {
   tocar(scene, 'erra');
@@ -117,7 +127,7 @@ export async function chicotear(scene, u, alvo, aoAcertar, arrasto = 80) {
 
 // O braço vira martelo (no Vermelho, punho de magma) e fica no alto até a vez seguinte: `u.base` guarda a pose e `u.arma` avisa a luta.
 export async function erguerMartelo(scene, u) {
-  tocar(scene, INIMIGOS[u.tex].corpo ? 'espada' : 'gosma', 0.6);
+  somDoGolpe(scene, u, INIMIGOS[u.tex].corpo ? 'espada' : 'gosma', 0.6);
   u.arma = true; u.base = 'armar';
   await encher(scene, u, 'armar', 420);
   murchar(scene, u);
@@ -368,9 +378,9 @@ async function talhar(scene, u, lado, antes, alvos, aoAcertar) {
   await espera(scene, antes);
   posar(u, 'bater');
   await tween(scene, { targets: u.spr, x: u.spr.x - lado * 30, duration: 90, ease: 'Quad.easeIn' });
-  tocar(scene, 'espada', 0.9);
+  somDoGolpe(scene, u, 'espada', 0.9);
   scene.cameras.main.shake(180, 0.006);
-  for (const a of alvos) { const p = peito(a); efeito(scene, 'warrior', p.x, p.y, 1); }
+  for (const a of alvos) { const p = peito(a); efeito(scene, 'warrior', p.x, p.y, 1); if (ESTOUROS[u.tex]) efeito(scene, ESTOUROS[u.tex], p.x, p.y, 0.8); }
   await Promise.all(alvos.map(aoAcertar));
   await espera(scene, 140);
 }
@@ -447,17 +457,51 @@ function anel(scene, u, cor, atraso = 0) {
   const g = scene.add.graphics({ x: u.spr.x, y: u.spr.y - u.alt * 0.55 }).setDepth(8450).lineStyle(7, cor, 1).strokeCircle(0, 0, 40).setVisible(false);
   scene.tweens.add({ targets: g, scale: 3.2, alpha: 0, delay: atraso, duration: 420, onStart: () => g.setVisible(true), onComplete: () => g.destroy() });
 }
-export async function gritar(scene, u) {
+export async function gritar(scene, u, [cor, clara] = [0xff6a3d, 0xffc05a]) {
   const proprio = temFolha(u.spr, u.tex, 'grito'); // sem a folha, a pose de armar faz as vezes, com o corpo inchando
   pararRespiro(u);
   posar(u, proprio ? 'grito' : 'armar');
-  tocar(scene, 'derrota', 0.3);
+  somDoGolpe(scene, u, 'derrota', 0.3);
   scene.cameras.main.shake(260, 0.004);
-  anel(scene, u, 0xff6a3d); anel(scene, u, 0xffc05a, 160);
+  anel(scene, u, cor); anel(scene, u, clara, 160);
   if (proprio) await espera(scene, TOTAL.grito);
   else await tween(scene, { targets: u.spr, scaleX: u.esc * 1.12, scaleY: u.esc * 1.1, duration: 200, yoyo: true, hold: 220 });
   posar(u);
   if (u.vivo) respirar(scene, u);
+}
+// ---- golpes dos monstros da Montanha, da Cidade Arcana e do Vulcão ----
+// A Explosão: sem sair do lugar, o fogo estoura em todos os heróis de uma vez.
+export async function explodir(scene, u, alvos, aoAcertar) {
+  u.arma = u.base = null;
+  pararRespiro(u);
+  posar(u, 'armar');
+  await tween(scene, { targets: u.spr, scaleX: u.esc * 1.14, scaleY: u.esc * 1.12, duration: 380, ease: 'Quad.easeIn' });
+  posar(u, 'bater');
+  somDoGolpe(scene, u, 'explosao', 0.9);
+  scene.cameras.main.shake(300, 0.01);
+  u.spr.setScale(u.esc);
+  anel(scene, u, 0xff6a3d); anel(scene, u, 0xffc05a, 120);
+  await espera(scene, 110);
+  for (const a of alvos) { const p = peito(a); efeito(scene, 'mage', p.x, p.y, 1.3); }
+  await Promise.all(alvos.map(aoAcertar));
+  await espera(scene, 200);
+  posar(u);
+  if (u.vivo) respirar(scene, u);
+}
+// Sumir na sombra: o corpo quase some e volta, com um anel roxo.
+export async function sumirNaSombra(scene, u) {
+  pararRespiro(u);
+  posar(u, 'armar');
+  somDoGolpe(scene, u, 'erra', 0.5);
+  anel(scene, u, 0x8a4fd0);
+  await tween(scene, { targets: u.spr, alpha: 0.2, duration: 260, yoyo: true, hold: 200 });
+  posar(u);
+  if (u.vivo) respirar(scene, u);
+}
+// A alma que sai do herói e vai para o Espectro, com o MP perdido na cor do MP.
+export function soltarAlma(scene, u, h, mp) {
+  numero(scene, h.spr.x + 44, h.spr.y - h.alt + 24, `-${mp}`, false, false, '#7fc4ff');
+  projetil(scene, 'bola-azul', h.spr.x, h.spr.y - h.alt * 0.55, u.spr.x - u.alt * 0.2, u.spr.y - u.alt * 0.6, 0.8);
 }
 export async function brotar(scene, u) {
   pararRespiro(u);

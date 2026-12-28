@@ -73,19 +73,21 @@ export class Livro extends Phaser.Scene {
   }
   // A soma e uma marca por região, cheia quando já foi ganho. A região se reconhece pelos monstros dela que o grupo já derrotou.
   verMestre() {
-    texto(this, 740, 612, 'Dano Mestre', 28);
-    texto(this, 740, 660, textoMestre(mestres(jogo.abates)), 40, { color: COR.ouro });
     const regioes = REGIOES.filter((r) => r.monstros.some((m) => jogo.abates[m] > 0));
-    const [x0, passo, lado] = regioes.length > 3 ? [865, 105, 48] : [890, 135, 54]; // com a Mina são quatro colunas
+    // com cinco a sete regiões, o título e a soma sobem para uma linha e as colunas tomam a largura toda do quadro
+    const largo = regioes.length > 4;
+    texto(this, largo ? 885 : 740, largo ? 591 : 612, 'Dano Mestre', 28);
+    texto(this, largo ? 1035 : 740, largo ? 591 : 660, textoMestre(mestres(jogo.abates)), largo ? 34 : 40, { color: COR.ouro });
+    const [x0, passo, lado] = largo ? [940 - (regioes.length - 1) * 41, 82, 36] : regioes.length > 3 ? [865, 105, 48] : [890, 135, 54]; // com a Mina são quatro colunas
     this.regioes = regioes.map((r, i) => {
       const x = x0 + i * passo, ganho = r.monstros.every((m) => reveladas(jogo.abates, m).length === INIMIGOS[m].fracos.length);
       const quem = r.monstros.filter((m) => jogo.abates[m] > 0), duas = quem.length > 2; // os quatro da Mina, em duas fileiras
       quem.forEach((m, k) => {
-        const naLinha = duas ? Math.min(2, quem.length - (k - k % 2)) : quem.length, t = duas ? 34 : lado;
-        const im = this.add.image(x + (k % 2 - (naLinha - 1) / 2) * (t + 4), duas ? 598 + Math.floor(k / 2) * 35 : 617, m);
+        const naLinha = duas ? Math.min(2, quem.length - (k - k % 2)) : quem.length, t = duas ? (largo ? 26 : 34) : lado;
+        const im = this.add.image(x + (k % 2 - (naLinha - 1) / 2) * (t + (largo ? 3 : 4)), duas ? (largo ? 620 : 598) + Math.floor(k / 2) * (largo ? 27 : 35) : (largo ? 633 : 617), m);
         im.setScale(t / Math.max(im.width, im.height));
       });
-      const g = this.add.graphics(), pontos = [{ x, y: 653 }, { x: x + 16, y: 669 }, { x, y: 685 }, { x: x - 16, y: 669 }];
+      const alto = largo ? 662 : 653, g = this.add.graphics(), pontos = [{ x, y: alto }, { x: x + 16, y: alto + 16 }, { x, y: alto + 32 }, { x: x - 16, y: alto + 16 }];
       g.fillStyle(ganho ? COR.ouroN : COR.noite, ganho ? 1 : 0.75).fillPoints(pontos, true).lineStyle(3, COR.ouroN, ganho ? 1 : 0.45).strokePoints(pontos, true, true);
       return { monstros: quem, ganho };
     });

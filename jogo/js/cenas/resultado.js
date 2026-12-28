@@ -12,10 +12,10 @@ import { aposLuta } from './telas.js';
 
 export class Resultado extends Phaser.Scene {
   constructor() { super('Resultado'); }
-  create({ ganho, lugar, volta = null }) { // `volta`: a cidade para onde se volta, depois de um bando
+  create({ ganho, lugar, volta = null, fundoDaRegiao = null }) { // `volta`: a cidade para onde se volta, depois de um bando
     entrar(this);
     musicaFinal(this, 'vitoria');
-    fundo(this, LUGARES[lugar].fundo, 0x4a5688);
+    fundo(this, fundoDaRegiao ?? LUGARES[lugar].fundo, 0x4a5688);
     painel(this, L / 2, 330, 720, 500);
     texto(this, L / 2, 135, 'Vitória', 76, { titulo: true, color: COR.ouro });
     if (ganho.moedas) contador(this, L / 2 + 210, 135, 'moeda', `+${ganho.moedas}`).setDepth(2);
