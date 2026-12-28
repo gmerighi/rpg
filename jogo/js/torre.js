@@ -116,8 +116,9 @@ export const torre = {
     return { herois, barricada: null, c: 0 };
   },
   aVista(h) { return this.trajeto(h.r).herois.includes(h); },
-  async flecha(x1, y1) {
-    const s = this.arqueiro, x0 = s.x - 20, y0 = s.y - ARTE.arqueiro.alt / 2;
+  // `de`: de onde ela sai; sem ele, do arqueiro da torre (a defesa dos postos manda o dela)
+  async flecha(x1, y1, de) {
+    const { x: x0, y: y0 } = de ?? { x: this.arqueiro.x - 20, y: this.arqueiro.y - ARTE.arqueiro.alt / 2 };
     const f = medir(this.add.image(x0, y0, 'flecha-torre'), ARTE.flecha.alt).setDepth(8400).setRotation(Math.atan2(y1 - y0, x1 - x0));
     tocar(this, 'flecha');
     await tween(this, { targets: f, x: x1, y: y1, duration: Math.max(160, Math.hypot(x1 - x0, y1 - y0) / 1.6) });

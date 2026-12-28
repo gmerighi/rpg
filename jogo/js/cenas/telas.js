@@ -29,6 +29,7 @@ function continuarDeOndeParou(scene) {
   else if (foto.solta?.capitao) trocarCena(scene, 'Turnos', lutaDeRevanche(lutaSolta(foto.solta.grupo, foto.solta.regiao, foto.solta)));
   else if (foto.solta?.emboscada) trocarCena(scene, 'Turnos', lutaDaEmboscada(foto.solta.grupo, foto.solta.regiao, foto.solta));
   else if (foto.solta) trocarCena(scene, 'Turnos', lutaDoMapa(foto.solta.n, foto.solta.grupo, foto.solta.regiao, foto.solta));
+  else if (foto.defesa) trocarCena(scene, 'Tatico', { defesa: foto.defesa });
   else if (foto.torre) trocarCena(scene, 'Tatico', { chefe: 'torre-arco' });
   else trocarCena(scene, ETAPAS[jogo.etapa].chefe ? 'Tatico' : 'Turnos');
 }

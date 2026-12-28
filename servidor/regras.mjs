@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // A pasta do jogo: a do repositório ou, na VPS, a cópia em FORJA_JOGO. A cópia leva estes arquivos e um package.json com {"type": "module"},
 // sem o qual o Node 20 não os carrega como módulo. testar_atos.py monta uma cópia assim e confere a lista.
-export const ARQUIVOS = ['js/cidades.js', 'js/dados.js', 'js/elites.js', 'js/falas.js', 'js/itens.js', 'js/magias.js', 'js/missoes.js', 'js/progresso.js', 'js/runas.js',
+export const ARQUIVOS = ['js/cidades.js', 'js/dados.js', 'js/elites.js', 'js/falas.js', 'js/itens.js', 'js/magias.js', 'js/missoes.js', 'js/postos.js', 'js/progresso.js', 'js/runas.js',
   'js/sorte.js', 'dados/mapa.json'];
 const PASTA = resolve(process.env.FORJA_JOGO || fileURLToPath(new URL('../jogo/', import.meta.url)));
 const faltam = ARQUIVOS.filter((a) => !existsSync(resolve(PASTA, a)));
@@ -39,6 +39,7 @@ const { RUNAS } = await modulo('runas');
 const { CIDADES, LOJAS, lojaAberta } = await modulo('cidades');
 const { LISTA, cidadeDaLista } = await modulo('missoes');
 const { REVELAM } = await modulo('falas');
+const { LUGARES_DOS_POSTOS, OBRAS, SOLDADOS, DEFESA } = await modulo('postos');
 const { trocarSorte } = await modulo('sorte');
 const { lutaComElite, regiaoDe } = await modulo('elites');
 const mapa = JSON.parse(readFileSync(resolve(PASTA, 'dados/mapa.json'), 'utf8'));
@@ -47,7 +48,7 @@ P.gancho.mapa = mapa; // o ponto onde o capitão de emboscada espera sai daqui
 // Duração mínima, em segundos, entre abrir a luta e vencê-la, no relógio do servidor. A conta, pelas animações (turnos.js e combate.js):
 // 500 ms até a primeira vez + um golpe à distância (430 de quadros + 520 do acerto + 80) + 180 do fim = 1,7 s de jogo, 0,85 s em 2x;
 // a emboscada espera 1100 no lugar de 500 = 1,15 s; chefe e torre pedem várias ações. Arredondado para baixo, para não barrar quem joga.
-export const DURACAO = { historia: 0.7, solta: 0.7, emboscada: 1, capitao: 0.7, bando: 0.7, chefe: 3, torre: 3 };
+export const DURACAO = { historia: 0.7, solta: 0.7, emboscada: 1, capitao: 0.7, bando: 0.7, chefe: 3, torre: 3, defesa: 3 };
 // Teto, por luta, do que só o aparelho conta e serve às missões.
 const TETO_FEITOS = { nucleo: 30, aparos: 40, saltos: 10, quebrados: 12 };
 const INVOCADOS = 8; // monstros que um chefe chama e que, derrubados, deixam moedas
@@ -93,9 +94,15 @@ const listaAberta = (cidade) => exigir(Object.values(LOJAS).some((l) => l.cidade
 const doBolso = (lista, { i, id, r }) => { const item = lista[i]; exigir(item && item.id === id && item.r === r, 'item'); return item; };
 const chaveDaBanca = (c) => (c === 'vila' ? 'banca' : `banca${c[0].toUpperCase()}${c.slice(1)}`);
 
+const LUGARES = Object.values(LUGARES_DOS_POSTOS).flat(), noLugar = { lugar: um(LUGARES) }, naRegiao = { regiao: de(LUGARES_DOS_POSTOS) };
+
+// As casas das torres na defesa: até duas, diferentes, das marcadas na tabela.
+const casasMarcadas = (v) => Array.isArray(v) && v.length <= 2
+  && v.every((c) => Array.isArray(c) && c.length === 2 && DEFESA.torres.some((m) => m[0] === c[0] && m[1] === c[1])) && new Set(v.map(String)).size === v.length;
+
 // ---- lutas: o aparelho diz qual é, o servidor monta com as tabelas do jogo ----
 const FORMA_DA_LUTA = {
-  historia: {}, torre: {}, solta: { n: inteiro(0, 99) },
+  historia: {}, torre: {}, solta: { n: inteiro(0, 99) }, defesa: { ...naRegiao, torres: talvez(casasMarcadas) },
   capitao: { n: talvez(inteiro(0, 99)), id: talvez(inteiro(1, 1e9)) }, // um dos dois: o do grupo do mapa ou o de emboscada
   emboscada: { regiao: talvez((v) => typeof v === 'string'), monstros: talvez((v) => Array.isArray(v) && v.length <= 8) },
   bando: { cidade: qualCidade, n: inteiro(0, 99), onde: talvez(ponto) },
@@ -119,6 +126,9 @@ function montar(ref) {
   if (ref.tipo === 'torre') {
     exigir(j.etapa >= ETAPA_FLORESTA && ['de-pe', 'aberta'].includes(j.torre), 'etapa');
     return { tipo: 'torre', foto: null, torre: true };
+  }
+  if (ref.tipo === 'defesa') { // a luta sai do ataque guardado no salvo: o aparelho só diz a região
+    return { tipo: 'defesa', regiao: ref.regiao, casas: ref.torres, luta: exigir(P.lutaDaDefesa(ref.regiao), 'etapa') };
   }
   if (ref.tipo === 'bando') {
     exigir(cidadeAberta(ref.cidade) && P.bandosEm(ref.cidade).some((b) => b.i === ref.n), 'monstro');
@@ -229,11 +239,12 @@ export const ATOS = {
         f.luta = lutaDoSorteio(f.luta, guardado);
       }
     }
-    const solta = f.luta ? { ...f.foto, grupo: [...f.luta.inimigos], ...(f.luta.regiao && { regiao: f.luta.regiao }),
+    const defesa = f.tipo === 'defesa' ? f.regiao : null;
+    const solta = f.luta && !defesa ? { ...f.foto, grupo: [...f.luta.inimigos], ...(f.luta.regiao && { regiao: f.luta.regiao }),
       ...(f.luta.piso && { piso: f.luta.piso }), ...(f.luta.mais && { mais: f.luta.mais }), ...(f.luta.visita && { visita: f.luta.visita }) } : null;
     if (solta && solta.onde === undefined) delete solta.onde;
-    P.fotografarLuta(solta, f.torre);
-    const campo = P.emCampo({ historia: !solta, chefe: f.tipo === 'chefe' || f.tipo === 'torre' });
+    P.fotografarLuta(solta, f.torre, defesa, f.casas);
+    const campo = P.emCampo({ historia: !solta && !defesa, chefe: f.tipo === 'chefe' || f.tipo === 'torre' });
     const max = Object.fromEntries(campo.map((c) => { const { vida, mp } = atributos(c, P.nivelDoHeroi(c), P.jogo.veste[c]); return [c, { vida, mp }]; }));
     Object.assign(aux, { luta: { ...f, campo, max, aberta_em: ctx.agora, levado: 0, devolvido: 0 }, derrota: null });
     return { campo };
@@ -282,6 +293,7 @@ export const ATOS = {
     demorou(aux, ctx, DURACAO[f.tipo] * forcaDoCapitao(f.luta ?? {})); // contra capitão, o tempo mínimo cresce com a força
     if (f.etapa !== undefined) exigir(P.jogo.etapa === f.etapa, 'etapa');
     if (f.tipo === 'torre') exigir(['de-pe', 'aberta'].includes(P.jogo.torre), 'etapa');
+    if (f.tipo === 'defesa') { exigir(P.postoDe(f.regiao)?.ataque, 'etapa'); ctx.defesa = f.regiao; }
     const fim = herois(d.herois, f);
     contarFeitos(d.feitos, f);
     // no chefe as moedas não vêm da luta: ele e os que chamou (tatico.js)
@@ -299,10 +311,11 @@ export const ATOS = {
   perder(d, aux, ctx) {
     campos(d, {});
     emLuta(aux);
+    if (aux.luta.tipo === 'defesa') ctx.defesa = aux.luta.regiao;
     // perder fortalece o capitão, e ele paga mais: a derrota na luta solta custa o mesmo tempo mínimo da vitória
     if (['solta', 'emboscada', 'capitao'].includes(aux.luta.tipo)) demorou(aux, ctx, DURACAO[aux.luta.tipo]);
-    // só a luta da história se repete ("Tentar de novo"), com a vida e o MP que o servidor viu antes dela
-    aux.derrota = solto(aux.luta) ? null : { vida: { ...P.jogo.luta.vida }, mp: { ...P.jogo.luta.mp } };
+    // só a luta da história se repete ("Tentar de novo"), com a vida e o MP que o servidor viu antes dela; a defesa perdida não
+    aux.derrota = solto(aux.luta) || aux.luta.tipo === 'defesa' ? null : { vida: { ...P.jogo.luta.vida }, mp: { ...P.jogo.luta.mp } };
     // o elite sorteado que venceu virou capitão: o sorteio se gastou, senão o mesmo renderia vários, cada um com a pedra certa
     if (aux.luta.sorteio !== undefined && aux.luta.luta.elite) delete aux.sorteios?.[aux.luta.sorteio];
     P.perder(aux.luta.campo);
@@ -389,6 +402,17 @@ export const ATOS = {
   tirarRuna(d) { campos(d, { cls: classe, pos: inteiro(0, 2) }); ferreiro(d.cls); exigir(P.tirarRuna(d.cls, d.pos)); },
   abrirEncaixe(d) { campos(d, { cls: classe }); ferreiro(d.cls); exigir(P.abrirEncaixe(d.cls)); },
   descansar(d) { campos(d, {}); loja(['descanso']); exigir(P.descansar()); },
+  // Postos: o pedido diz a obra e o lugar; preço, vaga, dia e o que se ganha são das regras.
+  erguerPosto(d) { campos(d, { ...noLugar, tipo: de(OBRAS) }); exigir(P.erguerPosto(d.lugar, d.tipo)); },
+  trocarPosto(d) { campos(d, { ...noLugar, tipo: de(OBRAS) }); exigir(P.trocarPosto(d.lugar, d.tipo)); },
+  melhorarPosto(d) { campos(d, noLugar); exigir(P.melhorarPosto(d.lugar)); },
+  erguerTorreDoPosto(d) { campos(d, naRegiao); exigir(P.erguerTorreDoPosto(d.regiao)); },
+  consertarPosto(d) { campos(d, noLugar); exigir(P.consertarPosto(d.lugar)); },
+  recolherPosto(d) { campos(d, noLugar); return exigir(P.recolherPosto(d.lugar)); },
+  descansarNoPosto(d) { campos(d, noLugar); exigir(P.descansarNoPosto(d.lugar)); },
+  contratarSoldado(d) { campos(d, { ...naRegiao, tipo: de(SOLDADOS) }); exigir(P.contratarSoldado(d.regiao, d.tipo)); },
+  cairSoldados(d) { campos(d, naRegiao); exigir(P.cairSoldados(d.regiao)); },
+  chamarSoldado(d) { campos(d, { ...naRegiao, n: inteiro(0, 3) }); exigir(P.chamarSoldado(d.regiao, d.n)); },
   comprarLugar(d) { campos(d, {}); loja(['pocoes'], 'vila'); exigir(P.comprarLugar()); }, // quem vende é a maga
   equipar(d) {
     campos(d, { ...naBolsa, mao: talvez(um(['apoio'])), cls: talvez(classe) });
@@ -409,7 +433,8 @@ export const ATOS = {
 // As funções de progresso.js que não são ato: só leem, ou o servidor as usa por dentro. Função nova entra numa das duas listas (testar_atos.py).
 export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
   'nivelDoHeroi', 'degrauDe', 'conhecidas', 'espacosDoHeroi', 'magiasEmUso', 'livrosA', 'cabeNaBolsa', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
-  'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'capitaoDe', 'lutaDoCapitao', 'hoje', 'rendeTorre', 'emboscar', 'podeInfestar', 'lutaDaqui', 'misturar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria'];
+  'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'capitaoDe', 'lutaDoCapitao', 'hoje', 'rendeTorre', 'emboscar', 'podeInfestar', 'lutaDaqui', 'misturar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria',
+  'postoDe', 'lugarLivre', 'obraAtiva', 'rendePosto', 'podeDescansarNoPosto', 'lutaDaDefesa'];
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
   'mover', 'mudarDificuldade', 'comecarNovo'];
@@ -418,7 +443,8 @@ const chaveDoCapitao = (c) => (c.n !== undefined ? `n${c.n}` : `i${c.id}`);
 function pendenteDeFora() {
   const andou = (p) => Object.keys(p ?? {}).length > 0;
   return { pessoas: Object.entries(P.jogo.missoes.pessoas).filter(([, s]) => !s.feita && andou(s.p)).map(([id]) => id),
-    listas: Object.keys(CIDADES).filter((c) => (c === 'vila' || P.jogo.missoes[c]) && andou(P.listaDe(c).ativa?.p)), torre: P.jogo.torre === 'nossa', capitaes: P.jogo.capitaes.map(chaveDoCapitao) };
+    listas: Object.keys(CIDADES).filter((c) => (c === 'vila' || P.jogo.missoes[c]) && andou(P.listaDe(c).ativa?.p)), torre: P.jogo.torre === 'nossa', capitaes: P.jogo.capitaes.map(chaveDoCapitao),
+    defesas: Object.keys(LUGARES_DOS_POSTOS).filter((r) => P.postoDe(r)?.ataque) };
 }
 // Este ato, já feito, encerra algo que veio do aparelho? Uma vez só: a marca sai.
 function eraDeFora(ato, dados, aux, ctx) {
@@ -428,6 +454,7 @@ function eraDeFora(ato, dados, aux, ctx) {
   if (ato === 'tratar' && dados.tipo === 'entrega') return tirar(f.pessoas, dados.id);
   if (ato === 'receber' || ato === 'desistir') return tirar(f.listas, dados.cidade);
   if (ato === 'vencer' && ctx.capitao) return tirar(f.capitaes ?? [], ctx.capitao);
+  if ((ato === 'vencer' || ato === 'perder') && ctx.defesa) return tirar(f.defesas ?? [], ctx.defesa); // o ataque trazido se gasta, vencido ou não
   if (ato === 'recolherTorre' && f.torre) { f.torre = false; return true; }
   return false;
 }
@@ -475,6 +502,7 @@ export function responder({ agora, salvo = null, aux = null, ops = [], importar 
       exigir(!P.jogo.luta || NA_LUTA.includes(ato), 'em_luta');
       const antes = somaXp(), resultado = ATOS[ato](dados, conta, ctx) ?? null, deFora = eraDeFora(ato, dados, conta, ctx);
       delete ctx.capitao;
+      delete ctx.defesa;
       // a cópia é do momento deste ato: um ato seguinte ainda pode mexer no mesmo objeto
       resultados.push({ resultado: structuredClone(resultado), ganhou: PREMIO.includes(ato) && !deFora ? Math.max(0, somaXp() - antes) : 0 });
     } catch (e) {

@@ -778,6 +778,129 @@ def montar(T):
         assert m.premios() == 1 and m.salvo()['torre'] == 'caida' and a.meu()['torre'] == 'caida' and a.meu()['xp'] == m.salvo()['xp']
         m.fechar()
 
+    def defesa(p, pasta):
+        """A defesa do posto com a conta: a internet cai no prêmio, e ele entra no servidor uma vez só, sem mexer na história."""
+        postos = {'floresta': {'madeira': 0, 'torres': 1, 'obras': {'4': {'tipo': 'serraria', 'nivel': 1}}, 'time': [], 'lutas': 0, 'ataque': {'lugar': 4, 'elite': 'goblin-tormenta'}}}
+        m, a = com_conta(p, pasta, T.salvo(versao=6, etapa=10, brasas=1, torre='aberta', fim2Contado=True, mapa=None, xp=T.todos(950), moedas=100, postos=postos))
+        a.mapa()
+        a.pg.evaluate("() => cena('Mapa').sair('Tatico', { defesa: 'floresta' })")
+        a.cena('Tatico')
+        a.quieto()
+        assert '"defesa"' in m.um('SELECT aux FROM salvos')
+        a.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+        a.pg.wait_for_timeout(3300)  # a duração mínima que o servidor exige
+        m.falhar('cair', '/api/jogo/atos', ato='vencer')
+        a.pg.evaluate("() => { const s = cena('Tatico'); s.ondas = []; s.fila = []; for (const u of s.vivos(false)) u.vivo = false; s.acabou(); }")
+        a.recado(PREMIO)
+        assert m.vencidas() == 0 and m.salvo()['postos']['floresta']['ataque']
+        m.falhas.clear()
+        a.botao('Tentar de novo')
+        a.resultado()
+        j = m.salvo()
+        assert m.vencidas() == 1 and j['postos']['floresta']['ataque'] is None and j['etapa'] == 10, (m.vencidas(), j['etapa'], j['postos'])
+        assert j['moedas'] > 100 and j['xp']['mage'] > 950 and a.meu()['moedas'] == j['moedas'] and a.meu()['xp'] == j['xp']
+        assert m.premios() == 0, 'o ataque trazido na importação paga, mas não conta no ranking'
+        m.fechar()
+
+    def com_postos(p, pasta, moedas=2000, torres=2, **k):
+        """A conta criada a partir de um jogo que já tem um posto: a serraria no lugar 5."""
+        postos = {'floresta': {'madeira': 200, 'torres': torres, 'obras': {'5': {'tipo': 'serraria', 'nivel': 1}}, 'time': [], 'lutas': 0, 'ataque': None, **k}}
+        return com_conta(p, pasta, T.salvo(versao=6, etapa=10, brasas=1, torre='aberta', fim2Contado=True, mapa=[873, 720], mapaLargo=True, xp=T.todos(950), moedas=moedas, postos=postos))
+
+    def abrir_posto(t, i=4):
+        t.mapa()
+        t.pg.evaluate("(i) => { const s = cena('Mapa'); s.soltos = []; s.baus = []; s.abrirPosto(s.lugares[i]); }", i)
+        t.pg.wait_for_timeout(200)
+
+    def apertar(t, rotulo, n=0):
+        t.pg.wait_for_timeout(380)  # a tela do posto não aceita toque logo que muda
+        b = T.achar(t, rotulo, n)
+        t.clicar(b['x'], b['y'])
+
+    def posto_tela(p, pasta):
+        """O posto entra na conta com o progresso, constrói-se pela tela, e o que o servidor recusa volta ao que era, com o aviso."""
+        m, a = com_postos(p, pasta)
+        floresta = lambda: m.salvo()['postos']['floresta']
+        assert floresta()['obras']['5']['tipo'] == 'serraria' and floresta()['torres'] == 2, 'o posto entrou na conta junto com o progresso'
+        abrir_posto(a)
+        apertar(a, 'Construir', 1)  # quartel
+        a.quieto()
+        assert floresta()['obras']['4']['tipo'] == 'quartel' and m.salvo()['moedas'] == 1625 and floresta()['madeira'] == 150
+        m.sql("UPDATE salvos SET dados = json_set(dados, '$.moedas', 0)")  # no servidor não há mais moedas
+        apertar(a, 'Soldados')
+        apertar(a, 'Guerreiro')
+        a.pg.wait_for_selector('.conta.recado-cheio button:has-text("Continuar")', timeout=10000)
+        a.foto('posto-tela-conta-recusa')
+        a.botao('Continuar')
+        a.cena('Titulo')
+        a.quieto()
+        assert floresta()['time'] == [] and a.meu()['postos']['floresta']['time'] == [] and a.meu()['moedas'] == 0, a.meu()['moedas']
+        m.fechar()
+
+    def posto_tela_rede(p, pasta):
+        """Sem internet, o ato fica na fila e sobe uma vez só; resposta perdida repete o mesmo pedido, sem pagar de novo."""
+        m, a = com_postos(p, pasta, moedas=1000, obras={'4': {'tipo': 'quartel', 'nivel': 1}})
+        floresta = lambda: m.salvo()['postos']['floresta']
+        envios = lambda: [c for _, r, c in m.pedidos if r == '/api/jogo/atos' and b'"contratarSoldado"' in c]
+        abrir_posto(a)
+        apertar(a, 'Soldados')
+        m.falhar('cair', '/api/jogo/atos', ato='contratarSoldado')
+        apertar(a, 'Guerreiro')
+        a.recado(FORA)
+        a.foto('posto-tela-conta-sem-rede')
+        assert floresta()['time'] == []
+        m.falhas.clear()
+        a.botao('Tentar de novo')
+        a.quieto()
+        assert [s['tipo'] for s in floresta()['time']] == ['guerreiro'] and m.salvo()['moedas'] == 800 and a.meu()['moedas'] == 800
+        antes = len(envios())
+        m.falhar('perder', '/api/jogo/atos', vezes=1, ato='contratarSoldado')
+        apertar(a, 'Mago')
+        a.quieto()
+        novos = envios()[antes:]
+        assert len(novos) >= 2 and len(set(novos)) == 1, 'o reenvio tem de ser igual'
+        assert [s['tipo'] for s in floresta()['time']] == ['guerreiro', 'mago'] and m.salvo()['moedas'] == 500
+        m.fechar()
+
+    def posto_tela_defesa(p, pasta):
+        """As casas escolhidas vão ao servidor, o outro aparelho continua com elas, e Sair encerra a sessão de cada um."""
+        m, a = com_postos(p, pasta, obras={'4': {'tipo': 'serraria', 'nivel': 1}}, ataque={'lugar': 4, 'elite': 'goblin-tormenta'})
+        abrir_posto(a)
+        apertar(a, 'Defender')
+        a.clicar(60 + 76 * 1.5, 146 + 76 * 5.5)  # a casa [1, 5]
+        apertar(a, 'Defender')
+        a.cena('Tatico')
+        a.quieto()
+        casas = [[3, 6], [1, 5]]
+        assert m.salvo()['luta']['casas'] == casas, m.salvo()['luta']
+        cookie = a.contexto.cookies()[0]
+        a.pg.close()
+        b = m.aparelho()
+        b.entrar()
+        b.entrou()
+        b.clicar(640, 440)  # Continuar
+        b.cena('Tatico')
+        b.quieto()
+        b.pg.wait_for_function("() => cena('Tatico').obra", timeout=9000)
+        assert b.pg.evaluate("cena('Tatico').vigias.map((v) => [v.c, v.r])") == casas
+        b.pg.wait_for_timeout(3300)  # a duração mínima que o servidor exige
+        b.pg.evaluate("() => { const s = cena('Tatico'); s.ondas = []; s.fila = []; for (const u of s.vivos(false)) u.vivo = false; s.acabou(); }")
+        b.resultado()
+        assert m.salvo()['postos']['floresta']['ataque'] is None and m.salvo()['etapa'] == 10
+        m.sessoes(2, b.pg)
+        b.js('await C.sair();')
+        m.sessoes(1, b.pg)
+        assert m.status_com(cookie) == 200, 'sair num aparelho não derruba o outro'
+        a.abrir()
+        a.recado(OUTRO)  # o primeiro aparelho fica com o do servidor, sem a luta que já acabou
+        a.botao('Continuar')
+        a.quieto()
+        assert a.meu()['postos']['floresta']['ataque'] == m.salvo()['postos']['floresta']['ataque'] and 'luta' not in a.meu()
+        a.js('await C.sair();')
+        m.sessoes(0, a.pg)
+        assert m.status_com(cookie) == 401 and a.pg.evaluate(f"localStorage.getItem('{CHAVE_CONTA}')") is None
+        m.fechar()
+
     MONTANHA = "() => { jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Cidade', { cidade: 'montanha' }), 80); }"
 
     def na_infestacao(p, pasta):
@@ -1640,7 +1763,7 @@ def montar(T):
               'conta-503': partial(ocupado, modo='503'), 'conta-429': partial(ocupado, modo='429'), 'conta-fora-da-luta': cai_fora_da_luta,
               'conta-meio-da-luta': meio_da_luta, 'conta-dois-aparelhos': dois_aparelhos, 'conta-dois-no-premio': dois_no_premio, 'conta-sessao': sessao,
               'conta-apagar-ranking': apagar_e_ranking, 'conta-apagada-em-outro': apagada_em_outro, 'conta-do-zero': do_zero, 'conta-atos': atos,
-              'conta-salvo-antigo': salvo_antigo, 'conta-chefe': chefe, 'conta-historia-retomada': historia_e_retomada, 'conta-emboscada-fuga': emboscada_e_fuga,
+              'conta-salvo-antigo': salvo_antigo, 'posto-luta-conta': defesa, 'posto-tela-conta': posto_tela, 'posto-tela-conta-rede': posto_tela_rede, 'posto-tela-conta-defesa': posto_tela_defesa, 'conta-chefe': chefe, 'conta-historia-retomada': historia_e_retomada, 'conta-emboscada-fuga': emboscada_e_fuga,
               'conta-sem-conta': sem_conta, 'conta-historia-derrota': historia_derrota,
               'conta-voo-sair': voo_sair, 'conta-voo-trocar': voo_trocar, 'conta-voo-apagar': voo_apagar, 'conta-voo-do-zero': voo_do_zero,
               'conta-pergunta-velha': pergunta_velha, 'conta-abas-fila': abas_fila, 'conta-abas-progresso': abas_progresso,

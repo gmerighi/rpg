@@ -5,6 +5,7 @@ import { ITENS, ROUPAS, ARMA_INICIAL, cabeEm } from './itens.js';
 import { jogo, quandoVestir } from './progresso.js';
 import { VERSAO } from './versao.js';
 import { fazerParado, quadrosParado } from './parado.js';
+import { andaPorPasso, prepararPasso, recolherPasso, fazerPasso } from './passo.js';
 
 // Lugar de cada pose na folha de peças, o mesmo de folha_roupas.py: 5 por linha, pés no meio de baixo da célula.
 const K = 0.6, LARG = 1613, ALT = 907;
@@ -20,7 +21,11 @@ const BRACO = {
   warrior: { forma: [[19, -151], [34, -150], [49, -124], [67, -94], [64, -72], [46, -72], [38, -92], [27, -108], [19, -126]],
     poses: { 0: [-5, 0, true], 1: [-6, 0, true], 11: [-3, 9, false], 12: [-5, 10, false] } },
   dwarf: { forma: [[31, -137], [46, -135], [58, -116], [70, -100], [80, -72], [73, -52], [54, -53], [44, -80], [35, -94], [29, -115]],
-    poses: { 0: [-11, 1, true], 1: [-8, 0, true], 3: [-4, -1, true], 4: [-6, 2, true], 11: [-6, 13, false], 12: [-12, 14, false] } },
+    poses: { 0: [-11, 1, true], 1: [-8, 0, true], 3: [-4, -1, true], 4: [-6, 2, true] },
+    // na defesa falta também a ombreira e um lado do peito: vêm inteiros, por trás da barba, das peças soltas de walk-1.
+    // `contorno`: a beira direita do peito, que era o traço junto ao escudo e sai
+    defesa: { forma: [[8, -162], [52, -162], [78, -130], [88, -100], [90, -72], [73, -50], [54, -52], [44, -78], [36, -90], [8, -94]],
+      contorno: [[22, -122], [54, -122], [54, -84], [22, -84]], poses: { 11: [-11, 13], 12: [-21, 14] } } },
 };
 // A folha da segunda mão leva o nome do item: escudo-5, orbe, warrior-1...
 const nomeApoio = (id) => ITENS[id].img.replace('arma-', '');
@@ -43,6 +48,38 @@ function emprestarBraco(folha, f, cls) {
     f.restore();
   }
   original.width = original.height = 0;
+}
+
+// Tira do peito da defesa o traço escuro da beira, antes de a cabeça entrar por cima.
+function tirarContorno(f, cls) {
+  const d = BRACO[cls]?.defesa;
+  if (!d) return;
+  const xs = d.contorno.map(([a]) => a), ys = d.contorno.map(([, b]) => b), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0;
+  for (const [i, [dx, dy]] of Object.entries(d.poses)) {
+    const [x, y] = pes(Number(i)).map(Math.round), im = f.getImageData(x + x0 + dx, y + y0 + dy, w, h), p = im.data;
+    for (let l = 0; l < h; l++) {
+      let c = w - 1;
+      while (c >= 0 && p[(l * w + c) * 4 + 3] < 40) c--;
+      for (let n = 0; n < 5 && c >= 0; n++, c--) {
+        const o = (l * w + c) * 4;
+        if (p[o + 3] > 200 && p[o] + p[o + 1] + p[o + 2] > 200) break;
+        p[o + 3] = 0;
+      }
+    }
+    f.putImageData(im, x + x0 + dx, y + y0 + dy);
+  }
+}
+function emprestarOmbro(f, cls, passo) {
+  const d = BRACO[cls]?.defesa;
+  if (!d || !passo) return;
+  for (const [i, [dx, dy]] of Object.entries(d.poses)) {
+    const [x, y] = pes(Number(i)).map(Math.round);
+    f.save();
+    f.beginPath(); for (const [a, b] of d.forma) f.lineTo(x + dx + a, y + dy + b); f.clip();
+    f.globalCompositeOperation = 'destination-over';
+    for (const l of ['maosAndando', 'corpoAndando']) f.drawImage(passo.em(l), Math.round(x + dx - passo.w / 2), Math.round(y + dy - passo.h));
+    f.restore();
+  }
 }
 const chaveDe = (cls, lugar, n) => `vestido-${cls}-${lugar}-${n}`;
 const semPeca = (cls, lugar) => !!SEM_PECA[cls]?.includes(lugar);
@@ -108,6 +145,7 @@ export function prepararVestido(scene) {
     textures.createCanvas(`retrato-${c}`, ...TELA[c][0]);
   }
   for (const c of CLASSES) for (const { key } of quadrosParado(`${c}-idle-1`)) textures.createCanvas(key, ...TELA[c][0]);
+  for (const c of CLASSES.filter(andaPorPasso)) prepararPasso(textures, c, ...TELA[c][0]);
   const { game } = scene;
   quandoVestir((cls) => { for (const c of cls ? [cls] : CLASSES) vestir(game, c); });
   return Promise.all(CLASSES.map((c) => vestir(game, c)));
@@ -138,10 +176,13 @@ async function montar(game, cls) {
   const folha = document.createElement('canvas');
   folha.width = LARG; folha.height = ALT;
   const f = folha.getContext('2d');
+  const passo = recolherPasso(cls, ...TELA[cls][0], pes);
   for (const [n, k] of pecas.entries()) {
-    if (n === pecas.length - (apoio ? 2 : 1)) emprestarBraco(folha, f, cls); // com o corpo pronto e antes do que vai nas mãos
+    if (n === pecas.length - (apoio ? 2 : 1)) { emprestarBraco(folha, f, cls); emprestarOmbro(f, cls, passo); } // com o corpo pronto e antes do que vai nas mãos
     const im = await createImageBitmap(new Blob([cache.binary.get(k)], { type: 'image/webp' }));
     f.drawImage(im, 0, 0);
+    passo?.peca(k.split('-')[2], im);
+    if (k.split('-')[2] === 'corpo') tirarContorno(f, cls);
     im.close();
   }
   const copiar = (chave, i) => {
@@ -154,5 +195,18 @@ async function montar(game, cls) {
   copiar(`retrato-${cls}`, 0);
   fazerParado(textures, `${cls}-idle-1`, cls);
   folha.width = folha.height = 0; // devolve a memória na hora: o Safari demora a soltar
+  if (passo) {
+    await new Promise((ok) => setTimeout(ok, 0)); // deixa a tela desenhar no meio: o andar é quase metade do trabalho
+    if (BRACO[cls]) { // o mesmo braço emprestado da pose parada, agora no corpo solto
+      const { forma, poses } = BRACO[cls], [dx, dy] = poses[0], { w, h } = passo;
+      for (const lugar of ['corpo', 'maos']) {
+        const g = passo.em(lugar).getContext('2d');
+        g.save(); g.beginPath();
+        for (const [a, b] of forma) g.lineTo(w / 2 + dx + a, h + dy + b);
+        g.clip(); g.clearRect(0, 0, w, h); g.drawImage(passo.em(`${lugar}Andando`), dx, dy); g.restore();
+      }
+    }
+    fazerPasso(textures, cls, passo);
+  }
   pronto[cls] = pecas.join();
 }

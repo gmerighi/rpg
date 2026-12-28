@@ -3,7 +3,7 @@ import { COR } from './cores.js';
 import { cargasDe, CARGAS, INIMIGOS } from './dados.js';
 
 export function carregar(u, nivel) {
-  u.cargasMax = u.heroi ? cargasDe(nivel) : INIMIGOS[u.tex].cargas ?? CARGAS.base;
+  u.cargasMax = u.heroi ? cargasDe(nivel) : INIMIGOS[u.tex]?.cargas ?? CARGAS.base;
   u.cargas = u.cargasMax;
   return u;
 }

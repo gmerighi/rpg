@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro infesta capitao regras vestir forja tenda]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro infesta capitao regras vestir forja tenda postos]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -484,7 +484,7 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 12  # semente em que os 2.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 15  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
@@ -649,8 +649,8 @@ def niveis():
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
     # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida ou um herói a mais, as antigas deixam atos de fora
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '12', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '12', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '15', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '15', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -878,7 +878,7 @@ def com_tudo(nome, brasas=6, nivel_xp=2600, **k):
 
 def regras():
     """Itens, forja, livros e jogo salvo, direto no jogo."""
-    for caso in ('salvo', 'teto', 'sorteio', 'banca', 'acessorio', 'melhor', 'forja', 'livros'):
+    for caso in ('salvo', 'teto', 'sorteio', 'banca', 'acessorio', 'melhor', 'forja', 'livros', 'postos'):
         r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'regras', caso], capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, (caso, r.stderr[-2000:])
     print('regras de itens, forja, livros e salvo: ok')
@@ -1146,7 +1146,251 @@ def capitao():
     print('capitão: ok')
 
 
-PARTES = {f.__name__: f for f in (regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao)}
+def obra(tipo, **k):
+    return {'tipo': tipo, 'nivel': 1, **k}
+
+
+def floresta(obras, **k):
+    return {'floresta': {'madeira': 0, 'torres': 0, 'obras': obras, 'time': [], 'lutas': 0, 'ataque': None, **k}}
+
+
+def postos():
+    """Obras, madeira, soldados, ataque e defesa: o aparelho diz o que fez; preço, vaga, dia e prêmio são do servidor."""
+    erguer = lambda lugar, tipo: ('erguerPosto', {'lugar': lugar, 'tipo': tipo})
+    em = lambda ato, lugar: (ato, {'lugar': lugar})
+    aqui = lambda ato, **k: (ato, {'regiao': 'floresta', **k})
+    do = lambda j: j.salvo()['postos']['floresta']
+    moedas = lambda j: j.salvo()['moedas']
+    atos.usos.clear()
+
+    def vence(j, ref={'tipo': 'solta', 'n': 0}, espera=5):
+        atos.usos.clear()
+        herois = j.campo(ref, sorteia=ref['tipo'] == 'solta')
+        passar(espera)
+        return j.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
+
+    DEF = {'tipo': 'defesa', 'regiao': 'floresta'}
+    a = com_tudo('Posta', moedas=5000)
+    # preço, lugar, obra e campo inventados não entram
+    for extra in ({'preco': 0}, {'moedas': -999}, {'madeira': 0}, {'nivel': 2}, {'desde': 1}):
+        a.recusa('campos', ('erguerPosto', {'lugar': 4, 'tipo': 'serraria', **extra}))
+    for lugar in (3, 8, -1, 4.5, '4', '__proto__', None, [4], 10**30):
+        a.recusa('campos', erguer(lugar, 'serraria'))
+    for tipo in ('torre', '__proto__', 'constructor', None, 1):
+        a.recusa('campos', erguer(4, tipo))
+    for ruim in ('1e999', 'NaN', '-1e999'):
+        corpo = '{"ops":[{"n":%d,"id":"nao-finito-09","ato":"erguerPosto","dados":{"lugar":%s,"tipo":"serraria"}}]}' % (a.n + 1, ruim)
+        assert a.c.post('/api/jogo/atos', content=corpo, headers={'origin': SITE, 'content-type': 'application/json'}).status_code == 422
+    for sem_posto in (em('melhorarPosto', 4), em('recolherPosto', 4), em('consertarPosto', 4), em('descansarNoPosto', 4), aqui('erguerTorreDoPosto'),
+                      aqui('contratarSoldado', tipo='mago'), aqui('cairSoldados'), aqui('chamarSoldado', n=0)):
+        a.recusa('regra', sem_posto)
+    a.recusa('etapa', ('fotografarLuta', {'luta': DEF}))  # sem posto não há ataque
+    for ruim in ({'regiao': 'ruinas'}, {'regiao': '__proto__'}, {'ondas': []}, {'xp': 9}):
+        a.recusa('campos', ('fotografarLuta', {'luta': {**DEF, **ruim}}))
+    a.recusa('regra', erguer(4, 'quartel'))  # sem madeira: a serraria vem primeiro
+    a.faz(erguer(4, 'serraria'))
+    assert moedas(a) == 5000 - 375 and do(a)['madeira'] == 0
+    a.recusa('regra', erguer(5, 'serraria'))  # segunda obra igual
+    # madeira por dia, até três, recolhida uma vez só
+    a.recusa('regra', em('recolherPosto', 4))
+    passar(86400)
+    lote = a.ops(em('recolherPosto', 4))
+    r = a.manda(lote)
+    assert r.json()['resultados'][0]['resultado'] == 10 and do(a)['madeira'] == 10, r.text
+    assert a.manda(lote).status_code == 200 and do(a)['madeira'] == 10  # o mesmo pedido
+    a.recusa('regra', em('recolherPosto', 4))  # outro pedido no mesmo dia
+    passar(86400 * 10)
+    a.faz(em('recolherPosto', 4))
+    assert do(a)['madeira'] == 40
+    vence(a)  # mais 2 por luta, na hora
+    assert do(a)['madeira'] == 42 and do(a)['lutas'] == 1
+
+    # o que cada obra deixa fazer, até o limite
+    # perto do teto de 999, o que não coube fica na serraria
+    q = com_tudo('Cheia', postos=floresta({'4': obra('serraria', junto=30)}, madeira=990))
+    assert q.faz(em('recolherPosto', 4))['resultados'][0]['resultado'] == 9
+    assert do(q)['madeira'] == 999 and do(q)['obras']['4']['junto'] == 21, do(q)
+    q.recusa('regra', em('recolherPosto', 4))
+    b = com_tudo('Obreira', moedas=20000, vida={'warrior': 1}, postos=floresta({'4': obra('serraria')}, madeira=999))
+    b.faz(erguer(5, 'quartel'), erguer(6, 'acampamento'), erguer(7, 'mirante'))
+    assert moedas(b) == 20000 - 375 - 225 - 300 and do(b)['madeira'] == 999 - 50 - 40 - 40
+    b.faz(aqui('erguerTorreDoPosto'), aqui('erguerTorreDoPosto'))
+    b.recusa('regra', aqui('erguerTorreDoPosto'))  # a terceira
+    for ruim in ({'tipo': 'dragao'}, {'tipo': 'mago', 'preco': 0}, {'tipo': '__proto__'}):
+        b.recusa('campos', aqui('contratarSoldado', **ruim))
+    antes = moedas(b)
+    b.faz(aqui('contratarSoldado', tipo='mago'), aqui('contratarSoldado', tipo='mago'))
+    assert moedas(b) == antes - 600
+    b.recusa('regra', aqui('contratarSoldado', tipo='guerreiro'))  # vaga a mais
+    b.faz(em('melhorarPosto', 5))
+    assert moedas(b) == antes - 600 - 625 and do(b)['madeira'] == 869 - 50 - 150
+    b.recusa('regra', em('melhorarPosto', 5))  # não há nível 3
+    b.faz(aqui('contratarSoldado', tipo='guerreiro'), aqui('contratarSoldado', tipo='anao'))
+    b.recusa('regra', aqui('contratarSoldado', tipo='arqueiro'))  # a quinta
+    # cair e voltar
+    b.recusa('regra', aqui('chamarSoldado', n=0))  # está de pé: não se paga
+    for n in (-1, 4, '0', '__proto__', 0.5):
+        b.recusa('campos', aqui('chamarSoldado', n=n))
+    b.faz(aqui('cairSoldados'))
+    b.recusa('regra', aqui('cairSoldados'))  # repetir não zera a volta
+    antes = moedas(b)
+    b.faz(aqui('chamarSoldado', n=0))
+    assert moedas(b) == antes - 25 and [s['dePe'] for s in do(b)['time']] == [True, False, False, False]
+    b.recusa('regra', aqui('chamarSoldado', n=0))
+    b.recusa('regra', em('descansarNoPosto', 6))  # faltam as lutas
+    for k in range(5):
+        assert [s['dePe'] for s in do(b)['time']].count(False) == 3, k
+        vence(b)
+    assert all(s['dePe'] for s in do(b)['time']) and do(b)['obras']['6']['lutas'] == 5
+    b.faz(em('descansarNoPosto', 6))
+    assert b.salvo()['vida'] == {} and b.salvo()['mp'] == {} and do(b)['obras']['6']['lutas'] == 0
+    b.recusa('regra', em('descansarNoPosto', 6))
+    b.recusa('regra', em('descansarNoPosto', 4))  # não é acampamento
+    # trocar: paga o nível 1 da nova; o Quartel leva o time e a Serraria deixa a madeira
+    b.recusa('regra', ('trocarPosto', {'lugar': 4, 'tipo': 'quartel'}))  # já há um
+    b.recusa('regra', ('trocarPosto', {'lugar': 4, 'tipo': 'serraria'}))  # a mesma
+    c = com_tudo('Troca', moedas=2000, postos=floresta({'4': obra('serraria'), '5': obra('quartel', nivel=2)}, madeira=200, time=[{'tipo': 'mago', 'dePe': True}]))
+    c.recusa('regra', erguer(4, 'mirante'))  # lugar ocupado, com moedas e madeira para a obra
+    c.faz(('trocarPosto', {'lugar': 5, 'tipo': 'mirante'}))
+    assert moedas(c) == 1700 and do(c)['time'] == [] and do(c)['obras']['5'] == {'tipo': 'mirante', 'nivel': 1} and do(c)['madeira'] == 160
+    passar(86400 * 2)
+    c.faz(('trocarPosto', {'lugar': 4, 'tipo': 'acampamento'}))
+    assert do(c)['madeira'] == 160 + 20 - 40 and moedas(c) == 1475, do(c)
+
+    # o ataque: a cada 8 lutas vencidas, só depois da primeira obra, numa obra sorteada
+    d = com_tudo('Defesa', etapa=10, brasas=1, fim2Contado=True, moedas=1000,
+                 missoes={'pessoas': {'horta': {'p': {}, 'feita': False}}})
+    vence(d)
+    assert 'postos' not in d.salvo()
+    d.faz(erguer(4, 'serraria'))
+    for k in range(7):
+        vence(d)
+        assert do(d)['ataque'] is None and do(d)['lutas'] == k + 1
+    vence(d)
+    atacado = do(d)
+    assert atacado['ataque']['lugar'] == 4 and atacado['ataque']['elite'] in ('goblin-tormenta', 'saltador-trovao') and atacado['lutas'] == 0, atacado
+    assert atacado['madeira'] == 16 and atacado['obras']['4']['junto'] == 0, atacado
+    vence(d)  # esperando: a contagem não anda e o benefício para
+    assert do(d)['lutas'] == 0 and do(d)['madeira'] == 16 and do(d)['ataque'] == atacado['ataque']
+    passar(86400 * 3)
+    d.recusa('regra', em('recolherPosto', 4))  # não juntou nada parada
+    d.recusa('regra', ('trocarPosto', {'lugar': 4, 'tipo': 'mirante'}))
+    d.recusa('regra', em('melhorarPosto', 4))
+    d.recusa('regra', em('consertarPosto', 4))  # atacada, mas não danificada
+
+    # perdida: danificada, sem tentar de novo
+    d.campo(DEF)
+    d.faz(('perder', {}))
+    assert do(d)['ataque'] is None and do(d)['lutas'] == 0 and do(d)['obras']['4']['danificada'] is True
+    d.recusa('sem_luta', ('repetirLuta', {'mapa': None}))
+    d.recusa('etapa', ('fotografarLuta', {'luta': DEF}))
+    vence(d)
+    assert do(d)['madeira'] == 16 and do(d)['lutas'] == 1  # danificada não rende
+    d.recusa('regra', ('melhorarPosto', {'lugar': 4}))
+    d.recusa('regra', em('consertarPosto', 4))  # 16 de madeira não bastam
+    # o conserto pede 25 de madeira: com 16 não entra
+    sem = com_tudo('Quebrada', moedas=500, postos=floresta({'4': obra('serraria', danificada=True)}, madeira=24))
+    sem.recusa('regra', em('consertarPosto', 4))
+    ok = com_tudo('Remendo', moedas=500, postos=floresta({'4': obra('serraria', danificada=True)}, madeira=25))
+    ok.faz(em('consertarPosto', 4))
+    assert moedas(ok) == 450 and do(ok)['madeira'] == 0 and 'danificada' not in do(ok)['obras']['4']
+    ok.recusa('regra', em('consertarPosto', 4))
+
+    # vencida: prêmio da tabela, a história parada, o dano de antes consertado, e não conta para o próximo ataque
+    v = com_tudo('Vence', etapa=10, brasas=1, fim2Contado=True, moedas=1000, missoes={'pessoas': {'horta': {'p': {}, 'feita': False}}},
+                 capitaes=[{'n': 3, 'grupo': ['green-slime'], 'v': 1}],
+                 postos=floresta({'4': obra('serraria'), '5': obra('acampamento', danificada=True), '6': obra('quartel', nivel=2)},
+                                 lutas=0, ataque={'lugar': 4, 'elite': 'saltador-trovao'}, time=[{'tipo': 'mago', 'dePe': False, 'lutas': 4}]))
+    v.recusa('campos', ('talvezElite', {'luta': DEF}))  # a defesa não sorteia elite: ele é do ataque
+    herois = v.campo(DEF)
+    assert len(herois) == 4
+    v.recusa('rapido', ('vencer', {'herois': herois}))
+    v.recusa('em_luta', erguer(7, 'mirante'))
+    v.recusa('em_luta', em('consertarPosto', 5))
+    v.recusa('sem_luta', ('fotografarLuta', {'luta': SOLTA}))
+    passar(5)
+    for extra in ({'xp': 10**6}, {'moedas': 10**6}, {'item': 'espadao'}, {'derrotados': ['red-slime'] * 50}, {'ondas': 9}, {'invocados': 3}):
+        v.recusa('campos', ('vencer', {'herois': herois, **extra}))
+    v.recusa('regra', ('fugir', {'herois': herois}))
+    historia = lambda: {k: v.salvo()[k] for k in ('etapa', 'brasas', 'infesta', 'missoes', 'capitaes')}
+    antes, antes_moedas, antes_elites = historia(), moedas(v), v.salvo()['elites']
+    lote = v.ops(('vencer', {'herois': herois}))
+    r = v.manda(lote)
+    ganho = r.json()['resultados'][0]['resultado']
+    esperado = (203, 92)  # nível 9: 75% da XP dos oito monstros; moedas deles mais 20
+    assert (ganho['xp'], ganho['moedas']) == esperado and moedas(v) == antes_moedas + esperado[1], ganho
+    assert historia() == antes and v.salvo()['elites'] == antes_elites
+    p = do(v)
+    assert p['ataque'] is None and p['lutas'] == 0 and 'danificada' not in p['obras']['5'] and p['obras']['5']['lutas'] == 1, p
+    estado = v.estado()
+    assert v.manda(lote).status_code == 200 and v.estado() == estado  # o mesmo pedido não paga de novo
+    v.recusa('sem_luta', ('vencer', {'herois': herois}))
+    v.recusa('etapa', ('fotografarLuta', {'luta': DEF}))  # não há outro ataque
+
+    # as casas das torres: só as marcadas, sem repetir; ficam na foto e voltam ao retomar, mesmo sem o aparelho repeti-las
+    atacado = floresta({'4': obra('serraria')}, torres=2, ataque={'lugar': 4, 'elite': 'goblin-tormenta'})
+    w = com_tudo('Casas', etapa=10, fim2Contado=True, postos=atacado)
+    for ruim in ([[9, 9]], [[1, 5], [1, 5]], [[1, 5], [1, 0], [3, 0]], [[1, 5, 0]], ['1,5'], [[1.5, 5]], '__proto__', 7, {'0': [1, 5]}):
+        w.recusa('campos', ('fotografarLuta', {'luta': {**DEF, 'torres': ruim}}))
+    w.campo({**DEF, 'torres': [[1, 5], [1, 0]]})
+    assert w.salvo()['luta']['casas'] == [[1, 5], [1, 0]], w.salvo()['luta']
+    w.faz(('retomarLuta', {}), ('fotografarLuta', {'luta': DEF}))
+    assert w.salvo()['luta']['casas'] == [[1, 5], [1, 0]], w.salvo()['luta']
+    u = com_tudo('Umatorre', etapa=10, fim2Contado=True, postos=floresta({'4': obra('serraria')}, torres=1, ataque={'lugar': 4, 'elite': 'goblin-tormenta'}))
+    u.campo({**DEF, 'torres': [[1, 5], [1, 0]]})
+    assert u.salvo()['luta']['casas'] == [[1, 5]], 'não mais casas que torres'
+
+    # lugar não vencido na história, e o último da floresta só depois da conversa
+    n = com_tudo('Antes', etapa=5, brasas=0, moedas=3000)
+    n.recusa('regra', erguer(5, 'serraria'))
+    n.faz(erguer(4, 'serraria'))
+    z = com_tudo('Zero', etapa=4, brasas=0, moedas=3000)
+    z.recusa('regra', erguer(4, 'serraria'))
+    s = com_tudo('Sete', etapa=8, brasas=1, moedas=3000)
+    s.recusa('regra', erguer(7, 'serraria'))
+    s.faz(('contar', {'marca': 'fim2Contado'}), erguer(7, 'serraria'))
+
+    # dois aparelhos ao mesmo tempo, com dinheiro para uma obra: uma só
+    p = com_tudo('Justo', moedas=375)
+    um, dois = p.ops(erguer(4, 'serraria')), p.ops(erguer(5, 'serraria'))
+    with ThreadPoolExecutor(2) as ex:
+        r = list(ex.map(lambda o: p.post('jogo/atos', {'ops': o}).status_code, (um, dois)))
+    assert sorted(r) == [200, 409] and moedas(p) == 0 and len(do(p)['obras']) == 1, (r, p.salvo())
+
+    # salvo adulterado: cada campo é limpo, e nada disso derruba o servidor
+    podre = {'__proto__': {'obras': {'4': obra('serraria')}}, 'ruinas': floresta({'4': obra('mirante')})['floresta'], 'floresta': {
+        'madeira': 10**30, 'torres': -3, 'lutas': -1, 'ataque': {'lugar': 99, 'elite': 'red-slime'},
+        'obras': {'__proto__': obra('mirante'), '3': obra('mirante'), '4': obra('constructor'), '5': obra('serraria', nivel=99, junto=-5, desde=10**30),
+                  '6': obra('serraria'), '7': obra('quartel', nivel='2')},
+        'time': [{'tipo': 'mago', 'dePe': False, 'lutas': 10**9}, {'tipo': '__proto__'}, None, 7] + [{'tipo': 'anao'}] * 3000}}
+    j = com_tudo('Podre', postos=podre)
+    lido = j.salvo()['postos']
+    assert set(lido) == {'floresta'}, lido
+    f = lido['floresta']
+    assert (f['madeira'], f['torres'], f['lutas'], f['ataque'], set(f['obras'])) == (999, 0, 0, None, {'5', '7'}), f
+    assert f['obras']['5']['nivel'] == 1 and f['obras']['5']['junto'] == 0 and f['obras']['5']['desde'] < 10**6 and f['obras']['7']['nivel'] == 1, f
+    assert f['time'] == [{'tipo': 'mago', 'dePe': False, 'lutas': 4}], f['time']  # o corte é nas 2 vagas, antes do filtro
+    for k, ruim in enumerate(('x', [], None, 7, {'floresta': []}, {'floresta': {'obras': 'x'}}, {'floresta': {'obras': [obra('mirante')] * 500}},
+                              {'floresta': {'obras': {'5': obra('quartel')}, 'time': 7}}, {'floresta': {'obras': {'5': obra('quartel')}, 'time': 'mago'}})):
+        lido = com_tudo(f'Lixo{k}', postos=ruim).salvo().get('postos')
+        assert lido is None or all(int(x) in (4, 5, 6, 7) for x in lido['floresta']['obras']), lido
+    q = Jogador('Infinito')
+    texto = '{"salvo":{"versao":6,"etapa":24,"postos":{"floresta":{"madeira":1e999,"torres":1e999,"obras":{"4":{"tipo":"serraria","junto":1e999}}}}}}}'
+    assert q.c.post('/api/salvo', content=texto, headers={'origin': SITE, 'content-type': 'application/json'}).status_code == 422
+
+    # o ataque que veio pronto do aparelho rende no jogo, mas não no ranking; o seguinte, criado aqui, conta
+    ranking = lambda j: sql('SELECT xp_ranking FROM contas WHERE id = ?', j.id)[0][0]
+    t = com_tudo('Trouxe', postos=floresta({'4': obra('serraria')}, ataque={'lugar': 4, 'elite': 'goblin-tormenta'}))
+    assert vence(t, DEF)['xp'] == 200 and ranking(t) == 0
+    for _ in range(8):
+        vence(t)
+    base = ranking(t)
+    vence(t, DEF)
+    assert ranking(t) > base > 0
+    print('postos: ok')
+
+
+PARTES = {f.__name__: f for f in (postos, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

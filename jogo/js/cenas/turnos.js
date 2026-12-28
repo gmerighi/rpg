@@ -771,8 +771,8 @@ function fichaDoMonstro(scene, tex) {
 // Tela de derrota, usada também na luta do chefe. Nada se perde: o grupo acorda na vila.
 export function derrota(scene) {
   terminarLuta('derrota');
-  // só a luta da história se repete; a foto se lê antes de `perder`, que a apaga
-  const foto = scene.volta?.solta ? null : jogo.luta, mapa = jogo.mapa;
+  // só a luta da história e a da torre se repetem; a foto se lê antes de `perder`, que a apaga. A defesa não: anularia o dano à obra
+  const foto = scene.volta?.solta || jogo.luta?.defesa ? null : jogo.luta, mapa = jogo.mapa;
   perder((scene.herois ?? scene.todos.filter((u) => u.heroi)).map((u) => u.cls));
   tocar(scene, 'derrota');
   musicaFinal(scene, 'derrota');

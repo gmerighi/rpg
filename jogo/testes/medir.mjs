@@ -206,13 +206,14 @@ function frasco(s, h) {
   return seco ? ['pocao-mana', seco] : null;
 }
 // `apoio`: o Guerreiro protege quando não tem em quem bater, e provoca quando um amigo está fraco e ele aguenta.
-async function tatico(atento, apoio = atento, chefe) {
+async function tatico(atento, apoio = atento, chefe, dados = { chefe }) {
   const s = new Tatico();
   Object.assign(jogo.pocoes, Object.fromEntries(Object.keys(jogo.pocoes).map((k) => [k, BOLSA[k] ?? 0])));
-  s.create({ chefe });
+  s.create(dados);
   const d = (n, e) => { let m = 99; for (let i = 0; i < e.tam; i++) for (let j = 0; j < e.tam; j++) m = Math.min(m, Math.abs(n.c - e.c - i) + Math.abs(n.r - e.r - j)); return m; };
   while (!s.fim) {
     await respiro();
+    if (s.rodada > 80) throw new Error(`luta sem fim: ${JSON.stringify(dados)}`);
     if (s.ocupado || s.fim) continue;
     const h = s.sel;
     if (h?.runico && runicoPronto(h.carga) && !s.mira) { s.mirarRunico(); if (s.mira?.runico) s.runico(h, s.alvos[0]); continue; }
@@ -261,6 +262,14 @@ async function tatico(atento, apoio = atento, chefe) {
   }
   return [s, s.rodada];
 }
+
+// A defesa do posto (casos "Posto"): a serraria atacada, com as torres e os soldados de pé do caso e um dos dois elites ao acaso.
+const { DEFESA } = await import('../js/postos.js');
+const TIME = ['guerreiro', 'arqueiro', 'anao', 'mago'];
+const defender = (torres, soldados) => (atento, apoio) => {
+  jogo.postos = { floresta: { madeira: 0, torres, obras: { 4: { tipo: 'serraria', nivel: 1, desde: 0, junto: 0 } }, time: TIME.slice(0, soldados).map((tipo) => ({ tipo, dePe: true })), lutas: 0, ataque: { lugar: 4, elite: DEFESA.elites[Math.floor(Math.random() * DEFESA.elites.length)] } } };
+  return tatico(atento, apoio, undefined, { defesa: 'floresta' });
+};
 
 jogo.dificuldade = process.argv[4] ?? 'facil'; // facil, padrao ou dificil
 if (process.env.FORCA) [DIFICULDADES[jogo.dificuldade].vida, DIFICULDADES[jogo.dificuldade].atk] = process.env.FORCA.split(',').map(Number); // para experimentar números
@@ -321,22 +330,26 @@ if (!Object.hasOwn(roupaInf, ROUPA)) throw new Error(`ROUPA desconhecida: ${ROUP
 const vestir = roupaInf[ROUPA];
 const infesta = INFESTA === null ? [] : (process.env.NIVEIS?.split(',').map(Number) ?? [14, 16]).flatMap((nv) => [['Golem', 19], ['Xama', 23]].map(([quem, etapa]) => [`Inf ${quem} nv${nv}`, tatico, etapa, NV(nv), false, RARO])
   .concat(TIPICAS.map(([onde, g]) => [`Inf ${onde} nv${nv}`, (a, b) => turnos(a, b, lutaDaqui(g, onde.split(' ')[0])), 16, NV(nv), false, vestir])));
+// A defesa no nível do lugar (6, o piso), com o conjunto 5 comum da Floresta; POSTO=9 mede outro nível.
+const nvPosto = +process.env.POSTO || 6;
+const postos = [0, 1, 2].flatMap((t) => [0, 2, 4].map((sold) => [`Posto t${t} s${sold} nv${nvPosto}`, defender(t, sold), 8, NV(nvPosto), false, C5]));
 for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...soltas, ...soltasMina, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
   ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5], ['Nível 10 Mago raro', tatico, 7, 3400, false, RARO], ['Nível 10 Slime raro', tatico, 3, 3400, false, RARO],
-  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases].filter(([n]) => !SO || n.startsWith(SO))) {
+  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases, ...postos].filter(([n]) => !SO || n.startsWith(SO))) {
   for (const [modo, atento, apoio] of [['atento', true, true], ['sem apoio', true, false], ['distraído', false, false]].filter(([m]) => !process.env.MODOS || process.env.MODOS.split(',').includes(m))) {
-    let v = 0, vida = 0, pe = 0, rod = 0;
+    let v = 0, vida = 0, pe = 0, rod = 0, obra = 0, perdeuObra = 0;
     for (let i = 0; i < N; i++) {
       montar(...estado);
       const [s, r] = await f(atento, apoio, estado[4]), h = s.todos.filter((u) => u.heroi), vivos = h.filter((u) => u.vivo);
       rod += r;
-      if (vivos.length) { v++; pe += vivos.length; vida += vivos.reduce((a, u) => a + u.vida, 0) / h.reduce((a, u) => a + u.max, 0); }
+      if (s.obra) { obra += s.obra.vida / s.obra.max; if (!s.obra.vivo) perdeuObra++; }
+      if (vivos.length && s.obra?.vivo !== false) { v++; pe += vivos.length; vida += vivos.reduce((a, u) => a + u.vida, 0) / h.reduce((a, u) => a + u.max, 0); }
     }
     const pct = (x) => `${Math.round(x * 100)}%`;
-    console.log(`${nome.padEnd(21)} ${modo.padEnd(10)} vitórias ${pct(v / N)}, vida restante ${pct(vida / v || 0)}, de pé ${(pe / v || 0).toFixed(1)}, rodadas ${(rod / N).toFixed(1)}`);
+    console.log(`${nome.padEnd(21)} ${modo.padEnd(10)} vitórias ${pct(v / N)}, vida restante ${pct(vida / v || 0)}, de pé ${(pe / v || 0).toFixed(1)}, rodadas ${(rod / N).toFixed(1)}${obra || perdeuObra ? `, obra ${pct(obra / N)}, obra no chão ${pct(perdeuObra / N)}` : ''}`);
   }
 }

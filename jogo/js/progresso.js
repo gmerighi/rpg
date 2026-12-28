@@ -10,6 +10,7 @@ import { CIDADES, LOJAS } from './cidades.js';
 import { RUNAS, PRECO_TIRAR, encaixesDe, precoDoEncaixe, runasValidas } from './runas.js';
 import { regiaoDe, conferirContagem, sortearElite, contarVitoria, lutaComElite, quedaDaPedra, baseDe } from './elites.js';
 import { sorte } from './sorte.js';
+import { LUGARES_DOS_POSTOS, OBRAS, TORRE_DO_POSTO, CONSERTO, MADEIRA_MAX, SOLDADOS, CHAMAR, ATAQUE, DEFESA } from './postos.js';
 
 // As antigas (até a 0.5.0) só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo.
 const CHAVE = 'a-ultima-forja-6', ANTIGAS = ['a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'];
@@ -169,6 +170,47 @@ function conferirCapitaes(lista) {
   const sobram = certos.filter((c) => c.n === undefined).slice(0, -CAPITAO.emboscadas);
   return certos.filter((c) => !sobram.includes(c));
 }
+// ---- postos (postos.js): como os capitães, a conferência fica antes de `jogo` ----
+const regiaoDoPosto = (lugar) => Object.keys(LUGARES_DOS_POSTOS).find((r) => LUGARES_DOS_POSTOS[r].includes(lugar)) ?? null;
+// Vencido na história. No último da floresta, só depois da conversa de fim de fase, que se conta ali.
+const vencido = (estado, lugar) => estado.etapa > lugar && !(estado.etapa === ETAPA_RUINAS && lugar === ETAPA_RUINAS - 1 && !estado.fim2Contado);
+const entre = (v, min, max, senao = min) => (Number.isInteger(v) ? Math.max(min, Math.min(max, v)) : senao);
+const nivelDaObra = (o) => OBRAS[o.tipo].niveis[o.nivel - 1];
+function obraNova(tipo) {
+  return { tipo, nivel: 1, ...(tipo === 'serraria' && { desde: hoje(), junto: 0 }), ...(tipo === 'acampamento' && { lutas: 0 }) };
+}
+function conferirObra(o) {
+  if (!o || typeof o.tipo !== 'string' || !Object.hasOwn(OBRAS, o.tipo)) return null;
+  const obra = obraNova(o.tipo);
+  if (o.nivel === 2) obra.nivel = 2;
+  if (o.tipo === 'serraria') {
+    obra.desde = entre(o.desde, 1, hoje(), hoje()); // com o relógio atrasado, conta a partir de agora
+    obra.junto = entre(o.junto, 0, OBRAS.serraria.dias * nivelDaObra(obra).porDia);
+  }
+  if (o.tipo === 'acampamento') obra.lutas = entre(o.lutas, 0, nivelDaObra(obra).lutas);
+  if (o.danificada === true) obra.danificada = true;
+  return obra;
+}
+// `estado`: o jogo já conferido. Só as regiões e os lugares da tabela são lidos; sem obra, a região não existe.
+function conferirPostos(d, estado) {
+  const certos = {};
+  for (const [regiao, lugares] of Object.entries(LUGARES_DOS_POSTOS)) {
+    const x = d?.[regiao], obras = {}, tipos = new Set();
+    for (const lugar of lugares) {
+      const obra = vencido(estado, lugar) ? conferirObra(x?.obras?.[lugar]) : null;
+      if (obra && !tipos.has(obra.tipo)) { obras[lugar] = obra; tipos.add(obra.tipo); }
+    }
+    if (!tipos.size) continue;
+    const quartel = Object.values(obras).find((o) => o.tipo === 'quartel');
+    const time = (quartel && Array.isArray(x.time) ? x.time.slice(0, nivelDaObra(quartel).vagas) : [])
+      .filter((s) => typeof s?.tipo === 'string' && Object.hasOwn(SOLDADOS, s.tipo))
+      .map((s) => (s.dePe === false ? { tipo: s.tipo, dePe: false, lutas: entre(s.lutas, 0, CHAMAR.lutas - 1) } : { tipo: s.tipo, dePe: true }));
+    const a = x.ataque, atacada = !!a && Number.isInteger(a.lugar) && Object.hasOwn(obras, a.lugar) && DEFESA.elites.includes(a.elite);
+    certos[regiao] = { madeira: entre(x.madeira, 0, MADEIRA_MAX), torres: entre(x.torres, 0, TORRE_DO_POSTO.max), obras, time,
+      lutas: atacada ? 0 : entre(x.lutas, 0, ATAQUE.lutas - 1), ataque: atacada ? { lugar: a.lugar, elite: a.elite } : null };
+  }
+  return Object.keys(certos).length ? certos : null;
+}
 function conferir(d) {
   if (!d || typeof d !== 'object') return null;
   const antiga = d.versao < 5; // de antes da torre
@@ -252,6 +294,8 @@ function conferir(d) {
   if (p.etapa >= ETAPA_POS_MINA) p.infesta = d.infesta === 'vencida' ? 'vencida' : 'acabada';
   else if (d.infesta === 'ligada' && p.etapa >= ETAPA_MINA) p.infesta = 'ligada';
   p.capitaes = conferirCapitaes(d.capitaes);
+  const postos = conferirPostos(d.postos, p);
+  if (postos) p.postos = postos;
   const luta = conferirLuta(d.luta, p);
   if (luta) p.luta = luta;
   return p;
@@ -290,7 +334,7 @@ export function mudarDificuldade(d) {
   const salvo = lerSalvo();
   if (salvo) { jogo = salvo; mudouRoupa(); }
   jogo.dificuldade = d;
-  if (jogo.luta && !jogo.luta.solta && !jogo.luta.torre) { // a luta guardada com o chefe da Mina recomeça com o nível da dificuldade nova
+  if (jogo.luta && !jogo.luta.solta && !jogo.luta.torre && !jogo.luta.defesa) { // a luta guardada com o chefe da Mina recomeça com o nível da dificuldade nova
     delete jogo.luta.mais;
     const mais = maisDoChefe();
     if (mais) jogo.luta.mais = mais;
@@ -418,6 +462,7 @@ export function condicao(cls) {
 // Derrota: nada se perde; o grupo acorda na vila com parte da vida e o MP que tinha antes da luta.
 export function perder(quem = jogo.grupo) {
   ficarCapitao(); // antes: lê a luta e o ponto do mapa, que saem logo abaixo
+  if (jogo.luta?.defesa) encerrarAtaque(jogo.luta.defesa, false);
   for (const c of quem) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDoHeroi(c), jogo.veste[c]).vida * VIDA_DERROTA));
   jogo.mapa = null;
   jogo.efeitos = {};
@@ -528,13 +573,15 @@ export function marcar(que) { feitos[que] = (feitos[que] ?? 0) + 1; }
 
 // ---- foto de antes da luta ----
 // `luta`: { solta: null (a da história), { n, grupo } ou { emboscada, grupo } (com `regiao`, se o lugar tem nível), vida, mp, pocoes, moedas, vela }. Existe só enquanto a luta não termina.
-export function fotografarLuta(solta, torre = false) {
+export function fotografarLuta(solta, torre = false, defesa = null, casas = null) {
   feitos = {};
   semLuta = 0; // depois de qualquer luta, a emboscada espera a folga de novo
   // o chefe da Mina leva os níveis com que começou; a luta solta já os traz nela
-  const antes = jogo.luta && !jogo.luta.solta && !jogo.luta.torre ? jogo.luta : null;
-  const mais = solta || torre ? 0 : antes ? antes.mais ?? 0 : maisDoChefe();
-  jogo.luta = { ...(mais && { mais }), solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }) };
+  const antes = jogo.luta && !jogo.luta.solta && !jogo.luta.torre && !jogo.luta.defesa ? jogo.luta : null;
+  const mais = solta || torre || defesa ? 0 : antes ? antes.mais ?? 0 : maisDoChefe();
+  // as casas das torres; ao retomar a defesa não vêm de novo, e ficam as da foto
+  const marcadas = defesa ? casasDasTorres(casas ?? (jogo.luta?.defesa === defesa ? jogo.luta.casas : null), postoDe(defesa)?.torres) : [];
+  jogo.luta = { ...(mais && { mais }), solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }), ...(defesa && { defesa }), ...(marcadas.length && { casas: marcadas }) };
   salvar();
 }
 export function apagarLuta() {
@@ -557,6 +604,12 @@ export function repetirLuta({ vida, mp }, mapa) {
   Object.assign(jogo, { vida: { ...vida }, mp: { ...mp }, mapa });
   salvar();
   feito('repetirLuta', { mapa });
+}
+// As casas escolhidas para as torres: só as marcadas em DEFESA.torres, sem repetir, e não mais que as torres da região.
+function casasDasTorres(pedidas, torres = 0) {
+  if (!Array.isArray(pedidas)) return [];
+  const marcadas = DEFESA.torres.map(String);
+  return [...new Set(pedidas.slice(0, 8).filter((c) => Array.isArray(c) && c.every(Number.isInteger)).map(String))].filter((c) => marcadas.includes(c)).slice(0, torres).map((c) => c.split(',').map(Number));
 }
 function conferirLuta(d, p) {
   if (!d || typeof d !== 'object') return null;
@@ -582,9 +635,16 @@ function conferirLuta(d, p) {
       solta.cidade = cidade;
       if (Array.isArray(onde) && onde.length === 2 && onde.every(Number.isFinite)) solta.onde = [...onde];
     }
+  } else if (d.defesa !== undefined) { // a defesa de um posto: só com o ataque esperando
+    if (!Object.hasOwn(LUGARES_DOS_POSTOS, d.defesa) || !p.postos?.[d.defesa]?.ataque) return null;
   } else if (d.torre === true ? ['caida', 'nossa'].includes(p.torre) : !ETAPAS[p.etapa]) return null;
   const foto = { solta, vida: {}, mp: {}, pocoes: {}, moedas: Number.isInteger(d.moedas) && d.moedas >= 0 ? Math.min(999999, d.moedas) : p.moedas, vela: d.vela === true }; // foto de antes da 0.7.0 não tem moedas
-  if (d.torre === true && !solta) foto.torre = true;
+  if (d.defesa !== undefined && !solta) {
+    foto.defesa = d.defesa;
+    const casas = casasDasTorres(d.casas, p.postos[d.defesa].torres);
+    if (casas.length) foto.casas = casas;
+  }
+  else if (d.torre === true && !solta) foto.torre = true;
   else if (!solta && d.mais && Object.values(INFESTACAO.chefe).includes(d.mais)) foto.mais = d.mais;
   for (const c of CLASSES) {
     const at = atributos(c, nivelDe(p.xp[c]), p.veste[c]), vida = d.vida?.[c], mp = d.mp?.[c];
@@ -747,6 +807,187 @@ export function recolherTorre() {
   feito('recolherTorre');
   return ganho;
 }
+// ---- os postos ----
+// `jogo.postos`, só depois da primeira obra: { regiao: { madeira, torres, obras: { lugar: { tipo, nivel, danificada? } }, time, lutas, ataque } }.
+// Serraria: `desde` (o dia) e `junto` (a madeira separada antes dele). Acampamento: `lutas` vencidas desde o descanso. Soldado: { tipo, dePe, lutas? }.
+export const postoDe = (regiao) => (Object.hasOwn(LUGARES_DOS_POSTOS, regiao) ? jogo.postos?.[regiao] ?? null : null);
+export const lugarLivre = (lugar) => !!regiaoDoPosto(lugar) && vencido(jogo, lugar);
+const obraEm = (lugar) => postoDe(regiaoDoPosto(lugar))?.obras[lugar] ?? null;
+// Atacada ou danificada, a obra não dá o benefício.
+export const obraAtiva = (lugar) => {
+  const o = obraEm(lugar);
+  return !!o && !o.danificada && postoDe(regiaoDoPosto(lugar)).ataque?.lugar !== lugar;
+};
+// A obra deste tipo na região, se estiver dando o benefício: { lugar, obra }.
+function ativaDoTipo(regiao, tipo) {
+  const [lugar, obra] = Object.entries(postoDe(regiao)?.obras ?? {}).find(([, o]) => o.tipo === tipo) ?? [];
+  return obra && obraAtiva(+lugar) ? { lugar: +lugar, obra } : null;
+}
+const chanceComMirante = (regiao) => {
+  const m = ativaDoTipo(regiao, 'mirante');
+  return m ? nivelDaObra(m.obra).emboscada : 1;
+};
+// A madeira por recolher: a separada mais a dos dias que passaram (só com a serraria em pé e sem ataque), até três dias ao todo.
+function juntado(o, ativa) {
+  const { porDia } = nivelDaObra(o), { dias } = OBRAS.serraria;
+  return Math.min(dias * porDia, o.junto + (ativa ? Math.max(0, Math.min(dias, hoje() - o.desde)) * porDia : 0));
+}
+export const rendePosto = (lugar) => (obraEm(lugar)?.tipo === 'serraria' ? juntado(obraEm(lugar), obraAtiva(lugar)) : 0);
+// Paga moedas e madeira juntas, ou nenhuma.
+function pagarPosto(regiao, { moedas, madeira = 0 }) {
+  const tem = postoDe(regiao)?.madeira ?? 0;
+  if (tem < madeira || !pagar(moedas)) return false;
+  if (madeira) jogo.postos[regiao].madeira = tem - madeira;
+  return true;
+}
+const temTipo = (regiao, tipo) => Object.values(postoDe(regiao)?.obras ?? {}).some((o) => o.tipo === tipo);
+export function erguerPosto(lugar, tipo) {
+  const regiao = regiaoDoPosto(lugar);
+  if (!lugarLivre(lugar) || !Object.hasOwn(OBRAS, tipo) || obraEm(lugar) || temTipo(regiao, tipo) || !pagarPosto(regiao, OBRAS[tipo].niveis[0].preco)) return false;
+  ((jogo.postos ??= {})[regiao] ??= { madeira: 0, torres: 0, obras: {}, time: [], lutas: 0, ataque: null }).obras[lugar] = obraNova(tipo);
+  salvar();
+  feito('erguerPosto', { lugar, tipo });
+  return true;
+}
+// A nova começa no nível 1. Sem o Quartel o time vai embora; a madeira (a guardada e a que estava por recolher) fica.
+export function trocarPosto(lugar, tipo) {
+  const regiao = regiaoDoPosto(lugar), o = obraEm(lugar);
+  if (!obraAtiva(lugar) || !Object.hasOwn(OBRAS, tipo) || temTipo(regiao, tipo) || !pagarPosto(regiao, OBRAS[tipo].niveis[0].preco)) return false;
+  const p = jogo.postos[regiao];
+  if (o.tipo === 'serraria') p.madeira = Math.min(MADEIRA_MAX, p.madeira + juntado(o, true));
+  if (o.tipo === 'quartel') p.time = [];
+  p.obras[lugar] = obraNova(tipo);
+  salvar();
+  feito('trocarPosto', { lugar, tipo });
+  return true;
+}
+export function melhorarPosto(lugar) {
+  const o = obraEm(lugar);
+  if (!obraAtiva(lugar) || o.nivel !== 1 || !pagarPosto(regiaoDoPosto(lugar), OBRAS[o.tipo].niveis[1].preco)) return false;
+  if (o.tipo === 'serraria') Object.assign(o, { junto: juntado(o, true), desde: hoje() }); // o que já passou vale o ritmo antigo
+  o.nivel = 2;
+  if (o.tipo === 'acampamento') o.lutas = Math.min(o.lutas, nivelDaObra(o).lutas);
+  salvar();
+  feito('melhorarPosto', { lugar });
+  return true;
+}
+export function erguerTorreDoPosto(regiao = 'floresta') {
+  const p = postoDe(regiao);
+  if (!p || p.torres >= TORRE_DO_POSTO.max || !pagarPosto(regiao, TORRE_DO_POSTO.preco)) return false;
+  p.torres += 1;
+  salvar();
+  feito('erguerTorreDoPosto', { regiao });
+  return true;
+}
+// A obra volta a valer: a serraria conta os dias a partir de hoje.
+function voltar(o) {
+  delete o.danificada;
+  if (o.tipo === 'serraria') o.desde = hoje();
+}
+export function consertarPosto(lugar) {
+  const o = obraEm(lugar);
+  if (!o?.danificada || !pagarPosto(regiaoDoPosto(lugar), CONSERTO)) return false;
+  voltar(o);
+  salvar();
+  feito('consertarPosto', { lugar });
+  return true;
+}
+// Recolhe a madeira da serraria, mesmo atacada ou danificada. Devolve quanto entrou, ou null.
+export function recolherPosto(lugar) {
+  const p = postoDe(regiaoDoPosto(lugar)), n = rendePosto(lugar);
+  const entra = n && Math.min(n, MADEIRA_MAX - p.madeira);
+  if (!entra) return null;
+  p.madeira += entra;
+  Object.assign(obraEm(lugar), { junto: n - entra, desde: hoje() }); // o que não coube no teto fica na serraria
+  salvar();
+  feito('recolherPosto', { lugar });
+  return entra;
+}
+export const podeDescansarNoPosto = (lugar) => {
+  const o = obraEm(lugar);
+  return o?.tipo === 'acampamento' && obraAtiva(lugar) && o.lutas >= nivelDaObra(o).lutas && cansado();
+};
+export function descansarNoPosto(lugar) {
+  if (!podeDescansarNoPosto(lugar)) return false;
+  Object.assign(jogo, { vida: {}, mp: {} });
+  obraEm(lugar).lutas = 0;
+  salvar();
+  feito('descansarNoPosto', { lugar });
+  return true;
+}
+export function contratarSoldado(regiao, tipo) {
+  const q = ativaDoTipo(regiao, 'quartel'), p = postoDe(regiao);
+  if (!q || !Object.hasOwn(SOLDADOS, tipo) || p.time.length >= nivelDaObra(q.obra).vagas || !pagar(SOLDADOS[tipo].moedas)) return false;
+  p.time.push({ tipo, dePe: true });
+  salvar();
+  feito('contratarSoldado', { regiao, tipo });
+  return true;
+}
+// O time perdeu uma briga no mapa: quem estava de pé volta ao Quartel. Quem avisa é o aparelho, e isso só piora para o jogador.
+export function cairSoldados(regiao = 'floresta') {
+  const dePe = (postoDe(regiao)?.time ?? []).filter((s) => s.dePe);
+  if (!dePe.length) return false;
+  for (const s of dePe) Object.assign(s, { dePe: false, lutas: 0 });
+  salvar();
+  feito('cairSoldados', { regiao });
+  return true;
+}
+// Chama de volta, pagando, o soldado `n` do time (a posição dele).
+export function chamarSoldado(regiao, n) {
+  const s = postoDe(regiao)?.time[n];
+  if (!s || s.dePe || !ativaDoTipo(regiao, 'quartel') || !pagar(CHAMAR.moedas)) return false;
+  s.dePe = true;
+  delete s.lutas;
+  salvar();
+  feito('chamarSoldado', { regiao, n });
+  return true;
+}
+// A luta de defesa como começaria agora, ou null sem ataque: `ondas` é quem vem (os soldados de pé já tiraram os deles) e `inimigos`, todos juntos.
+export function lutaDaDefesa(regiao) {
+  const p = postoDe(regiao);
+  if (!p?.ataque) return null;
+  const ondas = DEFESA.ondas.map((o) => [...o]);
+  ondas.at(-1).push(p.ataque.elite);
+  const todos = lutaDeDefesa(ondas.flat());
+  let tirar = Math.floor(p.time.filter((s) => s.dePe).length / DEFESA.soldados);
+  for (let i = 0; tirar > 0 && ondas.slice(0, 2).some((o) => o.length); i++) if (ondas[i % 2].length) { ondas[i % 2].pop(); tirar -= 1; }
+  // o prêmio (`xp` aqui e as moedas em `premiados`) é o da lista inteira
+  return { ...todos, inimigos: ondas.flat(), ondas, premiados: todos.inimigos, xp: Math.round(todos.xp * DEFESA.xp), defesa: regiao };
+}
+// Sem região nem Infestação: a força é a média do grupo, com piso.
+const lutaDeDefesa = (inimigos) => lutaSolta(inimigos, undefined, { piso: Math.max(DEFESA.piso, mediaEmCampo()) });
+// Fim de uma defesa. Vencida, o que estava danificado e o que estava atacado voltam a valer; perdida, a atacada fica danificada.
+function encerrarAtaque(regiao, venceu) {
+  const p = postoDe(regiao);
+  if (!p?.ataque) return;
+  const parados = Object.keys(p.obras).map(Number).filter((l) => !obraAtiva(l));
+  if (!venceu) p.obras[p.ataque.lugar].danificada = true;
+  p.ataque = null;
+  p.lutas = 0;
+  if (venceu) for (const l of parados) voltar(p.obras[l]);
+}
+// Uma luta vencida: madeira, descanso e volta dos soldados, só das obras que estão valendo; e, fora da defesa, a contagem do próximo ataque.
+function contarNosPostos(defesa) {
+  for (const [regiao, p] of Object.entries(jogo.postos ?? {})) {
+    const serraria = ativaDoTipo(regiao, 'serraria'), camp = ativaDoTipo(regiao, 'acampamento');
+    if (serraria) p.madeira = Math.min(MADEIRA_MAX, p.madeira + nivelDaObra(serraria.obra).porLuta);
+    if (camp) camp.obra.lutas = Math.min(nivelDaObra(camp.obra).lutas, camp.obra.lutas + 1);
+    if (ativaDoTipo(regiao, 'quartel')) {
+      for (const s of p.time) {
+        if (s.dePe || ++s.lutas < CHAMAR.lutas) continue;
+        s.dePe = true;
+        delete s.lutas;
+      }
+    }
+    if (defesa || p.ataque || ++p.lutas < ATAQUE.lutas) continue;
+    const lugares = Object.keys(p.obras).map(Number), um = (l) => l[Math.min(l.length - 1, Math.floor(sorte() * l.length))];
+    const lugar = um(lugares), obra = p.obras[lugar];
+    if (obra.tipo === 'serraria') obra.junto = juntado(obra, obraAtiva(lugar)); // separa antes de parar
+    p.ataque = { lugar, elite: um(DEFESA.elites) };
+    p.lutas = 0;
+  }
+}
+
 export function comprarPocao(id) {
   if (!Object.hasOwn(POCAO, id) || jogo.pocoes[id] >= maxDe(id) || !pagar(PRECO.pocao[id])) return false;
   jogo.pocoes[id] += 1;
@@ -888,7 +1129,7 @@ let semLuta = 0; // ms andados desde a última luta, ou desde que o jogo abriu
 export function emboscar(ms, regiao) {
   if (!jogo.etapa && !Object.keys(jogo.abates).length) return null;
   semLuta += ms;
-  if (semLuta <= EMBOSCADA.folga || !(sorteio.emboscada() < 1 - Math.exp(-ms / EMBOSCADA.media))) return null;
+  if (semLuta <= EMBOSCADA.folga || !(sorteio.emboscada() < (1 - Math.exp(-ms / EMBOSCADA.media)) * chanceComMirante(regiao))) return null;
   const { monstros } = REGIOES[EMBOSCADA.regiao[regiao] ?? 0], max = EMBOSCADA.max - (mediaEmCampo() < EMBOSCADA.cheio);
   const quantos = EMBOSCADA.min + Math.floor(sorteio.bando() * (max - EMBOSCADA.min + 1));
   return Array.from({ length: quantos }, () => monstros[Math.floor(sorteio.bando() * monstros.length)]);
@@ -1024,10 +1265,47 @@ function contarAbates(inimigos = []) {
   return { fraquezas, mestre: mestres(jogo.abates) > mestres(antes) ? mestres(jogo.abates) : 0 };
 }
 
+// Cada um de pé ganha a experiência inteira; quem está caído, nada. Quem sobe de nível fica cheio; quem está abaixo de `maior` ganha em dobro.
+function darXp(herois, xp, maior) {
+  const lutadores = herois.map((u) => {
+    const antes = jogo.xp[u.cls], mais = u.vivo ? xp * (nivelDe(antes) < maior ? 2 : 1) : 0;
+    if (!ganharXp(u.cls, mais)) { jogo.vida[u.cls] = u.vivo ? u.vida : Math.max(1, Math.round(u.max * VIDA_CAIDO)); jogo.mp[u.cls] = u.mp; }
+    return { cls: u.cls, vivo: u.vivo, antes, depois: jogo.xp[u.cls] };
+  });
+  guardarEfeitos(herois);
+  andado = 0;
+  return lutadores;
+}
+
+// A defesa vencida: o prêmio sai da tabela e do ataque guardado, e nada do que vem com a luta vale. Não mexe na etapa, nas brasas,
+// na Infestação, nas missões nem nos capitães, e não conta para a contagem de elite.
+function vencerDefesa(regiao, herois) {
+  const luta = lutaDaDefesa(regiao), ganho = { item: null, pocao: null, bau: null, moedas: 0 };
+  if (!luta) { delete jogo.luta; salvar(); return { xp: 0, ...ganho, herois: [], fraquezas: [], mestre: 0 }; }
+  const maior = nivelDoGrupo(herois.length ? herois.map((u) => u.cls) : jogo.grupo);
+  ganho.moedas = luta.premiados.reduce((n, m) => n + INIMIGOS[m].moedas, DEFESA.moedas);
+  jogo.moedas = Math.min(999999, jogo.moedas + ganho.moedas);
+  for (const b of Object.values(BANCAS)) if (jogo[b].resta > 0) jogo[b].resta -= 1;
+  for (const t of luta.inimigos) {
+    const pedra = quedaDaPedra(t, sorteio.pedra);
+    if (pedra) { ganho.runa = pedra; jogo.runas[pedra] = Math.min(99, jogo.runas[pedra] + 1); }
+  }
+  const lutadores = darXp(herois, luta.xp, maior);
+  Object.assign(ganho, contarAbates(luta.inimigos.map(baseDe)));
+  if (sorte() < DROP.item) { ganho.item = sortearItem(undefined, jogo.grupo); guardar(ganho.item); }
+  encerrarAtaque(regiao, true);
+  contarNosPostos(true);
+  delete jogo.luta;
+  salvar();
+  return { xp: luta.xp, ...ganho, herois: lutadores };
+}
+
 // Aplica a vitória e devolve o que mostrar na tela de resultado. Tudo o que caiu já está guardado.
 // Luta solta não avança a história e sorteia item, poção e baú; a da história dá o `item` marcado nela.
 // `herois`: como terminaram a luta; `derrotados`: os monstros que caíram, para as moedas (no chefe, não vêm da luta).
-export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita, regiao, capitao }, { herois = [], derrotados = inimigos ?? [] } = {}) {
+export function vencer(luta, { herois = [], derrotados = luta.inimigos ?? [] } = {}) {
+  if (luta.defesa !== undefined) return vencerDefesa(luta.defesa, herois); // ramo próprio: a defesa nunca avança a história
+  let { xp, item, solta, inimigos, brasa, bando, torre, visita, regiao, capitao } = luta;
   if (!solta && !torre && jogo.luta?.mais) xp = Math.round(xp * fatorDoChefe(ETAPAS[jogo.etapa].chefe.tex, jogo.luta.mais)); // chefe da Mina na Infestação
   const ganho = { item: null, pocao: null, bau: null }; // bau: { tipo, item }
   const maior = nivelDoGrupo(herois.length ? herois.map((u) => u.cls) : jogo.grupo); // o de antes da luta: quem está abaixo dele ganha em dobro
@@ -1045,14 +1323,7 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita,
   }
   // para as missões, o visitante da Infestação é o monstro que ele substituiu: com o grupo misturado, a da primeira folha não fecharia
   contarMissoes({ solta: !!solta, n: bando ? undefined : jogo.luta?.solta?.n, inimigos: bases?.map((t, i) => (visita?.i === i ? visita.era : t)) ?? [], elites: (inimigos ?? []).filter((t) => INIMIGOS[t].elite), dePe: herois.length > 0 && herois.every((u) => u.vivo), feitos });
-  // cada um de pé ganha a experiência inteira; quem está caído, nada. Quem sobe de nível fica cheio.
-  const lutadores = herois.map((u) => {
-    const antes = jogo.xp[u.cls], mais = u.vivo ? xp * (nivelDe(antes) < maior ? 2 : 1) : 0;
-    if (!ganharXp(u.cls, mais)) { jogo.vida[u.cls] = u.vivo ? u.vida : Math.max(1, Math.round(u.max * VIDA_CAIDO)); jogo.mp[u.cls] = u.mp; }
-    return { cls: u.cls, vivo: u.vivo, antes, depois: jogo.xp[u.cls] };
-  });
-  guardarEfeitos(herois);
-  andado = 0;
+  const lutadores = darXp(herois, xp, maior);
   Object.assign(ganho, contarAbates(bases));
   if (solta) {
     // de onde é a luta, para o nível do que cai: a região com nível ou a Mina (o visitante conta como o monstro que ele substituiu)
@@ -1080,6 +1351,7 @@ export function vencer({ xp, item, solta, inimigos, brasa, bando, torre, visita,
   if (ganho.bau) guardar(ganho.bau.item);
   if (ganho.pocao) jogo.pocoes[ganho.pocao] = Math.min(99, jogo.pocoes[ganho.pocao] + 1);
   if (capitao) jogo.capitaes = jogo.capitaes.filter((c) => !mesmoCapitao(c, capitao));
+  contarNosPostos(false);
   delete jogo.luta;
   salvar();
   return { xp, ...ganho, herois: lutadores };

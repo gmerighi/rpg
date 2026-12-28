@@ -24,19 +24,19 @@
 
   /* ---------- personagens: folha de quadros por herói; o movimento toca quando a pessoa escolhe ---------- */
   const HEROIS = [
-    // nome, folha, fundo, total de quadros, quadros de andar
-    ['Guerreiro', 'warrior', 'batalha-4', 11, [1, 0, 2, 0]], ['Mago', 'mage', 'batalha-5', 12, [2, 1, 3, 1]],
-    ['Ladino', 'rogue', 'batalha-2', 11, [1, 2]], ['Anão', 'dwarf', 'batalha-3', 11, [1, 0, 2, 0]],
-    ['Sacerdotisa', 'priestess', 'batalha-1', 12, [2, 1, 3, 1]], ['Necromante', 'necromancer', 'batalha-6', 12, [2, 1, 3, 1]],
+    // nome, folha, fundo
+    ['Guerreiro', 'warrior', 'batalha-4'], ['Mago', 'mage', 'batalha-5'], ['Ladino', 'rogue', 'batalha-2'],
+    ['Anão', 'dwarf', 'batalha-3'], ['Sacerdotisa', 'priestess', 'batalha-1'], ['Necromante', 'necromancer', 'batalha-6'],
   ];
-  for (const [nome, id, fundo, n, andar] of HEROIS) {
-    const g = n - 8, corpo = novo('div', { class: 'boneco', role: 'img', 'aria-label': nome });
+  const ANDAR = 12; // a folha tem duas linhas de 12: em cima parado, golpes e defesa; embaixo, os quadros do andar
+  for (const [nome, id, fundo] of HEROIS) {
+    const corpo = novo('div', { class: 'boneco', role: 'img', 'aria-label': nome });
     const MOV = { // quadros e duração de cada um, em segundos
-      Parado: [[0], [0]], Andando: [Array(3).fill(andar).flat(), Array(andar.length * 3).fill(.17)],
-      Atacando: [[0, 1, 2, 3, 4, 5].map(i => g + i), [.16, .2, .24, .08, .3, .3]], Defendendo: [[n - 2, n - 1], [.2, 1.2]],
+      Parado: [[0], [0]], Andando: [Array.from({ length: ANDAR * 4 }, (_, i) => ANDAR + i % ANDAR), Array(ANDAR * 4).fill(.065)],
+      Atacando: [[1, 2, 3, 4, 5, 6], [.16, .2, .24, .08, .3, .3]], Defendendo: [[7, 8], [.2, 1.2]],
     };
     let relogio = 0;
-    const quadro = i => { corpo.style.backgroundPosition = `${i / (n - 1) * 100}% 0`; };
+    const quadro = i => { corpo.style.backgroundPosition = `${i % ANDAR / (ANDAR - 1) * 100}% ${i < ANDAR ? 0 : 100}%`; };
     const tocar = mov => {
       clearTimeout(relogio);
       botoes.forEach(b => b.setAttribute('aria-pressed', b.textContent === mov));
@@ -45,10 +45,10 @@
       passo(0);
     };
     const botoes = Object.keys(MOV).map(m => { const b = novo('button', { type: 'button' }, m); b.addEventListener('click', () => tocar(m)); return b; });
-    corpo.style.backgroundSize = `${n * 100}% 100%`;
+    corpo.style.backgroundSize = `${ANDAR * 100}% 200%`;
     const painel = novo('article', { class: 'painel' }, imagem(fundo, { class: 'fundo' }), novo('h3', {}, nome), corpo, novo('div', { class: 'movs' }, ...botoes));
     $('.paineis').append(painel); tocar('Parado');
-    new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { corpo.style.backgroundImage = `url(img/quadros-${id}.webp)`; o.disconnect(); } }, { rootMargin: '600px' }).observe(painel);
+    new IntersectionObserver((e, o) => { if (e.some(x => x.isIntersecting)) { corpo.style.backgroundImage = `url(img/movimentos-${id}.webp)`; o.disconnect(); } }, { rootMargin: '600px' }).observe(painel);
   }
 
   /* ---------- drops: sete níveis, uma arma por herói; os dois heróis novos têm arma até o nível 10 ---------- */
