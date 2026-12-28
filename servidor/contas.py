@@ -36,7 +36,7 @@ HASHER = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 CALCULOS = 2  # ao mesmo tempo
 FILA = 16  # pedidos com senha em andamento ou esperando; acima disso, 503
 
-TERMOS = '1'  # versão vigente dos termos e da política de privacidade; mudou o texto, muda aqui e a conta aceita de novo
+TERMOS = '2'  # versão vigente dos termos e da política de privacidade; mudou o texto, muda aqui e a conta aceita de novo
 DIA = 86400
 SESSAO = 90 * DIA
 SESSOES = 10  # por conta

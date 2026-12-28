@@ -83,7 +83,7 @@ def montar(T):
             dados = r.read()
             con.close()
             if falha == 'versao':  # o servidor passa a informar outra versão dos termos
-                dados = dados.replace(b'"termos":"1"', b'"termos":"7"')
+                dados = dados.replace(b'"termos":"2"', b'"termos":"7"')
             if falha == 'perder':  # o servidor gravou; a resposta não chega
                 return self.cortar()
             if falha == 'prender':  # o servidor já respondeu; a resposta só segue quando o teste soltar
@@ -204,7 +204,7 @@ def montar(T):
             """Uma conta já confirmada, sem passar pela tela."""
             linhas = lambda: len((self.tmp / 'correio.jsonl').read_text().splitlines()) if (self.tmp / 'correio.jsonl').exists() else 0
             antes = linhas()
-            self.post('conta/criar', {'email': email, 'senha': SENHA, 'apelido': apelido, 'termos': '1', 'maior_de_13': True})
+            self.post('conta/criar', {'email': email, 'senha': SENHA, 'apelido': apelido, 'termos': '2', 'maior_de_13': True})
             for _ in range(100):
                 if linhas() > antes:
                     break
@@ -1378,7 +1378,7 @@ def montar(T):
         """Cada link do e-mail diz que deu certo; a exclusão se pede pelo site, sem entrar; sem `#`, a página fica como era."""
         m = Mundo(p, pasta)
         a = m.aparelho()
-        m.post('conta/criar', {'email': 'brasa@exemplo.com', 'senha': SENHA, 'apelido': 'Brasa', 'termos': '1', 'maior_de_13': True})
+        m.post('conta/criar', {'email': 'brasa@exemplo.com', 'senha': SENHA, 'apelido': 'Brasa', 'termos': '2', 'maior_de_13': True})
         site = pagina(m, a, m.link('confirmar'))
         site.fill('#senha', SENHA)
         site.click('button[type=submit]')
@@ -1467,7 +1467,7 @@ def montar(T):
         assert a.pg.locator(TITULO_TERMOS).count() == 1 and m.um('SELECT termos_versao FROM contas') == '0'
         a.botao('Continuar')
         a.pg.wait_for_function("() => !document.querySelector('.conta')", timeout=8000)
-        assert m.um('SELECT termos_versao FROM contas') == '1'
+        assert m.um('SELECT termos_versao FROM contas') == '2'
         velhos(m)
         a.pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         a.pg.wait_for_selector(TITULO_TERMOS)

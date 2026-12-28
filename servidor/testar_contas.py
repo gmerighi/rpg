@@ -80,7 +80,7 @@ def zerar_limites():
 
 
 def criar(c, email, apelido, senha=SENHA, **k):
-    return post(c, 'conta/criar', {'email': email, 'senha': senha, 'apelido': apelido, 'termos': '1', 'maior_de_13': True, **k})
+    return post(c, 'conta/criar', {'email': email, 'senha': senha, 'apelido': apelido, 'termos': '2', 'maior_de_13': True, **k})
 
 
 def nova(email, apelido, senha=SENHA):
@@ -115,14 +115,14 @@ assert post(a, 'conta/confirmar', {'chave': chave, 'senha': OUTRA}).status_code 
 certo = {'chave': chave, 'senha': SENHA}
 assert post(a, 'conta/confirmar', certo).json() == {'ok': True} and post(a, 'conta/confirmar', certo).status_code == 410
 r = post(a, 'conta/entrar', {'email': 'ANA@exemplo.com', 'senha': SENHA})
-DONA = {'apelido': 'Ana_1', 'email': 'ana@exemplo.com', 'termos': '1', 'aceitar_termos': False}
+DONA = {'apelido': 'Ana_1', 'email': 'ana@exemplo.com', 'termos': '2', 'aceitar_termos': False}
 assert r.json() == DONA
 biscoito = r.headers['set-cookie']
 assert biscoito.startswith('__Host-forja=') and all(x in biscoito.lower() for x in ('httponly', 'secure', 'samesite=strict', 'path=/', 'max-age=7776000'))
 assert 'domain' not in biscoito.lower()
 token_a = a.cookies['__Host-forja']
 assert token_a not in str(sql('SELECT * FROM sessoes')) and sql('SELECT senha FROM contas')[0][0].startswith('$argon2id$v=19$m=19456,t=2,p=1$')
-assert sql('SELECT termos_versao, aceite_em > 0 FROM contas') == [('1', 1)]
+assert sql('SELECT termos_versao, aceite_em > 0 FROM contas') == [('2', 1)]
 assert a.get('/api/conta').json() == DONA and a.get('/api/conta').headers['cache-control'] == 'no-store'
 assert a.get('/api/salvo').json() == {'revisao': 0, 'de_revisao': 0, 'gravado_em': None, 'salvo': None, 'importacao_disponivel': True}
 r = post(a, 'salvo', {'revisao': 0, 'salvo': JOGO, 'importar': True})
@@ -204,7 +204,7 @@ n = [0]
 def pedido(e):
     n[0] += 1
     sql('DELETE FROM pendentes')
-    return {'senha': SENHA, 'apelido': f'novo{n[0]}', 'termos': '1', 'maior_de_13': True}
+    return {'senha': SENHA, 'apelido': f'novo{n[0]}', 'termos': '2', 'maior_de_13': True}
 
 
 assert medir('conta/criar', 'ana@exemplo.com', 'livre@exemplo.com', pedido).json() == {'ok': True}
@@ -243,7 +243,7 @@ for senha in ('curta12', 'x' * 129, '12345678', 'SENHA123', 'aaaaaaaaaa', 'zeca@
     r = criar(c, 'zeca@exemplo.com', 'Zeca_da_Silva', senha)
     assert r.status_code == 422 and senha not in r.text, senha
 for extra in ({'termos': None}, {'termos': 1}, {'email': None}, {'senha': ['segredo-em-lista']}):
-    r = post(c, 'conta/criar', {'email': 'zeca@exemplo.com', 'senha': SENHA, 'apelido': 'Zeca', 'termos': '1', 'maior_de_13': True, **extra})
+    r = post(c, 'conta/criar', {'email': 'zeca@exemplo.com', 'senha': SENHA, 'apelido': 'Zeca', 'termos': '2', 'maior_de_13': True, **extra})
     assert r.status_code == 422 and r.json() == {'detail': 'Pedido inválido'}, r.text
 assert post(c, 'conta/criar', {'email': 'zeca@exemplo.com', 'senha': SENHA, 'apelido': 'Zeca'}).status_code == 422  # sem aceite
 for cru in (b'', b'{', b'[]', b'null', b'\xff', b'{"email":"a@b.com","senha":"segredo\\ud800"}', b'[' * 3000, b'{"chave":NaN}'):
@@ -424,17 +424,17 @@ zerar_limites()
 sql('DELETE FROM pendentes')
 n_antes, c = len(caixa), cliente()
 base = {'email': 'novo@exemplo.com', 'senha': SENHA, 'apelido': 'Novato'}
-for extra in ({'termos': '1'}, {'termos': '1', 'maior_de_13': False}, {'termos': '1', 'maior_de_13': 'true'}, {'termos': '1', 'maior_de_13': 1},
+for extra in ({'termos': '2'}, {'termos': '2', 'maior_de_13': False}, {'termos': '2', 'maior_de_13': 'true'}, {'termos': '2', 'maior_de_13': 1},
               {'maior_de_13': True}, {'termos': '0', 'maior_de_13': True}):
     assert post(c, 'conta/criar', {**base, **extra}).status_code == 422, extra
 assert len(caixa) == n_antes and sql('SELECT count(*) FROM pendentes') == [(0,)] and sql('SELECT count(*) FROM envios') == [(0,)]
 j = nova('leo@exemplo.com', 'Leo')
+contas.TERMOS = '3'
+assert j.get('/api/conta').json()['aceitar_termos'] is True and j.get('/api/conta').json()['termos'] == '3'
+assert post(j, 'conta/aceitar', {'termos': '2'}).status_code == 422 and post(cliente(), 'conta/aceitar', {'termos': '3'}).status_code == 401
+assert post(j, 'conta/aceitar', {'termos': '3'}).status_code == 200 and j.get('/api/conta').json()['aceitar_termos'] is False
+assert sql("SELECT termos_versao, maior_de_13 FROM contas WHERE apelido = 'Leo'") == [('3', 1)]
 contas.TERMOS = '2'
-assert j.get('/api/conta').json()['aceitar_termos'] is True and j.get('/api/conta').json()['termos'] == '2'
-assert post(j, 'conta/aceitar', {'termos': '1'}).status_code == 422 and post(cliente(), 'conta/aceitar', {'termos': '2'}).status_code == 401
-assert post(j, 'conta/aceitar', {'termos': '2'}).status_code == 200 and j.get('/api/conta').json()['aceitar_termos'] is False
-assert sql("SELECT termos_versao, maior_de_13 FROM contas WHERE apelido = 'Leo'") == [('2', 1)]
-contas.TERMOS = '1'
 print('13 anos e termos: ok')
 
 # importação do aparelho: uma vez só, nem com forçar, nem depois de um jogo novo
@@ -458,7 +458,7 @@ assert cliente().get('/api/conta/dados').status_code == 401
 r = j.get('/api/conta/dados')
 d = r.json()
 assert r.headers['cache-control'] == 'no-store' and d['email'] == 'leo@exemplo.com' and d['apelido'] == 'Leo' and d['maior_de_13'] is True
-assert d['termos_versao'] == '2' and d['aceite_em'] and d['criada_em'] and d['importado_em'] and len(d['sessoes']) == 1
+assert d['termos_versao'] == '3' and d['aceite_em'] and d['criada_em'] and d['importado_em'] and len(d['sessoes']) == 1
 assert d['salvo']['salvo']['brasas'] == 0 and d['salvo_anterior']['salvo']['brasas'] == 2 and [x['ato'] for x in d['atos']] == ['comecarNovo']
 assert d['ranking'] == {'ligado': 0, 'uf': None, 'xp': 0, 'chegou_em': None} and d['premios'] == []
 assert not any(x in r.text for x in ('argon2', 'senha', 'chave', j.cookies['__Host-forja'], resumo_de(j.cookies['__Host-forja']), 'mel@exemplo.com'))

@@ -4,7 +4,7 @@ import { HEROIS } from './dados.js';
 import { ui, api, apelido, entrar, sair, apagar, levar, doZero, iniciar, cobrarEntrada, pedirEntrada, trocarSenha, aceitarTermos, SemRede, TEXTOS } from './conta.js';
 
 const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
-const TERMOS = '1'; // a versão que o servidor aceita (contas.py)
+const TERMOS = '2'; // a versão que o servidor aceita (contas.py)
 
 function el(tag, attrs = {}, ...filhos) {
   const e = document.createElement(tag);
