@@ -3528,46 +3528,53 @@ CAIR = "(() => { const s = cena('Turnos'); s.herois.forEach((u) => { u.vivo = fa
 BOTOES_DA_DERROTA = "(n) => cena(n).children.list.filter((o) => o.type === 'Container' && o.depth === 20001).map((b) => b.list[1].text).sort()"
 
 
-def a_retomar(p, pasta):
-    """Fechar o jogo no meio da luta: "Continuar" devolve vida, MP e poções e recomeça a mesma luta, da história ou solta."""
-    t = Tela(p, pasta, salvo(**FOTO_DE_ANTES))
+def reabrir_em(t, cena):
+    t.pg.reload()
+    t.preparar()
+    t.clicar(640, 440)
+    t.cena(cena)
+    t.pg.wait_for_timeout(300)
 
-    def reabrir(cena):
-        t.pg.reload()
-        t.preparar()
-        t.clicar(640, 440)
-        t.cena(cena)
-        t.pg.wait_for_timeout(300)
+
+def a_retomar(p, pasta):
+    """Fechar o jogo no meio da luta: "Continuar" devolve vida, MP e poções e recomeça a mesma luta da história.
+    A solta e o chefe estão em `a-retomar-solta`: junto passa dos 30 s em que o Chrome se fecha."""
+    t = Tela(p, pasta, salvo(**FOTO_DE_ANTES))
     pocoes = lambda: t.dados()['pocoes']['pocao-mana']
     t.ir('Turnos')
     antes = t.pg.evaluate(NA_LUTA)
     assert antes[:2] == [40, 6] and t.dados()['luta'] == {'solta': None, 'vida': {'warrior': 40}, 'mp': {'mage': 6}, 'pocoes': t.dados()['pocoes'], 'moedas': t.dados()['moedas'], 'vela': False}, t.dados()
     t.pg.evaluate(GASTAR)
     t.pg.wait_for_function(f"() => JSON.parse(localStorage.getItem('{SALVO}')).pocoes['pocao-mana'] === 1", timeout=3000)
-    reabrir('Turnos')
+    reabrir_em(t, 'Turnos')
     assert t.pg.evaluate(NA_LUTA) == antes and pocoes() == 2, (t.pg.evaluate(NA_LUTA), pocoes())
     # moeda roubada volta ao recomeçar, uma vez só; foto antiga, sem moedas, deixa as de agora
     moedas = lambda: t.dados()['moedas']
     t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.moedas = 12; m.fotografarLuta(null); m.furtar(5); })")
     assert moedas() == 7, moedas()
     for _ in range(2):
-        reabrir('Turnos')
+        reabrir_em(t, 'Turnos')
         assert moedas() == 12, moedas()
     t.pg.evaluate("import('/js/progresso.js').then((m) => { m.furtar(5); delete m.jogo.luta.moedas; m.salvar(); })")
-    reabrir('Turnos')
+    reabrir_em(t, 'Turnos')
     assert moedas() == 7, moedas()
     # a vitória apaga a foto
     t.pg.evaluate("(() => { const s = cena('Turnos'); s.proximo = () => {}; s.inimigos.forEach((e) => { e.vivo = false; }); s.esconder(); acelerar(4); s.encerrar(); })()")
     t.cena('Resultado')
     assert 'luta' not in t.dados()
+    t.fechar()
+
+
+def a_retomar_solta(p, pasta):
+    """O mesmo na luta solta e na do chefe."""
+    t = Tela(p, pasta, salvo(**FOTO_DE_ANTES))
     # luta solta: encosta num slime do mapa
-    t.pg.evaluate("acelerar(1)")
     t.ir('Mapa')
     t.pg.wait_for_timeout(400)
     n, grupo = t.pg.evaluate("(() => { const m = cena('Mapa'), s = m.soltos.find((q) => !m.trava.includes(q)); Object.assign(m.passeio, { x: s.x, y: s.y }); return [s.i, s.grupo]; })()")
     t.cena('Turnos')
     assert t.dados()['luta']['solta'] == {'n': n, 'grupo': grupo}, t.dados()['luta']
-    reabrir('Turnos')
+    reabrir_em(t, 'Turnos')
     assert t.pg.evaluate(NA_LUTA)[2] == grupo and t.pg.evaluate("!!cena('Turnos').volta.solta && !!cena('Turnos').volta.aoVencer")
     # sair da luta para o mapa (fuga) apaga a foto
     t.ir('Mapa')
@@ -3575,11 +3582,11 @@ def a_retomar(p, pasta):
     # o chefe também recomeça
     t.pg.evaluate("import('/js/progresso.js').then((m) => { m.jogo.etapa = 3; })")
     t.ir('Tatico')
-    reabrir('Tatico')
+    reabrir_em(t, 'Tatico')
     assert t.dados()['luta']['solta'] is None
     # foto estragada some, e o jogo abre como antes
     t.pg.evaluate(f"(() => {{ const d = JSON.parse(localStorage.getItem('{SALVO}')); d.luta = {{ solta: {{ n: 1, grupo: ['x'] }} }}; localStorage.setItem('{SALVO}', JSON.stringify(d)); }})()")
-    reabrir('Mapa')
+    reabrir_em(t, 'Mapa')
     t.fechar()
 
 
@@ -8465,7 +8472,7 @@ PARTES = {
     'regiao-musica': regiao_musica,
     'ruinas-salvo': ruinas_salvo, 'ruinas-mapa': ruinas_mapa, 'ruinas-lugares': partial(ruinas_lugares, etapas=range(8, 12)), 'templo-lugares': partial(ruinas_lugares, etapas=range(12, 16)), 'ruinas-fins': ruinas_fins,
     'uni-tudo': uni_tudo, 'uni-chefe': uni_chefe, 'uni-som': uni_som, 'uni-desfazer': uni_desfazer, 'uni-mao': uni_mao, 'uni-alto': uni_alto,
-    'a-desfazer': a_desfazer, 'a-fim': a_fim, 'a-alcance': a_alcance, 'a-retomar': a_retomar, 'a-tentar': a_tentar,
+    'a-desfazer': a_desfazer, 'a-fim': a_fim, 'a-alcance': a_alcance, 'a-retomar': a_retomar, 'a-retomar-solta': a_retomar_solta, 'a-tentar': a_tentar,
     'c-progresso': c_progresso, 'c-seta': c_seta, 'c-melhor': c_melhor, 'c-instalar': c_instalar, 'c-volumes': c_volumes,
     'cidade': cidade, 'cidade-2': partial(cidade, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
     'cidade-quina': cidade_quina, 'cidade-brasa': partial(cidade, brasas=1), 'cidade-brasa-2': partial(cidade, brasas=1, moradores=('anciao', 'taverneira', 'maga', 'mercadora')),
