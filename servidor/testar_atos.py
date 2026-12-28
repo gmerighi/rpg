@@ -1410,6 +1410,8 @@ def postos():
     for errado in (False, 1, 'sim', None):
         f.recusa('campos', ('talvezElite', {'luta': {**goblins, 'feridos': errado}}))
     f.recusa('etapa', ('talvezElite', {'luta': {**goblins, 'n': 0}}))  # fora da Floresta
+    g = com_tudo('Inteiros', etapa=10, fim2Contado=True)
+    sql('UPDATE contas SET semente = ? WHERE id IN (?, ?)', 'mesmo-sorteio', f.id, g.id)  # o elite é sorteado: sem isto o XP das duas não se compara
     montada = f.faz(('talvezElite', {'luta': goblins}), ('fotografarLuta', {'luta': goblins}))['resultados'][0]['resultado']
     assert montada['feridos'] is True and montada['vida'] == 0.7 and f.salvo()['luta']['solta']['feridos'] is True, (montada, f.salvo()['luta'])
     herois = [{'cls': c, 'vivo': True, 'vida': 1, 'mp': 0} for c in ('warrior', 'mage', 'rogue', 'dwarf')]
@@ -1417,7 +1419,6 @@ def postos():
     f.recusa('rapido', ('vencer', {'herois': herois}))  # o tempo mínimo é o de sempre
     passar(5)
     ferido = f.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
-    g = com_tudo('Inteiros', etapa=10, fim2Contado=True)
     assert vence(g, {'tipo': 'solta', 'n': 9})['xp'] == ferido['xp'], ferido
     print('postos: ok')
 
@@ -1508,6 +1509,10 @@ def campos():
     vence(u)
     atacadas = [r for r in ('floresta', 'vila') if do(u, r)['ataque']]
     assert len(atacadas) == 1 and do(u)['lutas'] == do(u, 'floresta')['lutas'] == 0, u.salvo()['postos']
+    # com o ataque de pé a contagem não anda: nenhuma outra luta sorteia um segundo
+    ataque = do(u, atacadas[0])['ataque']
+    vence(u)
+    assert do(u)['lutas'] == do(u, 'floresta')['lutas'] == 0 and do(u, atacadas[0])['ataque'] == ataque, u.salvo()['postos']
     dois = com_tudo('VilaDoisataques', etapa=10, fim2Contado=True, postos={**floresta({'4': obra('serraria')}, ataque={'lugar': 4, 'elite': 'goblin-tormenta'}),
                                                                       **vila({'1': obra('fazenda')}, ataque={'lugar': 1, 'elite': 'slime-geada'})})
     assert do(dois, 'floresta')['ataque'] and do(dois)['ataque'] is None, dois.salvo()['postos']

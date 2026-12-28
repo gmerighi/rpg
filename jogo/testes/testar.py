@@ -3366,8 +3366,8 @@ def posto_luta_fotos(p, pasta, larg, alt):
     tocar(4, 1)
     t.pg.wait_for_function("() => !cena('Tatico').ocupado", timeout=9000)
     assert t.pg.evaluate("[h.warrior.c, h.warrior.r]") == [4, 1]
-    fora = t.pg.evaluate("[S.obra.spr, ...S.vigias.map((v) => v.spr)].map((s) => s.getBounds()).filter((b) => b.left < 0 || b.right > 1280 || b.top < 80 || b.bottom > 640).length")
-    assert fora == 0, 'obra ou torre fora do tabuleiro'
+    fora = t.pg.evaluate("[S.obra.spr, ...S.vigias.map((v) => v.spr)].map((s) => s.getBounds()).filter((b) => b.left < 0 || b.right > 1280 || b.top < 0 || b.bottom > 640 || (b.top < 82 && b.right > 440 && b.left < 840)).length")
+    assert fora == 0, 'obra ou torre fora da tela ou sobre a barra do topo'
     t.pg.evaluate("for (const u of S.vivos(true)) u.vida = u.max = 900; acelerar(4); 0")
     for _ in range(3):
         vez_deles(t)
