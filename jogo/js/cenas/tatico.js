@@ -54,7 +54,7 @@ export class Tatico extends Phaser.Scene {
     carregarAuras(this, regiao ? emCampo() : undefined);
     Object.assign(this, { obra: null, chefe: null, vigias: [], ondas: [], fila: [] });
     Object.assign(this, { fim: false, ocupado: false, sel: null, moveu: false, alcance: new Map(), alvos: [], marca: null, mira: null, frascos: null, rodada: 0, reforcou: false, levantou: false, marcadas: 0, fogo: null, aceso: null, labaredas: [], aviso: '', passo: null, ameaca: null, armadoFim: null, portador: null, escolha: null });
-    const cfg = this.cfg = regiao ? fundoDaDefesa() : configDe(chefe), etapa = this.etapa = regiao ? cfg.lugar : cfg.torre ? ETAPA_RUINAS - 1 : jogo.etapa;
+    const cfg = this.cfg = regiao ? fundoDaDefesa(regiao) : configDe(chefe), etapa = this.etapa = regiao ? cfg.lugar : cfg.torre ? ETAPA_RUINAS - 1 : jogo.etapa;
     this.torre = !!cfg.torre;
     this.reabrir = chefe ? { chefe } : {}; // para o "Tentar de novo"
     const { fundo: arte, tomLuta, zoomLuta: z = 1 } = cfg.fundo ? { fundo: cfg.fundo } : lugarDaEtapa(etapa);
@@ -155,7 +155,7 @@ export class Tatico extends Phaser.Scene {
     return carregar(u, u.heroi ? nivelDoHeroi(u.cls) : 0); // o nível só conta nas cargas do herói
   }
   inimigo(tex, c, r, tam, mov, vida = INIMIGOS[tex].vida, nivel = null) { // `nivel`: o fator da defesa; sem ele, o da Infestação
-    const p = this.pe({ tam }, c, r), forca = forcaDosMonstros(), alt = tam === 2 ? INIMIGOS[tex].alt : INIMIGOS[tex].corpo ? INIMIGOS[tex].alt * 0.8 : 58;
+    const p = this.pe({ tam }, c, r), forca = forcaDosMonstros(), alt = tam === 2 ? INIMIGOS[tex].alt : INIMIGOS[tex].corpo ? INIMIGOS[tex].alt * 0.8 : Math.round(58 * INIMIGOS[tex].alt / INIMIGOS['green-slime'].alt); // o slime de uma casa: na proporção do Verde
     const k = nivel ?? (!this.mais ? 1 : tex === this.cfg.tex ? fatorDoChefe(tex, this.mais) : fatorDoNivel(tex, null, this.mais));
     return this.por(criarInimigo(this, tex, p.x, p.y, alt), { ...INIMIGOS[tex], vida: Math.round(vida * k * forca.vida), atk: INIMIGOS[tex].atk * k * forca.atk }, c, r, tam, 1, mov);
   }
@@ -481,6 +481,7 @@ export class Tatico extends Phaser.Scene {
   // Golpe de um alvo só: dá para aparar (aparo.js).
   async bater(e, alvo) {
     if (this.obra && INIMIGOS[e.tex].golpes.includes('salto')) return this.baterSaltando(e, alvo);
+    if (this.obra && INIMIGOS[e.tex].golpes.includes('martelo')) return this.baterMartelando(e, alvo);
     const { basico } = this.cfg, errou = erra(e), aparo = errou || alvo === this.obra ? SEM_APARO : armarAparo(this, e, alvo); // o que vai errar não se apara, e a obra não apara
     const longe = alvo === this.obra && 90;
     const acertar = async (h) => {
@@ -522,6 +523,18 @@ export class Tatico extends Phaser.Scene {
     };
     aparo.investida(pulo ? 'salto' : 'duplo');
     await (pulo ? saltar(this, e, alvo, acertar) : duplo(this, e, alvo, acertar, alvo === this.obra ? 90 : undefined));
+    await aparo.revidar();
+  }
+  // O Slime Azul e o Glacial na defesa, com o martelo da luta por turnos: uma vez ergue, na outra bate.
+  async baterMartelando(e, alvo) {
+    if (!e.arma) { e.cargas = 0; await erguerMartelo(this, e); return; } // erguer toma o resto da vez
+    const errou = erra(e), aparo = errou || alvo === this.obra ? SEM_APARO : armarAparo(this, e, alvo);
+    const acertar = async (h) => {
+      if (errou) { if (h !== this.obra) await desviar(this, h); }
+      else if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, GOLPES.martelo.mult));
+    };
+    aparo.punho();
+    await martelar(this, e, alvo, acertar);
     await aparo.revidar();
   }
   // Anuncia o próximo golpe: marca a área, que só acerta no turno seguinte, para dar tempo de sair. Chamar batedores age na hora.

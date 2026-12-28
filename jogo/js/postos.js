@@ -53,7 +53,7 @@ export const POSTOS = {
     defesa: defesa({
       ondas: [['green-slime', 'green-slime'], ['blue-slime', 'blue-slime', 'green-slime'], ['green-slime', 'blue-slime']],
       elites: ['slime-geada', 'slime-glacial'],
-      piso: 3, moedas: 10, lugar: 3, forca: { padrao: 1.3 }, obra: 300, torre: 14,
+      piso: 3, moedas: 10, lugar: 3, forca: { padrao: 1.06 }, obra: 300, torre: 10, // medidos (medir.mjs, casos "Campos"); falta o ok dele
     }),
   },
 };

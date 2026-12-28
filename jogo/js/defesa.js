@@ -1,6 +1,6 @@
 // A luta de defesa de um posto (postos.js): a obra, as torres do jogador e as ondas. São métodos da cena Tatico (`this` é a cena), como os da torre.
 import { LUGARES, POR_NIVEL, fatorNaLuta, rolar } from './dados.js';
-import { DEFESA, OBRAS } from './postos.js';
+import { DEFESA, POSTOS, OBRAS } from './postos.js';
 import { jogo, gancho, vencer, lutaDaDefesa, postoDe, emCampo } from './progresso.js';
 import { vencerNaConta } from './conta.js';
 import { trocarCena, espera, tween } from './interface.js';
@@ -12,7 +12,6 @@ import { COR } from './cores.js';
 import { derrota } from './cenas/turnos.js';
 import { VERSAO } from './versao.js';
 
-const LUGAR = 7; // a clareira do Goblin Mago: o fundo da luta e o da tela de vitória
 // Ninguém nasce logo abaixo de outro: a barra de vida de quem está em cima cobriria o rosto do de baixo. Vale para as ondas
 // e para as casas das torres (DEFESA.torres), que são mais altas que a casa e cobririam as pernas de quem está em cima.
 export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 4], mage: [2, 2], rogue: [2, 4], priestess: [2, 0], necromancer: [2, 6] };
@@ -26,7 +25,8 @@ function obraAtacada(regiao) {
   return o && Object.hasOwn(OBRAS, o.tipo) ? { lugar: p.ataque.lugar, tipo: o.tipo, nivel: o.nivel } : null;
 }
 const artes = ({ tipo, nivel }) => [`${tipo}-${nivel}`, `${tipo}-danificada`];
-export const fundoDaDefesa = () => ({ modo: 'defesa', obst: [], lugar: LUGAR, ...LUGARES[LUGAR] });
+// `lugar`: o fundo da luta e o da tela de vitória (na Floresta, a clareira do Goblin Mago; nos Campos, o campo do Slime Vermelho).
+export const fundoDaDefesa = (regiao) => { const { lugar } = POSTOS[regiao].defesa; return { modo: 'defesa', obst: [], lugar, ...LUGARES[lugar] }; };
 
 export const defesa = {
   // No `preload`: só a arte da obra atacada, e só quando há defesa. Devolve os monstros, para as folhas animadas.
@@ -40,14 +40,14 @@ export const defesa = {
   podeDefender(regiao) { return !!obraAtacada(regiao); },
   // A força sobe com a média do grupo, a partir do piso; a dificuldade não mexe na obra nem na torre.
   montarDefesa(regiao, torres) {
-    const luta = lutaDaDefesa(regiao), k = (1 + POR_NIVEL * (luta.piso - 1)) / (1 + POR_NIVEL * (DEFESA.piso - 1));
+    const luta = lutaDaDefesa(regiao), d = POSTOS[regiao].defesa, k = (1 + POR_NIVEL * (luta.piso - 1)) / (1 + POR_NIVEL * (d.piso - 1));
     Object.assign(this, { luta, regiao, onda: 0, fila: [], ondas: luta.ondas.map((monstros, i) => ({ n: i + 1, monstros })).filter((o) => o.monstros.length) });
-    this.obra = this.erguerObra(obraAtacada(regiao), Math.round(DEFESA.obra * k));
+    this.obra = this.erguerObra(obraAtacada(regiao), Math.round(d.obra * k));
     // as casas pedidas que forem marcadas; o que faltar vem das primeiras livres
     const quantas = Math.min(2, postoDe(regiao).torres), marcadas = DEFESA.torres.map(String);
     const pedidas = jogo.luta?.casas ?? torres; // ao retomar, as da foto
     const casas = [...new Set([...(Array.isArray(pedidas) ? pedidas.map(String) : []).filter((t) => marcadas.includes(t)), ...marcadas])].slice(0, quantas);
-    this.vigias = casas.map((t) => this.erguerVigia(...t.split(',').map(Number), Math.round(DEFESA.torre * k)));
+    this.vigias = casas.map((t) => this.erguerVigia(...t.split(',').map(Number), Math.round(d.torre * k)));
   },
   erguerObra(o, vida) {
     const p = this.pe({ tam: 2 }, ...OBRA_EM), [inteira, caida] = artes(o).map((a) => `posto-${a}`);
@@ -101,7 +101,7 @@ export const defesa = {
       // primeiro a casa sem ninguém logo acima ou abaixo; as outras, só se não houver
       const casa = ENTRADAS.find((q) => livre(q) && folgada(q)) ?? ENTRADAS.find(livre);
       if (!casa) break;
-      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0) * (DEFESA.forca[jogo.dificuldade] ?? 1)), { x, y } = u.spr;
+      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0) * (POSTOS[this.regiao].defesa.forca[jogo.dificuldade] ?? 1)), { x, y } = u.spr;
       u.spr.setPosition(x + 260, y);
       entrando.push(pular(this, u, x, y, 80));
     }
@@ -116,7 +116,7 @@ export const defesa = {
     this.todos.forEach(dispensar); this.bFim.setVisible(false);
     if (perdeu) { derrota(this); return true; }
     terminarLuta('vitoria');
-    const herois = this.todos.filter((u) => u.heroi), mostrar = (ganho) => this.time.delayedCall(900, () => trocarCena(this, 'Resultado', { ganho, lugar: LUGAR }));
+    const herois = this.todos.filter((u) => u.heroi), lugar = POSTOS[this.regiao].defesa.lugar, mostrar = (ganho) => this.time.delayedCall(900, () => trocarCena(this, 'Resultado', { ganho, lugar }));
     if (gancho.conta) vencerNaConta({ herois }).then(mostrar); else mostrar(vencer(this.luta, { herois }));
     return true;
   },

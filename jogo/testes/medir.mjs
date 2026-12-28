@@ -266,12 +266,20 @@ async function tatico(atento, apoio = atento, chefe, dados = { chefe }) {
 }
 
 // A defesa do posto (casos "Posto"): a serraria atacada, com as torres e os soldados de pé do caso e um dos dois elites ao acaso.
-const { DEFESA } = await import('../js/postos.js');
+const { DEFESA, POSTOS } = await import('../js/postos.js');
 const TIME = ['guerreiro', 'arqueiro', 'anao', 'mago'];
 const defender = (torres, soldados) => (atento, apoio) => {
   jogo.postos = { floresta: { madeira: 0, torres, obras: { 4: { tipo: 'serraria', nivel: 1, desde: 0, junto: 0 } }, time: TIME.slice(0, soldados).map((tipo) => ({ tipo, dePe: true })), lutas: 0, ataque: { lugar: 4, elite: DEFESA.elites[Math.floor(Math.random() * DEFESA.elites.length)] } } };
   return tatico(atento, apoio, undefined, { defesa: 'floresta' });
 };
+
+// Nos Campos (casos "Campos"), a Fazenda atacada; havendo soldados, também o Quartel, que é o que os põe na defesa. CAMPOS=forca,obra,torre experimenta números.
+const defenderNosCampos = (torres, soldados) => (atento, apoio) => {
+  const obras = { 1: { tipo: 'fazenda', nivel: 1, desde: 0, junto: 0 }, ...(soldados && { 2: { tipo: 'quartel', nivel: 2 } }) };
+  jogo.postos = { vila: { comida: 0, torres, obras, time: TIME.slice(0, soldados).map((tipo) => ({ tipo, dePe: true })), lutas: 0, ataque: { lugar: 1, elite: POSTOS.vila.defesa.elites[Math.floor(Math.random() * 2)] } } };
+  return tatico(atento, apoio, undefined, { defesa: 'vila' });
+};
+if (process.env.CAMPOS) { const [forca, obra, torre] = process.env.CAMPOS.split(',').map(Number); Object.assign(POSTOS.vila.defesa, { forca: { padrao: forca }, obra, torre }); }
 
 jogo.dificuldade = process.argv[4] ?? 'facil'; // facil, padrao ou dificil
 if (process.env.FORCA) [DIFICULDADES[jogo.dificuldade].vida, DIFICULDADES[jogo.dificuldade].atk] = process.env.FORCA.split(',').map(Number); // para experimentar números
@@ -335,13 +343,15 @@ const infesta = INFESTA === null ? [] : (process.env.NIVEIS?.split(',').map(Numb
 // A defesa no nível do lugar (6, o piso), com o conjunto 5 comum da Floresta; POSTO=9 mede outro nível.
 const nvPosto = +process.env.POSTO || 6;
 const postos = [0, 1, 2].flatMap((t) => [0, 2, 4].map((sold) => [`Posto t${t} s${sold} nv${nvPosto}`, defender(t, sold), 8, NV(nvPosto), false, C5]));
+// Os Campos: nível 3 (o piso), com o que a história dá até o Slime Vermelho (a espada de aço e a roupa inicial).
+const campos = [0, 1, 2].flatMap((t) => [0, 2, 4].map((sold) => [`Campos t${t} s${sold} nv3`, defenderNosCampos(t, sold), 4, NV(3), true]));
 for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...soltas, ...soltasMina, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
   ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5], ['Nível 10 Mago raro', tatico, 7, 3400, false, RARO], ['Nível 10 Slime raro', tatico, 3, 3400, false, RARO],
-  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases, ...postos].filter(([n]) => !SO || n.startsWith(SO))) {
+  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases, ...postos, ...campos].filter(([n]) => !SO || n.startsWith(SO))) {
   for (const [modo, atento, apoio] of [['atento', true, true], ['sem apoio', true, false], ['distraído', false, false]].filter(([m]) => !process.env.MODOS || process.env.MODOS.split(',').includes(m))) {
     let v = 0, vida = 0, pe = 0, rod = 0, obra = 0, perdeuObra = 0;
     for (let i = 0; i < N; i++) {
