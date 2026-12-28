@@ -16,6 +16,7 @@ const custo = (recurso) => (moedas, n = 0) => ({ moedas, [recurso]: n });
 const madeira = custo('madeira'), comida = custo('comida');
 // O que a defesa tem de igual em todo lugar. `xp`: fração da XP dos monstros. `soldados`: de pé, cada tantos tiram um monstro das duas primeiras
 // ondas (o prêmio continua o da lista inteira). `torres`: as casas marcadas [coluna, linha].
+// `grande` (só onde há): a chance de o ataque vir grande, com soldado de pé e o Quartel valendo (todos numa onda só, até `vivos` no campo, e os soldados caem no fim).
 const defesa = (d) => ({ xp: 0.75, soldados: 2, torres: [[3, 0], [3, 6], [1, 0], [1, 5]], rodadas: [1, 3, 5], vivos: 5, ...d });
 export const POSTOS = {
   // cada lugar fica livre depois de vencido na história, e não antes da etapa `etapa`
@@ -53,7 +54,7 @@ export const POSTOS = {
     defesa: defesa({
       ondas: [['green-slime', 'green-slime'], ['blue-slime', 'blue-slime', 'green-slime'], ['green-slime', 'blue-slime']],
       elites: ['slime-geada', 'slime-glacial'],
-      piso: 3, moedas: 10, lugar: 3, forca: { padrao: 1.06 }, obra: 300, torre: 10, // medidos (medir.mjs, casos "Campos"); falta o ok dele
+      piso: 3, moedas: 10, lugar: 3, grande: { chance: 0.25, vivos: 8 }, forca: { padrao: 1.06 }, obra: 300, torre: 10, // medidos (medir.mjs, casos "Campos"); falta o ok dele
     }),
   },
 };

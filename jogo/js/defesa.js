@@ -16,6 +16,7 @@ import { VERSAO } from './versao.js';
 // e para as casas das torres (DEFESA.torres), que são mais altas que a casa e cobririam as pernas de quem está em cima.
 export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 4], mage: [2, 2], rogue: [2, 4], priestess: [2, 0], necromancer: [2, 6] };
 const ENTRADAS = [[11, 3], [11, 1], [11, 5], [10, 2], [10, 4], [10, 0], [10, 6], [11, 0], [11, 2], [11, 4], [11, 6], [10, 1], [10, 3], [10, 5]];
+const ENTRADAS_DO_GRANDE = [...ENTRADAS, [9, 1], [9, 3], [9, 5]]; // oito de uma vez pedem mais casas com folga
 const OBRA_EM = [0, 2], PASSOS = 3;
 const ARTE = { obra: { larg: 168, alt: 190 }, torre: { alt: 104 } }; // a torre passa pouco da casa dela: quem está na de cima continua à vista
 
@@ -97,9 +98,10 @@ export const defesa = {
     }
     const entrando = [];
     const livre = ([c, r]) => !this.em(c, r) && !this.obst.has(chave(c, r)), folgada = ([c, r]) => !this.em(c, r - 1) && !this.em(c, r + 1);
-    while (this.fila.length && this.vivos(false).length < DEFESA.vivos) {
+    const { grande } = this.luta, teto = grande ? POSTOS[this.regiao].defesa.grande.vivos : DEFESA.vivos, casas = grande ? ENTRADAS_DO_GRANDE : ENTRADAS;
+    while (this.fila.length && this.vivos(false).length < teto) {
       // primeiro a casa sem ninguém logo acima ou abaixo; as outras, só se não houver
-      const casa = ENTRADAS.find((q) => livre(q) && folgada(q)) ?? ENTRADAS.find(livre);
+      const casa = casas.find((q) => livre(q) && folgada(q)) ?? casas.find(livre);
       if (!casa) break;
       const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0) * (POSTOS[this.regiao].defesa.forca[jogo.dificuldade] ?? 1)), { x, y } = u.spr;
       u.spr.setPosition(x + 260, y);

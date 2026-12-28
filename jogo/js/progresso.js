@@ -208,8 +208,9 @@ function conferirPostos(d, estado) {
       .map((s) => (s.dePe === false ? { tipo: s.tipo, dePe: false, lutas: entre(s.lutas, 0, CHAMAR.lutas - 1) } : { tipo: s.tipo, dePe: true }));
     const a = x.ataque, atacada = !haAtaque && !!a && Number.isInteger(a.lugar) && Object.hasOwn(obras, a.lugar) && defesa.elites.includes(a.elite);
     haAtaque ||= atacada;
+    const grande = atacada && a.grande === true && !!defesa.grande; // a marca só vale onde há ataque grande
     certos[regiao] = { [recurso]: entre(x[recurso], 0, RECURSO_MAX), torres: entre(x.torres, 0, POSTOS[regiao].torre.max), obras, time,
-      lutas: atacada ? 0 : entre(x.lutas, 0, ATAQUE.lutas - 1), ataque: atacada ? { lugar: a.lugar, elite: a.elite } : null };
+      lutas: atacada ? 0 : entre(x.lutas, 0, ATAQUE.lutas - 1), ataque: atacada ? { lugar: a.lugar, elite: a.elite, ...(grande && { grande }) } : null };
   }
   return Object.keys(certos).length ? certos : null;
 }
@@ -471,7 +472,7 @@ export function perder(quem = jogo.grupo) {
 }
 // O que toda derrota custa; na defesa, também a obra atacada.
 function cair(quem) {
-  if (jogo.luta?.defesa) encerrarAtaque(jogo.luta.defesa, false);
+  if (jogo.luta?.defesa && encerrarAtaque(jogo.luta.defesa, false)) derrubarTime(jogo.luta.defesa);
   for (const c of quem) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDoHeroi(c), jogo.veste[c]).vida * VIDA_DERROTA));
   jogo.mapa = null;
   jogo.efeitos = {};
@@ -944,13 +945,19 @@ export function contratarSoldado(regiao, tipo) {
 }
 // O time perdeu uma briga no mapa: quem estava de pé volta ao Quartel. Quem avisa é o aparelho, e isso só piora para o jogador.
 export function cairSoldados(regiao) {
-  const dePe = (postoDe(regiao)?.time ?? []).filter((s) => s.dePe);
-  if (!dePe.length) return false;
-  for (const s of dePe) Object.assign(s, { dePe: false, lutas: 0 });
+  if (!derrubarTime(regiao)) return false;
   salvar();
   feito('cairSoldados', { regiao });
   return true;
 }
+// Os de pé voltam ao Quartel; falso se não havia nenhum.
+function derrubarTime(regiao) {
+  const dePe = (postoDe(regiao)?.time ?? []).filter((s) => s.dePe);
+  for (const s of dePe) Object.assign(s, { dePe: false, lutas: 0 });
+  return dePe.length > 0;
+}
+// O Quartel que manda gente à defesa: o danificado não manda; o atacado ainda manda, porque é ele que se defende.
+const quartelDefende = (p) => Object.values(p.obras).some((o) => o.tipo === 'quartel' && !o.danificada);
 // O que custa chamar um soldado de volta agora, em qualquer região: o botão mostra e o ato cobra pelo mesmo lugar.
 export const precoDeChamar = () => (estoque('comida') >= CHAMAR.comida ? { comida: CHAMAR.comida } : { moedas: CHAMAR.moedas });
 // Chama de volta, pagando, o soldado `n` do time (a posição dele).
@@ -970,24 +977,27 @@ export function lutaDaDefesa(regiao) {
   const { defesa } = POSTOS[regiao], ondas = defesa.ondas.map((o) => [...o]);
   ondas.at(-1).push(p.ataque.elite);
   const todos = lutaDeDefesa(ondas.flat(), defesa.piso);
-  // Quartel danificado não manda ninguém; o atacado ainda manda, porque é ele que se defende
-  const quartel = Object.values(p.obras).some((o) => o.tipo === 'quartel' && !o.danificada);
-  let tirar = quartel ? Math.floor(p.time.filter((s) => s.dePe).length / defesa.soldados) : 0;
+  let tirar = quartelDefende(p) ? Math.floor(p.time.filter((s) => s.dePe).length / defesa.soldados) : 0;
   for (let i = 0; tirar > 0 && ondas.slice(0, 2).some((o) => o.length); i++) if (ondas[i % 2].length) { ondas[i % 2].pop(); tirar -= 1; }
   // o prêmio (`xp` aqui e as moedas em `premiados`) é o da lista inteira
-  return { ...todos, inimigos: ondas.flat(), ondas, premiados: todos.inimigos, xp: Math.round(todos.xp * defesa.xp), defesa: regiao };
+  // o ataque grande junta o que sobrou numa onda só
+  const grande = !!p.ataque.grande && !!defesa.grande;
+  return { ...todos, inimigos: ondas.flat(), ondas: grande ? [ondas.flat()] : ondas, premiados: todos.inimigos, xp: Math.round(todos.xp * defesa.xp), defesa: regiao, ...(grande && { grande }) };
 }
 // Sem região nem Infestação: a força é a média do grupo, com piso.
 const lutaDeDefesa = (inimigos, piso) => lutaSolta(inimigos, undefined, { piso: Math.max(piso, mediaEmCampo()) });
 // Fim de uma defesa. Vencida, o que estava danificado e o que estava atacado voltam a valer; perdida, a atacada fica danificada.
+// Devolve se o ataque era grande: quem chama derruba os soldados.
 function encerrarAtaque(regiao, venceu) {
   const p = postoDe(regiao);
   if (!p?.ataque) return;
   const parados = Object.keys(p.obras).map(Number).filter((l) => !obraAtiva(l));
   if (!venceu) p.obras[p.ataque.lugar].danificada = true;
+  const grande = !!p.ataque.grande;
   p.ataque = null;
   p.lutas = 0;
   if (venceu) for (const l of parados) voltar(p.obras[l]);
+  return grande;
 }
 // Uma luta vencida: recurso, descanso e volta dos soldados, só das obras que estão valendo; e, fora da defesa, a contagem do próximo ataque.
 function contarNosPostos(defesa) {
@@ -1014,7 +1024,10 @@ function contarNosPostos(defesa) {
   const [regiao, p] = regioes.length > 1 ? um(regioes) : regioes[0];
   const lugar = um(Object.keys(p.obras).map(Number)), obra = p.obras[lugar];
   if (OBRAS[obra.tipo].dias) obra.junto = juntado(obra, obraAtiva(lugar)); // separa antes de parar
-  p.ataque = { lugar, elite: um(POSTOS[regiao].defesa.elites) };
+  const { elites, grande } = POSTOS[regiao].defesa;
+  p.ataque = { lugar, elite: um(elites) };
+  // sorteado junto com o ataque, e só com soldado de pé para ser sobrepujado
+  if (grande && quartelDefende(p) && p.time.some((s) => s.dePe) && sorte() < grande.chance) p.ataque.grande = true;
 }
 
 export function comprarPocao(id) {
@@ -1322,8 +1335,9 @@ function vencerDefesa(regiao, herois) {
   const lutadores = darXp(herois, luta.xp, maior);
   Object.assign(ganho, contarAbates(luta.inimigos.map(baseDe)));
   if (sorte() < DROP.item) { ganho.item = sortearItem(undefined, jogo.grupo); guardar(ganho.item); }
-  encerrarAtaque(regiao, true);
+  const grande = encerrarAtaque(regiao, true);
   contarNosPostos(true);
+  if (grande) derrubarTime(regiao); // depois de contar: a própria defesa não vale para a volta deles
   delete jogo.luta;
   salvar();
   return { xp: luta.xp, ...ganho, herois: lutadores };
