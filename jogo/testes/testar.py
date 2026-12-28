@@ -11625,6 +11625,17 @@ PARTES.update({'campos-defesa-torre': campos_defesa_torre,
                'defesa-torre-fotos-844': partial(defesa_torre_fotos, larg=844, alt=390), 'defesa-torre-fotos-667': partial(defesa_torre_fotos, larg=667, alt=375)})
 
 
+# O medidor troca o desenho por vazio: se um dublê esquecer o que o golpe guarda, um monstro da defesa nunca bate e a medição mente.
+def medidor_monstros_batem(p, pasta):
+    for caso in ('Campos t', 'Grande t', 'Posto t'):
+        r = subprocess.run(['node', 'testes/medir.mjs', '40', caso, 'padrao'], cwd=JOGO, capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, r.stderr[-600:]
+        assert r.stdout.count('vitórias') >= 27, r.stdout[-600:]
+
+
+PARTES['medidor-monstros-batem'] = medidor_monstros_batem
+
+
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES['andar-passo'] = andar_passo
 PARTES['heroi-emendas'] = emendas
