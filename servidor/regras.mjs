@@ -83,6 +83,9 @@ function contem(pontos, x, y) {
   return dentro;
 }
 const aberta = (r) => !!r && r.aberta && (!r.etapa || (P.jogo.etapa >= r.etapa && !(P.jogo.torre === 'de-pe' && r.etapa >= ETAPA_RUINAS)));
+// Onde estavam, até a 0.14.0, os baús que mudaram de região na 0.15.0: o jogo antigo ainda aberto, ou com a fila de quem jogou sem internet, os abre dali,
+// e um ato recusado derruba a fila inteira. Dá para tirar quando ninguém mais usar a 0.14.0.
+const BAUS_ANTES = { 1: [812, 1310], 3: [1116, 1255], 5: [682, 655], 6: [341, 600], 9: [464, 125], 11: [152, 350] };
 const regiaoEm = (x, y) => mapa.regioes.find((r) => aberta(r) && contem(r.terra, x, y));
 const cidadeAberta = (c) => P.turmaCompleta() && aberta(mapa.regioes.find((r) => r.id === c));
 // Há uma loja destes tipos ao alcance? Com a cidade tomada, só o descanso atende.
@@ -350,7 +353,7 @@ export const ATOS = {
   abrirBau(d) {
     campos(d, { n: inteiro(0, mapa.baus.length - 1) });
     const b = mapa.baus[d.n];
-    exigir(P.turmaCompleta() && regiaoEm(...b.em), 'lugar');
+    exigir(P.turmaCompleta() && (regiaoEm(...b.em) || (BAUS_ANTES[d.n] && regiaoEm(...BAUS_ANTES[d.n]))), 'lugar');
     return exigir(P.abrirBau(d.n, b.tipo));
   },
   ouvir(d) { campos(d, { nome: de(REVELAM) }); exigir(P.aOuvir(d.nome)); P.ouvir(d.nome); },

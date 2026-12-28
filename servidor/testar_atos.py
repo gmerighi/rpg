@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir elite niveis lista teto queda conta ranking igual mina necro infesta capitao regras vestir forja tenda postos campos]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro infesta capitao regras vestir forja tenda postos campos]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -588,6 +588,20 @@ def repetir():
     assert 'semente' not in a.c.get('/api/conta/dados').text and sql('SELECT semente FROM contas WHERE id = ?', a.id)[0][0] not in a.c.get('/api/conta/dados').text
 
     print('repetir depois de falha: ok')
+
+
+def baus():
+    """Os 12 baús do mapa. Os que mudaram de região na 0.15.0 ainda abrem pela região antiga: o jogo 0.14.0 os pede dali, e uma recusa derruba a fila dele."""
+    antes = {'vila': (0, 1, 2, 3), 'floresta': (4, 5, 6, 7), 'ruinas': (8, 9, 10, 11)}
+    for nome, etapa, abrem in (('Bauvila', 1, antes['vila']), ('Baufloresta', 4, antes['vila'] + antes['floresta']), ('Bauruinas', 8, range(12)), ('Bautudo', 24, range(12))):
+        j = com_tudo(nome, brasas=0 if etapa < 8 else 1, nivel_xp=100, etapa=etapa, torre='aberta' if etapa >= 8 else None, bandos={})
+        for n in set(range(12)) - set(abrem):
+            j.recusa('lugar', ('abrirBau', {'n': n}))
+        for n in abrem:
+            j.faz(('mover', {'mapa': None}), ('abrirBau', {'n': n}))
+        assert sorted(j.salvo()['baus']) == sorted(abrem), (nome, j.salvo()['baus'])
+        j.recusa('regra', ('abrirBau', {'n': 0}))
+    print('baús: ok')
 
 
 def elite():
@@ -1612,7 +1626,7 @@ def campos():
     print('campos: ok')
 
 
-PARTES = {f.__name__: f for f in (postos, campos, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao)}
+PARTES = {f.__name__: f for f in (postos, campos, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()
