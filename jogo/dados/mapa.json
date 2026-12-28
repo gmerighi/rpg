@@ -52,17 +52,17 @@
     {"em": [2261, 1164], "grupo": ["skeleton-warrior", "temple-guard", "skeleton-warrior"]}
   ],
   "baus": [
-    {"em": [246, 860], "tipo": "bau-madeira"},
-    {"em": [812, 1310], "tipo": "bau-madeira"},
-    {"em": [725, 830], "tipo": "bau-ferro"},
-    {"em": [1116, 1255], "tipo": "bau-forja"},
-    {"em": [478, 770], "tipo": "bau-madeira"},
-    {"em": [682, 655], "tipo": "bau-madeira"},
-    {"em": [341, 600], "tipo": "bau-ferro"},
-    {"em": [914, 785], "tipo": "bau-forja"},
-    {"em": [1044, 240], "tipo": "bau-madeira"},
-    {"em": [464, 125], "tipo": "bau-madeira"},
-    {"em": [942, 500], "tipo": "bau-ferro"},
-    {"em": [152, 350], "tipo": "bau-forja"}
+    {"em": [195, 1151], "tipo": "bau-madeira", "frente": [[0,0,94,114,137,1065,1179]]},
+    {"em": [2061, 185], "tipo": "bau-madeira", "frente": [[96,0,75,50,2048,148,198]]},
+    {"em": [933, 1043], "tipo": "bau-ferro", "frente": [[173,0,86,104,868,968,1072],[261,0,80,97,943,979,1076]]},
+    {"em": [1743, 1244], "tipo": "bau-forja", "frente": [[343,0,105,74,1734,1186,1260]]},
+    {"em": [862, 544], "tipo": "bau-madeira", "frente": [[450,0,46,81,853,494,575]]},
+    {"em": [2502, 758], "tipo": "bau-madeira", "frente": [[498,0,74,52,2494,721,773]]},
+    {"em": [1320, 542], "tipo": "bau-ferro", "frente": [[574,0,98,54,1227,510,564],[674,0,78,51,1303,521,572]]},
+    {"em": [354, 774], "tipo": "bau-forja", "frente": [[754,0,47,83,346,705,788]]},
+    {"em": [995, 180], "tipo": "bau-madeira", "frente": [[803,0,81,98,989,136,234]]},
+    {"em": [3168, 212], "tipo": "bau-madeira", "frente": [[886,0,34,61,3163,166,227]]},
+    {"em": [368, 480], "tipo": "bau-ferro", "frente": [[922,0,83,101,302,414,515],[1007,0,71,86,292,461,547]]},
+    {"em": [3291, 1273], "tipo": "bau-forja", "frente": [[1080,0,60,61,3286,1225,1286]]}
   ]
 }

@@ -275,7 +275,7 @@ def queda():
         ganho = sql('SELECT xp FROM premios WHERE conta = ? AND n = ?', a.id, a.n)
         assert len(ganho) == 1 and sql('SELECT xp_ranking FROM contas WHERE id = ?', a.id)[0][0] == de + ganho[0][0]
     # o mesmo número de dois aparelhos: um entra, o outro recebe 409
-    um, dois = a.ops(('abrirBau', {'n': 0})), a.ops(('abrirBau', {'n': 1}))
+    um, dois = a.ops(('abrirBau', {'n': 0})), a.ops(('abrirBau', {'n': 2}))
     with ThreadPoolExecutor(2) as p:
         r = list(p.map(lambda o: a.post('jogo/atos', {'ops': o}).status_code, (um, dois)))
     assert sorted(r) == [200, 409] and len(a.salvo()['baus']) == 1, r
@@ -544,7 +544,7 @@ def sorteio():
     certo, chamadas = atos.motor.chamar, []
     atos.motor.chamar = lambda p: chamadas.append(p) or certo(p)
     for lote in ([('abrirBau', {'n': 0}), ('equipar', {'i': 0, 'id': 'espadao', 'r': 'raro'})], [('abrirBau', {'n': 0}), ('mover', {'mapa': None})],
-                 [('abrirBau', {'n': 0}), ('abrirBau', {'n': 1})], [('talvezElite', luta), ('mover', {'mapa': None})],
+                 [('abrirBau', {'n': 0}), ('abrirBau', {'n': 2})], [('talvezElite', luta), ('mover', {'mapa': None})],
                  [('talvezElite', luta), ('fotografarLuta', {'luta': HIST})], [('talvezElite', luta), ('fotografarLuta', luta), ('apagarLuta', {})],
                  [('vencer', {'herois': []}), ('mover', {'mapa': None})], [('abrirBanca', {'cidade': 'vila'}), ('mover', {'mapa': None})],
                  [('receber', {'cidade': 'vila'}), ('mover', {'mapa': None})]):

@@ -117,7 +117,7 @@ export class Mapa extends Phaser.Scene {
       if (em && livre(...em)) this.soltar({ em, grupo: c.grupo }, c.n ?? `c${c.id}`, c);
     }
     this.camada = null; // o que cobre a tela enquanto um baú é aberto
-    this.baus = m.baus.flatMap(({ em: [x, y], tipo }, n) => (livre(x, y) ? [this.porBau(n, tipo, x, y)] : [])); // `n`, a posição na lista, é o que fica salvo: baú novo entra no fim
+    this.baus = m.baus.flatMap(({ em: [x, y], tipo, frente }, n) => (livre(x, y) ? [this.porBau(n, tipo, x, y, frente)] : [])); // `n`, a posição na lista, é o que fica salvo: baú novo entra no fim
     // quem já está encostado ao abrir o mapa não dispara: é preciso sair de perto primeiro
     this.trava = [...this.paradas.filter((p) => p.aberto), ...this.soltos].filter((p) => this.passeio.dist(p) < 120);
 
@@ -260,13 +260,24 @@ export class Mapa extends Phaser.Scene {
     });
   }
 
-  // Baú no chão: fechado solta fumaça na cor do mínimo que sai dele; aberto fica escurecido.
-  porBau(n, tipo, x, y) {
-    const im = this.add.image(x, y + 14, tipo).setOrigin(0.5, 1).setDepth(y);
-    const b = { n, tipo, x, y, im: im.setScale(46 / im.height), aberto: jogo.baus.includes(n) };
+  // Baú no chão, escondido: fechado solta fumaça na cor do mínimo que sai dele; aberto fica escurecido.
+  // `frente`: as árvores e pedras do fundo que ficam na frente dele, repetidas por cima, [x, y, larg, alt] na folha e [x, y, pé] no mapa.
+  porBau(n, tipo, x, y, frente) {
+    const im = this.add.image(x, y + 9, tipo).setOrigin(0.5, 1).setDepth(y), folha = this.textures.get('baus-frente');
+    let topo = y;
+    const chao = this.add.ellipse(x, y + 8, 36, 9, 0x18221a, 0.35).setDepth(y - 1);
+    const copas = frente.map(([ax, ay, larg, alt, fx, fy, pe], i) => {
+      if (!folha.has(`${n}-${i}`)) folha.add(`${n}-${i}`, 0, ax, ay, larg, alt);
+      topo = Math.max(topo, pe);
+      return this.add.image(fx, fy, 'baus-frente', `${n}-${i}`).setOrigin(0).setDepth(pe);
+    });
+    const b = { n, tipo, x, y, im: im.setScale(30 / im.height), aberto: jogo.baus.includes(n), chao, copas };
+    im.setTint(0xdddddd); // um pouco mais apagado, como o que fica à sombra
     if (b.aberto) im.setTexture(`${tipo}-aberto`).setTint(0xaaaaaa);
     else {
-      b.fumaca = fumaca(this, x, y - 14, BAU[tipo].minimo, 40, 0.45).setDepth(y + 1);
+      b.fumaca = fumaca(this, x, y - 9, BAU[tipo].minimo, 26, 0.29).setDepth(topo + 1); // por cima da árvore: é a pista
+      // a cinza do baú de madeira sumia no chão do mapa: aqui ela é quase branca e mais densa
+      if (BAU[tipo].minimo === 'comum') b.fumaca.updateConfig({ tint: [0xffffff, 0xf2ece0], alpha: { start: 0.75, end: 0 }, frequency: 150 });
       b.toque = this.add.zone(x, y - 10, 120, 110).setInteractive({ useHandCursor: true })
         .on('pointerdown', (p, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x, y }; this.rumo = b; });
     }
