@@ -2,6 +2,16 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.15.0 (28/12/2026)
+
+- Postos nos Campos da Vila: Fazenda, Quartel, Acampamento e Mirante
+- Comida: a Fazenda produz, e ela traz soldados caídos de volta
+- Ataque grande nos Campos: oito slimes de uma vez, quando há soldados de pé
+- Torre de defesa maior
+- Baús escondidos e espalhados por todo o mapa
+- Na Floresta, os soldados não param mais em cima das árvores
+- Corrigido o braço dos golens no golpe
+
 ## 0.14.0 (27/12/2026)
 
 - Conta no jogo: guarde o progresso e continue em outro aparelho
