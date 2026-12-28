@@ -1,8 +1,9 @@
-// A ronda dos soldados no mapa: o esquadrão anda entre as obras da Floresta, briga com os grupos soltos que vê e volta ao Quartel se perder.
+// A ronda dos soldados no mapa: cada região com Quartel tem o seu esquadrão, que anda entre as obras dela, briga com os grupos soltos dela que vê
+// e volta ao Quartel se perder.
 // São métodos da cena Mapa (`this` é a cena). Tudo anda pelo `dt` de `update`: com a tela coberta ou a cena saindo, para onde está.
 import { INIMIGOS } from '../dados.js';
 import { postoDe, esquadraoDe, cairSoldados, capitaoDe } from '../progresso.js';
-import { RONDA, brigaDaRonda, limiteDaRonda } from '../postos.js';
+import { POSTOS, RONDA, brigaDaRonda } from '../postos.js';
 import { sorte } from '../sorte.js';
 import { caminho } from '../rota.js';
 import { pararRespiro } from '../combate.js';
@@ -10,7 +11,6 @@ import { texturasFumaca } from '../pecas.js';
 import { tocar } from '../som.js';
 import { fugidos } from './mapa.js';
 
-const REGIAO = 'floresta';
 const VEL = 0.09; // px por ms: devagar, para o jogador alcançar
 const ALT = 66; // a dos heróis do mapa
 const PERTO = 240; // até onde o esquadrão vê um grupo e vai até ele
@@ -30,42 +30,53 @@ const FOLGA = 26; // entre um soldado e outro na briga
 
 const DESVIOS = [0, 0.8, -0.8, 1.5, -1.5], DESVIO = [0, 0]; // os ângulos que se tentam, e o passo escolhido
 
-const derrubados = new Map(); // índice do grupo -> quando os soldados o derrubaram (só nesta sessão; não conta para missão)
-let pendente = null; // a briga em curso: sair do mapa e voltar não a desfaz nem sorteia de novo
-export const derrubado = (i) => Date.now() - derrubados.get(i) < RONDA.volta;
+const REGIOES = Object.keys(POSTOS);
+const derrubados = new Map(); // índice do grupo -> { em, regiao }: quando os soldados o derrubaram (só nesta sessão; não conta para missão)
+const pendentes = new Map(); // região -> a briga em curso: sair do mapa e voltar não a desfaz nem sorteia de novo
+export const derrubado = (i) => Date.now() - derrubados.get(i)?.em < RONDA.volta;
+const fora = (regiao) => [...derrubados.values()].filter((d) => d.regiao === regiao).length;
 
 const perto = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 
 export const ronda = {
-  // No fim do `create` e a cada mudança nos postos: põe, tira ou mantém o esquadrão.
+  // No fim do `create` e a cada mudança nos postos: em cada região, põe, tira ou mantém o esquadrão. `this.tropas`: região -> esquadrão.
   verEsquadrao() {
-    const t = this.tropa?.cena === this.lugares ? this.tropa : null; // a cena é reaproveitada
+    for (const regiao of REGIOES) this.verTropa(regiao);
+  },
+  verTropa(regiao) {
+    let t = this.tropas?.[regiao];
+    if (t && t.cena !== this.lugares) t = null; // a cena é reaproveitada
     // sem a folha, o soldado não aparece e não ronda
-    const tipos = esquadraoDe(REGIAO).filter((tipo) => this.textures.exists(`soldado-${tipo === 'arqueiro' ? 'arqueira' : tipo}`));
-    const quartel = tipos.length ? Object.entries(postoDe(REGIAO).obras).find(([, o]) => o.tipo === 'quartel')[0] : null;
+    const tipos = esquadraoDe(regiao).filter((tipo) => this.textures.exists(`soldado-${tipo === 'arqueiro' ? 'arqueira' : tipo}`));
+    const quartel = tipos.length ? Object.entries(postoDe(regiao).obras).find(([, o]) => o.tipo === 'quartel')[0] : null;
     if (!quartel) {
       if (t?.queda > 0) return; // o time caído ainda está à vista
-      this.tirarEsquadrao();
-      if (!esquadraoDe(REGIAO).length) pendente = null;
+      this.tirarTropa(regiao);
+      if (!esquadraoDe(regiao).length) pendentes.delete(regiao);
       return;
     }
     const chave = `${quartel} ${tipos.join()}`;
     if (t && (t.chave === chave || t.briga)) return; // no meio da briga não se troca ninguém
-    this.tirarEsquadrao();
+    this.tirarTropa(regiao);
     const q = this.lugares[quartel], casa = this.peDaObra(q);
-    const tropa = this.tropa = { chave, cena: this.lugares, x: casa.x, y: casa.y, rota: [], espera: PARADA, passo: 0, obra: +quartel, briga: null, alvo: null, preso: 0, queda: 0 };
+    const tropa = { regiao, chave, cena: this.lugares, x: casa.x, y: casa.y, rota: [], espera: PARADA, passo: 0, obra: +quartel, briga: null, alvo: null, preso: 0, queda: 0 };
+    (this.tropas ??= {})[regiao] = tropa;
     tropa.soldados = tipos.map((tipo, i) => {
       const s = { tipo, x: casa.x, y: casa.y, i, quadro: PARADO, ate: {} };
       Object.assign(s, this.pontoNaFila(tropa, s));
       s.im = this.soldado(s.x, s.y - ALT / 2, tipo, PARADO, ALT).setPosition(s.x, s.y).setDepth(s.y);
       return s;
     });
-    this.retomarBriga();
+    this.retomarBriga(tropa);
   },
   tirarEsquadrao() {
-    const t = this.tropa;
-    this.tropa = null;
-    if (!t || t.cena !== this.lugares) return;
+    for (const regiao of REGIOES) this.tirarTropa(regiao);
+  },
+  tirarTropa(regiao) {
+    const t = this.tropas?.[regiao];
+    if (!t) return;
+    delete this.tropas[regiao];
+    if (t.cena !== this.lugares) return;
     this.fimDaBriga(t);
     t.soldados.forEach((s) => s.im.destroy());
   },
@@ -83,7 +94,7 @@ export const ronda = {
   },
   // A obra que ficaria por trás de quem parasse em (x, y), ou null.
   obraNaFrente(x, y) {
-    for (const l in postoDe(REGIAO)?.obras) {
+    for (const regiao of REGIOES) for (const l in postoDe(regiao)?.obras) {
       const p = this.lugares[l];
       if (Math.abs(x - p.x) < ATRAS.larg && y > p.y - ATRAS.alto && y < p.y + ATRAS.pe) return p;
     }
@@ -93,12 +104,13 @@ export const ronda = {
   andarEsquadrao(ms) {
     const dt = Math.min(ms, 50);
     if (derrubados.size) this.voltarGrupos();
-    const t = this.tropa;
-    if (!t) return;
+    for (const regiao of REGIOES) if (this.tropas?.[regiao]) this.andarTropa(this.tropas[regiao], dt);
+  },
+  andarTropa(t, dt) {
     if (t.queda > 0) {
       t.queda -= dt;
       for (const s of t.soldados) s.im.setAlpha(Math.min(1, t.queda / 400));
-      if (t.queda <= 0) this.tirarEsquadrao();
+      if (t.queda <= 0) this.tirarTropa(t.regiao);
       return;
     }
     if (t.briga) { this.brigar(t, dt); return; }
@@ -160,15 +172,15 @@ export const ronda = {
   },
   encostaEmGrupo(t, x, y) {
     for (const q of this.soltos) {
-      if (q === t.alvo || q.regiao !== REGIAO) continue;
+      if (q === t.alvo || q.regiao !== t.regiao) continue;
       const d = perto(q, x, y);
       if (d < LARGO && d < perto(q, t.x, t.y)) return true;
     }
     return false;
   },
-  // Outra obra da Floresta, pela estrada, em ordem sorteada; com uma só, um ponto em volta dela.
+  // Outra obra da região, pela estrada, em ordem sorteada; com uma só, um ponto em volta dela.
   proximaObra(t) {
-    const obras = Object.keys(postoDe(REGIAO)?.obras ?? {}).map(Number);
+    const obras = Object.keys(postoDe(t.regiao)?.obras ?? {}).map(Number);
     const outras = obras.filter((l) => l !== t.obra);
     let ate = null;
     if (outras.length) {
@@ -186,15 +198,15 @@ export const ronda = {
     else t.espera = PARADA;
   },
 
-  // Os grupos que dá para atacar: soltos da Floresta, sem capitão, sem ser o de que o jogador acabou de fugir, e até a metade fora.
+  // Os grupos que dá para atacar: soltos da região, sem capitão, sem ser o de que o jogador acabou de fugir, e até a metade fora.
   procurarBriga(t) {
     if (t.alvo && (!this.soltos.includes(t.alvo) || perto(t.alvo, t.x, t.y) > PERTO * 1.5)) t.alvo = null;
     if (!t.alvo) {
-      if (derrubados.size >= this.limite) return;
+      if (fora(t.regiao) >= this.limites[t.regiao]) return;
       let menor = PERTO;
       for (const q of this.soltos) { // o mais perto
         const d = perto(q, t.x, t.y);
-        if (q.regiao !== REGIAO || q.capitao || q === t.ignora || d >= menor || Date.now() - fugidos.get(q.i) < POUPA || !this.aVista(t, q)) continue;
+        if (q.regiao !== t.regiao || q.capitao || q === t.ignora || d >= menor || Date.now() - fugidos.get(q.i) < POUPA || !this.aVista(t, q)) continue;
         t.alvo = q; menor = d;
       }
       if (!t.alvo) return;
@@ -211,8 +223,9 @@ export const ronda = {
   // O resultado se decide aqui; o que vem depois é só para ver.
   comecarBriga(t, s, guardada = null) {
     const [de, ate] = RONDA.briga;
-    pendente = guardada ?? { n: s.i, t: 0, dura: de + Math.random() * (ate - de), lado: t.x < s.x ? -1 : 1,
+    const pendente = guardada ?? { n: s.i, t: 0, dura: de + Math.random() * (ate - de), lado: t.x < s.x ? -1 : 1,
       venceu: brigaDaRonda(t.soldados.map((q) => q.tipo), s.grupo.map((tipo) => INIMIGOS[tipo].fracos), sorte) };
+    pendentes.set(t.regiao, pendente);
     s.brigando = true;
     const { lado } = pendente, x = s.x, y = s.y;
     s.u.spr.setFlipX(lado > 0); // a arte do monstro olha para a esquerda
@@ -225,9 +238,9 @@ export const ronda = {
     t.alvo = null; t.rota = [];
   },
   // O mapa reaberto com a briga por acabar.
-  retomarBriga() {
-    const t = this.tropa, s = pendente && this.soltos.find((q) => q.i === pendente.n && !q.capitao);
-    if (!s) { pendente = null; return; }
+  retomarBriga(t) {
+    const pendente = pendentes.get(t.regiao), s = pendente && this.soltos.find((q) => q.i === pendente.n && !q.capitao);
+    if (!s) { pendentes.delete(t.regiao); return; }
     t.x = s.x + pendente.lado * CHEGA; t.y = s.y;
     const vagas = this.vagasNaBriga(s, pendente.lado, t.soldados.length);
     for (const q of t.soldados) { Object.assign(q, vagas[q.i]); q.im.setPosition(q.x, q.y).setDepth(q.y); }
@@ -274,26 +287,30 @@ export const ronda = {
     b.s.brigando = false;
     if (b.s.u.spr.active) b.s.u.spr.x = b.x;
   },
-  // O jogador entra: a luta é dele, e os soldados não brigam mais nesta.
-  largarBriga() {
-    pendente = null;
-    if (this.tropa?.briga) this.fimDaBriga(this.tropa);
+  // O jogador entra na briga com o grupo `s` (sem ele, em todas): a luta é dele, e os soldados não brigam mais nela.
+  largarBriga(s) {
+    for (const regiao of REGIOES) {
+      const t = this.tropas?.[regiao];
+      if (s && t?.briga?.s !== s) continue;
+      pendentes.delete(regiao);
+      if (t?.briga) this.fimDaBriga(t);
+    }
   },
   acabarBriga(t) {
     const { s, x, y, po, dados } = t.briga;
-    pendente = null;
+    pendentes.delete(t.regiao);
     this.fimDaBriga(t);
-    if (!esquadraoDe(REGIAO).length) { this.tirarEsquadrao(); return; }
+    if (!esquadraoDe(t.regiao).length) { this.tirarTropa(t.regiao); return; }
     po.explode(14, x, y - 20);
     if (!dados.venceu) {
-      cairSoldados(REGIAO);
+      cairSoldados(t.regiao);
       for (const q of t.soldados) { q.im.x = q.x; this.porQuadro(q, CAIDO); }
       t.queda = QUEDA;
       return;
     }
     for (const q of t.soldados) { q.im.x = q.x; this.porQuadro(q, PARADO); }
     t.espera = PARADA;
-    derrubados.set(s.i, Date.now());
+    derrubados.set(s.i, { em: Date.now(), regiao: t.regiao });
     this.soltos = this.soltos.filter((q) => q !== s);
     s.fora = true;
     pararRespiro(s.u);
