@@ -2538,19 +2538,15 @@ def floresta_celular(p, pasta):
 
 # ---- cópia do progresso, seta do objetivo, item melhor, tela de início e volumes ----
 def c_progresso(p, pasta):
-    """Guardar baixa o jogo salvo; trazer devolve igual, confirma antes de trocar, e arquivo que não serve não muda nada."""
+    """Não há mais o botão de guardar em arquivo; trazer um guardado antes devolve igual, confirma antes de trocar, e arquivo que não serve não muda nada."""
     jogado = salvo(versao=4, etapa=2, xp=130, moedas=77, dificuldade='dificil', veste={'warrior': {'arma': it('espada-aco', 'raro', m=2)}},
                    bolsa=[it('espadao', 'epico')], pocoes={'pocao-vida': 3}, baus=[0, 2], mapa=[400, 1040])
     t = Tela(p, pasta, jogado)
-    t.pg.evaluate("navigator.canShare = () => false; 0")
     t.foto('c-progresso-titulo')
+    assert not t.pg.evaluate("JSON.stringify(cena('Titulo').children.list.flatMap((o) => [o, ...(o.list ?? [])]).map((o) => o.text ?? '')).includes('Guardar')")
     original = prog(t, "return m.lerSalvo();")
-    with t.pg.expect_download() as d:
-        t.clicar(180, 590)
-    assert d.value.suggested_filename == 'a-ultima-forja.json'
     copia = pasta / 'c-copia.json'
-    d.value.save_as(copia)
-    assert json.loads(copia.read_text()) == original
+    copia.write_text(json.dumps(original))
 
     def trazer(arquivo):
         with t.pg.expect_file_chooser() as c:
@@ -2595,12 +2591,6 @@ def c_progresso(p, pasta):
     t.cena('Titulo')
     j = t.dados()
     assert (j['moedas'], j['etapa'], j['xp'], j['bolsa']) == (999999, 0, todos(0), [it('orbe')]), j
-    # onde o aparelho compartilha arquivo, abre o compartilhar em vez de baixar
-    t.pg.wait_for_timeout(400)
-    t.pg.evaluate("navigator.canShare = () => true; navigator.share = async ({ files }) => { window.enviado = [files[0].name, await files[0].text()]; }; 0")
-    t.clicar(180, 590, 500)
-    nome, texto = t.pg.evaluate("window.enviado")
-    assert nome == 'a-ultima-forja.json' and json.loads(texto)['moedas'] == 999999, nome
     t.fechar()
 
 

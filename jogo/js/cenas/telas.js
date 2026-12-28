@@ -13,7 +13,7 @@ import { parar } from '../partidas.js';
 import { lutaDoMapa, lutaDaEmboscada, lutaDeRevanche } from './mapa.js';
 import { lutaDoBando } from './cidade.js';
 import { versaoNoAr, podeInstalar } from '../aparelho.js';
-import { guardarCopia, escolherCopia } from '../copia.js';
+import { escolherCopia } from '../copia.js';
 import { botaoInstalar } from '../instalar.js';
 import { apelido } from '../conta.js';
 import { telaEntrar, criarConta, telaConta, telaRanking } from '../telas-conta.js';
@@ -62,7 +62,7 @@ export class Titulo extends Phaser.Scene {
     this.copia(menu, salvo?.intro);
     if (podeInstalar()) botaoInstalar(this);
   }
-  // Levar o progresso para um arquivo e trazer de volta. `menu`: os botões que somem enquanto se confirma a troca.
+  // Trazer o progresso de um arquivo guardado até a 0.14.0 (guardar agora é com a conta). `menu`: os botões que somem enquanto se confirma a troca.
   copia(menu, temJogo) {
     const trocar = (d) => {
       if (!this.scene.isActive()) return; // o arquivo chega depois: a tela pode ter mudado
@@ -73,7 +73,6 @@ export class Titulo extends Phaser.Scene {
       botao(this, L / 2 - 130, 510, 220, 76, 'Trocar', aplicar, { perigo: true, tam: 32 });
       botao(this, L / 2 + 130, 510, 220, 76, 'Voltar', () => this.scene.restart(), { principal: true, tam: 32 });
     };
-    if (temJogo) menu.push(botao(this, 180, 590, 280, 60, 'Guardar progresso', guardarCopia, { tam: 26 }));
     // com a conta o progresso vem do servidor: um arquivo não entra
     if (!apelido()) menu.push(botao(this, 180, 674, 280, 60, 'Trazer progresso', () => escolherCopia(trocar), { tam: 26 }));
   }
