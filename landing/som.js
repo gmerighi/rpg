@@ -48,6 +48,12 @@
   });
   let espera = 0;
   addEventListener('scroll', () => { if (ligado && !espera) espera = setTimeout(() => { espera = 0; misturar(); }, 150); }, { passive: true });
-  // sai da aba (ou abre o vídeo), a música para; volta, ela continua
-  document.addEventListener('visibilitychange', () => { if (ligado && ctx) document.hidden ? ctx.suspend() : ctx.resume(); });
+  // sai da aba ou toca um vídeo da página, a música para; volta, ela continua
+  const videos = [...document.querySelectorAll('video')], tocando = () => videos.some(v => !v.paused && !v.ended);
+  const conferir = () => { if (ligado && ctx) document.hidden || tocando() ? ctx.suspend() : ctx.resume(); };
+  document.addEventListener('visibilitychange', conferir);
+  videos.forEach(v => {
+    v.addEventListener('play', () => { videos.forEach(o => { if (o !== v) o.pause(); }); conferir(); });
+    v.addEventListener('pause', conferir); v.addEventListener('ended', conferir);
+  });
 })();
