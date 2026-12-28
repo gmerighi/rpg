@@ -3,7 +3,7 @@
 // São métodos da cena Mapa (`this` é a cena). Tudo anda pelo `dt` de `update`: com a tela coberta ou a cena saindo, para onde está.
 import { INIMIGOS } from '../dados.js';
 import { postoDe, esquadraoDe, cairSoldados, capitaoDe } from '../progresso.js';
-import { POSTOS, RONDA, brigaDaRonda } from '../postos.js';
+import { POSTOS, RONDA, brigaDaRonda, regiaoDoPosto } from '../postos.js';
 import { sorte } from '../sorte.js';
 import { caminho } from '../rota.js';
 import { pararRespiro } from '../combate.js';
@@ -18,7 +18,6 @@ const PERTO = 240; // até onde o esquadrão vê um grupo e vai até ele
 const CHEGA = 90; // daqui já é briga
 const LARGO = 110; // o que se passa longe de um grupo com quem não se briga
 const PARADA = 1500; // ms em cada obra
-const RODA = [110, 150]; // com uma obra só, a distância da volta em torno dela
 const POUPA = 30000; // ms sem brigar com o grupo de que o jogador fugiu
 const QUEDA = 1800; // ms com o time caído à vista
 const PARADO = 0, ARMAR = 4, BATER = 5, DEFENDER = 6, CAIDO = 7;
@@ -29,10 +28,11 @@ const VAGAS = [[56, 6], [88, -30], [98, 34], [128, 0]]; // e na briga, a partir 
 const ATRAS = { larg: 58, alto: 60, pe: 46 }; // a sombra da obra, em volta do meio do lugar: ali o soldado pareceria em pé na parede
 const FOLGA = 26; // entre um soldado e outro na briga
 
-// Nos Campos o esquadrão para no chão limpo à beira da estrada que chega à obra: abaixo dela ficam as copas. [x, y] do mapa, por lugar;
-// o que não está aqui para logo abaixo da arte. Com uma obra só, estes andam pela estrada em volta dela (`VOLTA_NA_ESTRADA`, as distâncias).
-const PARADAS = { 1: [665, 912], 2: [765, 920], 3: [915, 1165] };
-const VOLTA_NA_ESTRADA = [70, 170];
+// O esquadrão para no chão limpo, à vista da obra: logo abaixo de quase todas ficam as copas. [x, y] do mapa, por lugar.
+// Com uma obra só, ele anda pela estrada em volta dela (`VOLTA_NA_ESTRADA`, as distâncias; na Floresta a estrada passa mais longe).
+const PARADAS = { 1: [665, 912], 2: [765, 920], 3: [915, 1165], 4: [712, 790], 5: [566, 712], 6: [779, 658], 7: [575, 660] };
+const JUNTOS = { 6: [[0, 0], [-33, 0], [33, 0], [-63, 32]] }; // onde o chão limpo não dá para a FORMA, o lugar de cada um na parada
+const VOLTA_NA_ESTRADA = { vila: [70, 170], floresta: [70, 195] };
 
 const DESVIOS = [0, 0.8, -0.8, 1.5, -1.5], DESVIO = [0, 0]; // os ângulos que se tentam, e o passo escolhido
 
@@ -86,20 +86,21 @@ export const ronda = {
     this.fimDaBriga(t);
     t.soldados.forEach((s) => s.im.destroy());
   },
-  // Onde o esquadrão para: o de PARADAS ou logo abaixo da arte da obra.
+  // Onde o esquadrão para: o de PARADAS; num lugar novo, logo abaixo da arte da obra.
   peDaObra(p) {
     const [x, y] = PARADAS[p.i] ?? [p.x, p.y + 78];
     return this.livre(x, y) ? { x, y } : { x: p.x, y: p.y };
   },
   // Os pontos de estrada em volta da obra em que a fila inteira cabe, sem ninguém na frente dela.
   pontosNaEstrada(p) {
-    const [de, ate] = VOLTA_NA_ESTRADA, pontos = [this.peDaObra(p)];
+    const regiao = regiaoDoPosto(p.i), [de, ate] = VOLTA_NA_ESTRADA[regiao], pontos = [this.peDaObra(p)];
+    const terra = this.abertas.find((a) => a.id === regiao).terra; // a estrada da região vizinha pode passar perto
     for (const linha of this.estradas) {
       for (let i = 1; i < linha.length; i++) {
         const [ax, ay] = linha[i - 1], [bx, by] = linha[i], passos = Math.ceil(Math.hypot(bx - ax, by - ay) / 12);
         for (let k = 0; k <= passos; k++) {
           const x = ax + ((bx - ax) * k) / passos, y = ay + ((by - ay) * k) / passos, d = Math.hypot(x - p.x, y - p.y);
-          if (d >= de && d <= ate && FORMA.every(([dx, dy]) => this.livre(x + dx, y + dy) && !this.obraNaFrente(x + dx, y + dy))) pontos.push({ x, y });
+          if (d >= de && d <= ate && terra.contains(x, y) && FORMA.every(([dx, dy]) => this.livre(x + dx, y + dy) && !this.obraNaFrente(x + dx, y + dy))) pontos.push({ x, y });
         }
       }
     }
@@ -107,7 +108,8 @@ export const ronda = {
   },
   // O lugar do soldado na fila; na borda do chão, chega mais para o meio. Escreve em `s.ate`, para não criar objeto a cada passo.
   pontoNaFila(t, s) {
-    const [dx, dy] = FORMA[s.i];
+    const parado = JUNTOS[t.obra] && perto(t, ...PARADAS[t.obra]) < 2;
+    const [dx, dy] = (parado ? JUNTOS[t.obra] : FORMA)[s.i];
     const k = this.livre(t.x + dx, t.y + dy) ? 1 : this.livre(t.x + dx / 2, t.y + dy / 2) ? 0.5 : 0;
     s.ate.x = t.x + dx * k; s.ate.y = t.y + dy * k;
     if (k < 1 && s.i > 1) s.ate.y += this.livre(s.ate.x, s.ate.y + 24) ? 24 : -24; // os de fora, recuados, ficam em outra linha
@@ -201,7 +203,7 @@ export const ronda = {
     }
     return false;
   },
-  // Outra obra da região, pela estrada, em ordem sorteada; com uma só, um ponto em volta dela.
+  // Outra obra da região, pela estrada, em ordem sorteada; com uma só, um ponto da estrada em volta dela.
   proximaObra(t) {
     const obras = Object.keys(postoDe(t.regiao)?.obras ?? {}).map(Number);
     const outras = obras.filter((l) => l !== t.obra);
@@ -209,19 +211,12 @@ export const ronda = {
     if (outras.length) {
       t.obra = outras[Math.floor(Math.random() * outras.length)];
       ate = this.peDaObra(this.lugares[t.obra]);
-    } else if (PARADAS[obras[0]]) {
+    } else {
       const pontos = this.pontosNaEstrada(this.lugares[obras[0]]);
       ate = pontos[Math.floor(Math.random() * pontos.length)];
-    } else {
-      const p = this.lugares[obras[0]];
-      for (let k = 0; k < 12 && !ate; k++) {
-        const a = Math.random() * Math.PI * 2, d = RODA[0] + Math.random() * (RODA[1] - RODA[0]), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d;
-        if (this.livre(x, y)) ate = { x, y };
-      }
     }
     t.ignora = null;
-    if (ate) t.rota = outras.length || PARADAS[obras[0]] ? caminho(this.estradas, [t.x, t.y], [ate.x, ate.y], this.livre) : [ate]; // em volta, é perto: vai direto
-    else t.espera = PARADA;
+    t.rota = caminho(this.estradas, [t.x, t.y], [ate.x, ate.y], this.livre);
   },
 
   // Os grupos que dá para atacar: soltos da região, sem capitão, sem ser o de que o jogador acabou de fugir, e até a metade fora.

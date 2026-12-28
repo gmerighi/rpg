@@ -10706,13 +10706,13 @@ def posto_ronda_anda(p, pasta):
         assert b and all(v['parede'] == 0 for v in b), b
         assert all(v['junto'] >= 26 and v['fora'] == 0 for v in b), b
         r = t.pg.evaluate("""async (n) => { const P = await import('/js/progresso.js'), m = cena('Mapa'); m.soltos = []; let tr = m.tropas.floresta; const casa = m.lugares[n === 1 ? 6 : 4];
-          const q = m.lugares[n === 1 ? 6 : 4];
+          const q = m.peDaObra(casa);
           m.tirarEsquadrao(); m.verEsquadrao(); tr = m.tropas.floresta; // o mapa recém-aberto
-          const inicio = Math.hypot(m.tropas.floresta.x - q.x, m.tropas.floresta.y - q.y - 78), visitadas = new Set(); let fora = 0, junto = 1e9, longe = 0, atras = 0;
+          const inicio = Math.hypot(m.tropas.floresta.x - q.x, m.tropas.floresta.y - q.y), visitadas = new Set(); let fora = 0, junto = 1e9, longe = 0, atras = 0;
           const naParede = (x, y) => [4, 5, 6, 7].filter((i) => i in m.lugares && P.postoDe('floresta').obras[i]).some((i) => Math.abs(x - m.lugares[i].x) < 56 && y > m.lugares[i].y - 58 && y < m.lugares[i].y + 44);
           for (let k = 0; k < 6000; k++) { m.andarEsquadrao(50);
             if (!m.livre(tr.x, tr.y)) fora++;
-            for (const i of [4, 5, 6, 7]) if (Math.hypot(tr.x - m.lugares[i].x, tr.y - m.lugares[i].y - 78) < 8) visitadas.add(i);
+            for (const i of [4, 5, 6, 7]) { const q = m.peDaObra(m.lugares[i]); if (Math.hypot(tr.x - q.x, tr.y - q.y) < 8) visitadas.add(i); }
             longe = Math.max(longe, Math.hypot(tr.x - casa.x, tr.y - casa.y));
             if (tr.espera > 0 && tr.espera < 500) atras += tr.soldados.filter((a) => naParede(a.x, a.y)).length;
             if (tr.espera > 0 && tr.espera < 500) tr.soldados.forEach((a, i) => tr.soldados.slice(i + 1).forEach((b) => { junto = Math.min(junto, Math.hypot(a.x - b.x, a.y - b.y)); })); }
@@ -10721,7 +10721,7 @@ def posto_ronda_anda(p, pasta):
         if quantas > 1:
             assert r['visitadas'] >= 3, r
         else:
-            assert 80 < r['longe'] < 190, r
+            assert 80 < r['longe'] < 200, r  # a estrada mais perto do lugar 6 passa a 188
         assert r['junto'] >= 24, ('soldados um sobre o outro', r)
         assert r['atras'] == 0, ('soldado em pé na parede de uma obra', r)
         t.fechar()
@@ -11510,6 +11510,33 @@ def campos_parada(p, pasta):
         t.fechar()
 
 
+# as clareiras da Floresta, olhadas no desenho: [x0, y0, x1, y1] onde nenhum pé fica sobre copa
+CLAREIRAS = {4: (632, 770, 880, 860), 5: (490, 690, 650, 740), 6: (706, 645, 816, 695), 7: (495, 650, 652, 690)}
+
+
+def floresta_parada(p, pasta, lugar, larg=844, alt=390):
+    """Na Floresta a fila inteira para numa clareira, sem ninguém na frente da obra; com uma obra só, a volta fica na estrada dela, dentro da região."""
+    time = [{'tipo': k, 'dePe': True, 'lutas': 0} for k in ('guerreiro', 'arqueiro', 'anao', 'mago')]
+    x0, y0, x1, y1 = CLAREIRAS[lugar]
+    so = {'floresta': posto_da_floresta({lugar: obra('quartel', nivel=2)}, time=time)}
+    t = na_tela(p, pasta, salvo(versao=6, liberados=GRUPO, etapa=8, xp=todos(600), brasas=1, mapa=[560, 1120], mapaLargo=True, moedas=100, fim2Contado=True, postos=so), arte=False,
+                viewport={'width': larg, 'height': alt}, device_scale_factor=2)
+    t.pg.wait_for_function("() => !!cena('Mapa').tropas?.floresta", timeout=9000)
+    fila, voltas, limpa = t.pg.evaluate("""(i) => { const m = cena('Mapa'), tr = m.tropas.floresta, p = m.lugares[i]; m.procurarBriga = () => {}; m.largarBriga();
+      const parada = m.peDaObra(p), voltas = [], terra = m.abertas.find((a) => a.id === 'floresta').terra;
+      for (let k = 0; k < 60; k++) { tr.rota = []; Object.assign(tr, parada); m.proximaObra(tr); voltas.push(tr.rota.at(-1) ?? parada); }
+      Object.assign(tr, parada, { rota: [], espera: 1e9, obra: i });
+      const fila = tr.soldados.map((s) => { const q = m.pontoNaFila(tr, s); return [Math.round(q.x), Math.round(q.y)]; });
+      m.soltos.forEach((s) => s.u.spr.setVisible(false)); for (let k = 0; k < 400; k++) m.andarEsquadrao(50);
+      const c = m.cameras.main; c.stopFollow(); c.centerOn(660, 650);
+      return [fila, voltas.map((v) => [v.x, v.y, terra.contains(v.x, v.y)]), fila.every(([x, y]) => !m.obraNaFrente(x, y))]; }""", lugar)
+    assert all(x0 <= a <= x1 and y0 <= b <= y1 for a, b in fila) and limpa, (lugar, fila)
+    assert all(dentro for *_, dentro in voltas) and len({(a, b) for a, b, _ in voltas}) > 1, (lugar, voltas[:5])
+    t.pg.wait_for_timeout(400)
+    t.foto(f'floresta-parada-{lugar}-{larg}')
+    t.fechar()
+
+
 def campos_fotos_mapa(p, pasta, larg, alt):
     """O mapa dos Campos com as três obras, o grupo de heróis ao lado, os soldados parados em cada uma; a Fazenda danificada; a defesa com o Slime de Geada."""
     tam = {'viewport': {'width': larg, 'height': alt}, 'device_scale_factor': 2}
@@ -11553,7 +11580,7 @@ PARTES.update({'campos-ataque-grande-sorteio': campos_ataque_grande_sorteio,
                **{f'campos-ataque-grande-{n}': partial(campos_ataque_grande_soldados, soldados=n) for n in (1, 2, 4)},
                **{f'campos-ataque-grande-{c}': partial(campos_ataque_grande_fim, como=c) for c in ('vencer', 'perder', 'largar')},
                'campos-ataque-grande-retomar': campos_ataque_grande_retomar, 'campos-ataque-grande-salvo-antigo': campos_ataque_grande_salvo_antigo,
-               'campos-comida-floresta': campos_comida_floresta, 'campos-parada': campos_parada,
+               'campos-comida-floresta': campos_comida_floresta, 'campos-parada': campos_parada, **{f'floresta-parada-{n}': partial(floresta_parada, lugar=n) for n in CLAREIRAS},
                'campos-fotos-mapa-844': partial(campos_fotos_mapa, larg=844, alt=390), 'campos-fotos-mapa-667': partial(campos_fotos_mapa, larg=667, alt=375)})
 
 
