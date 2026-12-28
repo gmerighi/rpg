@@ -1337,16 +1337,20 @@ def postos():
     # as casas das torres: só as marcadas, sem repetir; ficam na foto e voltam ao retomar, mesmo sem o aparelho repeti-las
     atacado = floresta({'4': obra('serraria')}, torres=2, ataque={'lugar': 4, 'elite': 'goblin-tormenta'})
     w = com_tudo('Casas', etapa=10, fim2Contado=True, postos=atacado)
-    for ruim in ([[9, 9]], [[1, 5], [1, 5]], [[1, 5], [1, 0], [3, 0]], [[1, 5, 0]], ['1,5'], [[1.5, 5]], '__proto__', 7, {'0': [1, 5]}):
+    for ruim in ([[9, 9]], [[5, 5], [5, 5]], [[5, 5], [1, 0], [1, 6]], [[1, 5, 0]], ['1,5'], [[1.5, 5]], '__proto__', 7, {'0': [5, 5]}):
         w.recusa('campos', ('fotografarLuta', {'luta': {**DEF, 'torres': ruim}}))
-    w.campo({**DEF, 'torres': [[1, 5], [1, 0]]})
-    assert w.salvo()['luta']['casas'] == [[1, 5], [1, 0]], w.salvo()['luta']
+    w.campo({**DEF, 'torres': [[5, 5], [1, 0]]})
+    assert w.salvo()['luta']['casas'] == [[5, 5], [1, 0]], w.salvo()['luta']
     w.faz(('retomarLuta', {}), ('fotografarLuta', {'luta': DEF}))
-    assert w.salvo()['luta']['casas'] == [[1, 5], [1, 0]], w.salvo()['luta']
+    assert w.salvo()['luta']['casas'] == [[5, 5], [1, 0]], w.salvo()['luta']
     u = com_tudo('Umatorre', etapa=10, fim2Contado=True, postos=floresta({'4': obra('serraria')}, torres=1, ataque={'lugar': 4, 'elite': 'goblin-tormenta'}))
-    u.campo({**DEF, 'torres': [[1, 5], [1, 0]]})
-    assert u.salvo()['luta']['casas'] == [[1, 5]], 'não mais casas que torres'
+    u.campo({**DEF, 'torres': [[5, 5], [1, 0]]})
+    assert u.salvo()['luta']['casas'] == [[5, 5]], 'não mais casas que torres'
 
+    # o ato com as casas de antes das torres grandes (na fila do aparelho) passa, e a luta fica sem escolha: caem nas primeiras livres
+    v = com_tudo('Casasantigas', etapa=10, fim2Contado=True, postos=atacado)
+    v.campo({**DEF, 'torres': [[3, 0], [1, 5]]})
+    assert 'casas' not in v.salvo()['luta'], v.salvo()['luta']
     # lugar não vencido na história, e o último da floresta só depois da conversa
     n = com_tudo('Antes', etapa=5, brasas=0, moedas=3000)
     n.recusa('regra', erguer(5, 'serraria'))
@@ -1406,6 +1410,8 @@ def postos():
     for errado in (False, 1, 'sim', None):
         f.recusa('campos', ('talvezElite', {'luta': {**goblins, 'feridos': errado}}))
     f.recusa('etapa', ('talvezElite', {'luta': {**goblins, 'n': 0}}))  # fora da Floresta
+    g = com_tudo('Inteiros', etapa=10, fim2Contado=True)
+    sql('UPDATE contas SET semente = ? WHERE id IN (?, ?)', 'mesmo-sorteio', f.id, g.id)  # o elite é sorteado: sem isto o XP das duas não se compara
     montada = f.faz(('talvezElite', {'luta': goblins}), ('fotografarLuta', {'luta': goblins}))['resultados'][0]['resultado']
     assert montada['feridos'] is True and montada['vida'] == 0.7 and f.salvo()['luta']['solta']['feridos'] is True, (montada, f.salvo()['luta'])
     herois = [{'cls': c, 'vivo': True, 'vida': 1, 'mp': 0} for c in ('warrior', 'mage', 'rogue', 'dwarf')]
@@ -1413,7 +1419,6 @@ def postos():
     f.recusa('rapido', ('vencer', {'herois': herois}))  # o tempo mínimo é o de sempre
     passar(5)
     ferido = f.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
-    g = com_tudo('Inteiros', etapa=10, fim2Contado=True)
     assert vence(g, {'tipo': 'solta', 'n': 9})['xp'] == ferido['xp'], ferido
     print('postos: ok')
 
@@ -1504,6 +1509,10 @@ def campos():
     vence(u)
     atacadas = [r for r in ('floresta', 'vila') if do(u, r)['ataque']]
     assert len(atacadas) == 1 and do(u)['lutas'] == do(u, 'floresta')['lutas'] == 0, u.salvo()['postos']
+    # com o ataque de pé a contagem não anda: nenhuma outra luta sorteia um segundo
+    ataque = do(u, atacadas[0])['ataque']
+    vence(u)
+    assert do(u)['lutas'] == do(u, 'floresta')['lutas'] == 0 and do(u, atacadas[0])['ataque'] == ataque, u.salvo()['postos']
     dois = com_tudo('VilaDoisataques', etapa=10, fim2Contado=True, postos={**floresta({'4': obra('serraria')}, ataque={'lugar': 4, 'elite': 'goblin-tormenta'}),
                                                                       **vila({'1': obra('fazenda')}, ataque={'lugar': 1, 'elite': 'slime-geada'})})
     assert do(dois, 'floresta')['ataque'] and do(dois)['ataque'] is None, dois.salvo()['postos']
@@ -1540,13 +1549,14 @@ def campos():
                                                                         'ataque': {'lugar': 2, 'elite': 'goblin-tormenta'}}})
     lido = z.salvo()['postos']['vila']
     assert (lido['comida'], lido['torres'], lido['lutas'], lido['ataque'], list(lido['obras'])) == (999, 2, 7, None, ['2']) and 'madeira' not in lido, lido
-    # o ataque grande: o servidor sorteia com o ataque, só com soldado de pé e o Quartel valendo; o aparelho não diz nada
+    # o ataque grande: o servidor sorteia com o ataque, só com 2 ou mais soldados de pé e o Quartel valendo; o aparelho não diz nada
     def atacado(nome, time, **extra):
         x = com_tudo(f'Vila{nome}', etapa=4, brasas=1, postos=vila({'1': obra('quartel')}, time=time, lutas=7, **extra))
         vence(x)
         return x, do(x)['ataque']
 
-    de_pe, caidos = [{'tipo': 'mago', 'dePe': True}], [{'tipo': 'mago', 'dePe': False, 'lutas': 0}]
+    um, caido = {'tipo': 'mago', 'dePe': True}, {'tipo': 'mago', 'dePe': False, 'lutas': 0}
+    de_pe = [um, um]
     marcas = []
     grande = normal = None
     for k in range(40):
@@ -1556,14 +1566,15 @@ def campos():
         if grande and normal and k >= 7:
             break
     assert set(marcas) == {None, True}, marcas
-    assert not any('grande' in atacado(f'S{k}', caidos)[1] for k in range(25)), 'sem soldado de pé, nunca'
+    for quantos, time in enumerate(([caido, caido], [um, caido])):
+        assert not any('grande' in atacado(f'S{quantos}{k}', time)[1] for k in range(25)), f'com {quantos} de pé, nunca'
     assert moedas(grande) >= 0
     for extra in ({'grande': False}, {'inimigos': []}):
         grande.recusa('campos', ('fotografarLuta', {'luta': {**DEF, **extra}}))
     # vencido, perdido ou largado: os soldados caem uma vez só; no ataque normal, ficam
-    def marcado(nome, grande=True):
+    def marcado(nome, grande=True, time=[um] * 4):
         return com_tudo(f'Vila{nome}', etapa=4, brasas=1, nivel_xp=130, moedas=100,
-                        postos=vila({'1': obra('fazenda'), '2': obra('quartel', nivel=2)}, time=[{'tipo': 'mago', 'dePe': True}] * 4,
+                        postos=vila({'1': obra('fazenda'), '2': obra('quartel', nivel=2)}, time=time,
                                     ataque={'lugar': 1, 'elite': 'slime-geada', **({'grande': True} if grande else {})}))
 
     no_chao = [{'tipo': 'mago', 'dePe': False, 'lutas': 0}] * 4
@@ -1580,10 +1591,20 @@ def campos():
         v.campo(DEF)
         v.faz((ato, {}))
         assert do(v)['time'] == no_chao and do(v)['ataque'] is None and do(v)['obras']['1']['danificada'] is True, (ato, v.salvo()['postos'])
-    # os soldados caem na ronda antes da luta: o ataque segue grande
+    # marcado grande (salvo antigo, ou queda entre o sorteio e a luta) com menos de 2 de pé: é o ataque comum, e ninguém cai no fim
+    for nome, ato in (('UmVence', 'vencer'), ('UmPerde', 'perder'), ('UmLarga', 'apagarLuta')):
+        v = marcado(nome, time=[um, caido])
+        herois = v.campo(DEF)
+        passar(5)
+        v.faz((ato, {'herois': herois} if ato == 'vencer' else {}))
+        assert do(v)['ataque'] is None and do(v)['time'][0] == um, (ato, v.salvo()['postos'])
     v = marcado('GAntes')
     v.faz(aqui('cairSoldados'))
-    assert do(v)['ataque']['grande'] is True
+    assert do(v)['ataque']['grande'] is True and not any(s['dePe'] for s in do(v)['time'])  # a marca fica; quem decide é a hora da luta
+    herois = v.campo(DEF)
+    passar(5)
+    v.faz(('vencer', {'herois': herois}))
+    assert do(v)['ataque'] is None
     # a marca só vale onde há ataque grande, e só `true`
     z = com_tudo('Vilamarca', etapa=10, fim2Contado=True, postos={**floresta({'4': obra('serraria')}, ataque={'lugar': 4, 'elite': 'goblin-tormenta', 'grande': True}),
                                                                   **vila({'1': obra('fazenda')}, ataque={'lugar': 1, 'elite': 'slime-geada', 'grande': 'sim'})})

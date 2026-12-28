@@ -13,12 +13,12 @@ import { derrota } from './cenas/turnos.js';
 import { VERSAO } from './versao.js';
 
 // Ninguém nasce logo abaixo de outro: a barra de vida de quem está em cima cobriria o rosto do de baixo. Vale para as ondas
-// e para as casas das torres (DEFESA.torres), que são mais altas que a casa e cobririam as pernas de quem está em cima.
+// e para as casas das torres (DEFESA.torres): a torre tem mais de duas casas de altura, e as das duas primeiras ficam atrás dos heróis.
 export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 4], mage: [2, 2], rogue: [2, 4], priestess: [2, 0], necromancer: [2, 6] };
 const ENTRADAS = [[11, 3], [11, 1], [11, 5], [10, 2], [10, 4], [10, 0], [10, 6], [11, 0], [11, 2], [11, 4], [11, 6], [10, 1], [10, 3], [10, 5]];
 const ENTRADAS_DO_GRANDE = [...ENTRADAS, [9, 1], [9, 3], [9, 5]]; // oito de uma vez pedem mais casas com folga
 const OBRA_EM = [0, 2], PASSOS = 3;
-const ARTE = { obra: { larg: 168, alt: 190 }, torre: { alt: 104 } }; // a torre passa pouco da casa dela: quem está na de cima continua à vista
+const ARTE = { obra: { larg: 168, alt: 190 }, torre: { alt: 165, recuo: 16 } }; // bem maior que um herói (perto de 95); `recuo`: na coluna 1, chega para o lado para não cobrir quem está à direita
 
 // A obra atacada: { lugar, tipo, nivel }, ou null sem ataque.
 function obraAtacada(regiao) {
@@ -68,12 +68,14 @@ export const defesa = {
   },
   // A torre do jogador ocupa a casa e não é alvo: entra como obstáculo, e não como unidade.
   erguerVigia(c, r, atk) {
-    const p = this.pe({ tam: 1 }, c, r), spr = this.add.image(p.x, p.y, 'torre-nossa').setOrigin(0.5, 1).setDepth(p.y);
+    const p = this.pe({ tam: 1 }, c, r), x = p.x - (c === 1 ? ARTE.torre.recuo : 0), k = ARTE.torre.alt / 104; // `k`: a sombra, na proporção
+    // desenhada como se estivesse três linhas acima: quem anda atrás dela aparece na frente, e ninguém some
+    const spr = this.add.image(x, p.y, 'torre-nossa').setOrigin(0.5, 1).setDepth(p.y - 3 * C);
     spr.setScale(ARTE.torre.alt / spr.height);
     // sombra escura atrás: sem ela a torre se confunde com a carroça do fundo
-    const sombra = this.add.graphics().setDepth(p.y - 1), meio = p.y - ARTE.torre.alt * 0.45;
-    for (let k = 0; k < 12; k++) sombra.fillStyle(COR.noite, 0.07).fillEllipse(p.x, meio, 104 - k * 5, 128 - k * 5); // em degraus finos, sem anéis à vista
-    sombra.fillStyle(COR.noite, 0.35).fillEllipse(p.x, p.y - 4, 74, 20); // e a do chão
+    const sombra = this.add.graphics().setDepth(spr.depth - 1), meio = p.y - ARTE.torre.alt * 0.45;
+    for (let i = 0; i < 12; i++) sombra.fillStyle(COR.noite, 0.07).fillEllipse(x, meio, (104 - i * 5) * k, (128 - i * 5) * k); // em degraus finos, sem anéis à vista
+    sombra.fillStyle(COR.noite, 0.35).fillEllipse(x, p.y - 4, 74 * k, 20 * k); // e a do chão
     this.obst.add(chave(c, r));
     return { c, r, atk, spr, sombra };
   },
@@ -98,12 +100,12 @@ export const defesa = {
     }
     const entrando = [];
     const livre = ([c, r]) => !this.em(c, r) && !this.obst.has(chave(c, r)), folgada = ([c, r]) => !this.em(c, r - 1) && !this.em(c, r + 1);
-    const { grande } = this.luta, teto = grande ? POSTOS[this.regiao].defesa.grande.vivos : DEFESA.vivos, casas = grande ? ENTRADAS_DO_GRANDE : ENTRADAS;
+    const grande = this.luta.grande ? POSTOS[this.regiao].defesa.grande : null, teto = grande?.vivos ?? DEFESA.vivos, casas = grande ? ENTRADAS_DO_GRANDE : ENTRADAS;
     while (this.fila.length && this.vivos(false).length < teto) {
       // primeiro a casa sem ninguém logo acima ou abaixo; as outras, só se não houver
       const casa = casas.find((q) => livre(q) && folgada(q)) ?? casas.find(livre);
       if (!casa) break;
-      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0) * (POSTOS[this.regiao].defesa.forca[jogo.dificuldade] ?? 1)), { x, y } = u.spr;
+      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0) * ((grande ?? POSTOS[this.regiao].defesa).forca[jogo.dificuldade] ?? 1)), { x, y } = u.spr;
       u.spr.setPosition(x + 260, y);
       entrando.push(pular(this, u, x, y, 80));
     }

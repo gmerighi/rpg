@@ -31,16 +31,21 @@ export const posar = q;
 export const adagar = async (s, u, a, f) => { await f(a); };
 export const golpear = async (s, u, alvos, f) => { for (const a of alvos) await f(a); };
 `;
-// golpes dos monstros: só o acerto importa
+// golpes dos monstros: o desenho não importa, mas o que o golpe guarda no monstro (`arma`, `base`) a luta lê, e os dublês guardam igual a golpes.js
 const GOLPES = `
 const bate = async (s, u, alvo, f) => { await f(alvo); }, nada = async () => {};
-export const cuspir = bate, chicotear = bate, martelar = bate, engolir = bate, digerir = bate;
-export const facada = bate, saltar = bate, duplo = async (s, u, alvo, f) => { await f(alvo); await f(alvo); };
-export const agachar = nada, moedas = nada, erguerCajado = nada, atirarFogo = nada;
-export const erguerMartelo = nada, desfazerMartelo = nada, devolver = nada, fundir = nada, desviar = nada, punho = nada, respingar = nada, chover = nada, soprar = nada;
-export const montante = bate, varrida = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); };
-export const erguerEscudo = nada, erguerDoChao = nada, girar = nada, correr = nada, convocar = nada, pisar = nada;
-export const machadada = bate, machados = async (s, u, alvo, f) => { await f(alvo); await f(alvo); }, socar = bate, enredar = bate;
+const arma = (base) => async (s, u) => { u.arma = true; u.base = base; };
+const solta = (u) => { u.arma = u.base = null; };
+const desce = async (s, u, alvo, f) => { solta(u); await f(alvo); };
+const pose = (base) => async (s, u) => { u.base = base; };
+export const cuspir = bate, chicotear = bate, martelar = desce, digerir = bate;
+export const engolir = async (s, u, alvo, f) => { u.base = 'cheio'; await f(alvo); };
+export const facada = bate, saltar = desce, duplo = async (s, u, alvo, f) => { await f(alvo); await f(alvo); };
+export const agachar = arma('agachar'), moedas = nada, erguerCajado = pose('erguer'), atirarFogo = pose(null);
+export const erguerMartelo = arma('armar'), desfazerMartelo = (s, u) => { if (u.arma) solta(u); }, devolver = pose(null), fundir = nada, desviar = nada, punho = nada, respingar = nada, chover = pose(null), soprar = nada;
+export const montante = desce, varrida = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); };
+export const erguerEscudo = nada, erguerDoChao = pose(null), girar = pose(null), correr = pose(null), convocar = pose('armar'), pisar = pose(null);
+export const machadada = bate, machados = async (s, u, alvo, f) => { await f(alvo); await f(alvo); }, socar = desce, enredar = bate;
 export const tremer = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); }, gritar = nada, brotar = nada;
 export const fogoDe = () => ({});
 `;
@@ -265,6 +270,13 @@ async function tatico(atento, apoio = atento, chefe, dados = { chefe }) {
   return [s, s.rodada];
 }
 
+// Quem bateu na defesa: monstro que aparece e termina a medição inteira sem nunca ferir ninguém é dublê errado, e a medição não vale.
+const bateu = new Set(), presentes = new Set(), bater = Tatico.prototype.bater;
+Tatico.prototype.bater = async function (e, alvo) {
+  const antes = alvo.vida;
+  await bater.call(this, e, alvo);
+  if (alvo.vida < antes) bateu.add(e.tex);
+};
 // A defesa do posto (casos "Posto"): a serraria atacada, com as torres e os soldados de pé do caso e um dos dois elites ao acaso.
 const { DEFESA, POSTOS } = await import('../js/postos.js');
 const TIME = ['guerreiro', 'arqueiro', 'anao', 'mago'];
@@ -358,6 +370,7 @@ for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...solta
     for (let i = 0; i < N; i++) {
       montar(...estado);
       const [s, r] = await f(atento, apoio, estado[4]), h = s.todos.filter((u) => u.heroi), vivos = h.filter((u) => u.vivo);
+      if (s.obra) for (const u of s.todos) if (!u.heroi && !u.estrutura) presentes.add(u.tex);
       rod += r;
       if (s.obra) { obra += s.obra.vida / s.obra.max; if (!s.obra.vivo) perdeuObra++; }
       if (vivos.length && s.obra?.vivo !== false) { v++; pe += vivos.length; vida += vivos.reduce((a, u) => a + u.vida, 0) / h.reduce((a, u) => a + u.max, 0); }
@@ -366,3 +379,5 @@ for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...solta
     console.log(`${nome.padEnd(21)} ${modo.padEnd(10)} vitórias ${pct(v / N)}, vida restante ${pct(vida / v || 0)}, de pé ${(pe / v || 0).toFixed(1)}, rodadas ${(rod / N).toFixed(1)}${obra || perdeuObra ? `, obra ${pct(obra / N)}, obra no chão ${pct(perdeuObra / N)}` : ''}`);
   }
 }
+const mudos = [...presentes].filter((t) => !bateu.has(t));
+if (mudos.length) { console.error(`SEM DANO na medição inteira: ${mudos.join(', ')}`); process.exitCode = 1; }

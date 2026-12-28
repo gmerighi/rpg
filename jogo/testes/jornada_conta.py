@@ -906,11 +906,11 @@ def montar(T):
         m, a = com_postos(p, pasta, obras={'4': {'tipo': 'serraria', 'nivel': 1}}, ataque={'lugar': 4, 'elite': 'goblin-tormenta'})
         abrir_posto(a)
         apertar(a, 'Defender')
-        a.clicar(60 + 76 * 1.5, 146 + 76 * 5.5)  # a casa [1, 5]
+        a.clicar(60 + 76 * 5.5, 146 + 76 * 5.5)  # a casa [5, 5]
         apertar(a, 'Defender')
         a.cena('Tatico')
         a.quieto()
-        casas = [[3, 6], [1, 5]]
+        casas = [[1, 6], [5, 5]]
         assert m.salvo()['luta']['casas'] == casas, m.salvo()['luta']
         cookie = a.contexto.cookies()[0]
         a.pg.close()
