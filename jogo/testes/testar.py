@@ -10924,13 +10924,13 @@ NO_LUGAR.update({1: (638, 980), 2: (899, 890), 3: (957, 1240)})  # mapa.json
 RECOLHIVEL = 1  # dias atrás em que a Fazenda começou a juntar
 
 
-def salvo_campos(obras=None, comida=0, torres=0, time=(), ataque=None, moedas=1000, floresta=None, etapa=4, junto_de=1, elite='slime-geada', lutas=0, **k):
+def salvo_campos(obras=None, comida=0, torres=0, time=(), ataque=None, moedas=1000, floresta=None, etapa=4, junto_de=1, elite='slime-geada', lutas=0, grande=None, **k):
     """Nível 3 (o piso da defesa dos Campos), com o Slime Vermelho vencido e o grupo ao lado do lugar `junto_de`."""
     x, y = NO_LUGAR[junto_de]
     postos = {'floresta': floresta} if floresta else {}
     if obras:
         postos['vila'] = {'comida': comida, 'torres': torres, 'obras': {str(i): o for i, o in obras.items()}, 'time': list(time), 'lutas': lutas,
-                          'ataque': ataque and {'lugar': ataque, 'elite': elite}}
+                          'ataque': ataque and {'lugar': ataque, 'elite': elite, **({} if grande is None else {'grande': grande})}}
     return salvo(**{'versao': 6, 'liberados': GRUPO, 'etapa': etapa, 'xp': todos(130), 'brasas': 1, 'mapa': [x + 90, y], 'mapaLargo': True,
                     'moedas': moedas, **({'postos': postos} if postos else {}), **k})
 
@@ -11228,7 +11228,9 @@ def campos_ronda(p, pasta):
     assert t.pg.evaluate("Object.keys(cena('Mapa').tropas).sort()") == ['floresta', 'vila']
     assert t.pg.evaluate("[cena('Mapa').limites.vila, cena('Mapa').limites.floresta]") == [3, 2]
     r = t.pg.evaluate("""(() => { const m = cena('Mapa'); m.soltos.forEach((s) => { s.fora = true; }); const casa = (i) => m.lugares[i];
-      const longe = { floresta: 0, vila: 0 }; for (let k = 0; k < 600; k++) { m.andarEsquadrao(50);
+      const longe = { floresta: 0, vila: 0 }; m.procurarBriga = () => {}; // só a volta em torno da obra, a partir do ponto de parada
+      for (const [r, i] of [['floresta', 4], ['vila', 2]]) Object.assign(m.tropas[r], m.peDaObra(casa(i)), { rota: [], alvo: null, espera: 0 });
+      for (let k = 0; k < 600; k++) { m.andarEsquadrao(50);
         for (const [r, i] of [['floresta', 4], ['vila', 2]]) { const tr = m.tropas[r]; longe[r] = Math.max(longe[r], Math.hypot(tr.x - casa(i).x, tr.y - casa(i).y)); } }
       return longe; })()""")
     assert 50 < r['vila'] < 200 and 50 < r['floresta'] < 200, r
@@ -11295,7 +11297,7 @@ def campos_fotos(p, pasta, larg, alt):
     """Fotos para conferir: mapa com as obras, tela vazia, Fazenda, Quartel, defesa no começo e no meio."""
     tam = {'viewport': {'width': larg, 'height': alt}, 'device_scale_factor': 2}
     cheio = {1: obra('fazenda', nivel=2, desde=1, junto=0), 2: obra('quartel', nivel=2), 3: obra('mirante')}
-    t = nos_campos(p, pasta, salvo_campos(cheio, comida=120, time=TIME_DE_PE[:2], junto_de=1), **tam)
+    t = nos_campos(p, pasta, salvo_campos(cheio, comida=120, time=TIME_DE_PE[:2], mapa=[560, 1120]), **tam)
     t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(780, 1050); })()")
     t.pg.wait_for_timeout(500)
     t.foto(f'campos-mapa-{larg}')
@@ -11327,6 +11329,232 @@ PARTES.update({**{f.__name__.replace('_', '-'): f for f in (campos_abre, campos_
                                                              campos_defesa_golpes, campos_defesa_soldados, campos_um_ataque, campos_emboscada, campos_ronda,
                                                              campos_salvo_antigo, campos_sem_arte)},
                'campos-fotos-844': partial(campos_fotos, larg=844, alt=390), 'campos-fotos-667': partial(campos_fotos, larg=667, alt=375)})
+
+
+# ---- o ataque grande dos Campos, a comida na tela da Floresta e o chão do mapa ----
+def quem(*tipos, caidos=0):
+    return [{'tipo': x, 'dePe': i >= caidos, **({'lutas': 0} if i < caidos else {})} for i, x in enumerate(tipos)]
+
+
+def salvo_grande(soldados=4, grande=True, torres=0, **k):
+    """A Fazenda atacada no lugar 1, o Quartel no 2 com `soldados` de pé. `grande`: a marca do ataque (None: salvo de antes dela)."""
+    return salvo_campos({1: obra('fazenda', desde=10**5, junto=0), 2: obra('quartel', nivel=2)}, torres=torres,
+                        time=quem(*('guerreiro', 'arqueiro', 'anao', 'mago')[:soldados]), ataque=1, grande=grande, **k)
+
+
+def abrir_grande(p, pasta, torres=0, soldados=4, grande=True, **ctx):
+    t = nos_campos(p, pasta, salvo_grande(soldados, grande, torres), **ctx)
+    no_lugar(t, 1)
+    apertar(t, 'Defender')
+    if torres:
+        apertar(t, 'Defender')
+    na_cena_da_defesa(t)
+    return t
+
+
+def na_cena_da_defesa(t):
+    t.cena('Tatico')
+    t.pg.wait_for_function("() => jogo.scene.getScene('Tatico').obra && !jogo.scene.getScene('Tatico').ocupado", timeout=12000)
+    t.pg.wait_for_timeout(250)
+    t.pg.evaluate("""(() => { const s = window.S = jogo.scene.getScene('Tatico'); window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u]));
+      window.por = (u, c, r) => { u.c = c; u.r = r; const q = s.pe(u, c, r); u.spr.setPosition(q.x, q.y).setDepth(q.y); }; })()""")
+
+
+DE_PE = "import('/js/progresso.js').then((m) => m.jogo.postos.vila.time.map((s) => s.dePe))"
+
+
+def campos_ataque_grande_sorteio(p, pasta):
+    """O sorteio sai com o ataque: 1 em 4, só com soldado de pé e o Quartel valendo; a Floresta não tem."""
+    fz, q = obra('fazenda', desde=10**5, junto=0), obra('quartel', nivel=2)
+    casos = [({1: fz, 2: q}, quem('mago'), 0.249, True), ({1: fz, 2: q}, quem('mago'), 0.25, False), ({1: fz, 2: q}, (), 0.0, False),
+             ({1: fz, 2: q}, quem('mago', 'anao', caidos=2), 0.0, False), ({1: fz, 2: obra('quartel', danificada=True)}, quem('mago'), 0.0, False), ({1: fz}, (), 0.0, False)]
+    for obras, time, azar, grande in casos:
+        t = Tela(p, pasta, salvo_campos(obras, time=time, lutas=7))
+        t.pg.evaluate("async (a) => (await import('/js/sorte.js')).trocarSorte(() => a)", azar)
+        a = vencer_na_tela(t, 1)['vila']['ataque']
+        assert a and a.get('grande', False) is grande and ('grande' in a) is grande, (obras, time, azar, a)
+        t.fechar()
+    floresta = posto_da_floresta({4: obra('serraria'), 5: obra('quartel', nivel=2)}, time=quem('mago'), lutas=7)
+    t = Tela(p, pasta, salvo_campos(floresta=floresta, etapa=10, fim2Contado=True))
+    t.pg.evaluate("async () => (await import('/js/sorte.js')).trocarSorte(() => 0)")
+    a = vencer_na_tela(t, 1)['floresta']['ataque']
+    assert a and 'grande' not in a, a
+    t.fechar()
+
+
+def campos_ataque_grande_soldados(p, pasta, soldados):
+    """Todos numa onda só, já sem os que os soldados tiraram, todos no campo de uma vez, cada um na sua casa; e os soldados seguem de pé até o fim."""
+    certo = {1: 8, 2: 7, 4: 6}[soldados]
+    t = abrir_grande(p, pasta, torres=2, soldados=soldados)
+    d = t.pg.evaluate(ONDA)
+    assert d['texto'] == 'Onda 1 de 1' and len(d['vivos']) == certo and d['fila'] == 0 and 'slime-geada' in d['vivos'], (soldados, d)
+    r = t.pg.evaluate("""(() => { const m = S.vivos(false), casas = m.map((u) => `${u.c},${u.r}`), outros = [...S.vivos(true).map((u) => `${u.c},${u.r}`), ...S.vigias.map((v) => `${v.c},${v.r}`)];
+      const sobre = m.filter((u) => m.some((o) => o.c === u.c && o.r === u.r + 1)).length;
+      return [new Set(casas).size, casas.filter((c) => outros.includes(c)).length, m.filter((u) => u.c < 9).length, sobre, S.luta.premiados.length, S.ondas.length]; })()""")
+    assert r == [certo, 0, 0, 0, 8, 0], r
+    assert t.pg.evaluate(DE_PE) == [True] * soldados
+    if soldados == 4:
+        t.foto('campos-grande-defesa')
+    t.fechar()
+
+
+def campos_ataque_grande_fim(p, pasta, como):
+    """Vencido, perdido ou largado, os soldados caem uma vez só; o prêmio da vitória é o da lista inteira e a própria luta não conta para a volta."""
+    t = abrir_grande(p, pasta)
+    premio = t.pg.evaluate("import('/js/dados.js').then((d) => S.luta.premiados.reduce((n, x) => n + d.INIMIGOS[x].moedas, 10))")
+    if como == 'vencer':
+        t.pg.evaluate(f"({DERRUBAR})(); S.acabou(); 0")
+        t.cena('Resultado')
+        t.pg.wait_for_timeout(400)
+        assert t.dados()['moedas'] == 1000 + premio, (t.dados()['moedas'], premio)
+    elif como == 'perder':
+        t.pg.evaluate("for (const u of S.vivos(true)) u.vivo = false; S.acabou(); 0")
+        t.pg.wait_for_function("() => cena('Tatico').fim", timeout=9000)
+        t.pg.wait_for_timeout(500)
+    else:
+        t.ir('Mapa')  # no mapa não há luta em curso: sair da defesa sem acabar é largá-la
+        t.pg.wait_for_timeout(400)
+    j = t.dados()
+    v = j['postos']['vila']
+    assert v['time'] == [{'tipo': x, 'dePe': False, 'lutas': 0} for x in ('guerreiro', 'arqueiro', 'anao', 'mago')], v['time']
+    assert v['ataque'] is None and bool(v['obras']['1'].get('danificada')) is (como != 'vencer') and 'luta' not in j, v
+    # cinco lutas depois, voltam
+    d = t.pg.evaluate("""async () => { const P = await import('/js/progresso.js'), out = []; for (let k = 0; k < 5; k++) { P.fotografarLuta({ n: 1, grupo: ['green-slime'] });
+      P.vencer({ xp: 0, solta: true, inimigos: ['green-slime'] }, { herois: [] }); out.push(P.jogo.postos.vila.time.filter((s) => s.dePe).length); } return out; }""")
+    assert d == [0, 0, 0, 0, 4], d
+    t.fechar()
+
+
+def campos_ataque_grande_retomar(p, pasta):
+    """Fechar o jogo no meio: "Continuar" recomeça o ataque grande, igual, com os soldados de pé; caídos ou sem Quartel antes da luta, segue grande com o que houver."""
+    t = abrir_grande(p, pasta)
+    t.pg.reload()
+    t.cena('Titulo')
+    t.pg.wait_for_timeout(500)
+    dedo(t, 640, 440)  # Continuar
+    na_cena_da_defesa(t)
+    d = t.pg.evaluate(ONDA)
+    assert d['texto'] == 'Onda 1 de 1' and len(d['vivos']) == 6 and t.pg.evaluate(DE_PE) == [True] * 4, d
+    assert t.dados()['postos']['vila']['ataque']['grande'] is True
+    t.fechar()
+    for mudar in ("m.cairSoldados('vila')", "m.jogo.postos.vila.obras[2].danificada = true"):
+        t = Tela(p, pasta, salvo_grande())
+        d = t.pg.evaluate(f"import('/js/progresso.js').then((m) => {{ {mudar}; const l = m.lutaDaDefesa('vila'); return [l.grande, l.ondas.length, l.inimigos.length]; }})")
+        assert d == [True, 1, 8], (mudar, d)
+        t.fechar()
+
+
+def campos_ataque_grande_salvo_antigo(p, pasta):
+    """Ataque sem a marca é o normal, em três ondas; marca que não é `true` some; e na Floresta ela é ignorada."""
+    for marca in (None, False, 1, 'sim'):
+        t = Tela(p, pasta, salvo_grande(grande=marca))
+        d = t.pg.evaluate("import('/js/progresso.js').then((m) => [m.jogo.postos.vila.ataque, m.lutaDaDefesa('vila').ondas.length])")
+        assert d == [{'lugar': 1, 'elite': 'slime-geada'}, 3], (marca, d)
+        t.fechar()
+    floresta = posto_da_floresta({4: obra('serraria'), 5: obra('quartel', nivel=2)}, time=quem('mago', 'anao'), ataque=4)
+    floresta['ataque']['grande'] = True
+    t = Tela(p, pasta, salvo_campos(floresta=floresta, etapa=10, fim2Contado=True))
+    d = t.pg.evaluate("import('/js/progresso.js').then((m) => [m.jogo.postos.floresta.ataque, m.lutaDaDefesa('floresta').ondas.length, m.lutaDaDefesa('floresta').grande ?? null])")
+    assert d == [{'lugar': 4, 'elite': 'goblin-tormenta'}, 3, None], d
+    t.fechar()
+
+
+def campos_comida_floresta(p, pasta):
+    """Havendo posto nos Campos, a tela do posto da Floresta mostra também a comida, só ícone e número; sem ele, é a de sempre."""
+    serraria = posto_da_floresta({4: obra('serraria', desde=10**5, junto=0), 5: obra('quartel', nivel=2)}, madeira=999, time=CAIDOS)
+    saldo = "(() => { const c = cena('Mapa').camada.find((o) => o.list && o.y === 84 && o.x > 800); return [c.list.map((o) => o.type === 'Text' ? o.text : o.texture.key), c.x + c.list.at(-1).x + c.list.at(-1).displayWidth / 2]; })()"
+    for obras, comida in ((None, 0), ({1: obra('fazenda', desde=10**5, junto=0)}, 999)):
+        for larg, alt in ((844, 390), (667, 375)):
+            t = nos_campos(p, pasta, salvo_campos(obras, comida=comida, floresta=serraria, etapa=10, fim2Contado=True, torre='aberta', moedas=999999, junto_de=4),
+                           viewport={'width': larg, 'height': alt}, device_scale_factor=2)
+            no_lugar(t, 4)
+            pecas, borda = t.pg.evaluate(saldo)
+            certo = ['recurso-madeira', '999'] + (['recurso-comida', '999'] if obras else []) + ['icone-moeda', '999999']
+            assert pecas == certo and borda <= 1225, (pecas, borda)
+            assert 'Comida' not in t.pg.evaluate(ESCRITO)
+            if obras:
+                t.foto(f'campos-floresta-comida-{larg}')
+                apertar(t, 'Voltar')
+                t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[5]); })()")
+                t.pg.wait_for_timeout(400)
+                apertar(t, 'Soldados')
+                t.foto(f'campos-floresta-soldados-{larg}')
+            t.fechar()
+
+
+def campos_parada(p, pasta):
+    """O esquadrão para a menos de uma largura de soldado (40) da estrada nos três lugares, sem ninguém na frente da obra; com uma obra só, a volta é pela estrada."""
+    mapa = json.loads((JOGO / 'dados/mapa.json').read_text(encoding='utf-8'))
+    trechos = [(a, b) for linha in mapa['estradas'] for a, b in zip(linha, linha[1:])]
+
+    def da_estrada(q):
+        def um(a, b):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            k = max(0, min(1, ((q['x'] - a[0]) * dx + (q['y'] - a[1]) * dy) / (dx * dx + dy * dy)))
+            return ((q['x'] - a[0] - k * dx) ** 2 + (q['y'] - a[1] - k * dy) ** 2) ** 0.5
+        return min(um(a, b) for a, b in trechos)
+
+    for lugar in (1, 2, 3):
+        t = nos_campos(p, pasta, salvo_campos({lugar: obra('quartel', nivel=2)}, time=TIME_DE_PE, junto_de=lugar))
+        t.ir('Mapa')
+        arte_dos_campos(t)
+        t.pg.wait_for_function("() => !!cena('Mapa').tropas?.vila", timeout=9000)
+        parada, voltas, fila = t.pg.evaluate("""(i) => { const m = cena('Mapa'), tr = m.tropas.vila, p = m.lugares[i]; m.procurarBriga = () => {};
+          const parada = m.peDaObra(p), voltas = [];
+          for (let k = 0; k < 60; k++) { tr.rota = []; tr.x = parada.x; tr.y = parada.y; m.proximaObra(tr); voltas.push(tr.rota.at(-1)); }
+          Object.assign(tr, parada);
+          return [parada, voltas, tr.soldados.map((s) => { const q = m.pontoNaFila(tr, s); return [!m.obraNaFrente(q.x, q.y), Math.round(Math.abs(q.y - parada.y))]; })]; }""", lugar)
+        assert da_estrada(parada) < 40, (lugar, parada, da_estrada(parada))
+        assert all(livre and dy <= 6 for livre, dy in fila), (lugar, fila)
+        assert all(v and da_estrada(v) < 40 for v in voltas) and len({(v['x'], v['y']) for v in voltas}) > 1, (lugar, voltas[:5])
+        t.fechar()
+
+
+def campos_fotos_mapa(p, pasta, larg, alt):
+    """O mapa dos Campos com as três obras, o grupo de heróis ao lado, os soldados parados em cada uma; a Fazenda danificada; a defesa com o Slime de Geada."""
+    tam = {'viewport': {'width': larg, 'height': alt}, 'device_scale_factor': 2}
+    cheio = {1: obra('fazenda', nivel=2, desde=10**5, junto=0), 2: obra('quartel', nivel=2), 3: obra('mirante')}
+    olhar = "(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(780, 1050); })()"
+    t = nos_campos(p, pasta, salvo_campos(cheio, time=TIME_DE_PE, mapa=[560, 1120]), **tam)
+    t.ir('Mapa')
+    arte_dos_campos(t)
+    t.pg.wait_for_function("() => !!cena('Mapa').tropas?.vila", timeout=9000)
+    t.pg.evaluate(olhar)
+    for lugar in (1, 2, 3):
+        t.pg.evaluate("""(i) => { const m = cena('Mapa'), tr = m.tropas.vila; m.procurarBriga = () => {}; m.largarBriga(); m.soltos.forEach((s) => s.u.spr.setVisible(false));
+          Object.assign(tr, m.peDaObra(m.lugares[i]), { rota: [], espera: 1e9, obra: i }); for (let k = 0; k < 400; k++) m.andarEsquadrao(50); }""", lugar)
+        t.pg.wait_for_timeout(400)
+        t.foto(f'campos-mapa-ronda{lugar}-{larg}')
+    t.fechar()
+    ruim = {1: obra('fazenda', desde=10**5, junto=0, danificada=True), 2: obra('quartel', nivel=2), 3: obra('mirante')}
+    t = nos_campos(p, pasta, salvo_campos(ruim, comida=20, mapa=[560, 1120]), **tam)
+    t.pg.evaluate(olhar)
+    t.pg.wait_for_timeout(500)
+    t.foto(f'campos-danificada-mapa-{larg}')
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[1]); })()")
+    t.pg.wait_for_timeout(500)
+    t.foto(f'campos-danificada-tela-{larg}')
+    t.fechar()
+    # o ataque grande no começo e no meio; o Slime de Geada é o elite dele
+    t = abrir_grande(p, pasta, torres=2, **tam)
+    t.foto(f'campos-grande-inicio-{larg}')
+    t.pg.evaluate("acelerar(3); autoTatico(); 0")
+    t.pg.wait_for_function("() => cena('Tatico').rodada >= 2 && !cena('Tatico').ocupado", timeout=20000)
+    t.foto(f'campos-grande-meio-{larg}')
+    t.fechar()
+    t = abrir_grande(p, pasta, torres=2, **tam)  # de novo, parado: o Geada sozinho no meio do campo
+    t.pg.evaluate("for (const u of S.vivos(false)) if (u.tex !== 'slime-geada') { u.vivo = false; u.spr.setVisible(false); } por(S.vivos(false)[0], 6, 3); 0")
+    t.pg.wait_for_timeout(500)
+    t.foto(f'campos-geada-{larg}')
+    t.fechar()
+
+
+PARTES.update({'campos-ataque-grande-sorteio': campos_ataque_grande_sorteio,
+               **{f'campos-ataque-grande-{n}': partial(campos_ataque_grande_soldados, soldados=n) for n in (1, 2, 4)},
+               **{f'campos-ataque-grande-{c}': partial(campos_ataque_grande_fim, como=c) for c in ('vencer', 'perder', 'largar')},
+               'campos-ataque-grande-retomar': campos_ataque_grande_retomar, 'campos-ataque-grande-salvo-antigo': campos_ataque_grande_salvo_antigo,
+               'campos-comida-floresta': campos_comida_floresta, 'campos-parada': campos_parada,
+               'campos-fotos-mapa-844': partial(campos_fotos_mapa, larg=844, alt=390), 'campos-fotos-mapa-667': partial(campos_fotos_mapa, larg=667, alt=375)})
 
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
