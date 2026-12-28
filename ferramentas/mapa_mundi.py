@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 from scipy.ndimage import distance_transform_edt, gaussian_filter, zoom
 
 R = Path(__file__).resolve().parent.parent
@@ -186,17 +186,51 @@ def arvores():
 def plantar(im, x, y, k, s):
     """Uma árvore com a base em (x, y) e a sombra dela no chão."""
     if not ARVORES: ARVORES.update(arvores())
-    a = ARVORES[k][rng.integers(len(ARVORES[k]))]
+    i = int(rng.integers(len(ARVORES[k])))
+    a = ARVORES[k][i]
     alt = int((92 if k != 'montanha' else 76) * s); a = a.resize((round(a.width * alt / a.height), alt), Image.LANCZOS)
-    if rng.random() < .5: a = a.transpose(Image.FLIP_LEFT_RIGHT)
+    virada = rng.random() < .5
+    if virada: a = a.transpose(Image.FLIP_LEFT_RIGHT)
     sombra = Image.new('L', (a.width * 2, a.width)); ImageDraw.Draw(sombra).ellipse((a.width * .45, a.width * .32, a.width * 1.65, a.width * .68), fill=105)
     im.paste((24, 34, 26), (x - a.width, y - a.width // 2 - 1), sombra.filter(ImageFilter.GaussianBlur(3)))
     im.paste(a, (x - a.width // 2, y - alt + 3), a)
-    PECAS.append((x - a.width // 2, y - alt + 3, a.getchannel('A'), y + 3))
+    anotar('pinheiro' if i in PINHEIROS[k] else 'carvalho', a, x - a.width // 2, y - alt + 3, y + 3, virada)
 
 
 ARVORES = {}
-PECAS = []  # o que foi plantado: x e y do canto, o recorte e o pé, para o que fica na frente dos baús
+PINHEIROS = {'vila': (4, 5), 'ruinas': (2, 3, 4), 'montanha': (0, 1)}  # quais de arvores() são pinheiro
+PECAS = []  # o que foi plantado, na ordem da pintura: nome, x e y do canto, o alfa inteiro, o limpo e o pé
+# Na frente de um baú vai só a árvore ou a pedra: estes desenhos trazem pedaço do fundo da arte ou chão junto, e o contorno
+# (frações da largura e da altura) deixa isso de fora. Carvalho e cristais já vêm limpos; os outros não servem para esconder baú.
+LIMPO = {
+    'pinheiro': '466,4 502,70 562,140 632,188 552,192 609,238 712,288 649,296 680,320 605,315 685,370 786,410 712,415 756,435 694,432 783,475 875,522 '
+                '792,532 815,550 756,545 836,595 930,632 872,638 854,660 890,680 970,700 916,718 836,735 783,732 819,760 916,798 854,820 783,850 '
+                '712,895 667,885 623,875 569,860 566,895 569,995 502,998 413,978 416,860 356,855 267,870 231,885 107,888 98,875 151,855 27,860 '
+                '89,842 0,840 0,818 71,802 142,775 187,750 151,745 107,735 53,730 71,715 0,710 9,685 89,670 178,640 98,635 160,615 249,570 '
+                '125,577 142,560 44,548 116,530 213,490 258,440 196,432 196,410 125,410 178,390 258,355 294,325 240,320 267,295 210,288 285,260 '
+                '329,210 285,188 347,160 400,110 445,40',
+    'mina-4': '98,680 135,577 185,531 200,448 232,387 245,319 290,303 328,311 385,159 430,144 460,58 520,3 580,83 615,106 660,243 690,341 750,346 '
+              '785,425 815,539 855,569 880,630 908,713 865,736 820,751 810,797 845,812 855,850 800,860 770,850 730,865 770,895 792,941 760,959 '
+              '720,949 720,908 690,898 660,903 610,888 570,888 530,895 490,873 450,883 410,883 370,850 360,918 310,923 292,880 270,865 230,850 '
+              '188,835 200,782 170,774 150,759 130,721',
+    'mina-2': '75,671 110,542 135,516 165,361 200,330 232,318 250,224 280,172 305,69 370,3 425,52 440,95 480,107 515,224 540,275 575,310 615,275 670,176 740,241 780,392 830,413 850,534 880,577 920,688 885,723 870,771 800,775 760,809 740,757 670,757 660,809 630,818 590,912 550,912 510,878 470,835 430,809 400,792 370,775 310,775 280,809 230,843 170,818 148,792 160,723 120,714 90,706',
+    'mina-3': '92,632 120,523 165,469 185,352 240,307 280,298 315,253 335,148 390,112 435,99 460,58 560,9 645,58 670,162 695,181 715,253 770,262 810,289 840,442 870,469 920,641 870,668 860,704 830,695 830,740 835,785 800,794 835,875 800,899 745,888 735,848 670,857 630,866 610,830 570,827 530,812 500,794 470,839 430,830 390,821 350,857 310,866 270,848 225,830 230,767 185,755 170,704 140,677',
+    'lava-1': '0,702 60,589 100,582 150,383 200,324 250,329 275,376 360,149 420,125 465,142 530,28 600,3 655,35 710,263 745,312 760,348 795,298 '
+              '845,319 910,518 940,536 998,695 960,738 870,773 840,809 820,844 845,901 810,937 750,951 690,937 620,937 590,958 560,951 535,986 '
+              '470,998 405,951 400,915 350,920 310,912 270,930 200,944 110,905 107,880 160,809 130,773 65,766 10,710',
+}
+
+
+def anotar(nome, a, x, y, pe, virada=False):
+    inteiro = a.getchannel('A')
+    limpo = None
+    if nome in ('carvalho', 'cristal-1', 'cristal-2', 'cristal-3', 'montanha-1', 'montanha-2', 'montanha-3', 'montanha-4'): limpo = inteiro
+    elif nome in LIMPO:
+        m = Image.new('L', (a.width * 4, a.height * 4))
+        ImageDraw.Draw(m).polygon([tuple(int(v) * k / 1000 for v, k in zip(p.split(','), m.size)) for p in LIMPO[nome].split()], fill=255)
+        m = m.resize(a.size, Image.LANCZOS)
+        limpo = ImageChops.multiply(inteiro, m.transpose(Image.FLIP_LEFT_RIGHT) if virada else m)
+    PECAS.append((nome, x, y, inteiro, limpo, pe))
 
 
 def grama(im, livre):
@@ -233,7 +267,7 @@ def relevo(im, x, y, nome, larg):
     sombra = Image.new('L', (a.width * 2, a.width)); ImageDraw.Draw(sombra).ellipse((a.width * .5, a.width * .36, a.width * 1.56, a.width * .62), fill=95)
     im.paste((30, 26, 28), (round(x - a.width), round(y - a.width / 2 - a.height * .08)), sombra.filter(ImageFilter.GaussianBlur(3)))
     im.paste(a, (round(x - a.width / 2), round(y - a.height + 5)), a)
-    PECAS.append((round(x - a.width / 2), round(y - a.height + 5), a.getchannel('A'), round(y + 5)))
+    anotar(nome, a, round(x - a.width / 2), round(y - a.height + 5), round(y + 5))
 
 
 RELEVO = {}
@@ -283,6 +317,17 @@ def medalhao(origem, nome, caixa, apagada=False):
     s.resize((150, 150), Image.LANCZOS).save(D / f'mapa/{nome}.webp', quality=88)
 
 
+def alfa_limpo(i):
+    """O alfa limpo da peça `i`, menos o chão e o fundo de quem foi pintado depois por cima dela."""
+    _, px, py, _, limpo, _ = PECAS[i]
+    a = limpo.copy()
+    for _, x, y, inteiro, outro, _ in PECAS[i + 1:]:
+        if outro is None or outro is inteiro or x >= px + a.width or px >= x + inteiro.width or y >= py + a.height or py >= y + inteiro.height: continue
+        sobra = ImageChops.subtract(inteiro, outro)
+        a.paste(0, (x - px, y - py), sobra.point(lambda v: 255 * (v > 96)))
+    return a
+
+
 def frente_dos_baus(novo):
     """Recorta de mapa.webp o que passa na frente de cada baú (pé abaixo do dele) e anota em mapa.json. `novo`: o mapa recém-desenhado,
     para deixar de fora a peça que o mapa.webp não tem."""
@@ -292,15 +337,18 @@ def frente_dos_baus(novo):
     bau = Image.open(D / 'pecas/bau-madeira.webp').convert('RGBA')
     bau = bau.resize((round(bau.width * 30 / bau.height), 30), Image.LANCZOS).getchannel('A').point(lambda v: 255 * (v > 128))  # 30 px: cenas/mapa.js
     recortes, frentes = [], []
+    cheio = np.asarray(bau, bool)
     for b in M['baus']:
         x, y = b['em']; bx, by = x - bau.width // 2, y + 9 - bau.height
         frentes.append([])
-        for px, py, a, pe in sorted(PECAS, key=lambda p: p[3]):
-            solido = a.point(lambda v: 255 * (v > 128))
-            if pe <= y + 12 or px < 0 or py < 0 or px + a.width > W or py + a.height > H: continue
-            embaixo = Image.new('L', bau.size); embaixo.paste(solido, (px - bx, py - by))
-            if not (np.asarray(embaixo).astype(bool) & np.asarray(bau).astype(bool)).any(): continue
-            if (~igual[py:py + a.height, px:px + a.width])[np.asarray(solido, bool)].mean() > .02: continue
+        for i, (nome, px, py, inteiro, limpo, pe) in sorted(enumerate(PECAS), key=lambda p: p[1][5]):
+            if pe <= y + 12 or px < 0 or py < 0 or px + inteiro.width > W or py + inteiro.height > H: continue
+            caixa = Image.new('L', bau.size); caixa.paste(inteiro, (px - bx, py - by))
+            if not ((np.asarray(caixa) > 128) & cheio).any(): continue
+            solido = np.asarray(inteiro) > 128
+            if (~igual[py:py + inteiro.height, px:px + inteiro.width])[solido].mean() > .02: continue  # o mapa.webp não tem essa peça
+            assert limpo is not None, f'{nome} na frente do baú em {b["em"]} não tem contorno limpo: mude o lugar'
+            a = alfa_limpo(i)
             corte = mapa.crop((px, py, px + a.width, py + a.height)).convert('RGBA'); corte.putalpha(a)
             frentes[-1].append([sum(c.width + 2 for c in recortes), 0, a.width, a.height, px, py, pe])
             recortes.append(corte)

@@ -1060,13 +1060,13 @@ def mochila(p, pasta):
 
 
 def baus(p, pasta):
-    """Mapa: os 4 baús da vila na terra aberta, abrir um guarda o item uma vez só. Resultado: item, poção e baú juntos."""
+    """Mapa: os 2 baús da vila na terra aberta, abrir um guarda o item uma vez só. Resultado: item, poção e baú juntos."""
     t = Tela(p, pasta, salvo(etapa=1, xp=30))
     t.ir('Mapa')
-    lista = t.pg.evaluate("cena('Mapa').baus.map((b) => [b.tipo, b.aberto, cena('Mapa').livre(b.x, b.y)])")
-    assert lista == [[k, False, True] for k in ('bau-madeira', 'bau-madeira', 'bau-ferro', 'bau-forja')], lista
+    lista = t.pg.evaluate("cena('Mapa').baus.map((b) => [b.n, b.tipo, b.aberto, cena('Mapa').livre(b.x, b.y)])")
+    assert lista == [[n, k, False, True] for n, k in ((0, 'bau-madeira'), (2, 'bau-ferro'))], lista
     # começa ao lado do baú de ferro e anda até ele
-    t.pg.evaluate("(() => { const m = cena('Mapa'), b = m.baus[2], e = m.passeio; m.soltos.forEach((s) => s.u.spr.setVisible(false)); m.soltos = []; e.x = b.x - 90; e.y = b.y + 30; e.lider.spr.setPosition(e.x, e.y); e.destino = { x: b.x, y: b.y }; })()")
+    t.pg.evaluate("(() => { const m = cena('Mapa'), b = m.baus.find((q) => q.n === 2), e = m.passeio; m.soltos.forEach((s) => s.u.spr.setVisible(false)); m.soltos = []; e.x = b.x + 90; e.y = b.y + 30; e.lider.spr.setPosition(e.x, e.y); e.destino = { x: b.x, y: b.y }; })()")
     t.pg.wait_for_function("() => cena('Mapa').camada", timeout=4000)
     d = t.dados()
     assert d['baus'] == [2] and len(d['bolsa']) == 2 and d['bolsa'][0]['r'] != 'comum' and d['bolsa'][1]['id'] == 'varinha-galho', d
@@ -1083,11 +1083,11 @@ def baus(p, pasta):
     t.ir('Mapa')
     t.pg.wait_for_timeout(500)
     d = t.dados()
-    assert t.pg.evaluate("[cena('Mapa').baus[2].aberto, cena('Mapa').camada]") == [True, None] and d['baus'] == [2] and len(d['bolsa']) == 2, d
+    assert t.pg.evaluate("[cena('Mapa').baus.find((q) => q.n === 2).aberto, cena('Mapa').camada]") == [True, None] and d['baus'] == [2] and len(d['bolsa']) == 2, d
     # chegar com o dedo na tela e soltar em cima do baú grande não o abre; o toque seguinte abre
     t.pg.mouse.move(640, 300)
     t.pg.mouse.down()
-    t.pg.evaluate("(() => { const m = cena('Mapa'), b = m.baus[0], e = m.passeio; m.soltos = []; m.segurando = false; e.x = b.x + 80; e.y = b.y + 30; e.lider.spr.setPosition(e.x, e.y); e.destino = { x: b.x, y: b.y }; })()")
+    t.pg.evaluate("(() => { const m = cena('Mapa'), b = m.baus.find((q) => q.n === 0), e = m.passeio; m.soltos = []; m.segurando = false; e.x = b.x + 80; e.y = b.y + 30; e.lider.spr.setPosition(e.x, e.y); e.destino = { x: b.x, y: b.y }; })()")
     t.pg.wait_for_function("() => cena('Mapa').camada", timeout=4000)
     t.pg.mouse.up()
     t.pg.wait_for_timeout(500)
@@ -1118,6 +1118,104 @@ def baus(p, pasta):
     t.foto('74b-bau-esquecido')
     t.clicar(640, 640)
     t.cena('Mapa')
+    t.fechar()
+
+
+# onde cada baú fica: a posição na lista de mapa.json é o que o salvo guarda, e o tipo não muda
+BAUS_TIPOS = ['bau-madeira', 'bau-madeira', 'bau-ferro', 'bau-forja', 'bau-madeira', 'bau-madeira', 'bau-ferro', 'bau-forja', 'bau-madeira', 'bau-madeira', 'bau-ferro', 'bau-forja']
+BAUS_REGIOES = {'vila': [0, 2], 'floresta': [4, 7], 'ruinas': [8, 10], 'mina': [1, 6], 'montanha': [9], 'arcana': [11], 'vulcao': [3, 5]}
+# onde os soldados dos Postos param (ramo eq-campos), até 75 px para cada lado: nenhum baú atrás nem na frente deles
+PARADAS_DOS_SOLDADOS = [(712, 790), (566, 712), (779, 658), (575, 660), (665, 912), (765, 920), (915, 1165)]
+# chão a pé, em quadros de 8 px, a partir do primeiro lugar: devolve os baús a que não se chega
+SEM_CAMINHO = """(() => { const m = cena('Mapa'), P = 8, l = m.lugares[0], vistos = new Set(), fila = [[Math.round(l.x / P), Math.round(l.y / P)]];
+  vistos.add(fila[0].join()); for (let i = 0; i < fila.length; i++) { const [a, b] = fila[i]; for (const [c, d] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]]) {
+    if (!vistos.has(`${c},${d}`) && m.livre(c * P, d * P)) { vistos.add(`${c},${d}`); fila.push([c, d]); } } }
+  return m.baus.filter((q) => !vistos.has(`${Math.round(q.x / P)},${Math.round(q.y / P)}`)).map((q) => q.n); })()"""
+# o que as árvores cobrem do desenho do baú, pelos pixels dos dois; e a ordem na tela
+COBERTURA = """(() => { const m = cena('Mapa'); return m.baus.map((b) => {
+  const tela = document.createElement('canvas'); tela.width = tela.height = 80; const c = tela.getContext('2d'), ox = b.x - 40, oy = b.y - 50;
+  const conta = () => c.getImageData(0, 0, 80, 80).data.filter((v, i) => i % 4 === 3 && v > 128).length;
+  c.drawImage(b.im.texture.getSourceImage(), b.im.x - b.im.displayWidth / 2 - ox, b.im.y - b.im.displayHeight - oy, b.im.displayWidth, b.im.displayHeight);
+  const todo = conta(); c.globalCompositeOperation = 'destination-out';
+  for (const a of b.copas) c.drawImage(a.texture.getSourceImage(), a.frame.cutX, a.frame.cutY, a.width, a.height, a.x - ox, a.y - oy, a.width, a.height);
+  return { n: b.n, coberto: 1 - conta() / todo, alt: b.im.displayHeight, atras: b.copas.every((a) => a.depth > b.im.y && b.im.depth < a.depth),
+    fumaca: !!b.fumaca && b.copas.every((a) => b.fumaca.depth > a.depth), toque: b.toque && [b.toque.width, b.toque.height] }; }); })()"""
+
+
+BAUS_ABERTOS = [0, 4, 8, 11]
+
+
+def mapa_dos_baus(p, pasta):
+    "Todas as regiões abertas, num salvo como o da 0.14.0 (versão 6, a posição na lista) com alguns baús já abertos."
+    t = Tela(p, pasta, salvo(versao=6, etapa=16, xp=600, torre='caida', baus=BAUS_ABERTOS, fimContado=True, fim2Contado=True, fim3Contado=True, fim4Contado=True))
+    t.ir('Mapa')
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos.forEach((s) => s.u.spr.destroy()); m.soltos = []; })(); 0")
+    return t
+
+
+def baus_lugares(p, pasta):
+    """Os 12 baús: região, distâncias, chão livre, caminho a pé, meio cobertos; o salvo da 0.14.0 mantém os abertos."""
+    m = json.loads((JOGO / 'dados/mapa.json').read_text())
+    dentro = lambda pts, x, y: sum((b > y) != (d > y) and x < (c - a) * (y - b) / (d - b) + a for (a, b), (c, d) in zip(pts, pts[-1:] + pts)) % 2 == 1
+
+    def ate_estrada(x, y):
+        menor = 1e9
+        for e in m['estradas']:
+            for (ax, ay), (bx, by) in zip(e, e[1:]):
+                vx, vy = bx - ax, by - ay
+                k = max(0, min(1, ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy)))
+                menor = min(menor, ((x - ax - k * vx) ** 2 + (y - ay - k * vy) ** 2) ** .5)
+        return menor
+
+    coisas = m['lugares'] + [r['cidade'] for r in m['regioes'] if r.get('cidade')] + [[680, 548], [1575, 235], [2185, 228]] + [s['em'] for s in m['slimes']]
+    assert [b['tipo'] for b in m['baus']] == BAUS_TIPOS and sorted(sum(BAUS_REGIOES.values(), [])) == list(range(12))
+    for regiao, ns in BAUS_REGIOES.items():
+        # a Floresta não tem duas vagas bem afastadas a 120 px de tudo: lá valem 90 px das coisas e 70 px da estrada
+        perto, via = (90, 70) if regiao == 'floresta' else (120, 120)
+        for n in ns:
+            x, y = m['baus'][n]['em']
+            assert [r['id'] for r in m['regioes'] if dentro(r['terra'], x, y)] == [regiao], (n, regiao)
+            assert ate_estrada(x, y) > via and min((x - a) ** 2 + (y - b) ** 2 for a, b in coisas) > perto ** 2, (n, ate_estrada(x, y), min(((x - a) ** 2 + (y - b) ** 2) ** .5 for a, b in coisas))
+            assert all(((x - m['baus'][o]['em'][0]) ** 2 + (y - m['baus'][o]['em'][1]) ** 2) ** .5 > 450 for o in ns if o != n), (n, regiao)
+            # o desenho do baú (38 x 30, com a fumaça em cima) fora do lugar dos soldados
+            assert not any(x + 19 > a - 100 and x - 19 < a + 100 and y + 9 > b - 66 and y - 45 < b + 4 for a, b in PARADAS_DOS_SOLDADOS), (n, 'soldados')
+    assert sum(b['em'][0] < m['largura'] / 3 for b in m['baus']) <= 6  # não amontoa no terço esquerdo
+
+    abertos = BAUS_ABERTOS
+    t = mapa_dos_baus(p, pasta)
+    vistos = t.pg.evaluate("cena('Mapa').baus.map((b) => [b.n, b.aberto, b.im.texture.key.endsWith('-aberto'), !!b.fumaca, !!b.toque, cena('Mapa').livre(b.x, b.y)])")
+    assert vistos == [[n, n in abertos, n in abertos, n not in abertos, n not in abertos, True] for n in range(12)], vistos
+    assert t.pg.evaluate(SEM_CAMINHO) == []
+    for c in t.pg.evaluate(COBERTURA):
+        assert .4 <= c['coberto'] <= .6 and abs(c['alt'] - (30 if c['n'] not in abertos else 30 * 218 / 184)) < .1 and c['atras'], c
+        if c['n'] not in abertos:
+            assert c['fumaca'] and c['toque'] == [120, 110], c
+    # só a fumaça da madeira, a cinza, é mais densa no mapa
+    assert t.pg.evaluate("cena('Mapa').baus.filter((b) => b.fumaca).every((b) => (b.fumaca.frequency === 150) === (b.tipo === 'bau-madeira'))")
+    assert t.dados()['baus'] == abertos and not t.erros, (t.dados()['baus'], t.erros)
+    t.fechar()
+
+
+def baus_a_pe(p, pasta):
+    "O último trecho a pé até cada baú fechado: chegar abre, e os que já estavam abertos continuam na lista."
+    abertos, t = BAUS_ABERTOS, mapa_dos_baus(p, pasta)
+    for n in (n for n in range(12) if n not in abertos):
+        t.pg.evaluate("""(n) => { const m = cena('Mapa'), b = m.baus[n], e = m.passeio; const [dx, dy] = [[-70, 0], [70, 0], [0, 70], [0, -70]].find(([a, c]) => m.livre(b.x + a, b.y + c));
+          Object.assign(e, { x: b.x + dx, y: b.y + dy }); e.lider.spr.setPosition(e.x, e.y); m.trava = []; e.destino = { x: b.x, y: b.y }; }""", n)
+        t.pg.wait_for_function("() => cena('Mapa').camada", timeout=4000)
+        t.pg.evaluate("cena('Mapa').fecharBau()")
+    assert sorted(t.dados()['baus']) == list(range(12)) and t.dados()['baus'][:4] == abertos, t.dados()['baus']
+    assert not t.erros, t.erros
+    t.fechar()
+
+
+def baus_fechados(p, pasta):
+    "Só a vila aberta: os outros não aparecem, nem a árvore por cima, nem a fumaça."
+    t = Tela(p, pasta, salvo(versao=6, etapa=1, xp=30))
+    t.ir('Mapa')
+    r = t.pg.evaluate("""(() => { const m = cena('Mapa'); return [m.baus.map((b) => b.n), m.children.list.filter((o) => o.texture?.key === 'baus-frente').map((o) => +o.frame.name.split('-')[0]),
+      m.children.list.filter((o) => o.type === 'ParticleEmitter').length]; })()""")
+    assert r[0] == [0, 2] and set(r[1]) == {0, 2} and r[2] == 2, r
     t.fechar()
 
 
@@ -2152,7 +2250,7 @@ def floresta_mapa(p, pasta):
         d = t.pg.evaluate(estado)
         aberta = etapa >= 4
         assert d['livre'] == [aberta] * 4 and d['goblins'] == (4 if aberta else 0), (etapa, d)
-        assert d['baus'] == list(range(8 if aberta else 4)), d['baus']
+        assert d['baus'] == ([0, 2, 4, 7] if aberta else [0, 2]), d['baus']
         if aberta:
             assert d['passa'], 'fresta entre a vila e a floresta'
             # a pé: da vila até o primeiro lugar da floresta, pela estrada
@@ -3909,7 +4007,7 @@ def ruinas_mapa(p, pasta):
         d = t.pg.evaluate(estado)
         aberta = etapa >= 8
         assert d['livre'] == [aberta] * 4 and d['ossos'] == (4 if aberta else 0), (etapa, d)
-        assert d['baus'] == list(range(12 if aberta else 8)), d['baus']
+        assert d['baus'] == ([0, 2, 4, 7, 8, 10] if aberta else [0, 2, 4, 7]), d['baus']
         t.foto(f'r0-mapa-{etapa}')
         if not aberta:
             # nem mandando andar para lá se entra: o grupo para na divisa
@@ -3919,10 +4017,10 @@ def ruinas_mapa(p, pasta):
         else:
             # todo lugar e todo baú novo ficam em chão que se pisa, e longe um do outro (os 8 da Mina, ainda fechada aqui, se conferem em fases-seta)
             assert t.pg.evaluate("(() => { const m = cena('Mapa'), l = m.lugares.slice(8, 16); return l.every((a) => m.livre(a.x, a.y) && l.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 110)); })()")
-            for n, tipo in ((8, 'bau-madeira'), (9, 'bau-madeira'), (10, 'bau-ferro'), (11, 'bau-forja')):
-                assert t.pg.evaluate("(n) => cena('Mapa').baus[n].tipo", n) == tipo
-                t.pg.evaluate("(n) => { const m = cena('Mapa'); m.abrir(m.baus[n]); m.fecharBau(); }", n)
-            assert t.dados()['baus'] == [8, 9, 10, 11], t.dados()['baus']
+            for n, tipo in ((8, 'bau-madeira'), (10, 'bau-ferro')):  # o 9 e o 11 ficam na Montanha e na Arcana (baus-lugares)
+                assert t.pg.evaluate("(n) => cena('Mapa').baus.find((b) => b.n === n).tipo", n) == tipo
+                t.pg.evaluate("(n) => { const m = cena('Mapa'); m.abrir(m.baus.find((b) => b.n === n)); m.fecharBau(); }", n)
+            assert t.dados()['baus'] == [8, 10], t.dados()['baus']
             t.pg.evaluate("(() => { const m = cena('Mapa'); m.soltos = []; acelerar(4); })()")
             x, y = t.pg.evaluate("(() => { const m = cena('Mapa'), v = m.cameras.main.worldView; return [m.seta.x - v.x, m.seta.y - v.y]; })()")
             t.clicar(x, y)
@@ -8419,7 +8517,7 @@ PARTES = {
     'maos-salvo': maos_salvo, 'maos-equipar': maos_equipar, 'maos-tela': maos_tela, 'maos-luta': maos_luta, 'segunda-mao': segunda_mao, 'armas-na-mao': armas_na_mao, **{f'armas-salvo-{n + 1}': partial(armas_salvo, de=n) for n in range(3)}, 'maos-mercado': maos_mercado, 'exclusivo': exclusivo,
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
-    'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'aparar-janelas': partial(aparar, janelas=True), 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'pocoes': pocoes, 'pocoes-chefe': pocoes_chefe,
+    'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'aparar-janelas': partial(aparar, janelas=True), 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'baus-lugares': baus_lugares, 'baus-a-pe': baus_a_pe, 'baus-fechados': baus_fechados, 'pocoes': pocoes, 'pocoes-chefe': pocoes_chefe,
     'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-seguinte': b_seguinte, 'b-seguinte-dois': partial(b_seguinte, grupos=(['skeleton-warrior'] * 2,)), 'b-seguinte-guardas': partial(b_seguinte, grupos=(['temple-guard'] * 2,)), 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'voltar': voltar, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'turnos-apoio': turnos_apoio, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }

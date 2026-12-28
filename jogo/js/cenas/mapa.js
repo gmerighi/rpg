@@ -276,6 +276,8 @@ export class Mapa extends Phaser.Scene {
     if (b.aberto) im.setTexture(`${tipo}-aberto`).setTint(0xaaaaaa);
     else {
       b.fumaca = fumaca(this, x, y - 9, BAU[tipo].minimo, 26, 0.29).setDepth(topo + 1); // por cima da árvore: é a pista
+      // a cinza do baú de madeira sumia no chão do mapa: aqui ela é quase branca e mais densa
+      if (BAU[tipo].minimo === 'comum') b.fumaca.updateConfig({ tint: [0xffffff, 0xf2ece0], alpha: { start: 0.75, end: 0 }, frequency: 150 });
       b.toque = this.add.zone(x, y - 10, 120, 110).setInteractive({ useHandCursor: true })
         .on('pointerdown', (p, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x, y }; this.rumo = b; });
     }
