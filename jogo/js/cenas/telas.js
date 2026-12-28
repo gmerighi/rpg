@@ -3,7 +3,7 @@ import { VERSAO } from '../versao.js';
 import { ITENS, nomeDe } from '../itens.js';
 import { HEROIS, INIMIGOS, DIFICULDADES, lugarDaEtapa, ETAPAS, XP_NIVEL, lutaSolta, alcanceDe, atributos, NO_CAMPO } from '../dados.js';
 import { INTRO, CONVERSAS, MORADORES } from '../falas.js';
-import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, gancho, condicao, fimPendente, trazer, retomarLuta, nivelDoHeroi, turmaCompleta } from '../progresso.js';
+import { jogo, lerSalvo, comecarNovo, continuar, mudarDificuldade, gancho, condicao, fimPendente, retomarLuta, nivelDoHeroi, turmaCompleta } from '../progresso.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, barra, botao, trocarCena, telaCheia, entrar } from '../interface.js';
 import { chapa } from '../chapas.js';
@@ -13,7 +13,6 @@ import { parar } from '../partidas.js';
 import { lutaDoMapa, lutaDaEmboscada, lutaDeRevanche } from './mapa.js';
 import { lutaDoBando } from './cidade.js';
 import { versaoNoAr, podeInstalar } from '../aparelho.js';
-import { escolherCopia } from '../copia.js';
 import { botaoInstalar } from '../instalar.js';
 import { apelido } from '../conta.js';
 import { telaEntrar, criarConta, telaConta, telaRanking } from '../telas-conta.js';
@@ -59,22 +58,7 @@ export class Titulo extends Phaser.Scene {
         botao(this, L / 2 + 130, 510, 220, 76, 'Voltar', () => this.scene.restart(), { principal: true, tam: 32 });
       }, { tam: 34 }));
     } else menu.push(botao(this, L / 2, 480, 320, 84, 'Novo jogo', inicio, { principal: true, tam: 36 }));
-    this.copia(menu, salvo?.intro);
     if (podeInstalar()) botaoInstalar(this);
-  }
-  // Trazer o progresso de um arquivo guardado até a 0.14.0 (guardar agora é com a conta). `menu`: os botões que somem enquanto se confirma a troca.
-  copia(menu, temJogo) {
-    const trocar = (d) => {
-      if (!this.scene.isActive()) return; // o arquivo chega depois: a tela pode ter mudado
-      const aplicar = () => { if (!apelido()) trazer(d); this.scene.restart(); }; // e a conta pode ter aberto
-      if (!temJogo) { aplicar(); return; }
-      menu.forEach((b) => b.setVisible(false));
-      texto(this, L / 2, 420, 'Trocar o jogo deste aparelho?', 34);
-      botao(this, L / 2 - 130, 510, 220, 76, 'Trocar', aplicar, { perigo: true, tam: 32 });
-      botao(this, L / 2 + 130, 510, 220, 76, 'Voltar', () => this.scene.restart(), { principal: true, tam: 32 });
-    };
-    // com a conta o progresso vem do servidor: um arquivo não entra
-    if (!apelido()) menu.push(botao(this, 180, 674, 280, 60, 'Trazer progresso', () => escolherCopia(trocar), { tam: 26 }));
   }
   // Entrar, criar conta e o ranking; com a conta aberta, o apelido abre a tela dela.
   conta() {

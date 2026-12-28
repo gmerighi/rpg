@@ -2538,59 +2538,27 @@ def floresta_celular(p, pasta):
 
 # ---- cópia do progresso, seta do objetivo, item melhor, tela de início e volumes ----
 def c_progresso(p, pasta):
-    """Não há mais o botão de guardar em arquivo; trazer um guardado antes devolve igual, confirma antes de trocar, e arquivo que não serve não muda nada."""
+    """O título não guarda nem traz arquivo (quem guarda é a conta), e o progresso que vem de fora passa pela conferência."""
     jogado = salvo(versao=4, etapa=2, xp=130, moedas=77, dificuldade='dificil', veste={'warrior': {'arma': it('espada-aco', 'raro', m=2)}},
                    bolsa=[it('espadao', 'epico')], pocoes={'pocao-vida': 3}, baus=[0, 2], mapa=[400, 1040])
+    rotulos = "(() => { const v = []; const ver = (o) => { if (o.text) v.push(o.text); o.list?.forEach(ver); }; cena('Titulo').children.list.forEach(ver); return v; })()"
     t = Tela(p, pasta, jogado)
     t.foto('c-progresso-titulo')
-    assert not t.pg.evaluate("JSON.stringify(cena('Titulo').children.list.flatMap((o) => [o, ...(o.list ?? [])]).map((o) => o.text ?? '')).includes('Guardar')")
+    textos = t.pg.evaluate(rotulos)
+    assert 'Continuar' in textos and 'Verificar versão' in textos and not any('progresso' in x for x in textos), textos
+    ler = lambda texto: prog(t, f"return m.lerArquivo({json.dumps(texto)});")
     original = prog(t, "return m.lerSalvo();")
-    copia = pasta / 'c-copia.json'
-    copia.write_text(json.dumps(original))
-
-    def trazer(arquivo):
-        with t.pg.expect_file_chooser() as c:
-            t.clicar(180, 674)
-        c.value.set_files(arquivo)
-        t.pg.wait_for_timeout(700)
-    registros = lambda: t.pg.evaluate("ks => ks.map((k) => localStorage.getItem(k))", [SALVO, SALVO_V5, SALVO_V4, SALVO_V3, SALVO_ANTIGO])
-    # aparelho sem jogo (o armazenamento apagado): entra direto
+    assert ler(json.dumps(original)) == original
+    for conteudo in ('{estragado', 'null', '{"versao":9,"xp":5}', '[1,2]'):
+        assert ler(conteudo) is None, conteudo
+    j = ler(json.dumps({**original, 'moedas': 10 ** 12, 'etapa': 99, 'xp': -3, 'bolsa': [it('espada-divina'), it('orbe', 'mitico'), it('orbe')]}))
+    assert (j['moedas'], j['etapa'], j['xp'], j['bolsa']) == (999999, 0, todos(0), [it('orbe')]), j
+    # aparelho sem jogo: o título também não oferece nada disso
     t.pg.evaluate("localStorage.clear()")
     t.pg.reload()
     t.preparar()
-    assert registros() == [None] * 5
-    trazer(copia)
-    t.cena('Titulo')
-    assert t.dados() == original, t.dados()
-    assert prog(t, "return m.jogo;") == original
-    t.pg.wait_for_timeout(400)
-    t.clicar(640, 440)  # Continuar
-    t.cena('Mapa')
-    t.ir('Titulo')
-    t.pg.wait_for_timeout(450)
-    # arquivo que não serve: nada muda e nem se pergunta
-    ruim = pasta / 'c-ruim.json'
-    antes = registros()
-    for conteudo in ('{estragado', 'null', '{"versao":9,"xp":5}', '[1,2]', json.dumps({**original, 'moedas': 1, 'sobra': 'x' * 210_000})):
-        ruim.write_text(conteudo)
-        trazer(ruim)
-        assert registros() == antes, conteudo[:40]
-        assert not t.pg.evaluate("cena('Titulo').children.list.some((o) => o.text === 'Trocar o jogo deste aparelho?')"), conteudo[:40]
-    # com jogo no aparelho, pergunta; o que o arquivo inventa não entra
-    outro = pasta / 'c-outro.json'
-    outro.write_text(json.dumps({**original, 'moedas': 10 ** 12, 'etapa': 99, 'xp': -3, 'bolsa': [it('espada-divina'), it('orbe', 'mitico'), it('orbe')]}))
-    trazer(outro)
-    t.foto('c-progresso-confirmar')
-    assert registros() == antes
-    t.clicar(770, 510, 900)  # Voltar
-    t.cena('Titulo')
-    assert registros() == antes
-    t.pg.wait_for_timeout(400)
-    trazer(outro)
-    t.clicar(510, 510, 900)  # Trocar
-    t.cena('Titulo')
-    j = t.dados()
-    assert (j['moedas'], j['etapa'], j['xp'], j['bolsa']) == (999999, 0, todos(0), [it('orbe')]), j
+    textos = t.pg.evaluate(rotulos)
+    assert 'Novo jogo' in textos and not any('progresso' in x for x in textos), textos
     t.fechar()
 
 

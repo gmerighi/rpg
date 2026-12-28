@@ -315,7 +315,7 @@ export function lerSalvo() {
   } catch { return null; }
 }
 export let jogo = lerSalvo() ?? novo();
-// Cópia do progresso (copia.js): o arquivo é dado de fora e passa pela mesma conferência do jogo salvo.
+// Um progresso que vem de fora (conta.js e o servidor): passa pela mesma conferência do jogo salvo.
 export function lerArquivo(texto) {
   try { return conferir(JSON.parse(texto)); } catch { return null; }
 }
