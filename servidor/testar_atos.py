@@ -484,7 +484,7 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 15  # semente em que os 2.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 43  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
@@ -649,8 +649,8 @@ def niveis():
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
     # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida ou um herói a mais, as antigas deixam atos de fora
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '15', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '15', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '43', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '43', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -1296,6 +1296,13 @@ def postos():
     assert moedas(ok) == 450 and do(ok)['madeira'] == 0 and 'danificada' not in do(ok)['obras']['4']
     ok.recusa('regra', em('consertarPosto', 4))
 
+    # largada no meio: é derrota, e não volta para tentar outra vez
+    larga = com_tudo('Larga', etapa=10, brasas=1, fim2Contado=True, postos=floresta({'4': obra('serraria')}, ataque={'lugar': 4, 'elite': 'saltador-trovao'}))
+    larga.campo(DEF)
+    larga.faz(('apagarLuta', {}))
+    assert do(larga)['ataque'] is None and do(larga)['obras']['4']['danificada'] is True and larga.salvo()['vida'], do(larga)
+    larga.recusa('etapa', ('fotografarLuta', {'luta': DEF}))
+
     # vencida: prêmio da tabela, a história parada, o dano de antes consertado, e não conta para o próximo ataque
     v = com_tudo('Vence', etapa=10, brasas=1, fim2Contado=True, moedas=1000, missoes={'pessoas': {'horta': {'p': {}, 'feita': False}}},
                  capitaes=[{'n': 3, 'grupo': ['green-slime'], 'v': 1}],
@@ -1387,6 +1394,27 @@ def postos():
     base = ranking(t)
     vence(t, DEF)
     assert ranking(t) > base > 0
+    # "monstros feridos" (a briga dos soldados no mapa): só na Floresta, com soldado de pé e o Quartel valendo; o prêmio é o mesmo
+    goblins = {'tipo': 'solta', 'n': 9, 'feridos': True}
+    de_pe, caido = [{'tipo': 'mago', 'dePe': True}], [{'tipo': 'mago', 'dePe': False, 'lutas': 0}]
+    quartel = lambda time=de_pe, ataque=None, **k: floresta({'4': obra('quartel', **k), '5': obra('serraria')}, time=time, ataque=ataque)
+    for k, ruim in enumerate((None, quartel(time=caido), quartel(time=[]), quartel(danificada=True), quartel(ataque={'lugar': 4, 'elite': 'goblin-tormenta'}),
+                              floresta({'5': obra('serraria')}))):
+        x = com_tudo(f'Semsoldado{k}', etapa=10, fim2Contado=True, **({'postos': ruim} if ruim else {}))
+        x.recusa('etapa', ('talvezElite', {'luta': goblins}))
+    f = com_tudo('Feridos', etapa=10, fim2Contado=True, postos=quartel())
+    for errado in (False, 1, 'sim', None):
+        f.recusa('campos', ('talvezElite', {'luta': {**goblins, 'feridos': errado}}))
+    f.recusa('etapa', ('talvezElite', {'luta': {**goblins, 'n': 0}}))  # fora da Floresta
+    montada = f.faz(('talvezElite', {'luta': goblins}), ('fotografarLuta', {'luta': goblins}))['resultados'][0]['resultado']
+    assert montada['feridos'] is True and montada['vida'] == 0.7 and f.salvo()['luta']['solta']['feridos'] is True, (montada, f.salvo()['luta'])
+    herois = [{'cls': c, 'vivo': True, 'vida': 1, 'mp': 0} for c in ('warrior', 'mage', 'rogue', 'dwarf')]
+    passar(0.2)
+    f.recusa('rapido', ('vencer', {'herois': herois}))  # o tempo mínimo é o de sempre
+    passar(5)
+    ferido = f.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
+    g = com_tudo('Inteiros', etapa=10, fim2Contado=True)
+    assert vence(g, {'tipo': 'solta', 'n': 9})['xp'] == ferido['xp'], ferido
     print('postos: ok')
 
 

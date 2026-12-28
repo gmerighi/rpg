@@ -17,6 +17,8 @@ import { caminho } from '../rota.js';
 import { temMelhor } from '../melhor.js';
 import { enfeitar } from '../capitao.js';
 import { posto } from './posto.js';
+import { limiteDaRonda } from '../postos.js';
+import { ronda, derrubado } from './ronda.js';
 
 const TORRE = { x: TORRE_NO_MAPA[0], y: TORRE_NO_MAPA[1], alt: 110 }; // na ponte entre a floresta e as Ruínas
 // O que o mapa em duas partes mostra na Mina: a porta da frente da forja do clã, riscada, e a boca do túnel de serviço.
@@ -27,11 +29,12 @@ const RONDA = 85; // até onde o slime se afasta do ponto dele, em px
 const BORDA = { x: 44, cima: 130, baixo: 44 }; // até onde a seta chega; em cima ficam os botões
 const vencidos = new Map(); // índice do grupo -> quando foi vencido (só nesta sessão)
 const FOLGA = 5000; // ms em que o grupo de que se fugiu não pega de novo
-const fugidos = new Map(); // índice do grupo -> quando se fugiu dele
+export const fugidos = new Map(); // índice do grupo -> quando se fugiu dele
 // Os dados de uma luta solta: `n` é o índice do grupo em mapa.json (o título os remonta para retomar a luta).
 // `guardada`: a da foto, ao retomar, que volta com o nível e o visitante com que começou.
-const daqui = (grupo, regiao, guardada) => (guardada ? lutaSolta(grupo, regiao, guardada) : lutaDaqui(grupo, regiao));
-export const lutaDoMapa = (n, grupo, regiao, guardada) => ({ solta: daqui(grupo, regiao, guardada), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
+const daqui = (grupo, regiao, guardada, feridos) => (guardada ? lutaSolta(grupo, regiao, guardada) : lutaDaqui(grupo, regiao, feridos));
+// `feridos`: o jogador entrou na briga dos soldados.
+export const lutaDoMapa = (n, grupo, regiao, guardada, feridos) => ({ solta: daqui(grupo, regiao, guardada, feridos), n, aoVencer: () => vencidos.set(n, Date.now()), aoFugir: () => fugidos.set(n, Date.now()) });
 // A emboscada não é grupo do mapa: sem `n`, não conta como bando para as missões.
 export const lutaDaEmboscada = (grupo, regiao, guardada) => ({ solta: { ...daqui(grupo, regiao, guardada), emboscada: true, doMapa: guardada?.daRegiao ?? regiao } }); // `doMapa`: a região, para o servidor e o capitão
 // A revanche contra um capitão. O do grupo do mapa leva `n`: vencido, o grupo normal volta depois dos 45 s de sempre.
@@ -94,6 +97,7 @@ export class Mapa extends Phaser.Scene {
     // lugar já vencido só abre com toque; continuam abrindo ao encostar a Vila, a Coveira, o de agora e o do fim de fase por contar
     for (const p of this.lugares) p.soToque = p.i < jogo.etapa && !SEMPRE_ABRE.includes(p.i) && p.i !== lugarAtual();
     this.porTorre();
+    this.soltos = null; // o esquadrão só se monta com os grupos no chão, no fim
     this.porPostos();
 
     const guardado = jogo.mapa && livre(...jogo.mapa) ? jogo.mapa : m.lugares[0];
@@ -107,7 +111,7 @@ export class Mapa extends Phaser.Scene {
 
     const agora = Date.now();
     this.soltos = [];
-    m.slimes.forEach((s, i) => { if (livre(...s.em) && !capitaoDe({ n: i }) && agora - (vencidos.get(i) ?? 0) > VOLTA) this.soltar(s, i); });
+    m.slimes.forEach((s, i) => { if (livre(...s.em) && !capitaoDe({ n: i }) && agora - (vencidos.get(i) ?? 0) > VOLTA && !derrubado(i)) this.soltar(s, i); });
     for (const c of jogo.capitaes) { // à vista, sem os 45 s de volta
       const em = c.n === undefined ? c.em : m.slimes[c.n]?.em;
       if (em && livre(...em)) this.soltar({ em, grupo: c.grupo }, c.n ?? `c${c.id}`, c);
@@ -135,6 +139,10 @@ export class Mapa extends Phaser.Scene {
     this.segurando = false;
     this.input.on('pointerdown', () => { if (this.camada) return; this.segurando = true; this.rumo = null; });
     this.input.on('pointerup', () => { this.segurando = false; });
+    this.grupos = m.slimes; // o que volta depois que os soldados derrubam
+    const floresta = abertas.find((r) => r.id === 'floresta')?.terra;
+    this.limite = limiteDaRonda(floresta ? m.slimes.filter((s) => floresta.contains(...s.em)).length : 0); // quantos os soldados podem deixar fora
+    this.verEsquadrao();
   }
 
   // A torre da ponte, onde o chão já está aberto: de pé, toca-se ou encosta-se para lutar. Caída, tocar nos restos leva o grupo
@@ -240,8 +248,12 @@ export class Mapa extends Phaser.Scene {
   rondar(s) {
     this.time.delayedCall(900 + Math.random() * 2200, async () => {
       const ang = Math.random() * Math.PI * 2, d = Math.random() * RONDA, x = s.casa.x + Math.cos(ang) * d, y = s.casa.y + Math.sin(ang) * d * 0.7;
-      if (this.saindo) return;
-      if (this.livre(x, y)) await pular(this, s.u, x, y, 26, 380, true);
+      if (this.saindo || s.fora) return; // `fora`: os soldados o derrubaram
+      if (!s.brigando && this.livre(x, y)) {
+        s.pulando = true;
+        await pular(this, s.u, x, y, 26, 380, true);
+        s.pulando = false;
+      }
       this.rondar(s);
     });
   }
@@ -362,12 +374,18 @@ export class Mapa extends Phaser.Scene {
     if (this.segurando && p.isDown) { const w = this.cameras.main.getWorldPoint(p.x, p.y); eu.destino = { x: w.x, y: w.y }; }
     if (eu.direcao()) this.rumo = null;
     eu.passo(dt);
+    this.andarEsquadrao(dt); // depois dos retornos de cima: com a tela coberta ou saindo, a ronda e a briga param onde estavam
     this.trocarMusica();
     if (this.rota && !eu.destino) this.rota = null; // chegou, ou parou na borda do chão
 
     this.trava = this.trava.filter((q) => eu.dist(q) < 120);
     const s = this.soltos.find((q) => eu.dist(q) < 46 && !this.trava.includes(q) && !(Date.now() - fugidos.get(q.i) < FOLGA));
-    if (s) { this.sair('Turnos', s.capitao ? lutaDeRevanche(lutaDoCapitao(s.capitao, s.regiao)) : lutaDoMapa(s.i, s.grupo, s.regiao)); return; }
+    if (s) {
+      const feridos = !!s.brigando;
+      if (feridos) this.largarBriga();
+      this.sair('Turnos', s.capitao ? lutaDeRevanche(lutaDoCapitao(s.capitao, s.regiao)) : lutaDoMapa(s.i, s.grupo, s.regiao, null, feridos));
+      return;
+    }
     const b = this.baus.find((q) => !q.aberto && eu.dist(q) < 44);
     if (b) { this.abrir(b); return; }
     const acao = eu.acao();
@@ -386,4 +404,4 @@ export class Mapa extends Phaser.Scene {
   }
 }
 
-Object.assign(Mapa.prototype, posto);
+Object.assign(Mapa.prototype, posto, ronda);

@@ -1,6 +1,7 @@
 // Números e configuração da fase 1. Balanceamento se mexe aqui; o dos itens, em itens.js.
 import { ITENS, somaDe, corteDe, melhoriaDaArmadura, VIDA_POR_MELHORIA } from './itens.js';
 import { MAGIAS, DURAM, TETO_MAGIA, doHeroi } from './magias.js';
+import { RONDA } from './postos.js';
 export { MAGIAS, DURAM };
 
 export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer'];
@@ -291,8 +292,9 @@ export const DIFICULDADES = { facil: { nome: 'Fácil', vida: 1, atk: 1, aparar: 
 // `regiao`: id da região em mapa.json, onde a luta acontece; só fica na luta quando o lugar tem nível.
 // `mais`: níveis da Infestação; `visita`: { i, era }, o monstro de outra região e o que ele tomou o lugar, de quem herda o nível.
 // `piso`: o nível de quem acompanha o grupo (ACOMPANHA), fixado ao começar a luta.
-export function lutaSolta(inimigos, regiao, { mais, visita, piso, capitao } = {}) {
-  const luta = { inimigos, solta: true, ...(nivelDoLugar(regiao) && { regiao }), ...(piso && { piso }), ...(mais && { mais }), ...(visita && { visita }), ...(capitao && { capitao }) };
+export function lutaSolta(inimigos, regiao, { mais, visita, piso, capitao, feridos } = {}) {
+  const luta = { inimigos, solta: true, ...(nivelDoLugar(regiao) && { regiao }), ...(piso && { piso }), ...(mais && { mais }), ...(visita && { visita }), ...(capitao && { capitao }),
+    ...(feridos === true && { feridos, vida: RONDA.feridos }) }; // o grupo que os soldados já vinham enfrentando; o prêmio é o mesmo
   return { ...luta, xp: inimigos.reduce((a, _, i) => a + xpNaLuta(luta, i), 0) };
 }
 

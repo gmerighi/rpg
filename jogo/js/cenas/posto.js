@@ -85,6 +85,7 @@ export const posto = {
         }
       } else if (recolhivel(p.i) > 0 || podeDescansarNoPosto(p.i)) p.marcas.push(ponto(this, p.x, alto).setDepth(6000));
     }
+    if (this.soltos) this.verEsquadrao(); // contratar, chamar de volta, trocar o Quartel ou a arte que chega mudam quem ronda
   },
   marcaNoChao(p) {
     const g = this.add.graphics().setDepth(0), y = p.y + 42;
@@ -215,10 +216,13 @@ export const posto = {
       if (rendePosto(lugar) > 0) recolher();
     }
     if (!parada) {
-      if (o.tipo === 'serraria') recolher();
+      if (o.tipo === 'serraria') {
+        recolher();
+        this.porNaTela(this.enfileirar(330, 628, this.pecaMadeira(`${OBRAS.serraria.niveis[o.nivel - 1].porDia}/dia`, 32)));
+      }
       if (o.tipo === 'acampamento') {
         const pode = podeDescansarNoPosto(lugar);
-        botoes.push((y) => this.botaoDoPosto(880, y, 560, 'Descansar', () => this.agir(() => descansarNoPosto(lugar)), { principal: pode }).ligar(pode));
+        botoes.push((y) => this.botaoCom(880, y, 560, 'Descansar', [texto(this, 0, 0, `${o.lutas}/${OBRAS.acampamento.niveis[o.nivel - 1].lutas}`, 30, { color: COR.ouro })], pode, () => this.agir(() => descansarNoPosto(lugar)), { principal: pode }));
       }
       if (o.tipo === 'quartel') botoes.push((y) => this.botaoDoPosto(880, y, 560, 'Soldados', () => this.verVista('soldados'), { principal: true }));
       if (o.nivel === 1) {

@@ -4,6 +4,7 @@
 // ELITE=1 troca um monstro de cada luta por turnos pelo elite dele; ELITE=0 mede sem, com os mesmos casos (inclui as "Solta").
 // RUNAS=gelo,gelo,gelo põe essas pedras na arma de todos.
 // CAPITAO=1|2|3 põe toda luta solta contra um capitão com essas vitórias. ROUPA=inicial|c5|c5r|raro troca a roupa dos casos "Inf" (sem ela, a rara).
+// FERIDOS=1 põe toda luta solta contra o grupo que os soldados já enfrentavam (a briga da ronda, no mapa).
 // INFESTA=n mede só a Infestação (casos "Inf") com n níveis a mais em tudo, a Mina incluída; 0 é sem ela.
 // POCOES=pocao-vida:10,brasa-vida:2 dá essas poções a cada luta contra chefe; o atento as usa. MODOS=atento,distraído escolhe os jogadores.
 // LIVROS=redemoinho:0,meteoro:2 dá essas magias dos livros, com o degrau da cidade; o atento passa a escolher a de dano que mais rende por ação.
@@ -188,6 +189,7 @@ async function turnos(atento, apoio, solta = null) {
   const etapa = ETAPAS[jogo.etapa], luta = etapa?.luta; // depois da história não há etapa
   if (elites) { if (solta) solta = elites.lutaComElite(solta); else etapa.luta = elites.lutaComElite(luta); }
   if (solta && process.env.CAPITAO) solta = lutaSolta(solta.inimigos, solta.regiao, { ...solta, capitao: { v: +process.env.CAPITAO, id: 1 } });
+  if (solta && process.env.FERIDOS) solta = lutaSolta(solta.inimigos, solta.regiao, { ...solta, feridos: true });
   s.init({ solta }); // a luta se decide antes de a cena abrir
   s.create({ solta });
   while (!s.fim) await respiro();

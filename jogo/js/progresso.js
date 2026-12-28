@@ -462,13 +462,17 @@ export function condicao(cls) {
 // Derrota: nada se perde; o grupo acorda na vila com parte da vida e o MP que tinha antes da luta.
 export function perder(quem = jogo.grupo) {
   ficarCapitao(); // antes: lê a luta e o ponto do mapa, que saem logo abaixo
+  cair(quem);
+  delete jogo.luta;
+  salvar();
+  feito('perder');
+}
+// O que toda derrota custa; na defesa, também a obra atacada.
+function cair(quem) {
   if (jogo.luta?.defesa) encerrarAtaque(jogo.luta.defesa, false);
   for (const c of quem) jogo.vida[c] = Math.max(1, Math.round(atributos(c, nivelDoHeroi(c), jogo.veste[c]).vida * VIDA_DERROTA));
   jogo.mapa = null;
   jogo.efeitos = {};
-  delete jogo.luta;
-  salvar();
-  feito('perder');
 }
 
 // ---- capitães (dados.js) ----
@@ -584,8 +588,10 @@ export function fotografarLuta(solta, torre = false, defesa = null, casas = null
   jogo.luta = { ...(mais && { mais }), solta, vida: { ...jogo.vida }, mp: { ...jogo.mp }, pocoes: { ...jogo.pocoes }, moedas: jogo.moedas, vela: jogo.vela, ...(torre && { torre }), ...(defesa && { defesa }), ...(marcadas.length && { casas: marcadas }) };
   salvar();
 }
-export function apagarLuta() {
+// Largar a defesa no meio é perdê-la; `abandono` falso é a luta que chega num jogo importado, que só some.
+export function apagarLuta(abandono = true) {
   if (!jogo.luta) return;
+  if (abandono && postoDe(jogo.luta.defesa)?.ataque) cair(emCampo());
   delete jogo.luta;
   salvar();
   feito('apagarLuta');
@@ -623,6 +629,8 @@ function conferirLuta(d, p) {
     solta = rival ? { ...(n !== undefined && { n }), grupo: [...grupo], capitao: marcaDe(rival), ...(rival.visita && { visita: { ...rival.visita } }) }
       : daVez ? { emboscada: true, grupo: [...grupo] } : { n, grupo: [...grupo] };
     if (!rival && daVez && daEmboscada(d.solta.daRegiao)) solta.daRegiao = d.solta.daRegiao;
+    // "monstros feridos": só o grupo do mapa que os soldados podiam estar enfrentando
+    if (!rival && !daVez && cidade === undefined && d.solta.feridos === true && esquadraoEm(p, 'floresta').length) solta.feridos = true;
     if (typeof regiao === 'string' && nivelDoLugar(regiao)) solta.regiao = regiao; // foto sem região (de antes) recomeça sem o nível do lugar
     const { mais, visita, piso } = d.solta;
     if (Object.values(ACOMPANHA).some((a) => Number.isInteger(piso) && piso >= a.de && piso <= a.ate)) solta.piso = piso;
@@ -813,6 +821,13 @@ export function recolherTorre() {
 export const postoDe = (regiao) => (Object.hasOwn(LUGARES_DOS_POSTOS, regiao) ? jogo.postos?.[regiao] ?? null : null);
 export const lugarLivre = (lugar) => !!regiaoDoPosto(lugar) && vencido(jogo, lugar);
 const obraEm = (lugar) => postoDe(regiaoDoPosto(lugar))?.obras[lugar] ?? null;
+// Os soldados que rondam: os de pé, com o Quartel valendo. `p`: o jogo a olhar (a conferência do salvo corre antes de `jogo`).
+function esquadraoEm(p, regiao) {
+  const x = p.postos?.[regiao];
+  if (!x || !Object.entries(x.obras).some(([lugar, o]) => o.tipo === 'quartel' && !o.danificada && x.ataque?.lugar !== +lugar)) return [];
+  return x.time.filter((s) => s.dePe).map((s) => s.tipo);
+}
+export const esquadraoDe = (regiao) => (Object.hasOwn(LUGARES_DOS_POSTOS, regiao) ? esquadraoEm(jogo, regiao) : []);
 // Atacada ou danificada, a obra não dá o benefício.
 export const obraAtiva = (lugar) => {
   const o = obraEm(lugar);
@@ -949,7 +964,9 @@ export function lutaDaDefesa(regiao) {
   const ondas = DEFESA.ondas.map((o) => [...o]);
   ondas.at(-1).push(p.ataque.elite);
   const todos = lutaDeDefesa(ondas.flat());
-  let tirar = Math.floor(p.time.filter((s) => s.dePe).length / DEFESA.soldados);
+  // Quartel danificado não manda ninguém; o atacado ainda manda, porque é ele que se defende
+  const quartel = Object.values(p.obras).some((o) => o.tipo === 'quartel' && !o.danificada);
+  let tirar = quartel ? Math.floor(p.time.filter((s) => s.dePe).length / DEFESA.soldados) : 0;
   for (let i = 0; tirar > 0 && ondas.slice(0, 2).some((o) => o.length); i++) if (ondas[i % 2].length) { ondas[i % 2].pop(); tirar -= 1; }
   // o prêmio (`xp` aqui e as moedas em `premiados`) é o da lista inteira
   return { ...todos, inimigos: ondas.flat(), ondas, premiados: todos.inimigos, xp: Math.round(todos.xp * DEFESA.xp), defesa: regiao };
@@ -1108,7 +1125,7 @@ export function infestar() {
   return true;
 }
 // A luta solta, o bando ou a emboscada na região `regiao`, como começaria agora.
-export const lutaDaqui = (inimigos, regiao) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0, piso: pisoDaRegiao(regiao, mediaEmCampo()) });
+export const lutaDaqui = (inimigos, regiao, feridos) => lutaSolta(inimigos, regiao, { mais: jogo.infesta === 'ligada' ? maisDaInfestacao(regiao) : 0, piso: pisoDaRegiao(regiao, mediaEmCampo()), feridos });
 // Na Infestação, um monstro do grupo (o elite não; o primeiro, que dá o cenário, só se não houver outro) vira um comum de outra região.
 export function misturar(luta, acaso = sorteio.mistura) {
   if (!luta.mais || luta.visita) return luta;

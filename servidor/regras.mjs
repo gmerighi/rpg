@@ -102,7 +102,7 @@ const casasMarcadas = (v) => Array.isArray(v) && v.length <= 2
 
 // ---- lutas: o aparelho diz qual é, o servidor monta com as tabelas do jogo ----
 const FORMA_DA_LUTA = {
-  historia: {}, torre: {}, solta: { n: inteiro(0, 99) }, defesa: { ...naRegiao, torres: talvez(casasMarcadas) },
+  historia: {}, torre: {}, solta: { n: inteiro(0, 99), feridos: talvez(um([true])) }, defesa: { ...naRegiao, torres: talvez(casasMarcadas) },
   capitao: { n: talvez(inteiro(0, 99)), id: talvez(inteiro(1, 1e9)) }, // um dos dois: o do grupo do mapa ou o de emboscada
   emboscada: { regiao: talvez((v) => typeof v === 'string'), monstros: talvez((v) => Array.isArray(v) && v.length <= 8) },
   bando: { cidade: qualCidade, n: inteiro(0, 99), onde: talvez(ponto) },
@@ -144,7 +144,8 @@ function montar(ref) {
   if (ref.tipo === 'solta') {
     exigir(!P.capitaoDe({ n: ref.n }), 'monstro'); // com o capitão ali, o grupo normal não está
     const s = exigir(mapa.slimes[ref.n], 'monstro'), r = exigir(regiaoEm(...s.em), 'etapa');
-    return { tipo: 'solta', n: ref.n, luta: P.lutaDaqui(s.grupo, r.id), foto: { n: ref.n } };
+    if (ref.feridos) exigir(r.id === 'floresta' && P.esquadraoDe(r.id).length, 'etapa'); // só com soldado de pé e o Quartel valendo
+    return { tipo: 'solta', n: ref.n, luta: P.lutaDaqui(s.grupo, r.id, ref.feridos), foto: { n: ref.n } };
   }
   const r = exigir(mapa.regioes.find((x) => x.id === ref.regiao && aberta(x)), 'etapa');
   exigir(j.etapa || Object.keys(j.abates).length, 'etapa');
@@ -241,7 +242,8 @@ export const ATOS = {
     }
     const defesa = f.tipo === 'defesa' ? f.regiao : null;
     const solta = f.luta && !defesa ? { ...f.foto, grupo: [...f.luta.inimigos], ...(f.luta.regiao && { regiao: f.luta.regiao }),
-      ...(f.luta.piso && { piso: f.luta.piso }), ...(f.luta.mais && { mais: f.luta.mais }), ...(f.luta.visita && { visita: f.luta.visita }) } : null;
+      ...(f.luta.piso && { piso: f.luta.piso }), ...(f.luta.mais && { mais: f.luta.mais }), ...(f.luta.visita && { visita: f.luta.visita }),
+      ...(f.luta.feridos && { feridos: true }) } : null;
     if (solta && solta.onde === undefined) delete solta.onde;
     P.fotografarLuta(solta, f.torre, defesa, f.casas);
     const campo = P.emCampo({ historia: !solta && !defesa, chefe: f.tipo === 'chefe' || f.tipo === 'torre' });
@@ -255,8 +257,9 @@ export const ATOS = {
     P.reporMemoria({ ...P.lerMemoria(), feitos: {} }); // a luta recomeça: o que foi feito nela também
     if (aux.luta) Object.assign(aux.luta, { levado: 0, devolvido: 0 });
   },
-  apagarLuta(d, aux) {
+  apagarLuta(d, aux, ctx) {
     campos(d, {});
+    if (aux.luta?.tipo === 'defesa') ctx.defesa = aux.luta.regiao; // largar a defesa é perdê-la
     P.apagarLuta();
     aux.luta = null;
   },
@@ -434,7 +437,7 @@ export const ATOS = {
 export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
   'nivelDoHeroi', 'degrauDe', 'conhecidas', 'espacosDoHeroi', 'magiasEmUso', 'livrosA', 'cabeNaBolsa', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
   'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'capitaoDe', 'lutaDoCapitao', 'hoje', 'rendeTorre', 'emboscar', 'podeInfestar', 'lutaDaqui', 'misturar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria',
-  'postoDe', 'lugarLivre', 'obraAtiva', 'rendePosto', 'podeDescansarNoPosto', 'lutaDaDefesa'];
+  'postoDe', 'lugarLivre', 'obraAtiva', 'esquadraoDe', 'rendePosto', 'podeDescansarNoPosto', 'lutaDaDefesa'];
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
   'mover', 'mudarDificuldade', 'comecarNovo'];
@@ -454,7 +457,7 @@ function eraDeFora(ato, dados, aux, ctx) {
   if (ato === 'tratar' && dados.tipo === 'entrega') return tirar(f.pessoas, dados.id);
   if (ato === 'receber' || ato === 'desistir') return tirar(f.listas, dados.cidade);
   if (ato === 'vencer' && ctx.capitao) return tirar(f.capitaes ?? [], ctx.capitao);
-  if ((ato === 'vencer' || ato === 'perder') && ctx.defesa) return tirar(f.defesas ?? [], ctx.defesa); // o ataque trazido se gasta, vencido ou não
+  if (['vencer', 'perder', 'apagarLuta'].includes(ato) && ctx.defesa) return tirar(f.defesas ?? [], ctx.defesa); // o ataque trazido se gasta, vencido ou não
   if (ato === 'recolherTorre' && f.torre) { f.torre = false; return true; }
   return false;
 }
@@ -486,7 +489,7 @@ export function responder({ agora, salvo = null, aux = null, ops = [], importar 
   relogio = agora * 1000;
   if (importar) { // o progresso do aparelho: o que sobra da conferência do jogo, sem luta em aberto
     try { carregar(importar); } catch (e) { if (e instanceof Recusado) return { recusado: 0, motivo: e.motivo }; throw e; }
-    if (P.jogo.luta) { P.retomarLuta(); P.apagarLuta(); }
+    if (P.jogo.luta) { P.retomarLuta(); P.apagarLuta(false); }
     for (const c of CLASSES) P.jogo.xp[c] = Math.min(10 ** 7, P.jogo.xp[c]);
     P.salvar();
     return { salvo: P.jogo, aux: { importado: pendenteDeFora() }, resumo: resumo() };

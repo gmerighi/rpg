@@ -101,7 +101,7 @@ export const defesa = {
       // primeiro a casa sem ninguém logo acima ou abaixo; as outras, só se não houver
       const casa = ENTRADAS.find((q) => livre(q) && folgada(q)) ?? ENTRADAS.find(livre);
       if (!casa) break;
-      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0)), { x, y } = u.spr;
+      const [c, r] = casa, tex = this.fila.shift(), u = this.inimigo(tex, c, r, 1, PASSOS, undefined, fatorNaLuta({ ...this.luta, inimigos: [tex] }, 0) * (DEFESA.forca[jogo.dificuldade] ?? 1)), { x, y } = u.spr;
       u.spr.setPosition(x + 260, y);
       entrando.push(pular(this, u, x, y, 80));
     }
