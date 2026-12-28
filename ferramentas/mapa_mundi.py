@@ -6,8 +6,13 @@ Região com "etapa" abre com a história (a floresta, as Ruínas e, no fim, as o
 veu-<id>.webp, no retângulo "veu" [x0, y0, x1, y1], que o jogo põe por cima até a história chegar lá. A que não tem "nome"
 (a floresta) sai de dentro de outra e não entra no desenho; a de onde saiu guarda em "desenho" o contorno antigo.
 Estradas e lugares novos entram no fim das listas do JSON e são desenhados sem mexer no sorteio do resto do mapa.
+Os baús ficam meio escondidos: as árvores e pedras que passam na frente de cada um são recortadas do próprio mapa para mapa/baus-frente.webp,
+e o "frente" deles no JSON diz onde vão. Mudou só o lugar de um baú: `... mapa_mundi.py baus` refaz os recortes sem tocar no mapa.
 """
+import io
 import json
+import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -187,9 +192,11 @@ def plantar(im, x, y, k, s):
     sombra = Image.new('L', (a.width * 2, a.width)); ImageDraw.Draw(sombra).ellipse((a.width * .45, a.width * .32, a.width * 1.65, a.width * .68), fill=105)
     im.paste((24, 34, 26), (x - a.width, y - a.width // 2 - 1), sombra.filter(ImageFilter.GaussianBlur(3)))
     im.paste(a, (x - a.width // 2, y - alt + 3), a)
+    PECAS.append((x - a.width // 2, y - alt + 3, a.getchannel('A'), y + 3))
 
 
 ARVORES = {}
+PECAS = []  # o que foi plantado: x e y do canto, o recorte e o pé, para o que fica na frente dos baús
 
 
 def grama(im, livre):
@@ -226,12 +233,13 @@ def relevo(im, x, y, nome, larg):
     sombra = Image.new('L', (a.width * 2, a.width)); ImageDraw.Draw(sombra).ellipse((a.width * .5, a.width * .36, a.width * 1.56, a.width * .62), fill=95)
     im.paste((30, 26, 28), (round(x - a.width), round(y - a.width / 2 - a.height * .08)), sombra.filter(ImageFilter.GaussianBlur(3)))
     im.paste(a, (round(x - a.width / 2), round(y - a.height + 5)), a)
+    PECAS.append((round(x - a.width / 2), round(y - a.height + 5), a.getchannel('A'), round(y + 5)))
 
 
 RELEVO = {}
 
 
-def nevoa(im):
+def nevoa(im, veus=True):
     f = np.zeros((H, W))
     fechada = lambda r: not r['aberta'] or 'etapa' in r
     for r in BASE:
@@ -243,6 +251,7 @@ def nevoa(im):
     cobrir = lambda f, a: Image.fromarray(np.clip(a * (1 - f[..., None]) + np.array([34, 32, 52.]) * f[..., None], 0, 255).astype('uint8'))
     antes = cobrir(f, a)
     def guardar(veu, alfa, r):
+        if not veus: return
         veu = veu.convert('RGBA')
         veu.putalpha(Image.fromarray((np.clip(alfa, 0, 1) * 255).astype('uint8')))
         veu.crop(r['veu']).save(D / f'mapa/veu-{r["id"]}.webp', quality=86, method=4)
@@ -274,13 +283,48 @@ def medalhao(origem, nome, caixa, apagada=False):
     s.resize((150, 150), Image.LANCZOS).save(D / f'mapa/{nome}.webp', quality=88)
 
 
-if __name__ == '__main__':
+def frente_dos_baus(novo):
+    """Recorta de mapa.webp o que passa na frente de cada baú (pé abaixo do dele) e anota em mapa.json. `novo`: o mapa recém-desenhado,
+    para deixar de fora a peça que o mapa.webp não tem."""
+    mapa = Image.open(D / 'mapa/mapa.webp').convert('RGB')
+    como_salvo = io.BytesIO(); novo.save(como_salvo, 'webp', quality=84, method=4); novo = Image.open(como_salvo).convert('RGB')
+    igual = np.abs(np.asarray(mapa, int) - np.asarray(novo, int)).max(-1) <= 24
+    bau = Image.open(D / 'pecas/bau-madeira.webp').convert('RGBA')
+    bau = bau.resize((round(bau.width * 30 / bau.height), 30), Image.LANCZOS).getchannel('A').point(lambda v: 255 * (v > 128))  # 30 px: cenas/mapa.js
+    recortes, frentes = [], []
+    for b in M['baus']:
+        x, y = b['em']; bx, by = x - bau.width // 2, y + 9 - bau.height
+        frentes.append([])
+        for px, py, a, pe in sorted(PECAS, key=lambda p: p[3]):
+            solido = a.point(lambda v: 255 * (v > 128))
+            if pe <= y + 12 or px < 0 or py < 0 or px + a.width > W or py + a.height > H: continue
+            embaixo = Image.new('L', bau.size); embaixo.paste(solido, (px - bx, py - by))
+            if not (np.asarray(embaixo).astype(bool) & np.asarray(bau).astype(bool)).any(): continue
+            if (~igual[py:py + a.height, px:px + a.width])[np.asarray(solido, bool)].mean() > .02: continue
+            corte = mapa.crop((px, py, px + a.width, py + a.height)).convert('RGBA'); corte.putalpha(a)
+            frentes[-1].append([sum(c.width + 2 for c in recortes), 0, a.width, a.height, px, py, pe])
+            recortes.append(corte)
+    folha = Image.new('RGBA', (sum(c.width + 2 for c in recortes), max(c.height for c in recortes)))
+    for c, onde in zip(recortes, (q for f in frentes for q in f)): folha.paste(c, (onde[0], 0))
+    folha.save(D / 'mapa/baus-frente.webp', quality=92, method=6)
+    arq, it = R / 'jogo/dados/mapa.json', iter(frentes)
+    texto, n = re.subn(r'"frente": \[(\[[^\]]*\](,\[[^\]]*\])*)?\]', lambda m: '"frente": ' + json.dumps(next(it), separators=(',', ':')), arq.read_text())
+    assert n == len(frentes), 'todo baú precisa do "frente" em mapa.json, mesmo vazio'
+    arq.write_text(texto)
+
+
+if __name__ == '__main__' and sys.argv[1:] == ['baus']:
+    frente_dos_baus(nevoa(desenhar(), veus=False))
+
+elif __name__ == '__main__':
     arte = R / 'artes/mapa-mundi.jpeg'
     base = Image.open(arte).convert('RGB').resize((W, H), Image.LANCZOS) if arte.exists() else desenhar()
     rascunho = R / 'artes/mapa-mundi-rascunho.jpeg'
     if not arte.exists() and not rascunho.exists():
         base.save(rascunho, quality=90)  # para anexar no prompt do Gemini
-    nevoa(base).save(D / 'mapa/mapa.webp', quality=84, method=4)
+    final = nevoa(base)
+    final.save(D / 'mapa/mapa.webp', quality=84, method=4)
+    if not arte.exists(): frente_dos_baus(final)  # com a arte do Gemini não há árvores recortáveis
     B = R / 'artes/batalhas/batalha-1-niveis-01-05-vila.jpeg'
     for i, c in enumerate(((.055, 0, .13), (.64, .06, .22), (.1, .02, .22), (.36, .17, .26))): medalhao(B, f'lugar-mapa-{i}', c)
     for r, f, c in (('ruinas', '2-niveis-06-10-ruinas', (.35, .06, .32)), ('mina', '3-niveis-11-15-mina', (.35, .06, .32)), ('montanha', '4-niveis-16-20-montanha', (.52, .02, .32)),
