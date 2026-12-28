@@ -2,6 +2,23 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.14.0 (27/12/2026)
+
+- Conta no jogo: guarde o progresso e continue em outro aparelho
+- Ranking para quem quiser aparecer
+- Mina: as fases 5 e 6, com dois chefes novos e a terceira brasa
+- Herói novo: o Necromante
+- Infestação: monstros misturados e mais fortes tomam o mapa
+- Postos na Floresta: construa, contrate soldados e defenda com torres
+- Capitães: o grupo que vence você espera a revanche no mapa
+- Armas, escudos e roupas até o nível 30, com amuletos e fivelas
+- 14 magias novas, em livros à venda nas cidades
+- O ferreiro melhora cada peça até +9
+- Livro dos monstros na Mochila
+- Andar novo dos heróis e animação nova em 14 monstros
+- A arma equipada aparece na luta
+- Corrigido o herói que travava nas quinas das cidades
+
 ## 0.13.0 (25/12/2026)
 
 - Emboscadas: monstros podem atacar o grupo a qualquer momento no mapa, e eles agem primeiro
