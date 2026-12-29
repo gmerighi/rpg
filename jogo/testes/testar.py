@@ -10333,7 +10333,7 @@ def posto_tela_passar(p, pasta):
     abrem = t.pg.evaluate(ABREM)
     assert abrem == [0, 10, 11, 12], ('o fim da fase 3 ainda se conta no 11', abrem)
     t.fechar()
-    for i, toca, abre in ((8, False, False), (8, True, True), (10, False, True)):  # o 2 agora é posto dos Campos
+    for i, toca, abre in ((8, False, False), (8, True, False), (10, False, True)):  # o 2 é posto dos Campos, e o 8, das Ruínas
         x, y = json.loads((JOGO / 'dados/mapa.json').read_text(encoding='utf-8'))['lugares'][i]
         t = na_tela(p, pasta, salvo_tela(etapa=12, fim3Contado=True, mapa=[x, y + 70]))
         assert t.pg.evaluate(ABREM) == [0, 10, 12]
@@ -10341,6 +10341,7 @@ def posto_tela_passar(p, pasta):
         t.pg.wait_for_function("(i) => ativa('Vila') || cena('Mapa').passeio.dist(cena('Mapa').lugares[i]) < 25", arg=i, timeout=8000)
         t.pg.wait_for_timeout(500)
         assert t.pg.evaluate("ativa('Vila')") == abre, (i, toca)
+        assert t.pg.evaluate("!!cena('Mapa').posto") == (i == 8 and toca), 'o toque no posto abre a tela dele'
         t.fechar()
 
 
@@ -11741,7 +11742,7 @@ PARTES.update({'campos-defesa-torre': campos_defesa_torre,
 
 # O medidor troca o desenho por vazio: se um dublê esquecer o que o golpe guarda, um monstro da defesa nunca bate e a medição mente.
 def medidor_monstros_batem(p, pasta):
-    for caso in ('Campos t', 'Grande t', 'Posto t'):
+    for caso in ('Campos t', 'Grande t', 'Posto t', 'Ruinas t'):
         r = subprocess.run(['node', 'testes/medir.mjs', '40', caso, 'padrao'], cwd=JOGO, capture_output=True, text=True, timeout=120)
         assert r.returncode == 0, r.stderr[-600:]
         assert r.stdout.count('vitórias') >= 27, r.stdout[-600:]
@@ -12080,6 +12081,288 @@ PARTES.update({f'novos-selos-{r}': partial(novos_selos, regiao=r) for r in ('arc
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES['andar-passo'] = andar_passo
 PARTES['heroi-emendas'] = emendas
+# ---- postos das Ruínas (região `ruinas`, lugares 8, 9 e 11 a 15) ----
+NO_LUGAR.update({8: (819, 440), 9: (972, 320), 11: (587, 250), 12: (384, 175), 13: (232, 275), 14: (218, 415), 15: (380, 340)})  # mapa.json
+FINS_CONTADOS = {'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True}
+
+
+def salvo_pedra(obras=None, pedra=0, torres=0, time=(), ataque=None, moedas=5000, floresta=None, vila=None, etapa=16, junto_de=8, elite='esqueleto-rubro', lutas=0, **k):
+    """Nível 8 (o piso da defesa das Ruínas), com as fases 3 e 4 vencidas e contadas, o grupo ao lado do lugar `junto_de`."""
+    x, y = NO_LUGAR[junto_de]
+    postos = {**({'floresta': floresta} if floresta else {}), **({'vila': vila} if vila else {})}
+    if obras:
+        postos['ruinas'] = {'pedra': pedra, 'torres': torres, 'obras': {str(i): o for i, o in obras.items()}, 'time': list(time), 'lutas': lutas,
+                            'ataque': ataque and {'lugar': ataque, 'elite': elite}}
+    return salvo(**{'versao': 6, 'liberados': GRUPO, 'etapa': etapa, 'xp': todos(1950), 'brasas': 2, 'torre': 'aberta', 'mapa': [x + 90, y], 'mapaLargo': True,
+                    'moedas': moedas, **FINS_CONTADOS, **({'postos': postos} if postos else {}), **k})
+
+
+def nas_ruinas(p, pasta, progresso, icones=True, **ctx):
+    t = na_tela(p, pasta, progresso, arte=False, **ctx)
+    if icones:
+        t.pg.wait_for_function("() => ['recurso-pedra', 'posto-quartel-1', 'soldado-mago'].every((k) => jogo.textures.exists(k)) && !cena('Mapa').arteNova", timeout=9000)
+        t.pg.wait_for_timeout(200)
+    return t
+
+
+def ruinas_de(t):
+    return t.dados()['postos']['ruinas']
+
+
+def ruinas_posto_abre(p, pasta):
+    """Fechado antes da etapa 12; o 11 e o 15 só depois da conversa de fim de fase; o 10 (Coveira) nunca é posto."""
+    for etapa, fins, certo in ((11, {'fim3Contado': False, 'fim4Contado': False}, []), (12, {'fim3Contado': False, 'fim4Contado': False}, [8, 9]),
+                               (12, {'fim4Contado': False}, [8, 9, 11]), (16, {'fim4Contado': False}, [8, 9, 11, 12, 13, 14]), (16, {}, [8, 9, 11, 12, 13, 14, 15])):
+        t = nas_ruinas(p, pasta, salvo_pedra(etapa=etapa, **fins), icones=False)
+        t.pg.wait_for_timeout(600)
+        assert t.pg.evaluate("cena('Mapa').postos.map((q) => q.i).filter((i) => i >= 8)") == certo, (etapa, fins)
+        if certo:
+            no_lugar(t, 8)
+            assert 'Posto' in t.pg.evaluate(ESCRITO) and 'Pedreira' in t.pg.evaluate(ESCRITO)
+            apertar(t, 'Voltar')
+            fechada(t)
+        t.fechar()
+
+
+def ruinas_posto_obras(p, pasta):
+    """As quatro obras, pelo toque, com os preços das Ruínas; a Pedreira aparece no mapa com a arte dela."""
+    t = nas_ruinas(p, pasta, salvo_pedra())
+    no_lugar(t, 8)
+    escrito = t.pg.evaluate(ESCRITO)
+    assert [n for n in ('Pedreira', 'Quartel', 'Acampamento', 'Mirante') if n in escrito] == ['Pedreira', 'Quartel', 'Acampamento', 'Mirante'], escrito
+    assert [b['ligado'] for b in botoes(t) if b['t'][0] == 'Construir'] == [True, False, False, False], 'sem pedra, só a Pedreira'
+    assert {'560', '340', '450', '50', '40'} <= set(escrito), escrito
+    t.foto('ruinas-vazio')
+    apertar(t, 'Construir', 0)
+    assert t.dados()['moedas'] == 5000 - 560 and ruinas_de(t)['obras']['8']['tipo'] == 'pedreira', t.dados()
+    t.foto('ruinas-pedreira')
+    t.pg.wait_for_function("() => jogo.textures.exists('posto-pedreira-1') && !cena('Mapa').lugares[8].im.visible", timeout=9000)
+    t.fechar()
+    t = nas_ruinas(p, pasta, salvo_pedra({8: obra('pedreira', desde=10**5, junto=0)}, pedra=200))
+    for lugar, tipo, n, custo in ((9, 'quartel', 1, (560, 50)), (11, 'acampamento', 2, (340, 40))):
+        antes = (t.dados()['moedas'], ruinas_de(t)['pedra'])
+        no_lugar(t, lugar)
+        apertar(t, 'Construir', n)
+        assert ruinas_de(t)['obras'][str(lugar)]['tipo'] == tipo and (antes[0] - t.dados()['moedas'], antes[1] - ruinas_de(t)['pedra']) == custo, (tipo, t.dados())
+        apertar(t, 'Voltar')
+    antes = (t.dados()['moedas'], ruinas_de(t)['pedra'])
+    no_lugar(t, 11)
+    apertar(t, 'Trocar')
+    apertar(t, 'Trocar', 3)
+    assert ruinas_de(t)['obras']['11'] == {'tipo': 'mirante', 'nivel': 1} and (antes[0] - t.dados()['moedas'], antes[1] - ruinas_de(t)['pedra']) == (450, 40), ruinas_de(t)
+    t.fechar()
+
+
+def ruinas_posto_pedreira(p, pasta):
+    """Recolher a pedra, melhorar (o ritmo sobe), a torre (até duas)."""
+    t = nas_ruinas(p, pasta, salvo_pedra({8: obra('pedreira', desde=1, junto=0)}, pedra=100))
+    no_lugar(t, 8)
+    assert t.pg.evaluate(ESCRITO).count('10/dia') == 1
+    apertar(t, 'Recolher')
+    assert ruinas_de(t)['pedra'] == 130
+    apertar(t, 'Melhorar')
+    assert ruinas_de(t)['obras']['8']['nivel'] == 2 and ruinas_de(t)['pedra'] == 55 and t.dados()['moedas'] == 4250, ruinas_de(t)
+    assert '15/dia' in t.pg.evaluate(ESCRITO)
+    apertar(t, 'Torre de arco')
+    apertar(t, 'Torre de arco')
+    assert ruinas_de(t)['torres'] == 2 and ruinas_de(t)['pedra'] == 5 and t.dados()['moedas'] == 3800 and not achar(t, 'Torre de arco')['ligado']
+    t.fechar()
+
+
+def ruinas_posto_soldados(p, pasta):
+    """Contratar pelo preço das Ruínas."""
+    t = nas_ruinas(p, pasta, salvo_pedra({9: obra('quartel', nivel=2)}, moedas=1500, junto_de=9))
+    no_lugar(t, 9)
+    apertar(t, 'Soldados')
+    for n in range(4):
+        dedo(t, 190 + n * 300, 562)
+    assert [s['tipo'] for s in ruinas_de(t)['time']] == ['guerreiro', 'arqueiro', 'anao', 'mago'] and t.dados()['moedas'] == 0, t.dados()
+    t.foto('ruinas-quartel')
+    t.fechar()
+
+
+def ruinas_conserto(p, pasta, regiao):
+    """Havendo 25 de pedra, o conserto mostra e gasta pedra nas outras regiões; sem ela, o preço de lá. Nas Ruínas, o da tabela."""
+    lugar, tipo, preco = {'floresta': (4, 'serraria', (50, 25)), 'vila': (1, 'fazenda', (25, 15)), 'ruinas': (8, 'pedreira', (75, 25))}[regiao]
+    recurso = {'floresta': 'madeira', 'vila': 'comida', 'ruinas': 'pedra'}[regiao]
+    quebrada = {lugar: obra(tipo, desde=10**5, junto=0, danificada=True)}
+    for pedra in (25, 24):
+        outra = {'floresta': lambda: {'floresta': posto_da_floresta(quebrada, madeira=100)},
+                 'vila': lambda: {'vila': {'comida': 100, 'torres': 0, 'obras': {str(lugar): quebrada[lugar]}, 'time': [], 'lutas': 0, 'ataque': None}},
+                 'ruinas': dict}[regiao]()
+        obras = quebrada if regiao == 'ruinas' else {8: obra('mirante')}
+        t = nas_ruinas(p, pasta, salvo_pedra(obras, pedra=pedra, moedas=500, junto_de=lugar, **outra), icones=False)
+        t.pg.wait_for_function("() => jogo.textures.exists('recurso-pedra') && !cena('Mapa').arteNova", timeout=9000)
+        no_lugar(t, lugar)
+        com_pedra = regiao != 'ruinas' and pedra >= 25
+        b = achar(t, 'Consertar')
+        assert b['t'][1:] == (['25'] if com_pedra else [str(x) for x in preco]) and b['ligado'] == (regiao != 'ruinas' or pedra >= 25), (pedra, b)
+        t.foto(f'ruinas-conserto-{regiao}-{pedra}')
+        if b['ligado']:
+            apertar(t, 'Consertar')
+            d = t.dados()
+            gasto = (500 - d['moedas'], 100 - d['postos'][regiao][recurso] if regiao != 'ruinas' else pedra - d['postos'][regiao]['pedra'])
+            assert gasto == ((0, 0) if com_pedra else preco) and d['postos']['ruinas']['pedra'] == (0 if com_pedra or regiao == 'ruinas' else pedra), d['postos']
+            assert 'danificada' not in d['postos'][regiao]['obras'][str(lugar)]
+        t.fechar()
+
+
+def na_defesa_das_ruinas(p, pasta, torres=1, soldados=0, **k):
+    """Toca na obra atacada, em "Defender" e, havendo torre, em "Defender" nas casas."""
+    time = [{'tipo': s, 'dePe': True} for s in ('guerreiro', 'arqueiro', 'anao', 'mago')[:soldados]]
+    obras = {8: obra('pedreira', desde=10**5, junto=0), **({9: obra('quartel', nivel=2)} if soldados else {})}
+    ctx = {c: k.pop(c) for c in ('viewport', 'device_scale_factor') if c in k}
+    t = nas_ruinas(p, pasta, salvo_pedra(obras, torres=torres, time=time, ataque=8, **k), icones=False, **ctx)
+    no_lugar(t, 8)
+    apertar(t, 'Defender')
+    if torres:
+        apertar(t, 'Defender')
+    t.cena('Tatico')
+    t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+    t.pg.wait_for_timeout(250)
+    t.pg.evaluate("""(() => { const s = window.S = cena('Tatico'); window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u]));
+      window.por = (u, c, r) => { u.c = c; u.r = r; const q = s.pe(u, c, r); u.spr.setPosition(q.x, q.y).setDepth(q.y); }; })()""")
+    return t
+
+
+def ruinas_defesa_vitoria(p, pasta):
+    """Ondas de esqueletos e guardas, o elite por último; o esqueleto que cai não se levanta; vencer paga e solta o ataque."""
+    t = na_defesa_das_ruinas(p, pasta, elite='guarda-sangrento')
+    d = t.pg.evaluate(ONDA)
+    assert d['vivos'] == ['skeleton-warrior'] * 2 and d['texto'] == 'Onda 1 de 3', d
+    assert t.pg.evaluate("[S.luta.piso, S.obra.max, S.vigias[0].atk, S.obra.spr.texture.key]") == [8, 300, 14, 'posto-pedreira-1']
+    assert t.pg.evaluate("S.ondas.map((o) => o.monstros)") == [['temple-guard', 'skeleton-warrior', 'skeleton-warrior'], ['skeleton-warrior', 'temple-guard', 'guarda-sangrento']]
+    t.foto('ruinas-defesa-inicio')
+    for _ in range(2):
+        t.pg.evaluate(f"({DERRUBAR})(); S.bater = async () => {{}}; acelerar(6); 0")
+        vez_deles(t)
+        vez_deles(t)
+    t.foto('ruinas-defesa-meio')
+    t.pg.evaluate(f"({DERRUBAR})(); S.acabou(); 0")
+    t.cena('Resultado')
+    j = t.dados()
+    assert j['moedas'] > 5000 and ruinas_de(t)['ataque'] is None and 'danificada' not in ruinas_de(t)['obras']['8'] and 'luta' not in j, j['postos']
+    t.fechar()
+
+
+def ruinas_defesa_derrota(p, pasta):
+    """Perdida: a Pedreira fica danificada."""
+    t = na_defesa_das_ruinas(p, pasta, torres=0)
+    t.pg.evaluate("for (const u of S.vivos(true)) u.vivo = false; S.acabou(); 0")
+    t.pg.wait_for_function("() => cena('Tatico').fim", timeout=9000)
+    t.pg.wait_for_timeout(600)
+    assert ruinas_de(t)['ataque'] is None and ruinas_de(t)['obras']['8']['danificada'] is True, t.dados()['postos']
+    t.fechar()
+
+
+def ruinas_defesa_golpes(p, pasta):
+    """O Guarda bate no tabuleiro com a Varrida (dois heróis) e o Montante (ergue, depois bate); o Esqueleto, com a Espadada."""
+    t = na_defesa_das_ruinas(p, pasta, torres=0)
+    t.pg.evaluate("""(async () => { S.ondas = []; for (const u of S.vivos(false)) { u.vivo = false; u.spr.setVisible(false); } for (const x of S.vivos(true)) x.vida = x.max = 900;
+      await S.entrar('temple-guard', 6, 3, 3); window.G = S.em(6, 3); window.azar = (await import('/js/sorte.js')).trocarSorte;
+      por(h.warrior, 5, 3); por(h.dwarf, 7, 3); por(h.mage, 2, 0); por(h.rogue, 2, 6); acelerar(6); })()""")
+    t.pg.wait_for_function("() => window.G && !G.spr.isTweening", timeout=5000)
+    t.pg.evaluate("azar(() => 0.9); 0")
+    esperar(t, "S.bater(G, h.warrior)")
+    assert t.pg.evaluate("[h.warrior.vida < 900, h.dwarf.vida < 900]") == [True, True], 'a varrida pega os dois'
+    t.pg.evaluate("azar(() => 0.1); h.warrior.vida = h.dwarf.vida = 900; 0")
+    esperar(t, "S.bater(G, h.warrior)")
+    assert t.pg.evaluate("[h.warrior.vida, G.base]") == [900, 'armar'], 'primeiro ergue'
+    esperar(t, "S.bater(G, h.warrior)")
+    assert t.pg.evaluate("h.warrior.vida < 900 && h.dwarf.vida === 900 && !G.arma")
+    esperar(t, "S.bater(G, S.obra)")
+    t.foto('ruinas-defesa-guarda')
+    t.fechar()
+
+
+def ruinas_sem_arte(p, pasta):
+    """Sem o arquivo da Pedreira (sem internet e sem cópia), fica o desenho do lugar no mapa e na tela, e a defesa abre com a torre no lugar da obra."""
+    t = Tela(p, pasta, salvo_pedra({8: obra('pedreira', desde=10**5, junto=0)}, ataque=8))
+    try:
+        Mudo.derrubar = '/img/postos/pedreira'
+        no_mapa_limpo(t)
+        t.pg.wait_for_timeout(1500)
+        assert t.pg.evaluate("[jogo.textures.exists('posto-pedreira-1'), cena('Mapa').lugares[8].im.visible]") == [False, True]
+        no_lugar(t, 8)
+        assert 'Pedreira' in t.pg.evaluate(ESCRITO)
+        t.foto('ruinas-sem-arte-tela')
+        apertar(t, 'Defender')
+        t.cena('Tatico')
+        t.pg.wait_for_function("() => cena('Tatico').obra && !cena('Tatico').ocupado", timeout=9000)
+        assert t.pg.evaluate("[cena('Tatico').obra.spr.texture.key, cena('Tatico').obra.max]") == ['torre-nossa', 300]
+        t.foto('ruinas-sem-arte-defesa')
+        assert t.erros, 'a arte não chegou a faltar'
+        t.erros.clear()  # as imagens derrubadas de propósito
+    finally:
+        Mudo.derrubar = None
+    t.fechar()
+
+
+def ruinas_um_ataque(p, pasta):
+    """Três regiões com obra: a contagem é uma, o ataque cai numa só."""
+    for azar, alvo in ((0.0, 'floresta'), (0.99, 'ruinas')):
+        t = Tela(p, pasta, salvo_pedra({8: obra('pedreira', desde=10**5, junto=0)}, lutas=2, floresta=posto_da_floresta({4: obra('serraria')}, lutas=7),
+                                       vila={'comida': 0, 'torres': 0, 'obras': {'1': obra('fazenda', desde=10**5, junto=0)}, 'time': [], 'lutas': 1, 'ataque': None}))
+        t.pg.evaluate("async (a) => (await import('/js/sorte.js')).trocarSorte(() => a)", azar)
+        d = vencer_na_tela(t, 1)
+        assert [r for r in ('floresta', 'vila', 'ruinas') if d[r]['ataque']] == [alvo] and all(d[r]['lutas'] == 0 for r in d), (alvo, d)
+        t.fechar()
+
+
+def ruinas_ronda(p, pasta):
+    """O esquadrão das Ruínas para em cada obra sem ficar atrás de nenhuma, e sai a rondar pela estrada."""
+    t = nas_ruinas(p, pasta, salvo_pedra({9: obra('quartel', nivel=2), 8: obra('mirante')}, time=TIME_DE_PE, junto_de=9))
+    t.ir('Mapa')
+    t.pg.wait_for_function("() => !!cena('Mapa').tropas?.ruinas", timeout=9000)
+    for lugar in (8, 9, 11, 12, 13, 14, 15):
+        atras = t.pg.evaluate("""(i) => { const m = cena('Mapa'), tr = m.tropas.ruinas; m.procurarBriga = () => {}; m.largarBriga();
+          Object.assign(tr, m.peDaObra(m.lugares[i]), { rota: [], espera: 1e9, obra: i }); for (let k = 0; k < 400; k++) m.andarEsquadrao(50);
+          return tr.soldados.filter((s) => !m.livre(s.x, s.y) || Math.abs(s.x - m.lugares[i].x) < 58 && s.y > m.lugares[i].y - 60 && s.y < m.lugares[i].y + 44).length; }""", lugar)
+        assert atras == 0, (lugar, atras)
+        t.pg.evaluate("(i) => { const c = cena('Mapa').cameras.main, l = cena('Mapa').lugares[i]; c.stopFollow(); c.centerOn(l.x, l.y); cena('Mapa').soltos.forEach((s) => s.u.spr.setVisible(false)); }", lugar)
+        t.pg.wait_for_timeout(300)
+        t.foto(f'ruinas-mapa-ronda{lugar}')
+    t.fechar()
+
+
+def ruinas_salvo_antigo(p, pasta):
+    """O salvo da 0.16.0, com Floresta e Campos e sem Ruínas, abre igual."""
+    vila = {'comida': 33, 'torres': 1, 'obras': {'1': obra('fazenda', desde=10**5, junto=0)}, 'time': [], 'lutas': 3, 'ataque': None}
+    t = Tela(p, pasta, salvo_pedra(floresta=posto_da_floresta({4: obra('serraria', desde=10**5, junto=0)}, madeira=120), vila=vila))
+    d = t.pg.evaluate("import('/js/progresso.js').then((m) => m.jogo.postos)")
+    assert set(d) == {'floresta', 'vila'} and d['floresta']['madeira'] == 120 and d['vila']['comida'] == 33 and d['vila']['lutas'] == 3, d
+    t.fechar()
+
+
+def ruinas_fotos(p, pasta, larg, alt):
+    """Mapa com as obras, tela vazia, Pedreira, Quartel e a defesa no começo e no meio."""
+    tam = {'viewport': {'width': larg, 'height': alt}, 'device_scale_factor': 2}
+    cheio = {8: obra('pedreira', desde=10**5, junto=0), 9: obra('quartel', nivel=2), 11: obra('acampamento', lutas=0), 12: obra('mirante')}
+    t = nas_ruinas(p, pasta, salvo_pedra(cheio, time=TIME_DE_PE, junto_de=9), **tam)
+    t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(640, 360); })()")
+    t.pg.wait_for_timeout(500)
+    t.foto(f'ruinas-mapa-{larg}')
+    for lugar, nome in ((8, 'pedreira'), (9, 'quartel'), (13, 'vazio')):
+        t.pg.evaluate("(i) => { const m = cena('Mapa'); m.abrirPosto(m.lugares[i]); }", lugar)
+        t.pg.wait_for_timeout(500)
+        t.foto(f'ruinas-{nome}-{larg}')
+        t.pg.evaluate("cena('Mapa').fecharPosto()")
+    t.fechar()
+    t = na_defesa_das_ruinas(p, pasta, torres=2, **tam)
+    t.foto(f'ruinas-defesa-inicio-{larg}')
+    t.pg.evaluate("acelerar(3); autoTatico(); 0")
+    t.pg.wait_for_function("() => cena('Tatico').rodada >= 3 && !cena('Tatico').ocupado", timeout=20000)
+    t.foto(f'ruinas-defesa-meio-{larg}')
+    t.fechar()
+
+
+PARTES.update({**{f'ruinas-posto-{f.__name__[13:]}': f for f in (ruinas_posto_abre, ruinas_posto_obras, ruinas_posto_pedreira, ruinas_posto_soldados)},
+               **{f'ruinas-conserto-{r}': partial(ruinas_conserto, regiao=r) for r in ('floresta', 'vila', 'ruinas')},
+               **{f'ruinas-defesa-{f.__name__[14:]}': f for f in (ruinas_defesa_vitoria, ruinas_defesa_derrota, ruinas_defesa_golpes)},
+               'ruinas-um-ataque': ruinas_um_ataque, 'ruinas-sem-arte': ruinas_sem_arte, 'ruinas-ronda': ruinas_ronda, 'ruinas-salvo-antigo': ruinas_salvo_antigo,
+               'ruinas-fotos-844': partial(ruinas_fotos, larg=844, alt=390), 'ruinas-fotos-667': partial(ruinas_fotos, larg=667, alt=375)})
+
+
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
 
