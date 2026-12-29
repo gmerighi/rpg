@@ -432,25 +432,237 @@ export async function socar(scene, u, alvo, aoAcertar) {
 export async function tremer(scene, u, alvo, outro, aoAcertar) {
   await investir(scene, u, alvo, (lado) => esmurrar(scene, u, lado, 210, outro ? [alvo, outro] : [alvo], aoAcertar), 115);
 }
-// O cipó sai do chão debaixo do herói e o enrosca, com o golem de punho erguido.
-export async function enredar(scene, u, alvo, aoAcertar) {
+// ---- Cipó: raízes pintadas que rasgam o chão, sobem em volta do herói e se fecham na cintura ----
+const RAIZ_DO = { 'moss-golem': 'musgo', 'golem-cinzas': 'cinzas' };
+// Altura da garra e largura da fenda em relação à altura do herói; `lado` e `chao` dizem onde a base fica, a partir dos pés dele; `atraso`, quantos ms depois da batida ela desponta.
+const GARRAS = [{ peca: 'grossa', alto: 1.15, lado: -0.4, chao: 0.08, frente: -0.4, atraso: 0, giro: 9 }, { peca: 'media', alto: 0.82, lado: 0.45, chao: 0.12, frente: 0.4, atraso: 30, giro: -10 }];
+// O anel: `cintura` é a altura dele, medida pelo desenho do herói; as larguras são em troncos (com os braços), 1,1 deixa 5% de folga de cada lado.
+// `achatado` amassa a oval para ela não subir até o peito; `frente` é a altura da imagem onde passa o arco da frente e `corte`, onde o de trás vira o da frente.
+const LACO = { cintura: 0.47, aberto: 1.9, frouxo: 1.4, fechado: 1.1, achatado: 0.68, frente: 0.8, corte: 0.45 };
+const NUCLEO = { musgo: 0.93, cinzas: 0.99 }; // quanto da largura da imagem é trança: o resto são folhas soltas
+const TORRAO = { musgo: [0xf6dfaa, 0xbf8b50, 0x6a4526], cinzas: [0xc9bcae, 0x7e736d, 0x3b3537] }; // face clara, média e de sombra
+const TELA_PEQUENA = 1000, ENGROSSA = 1.15; // no celular a trança fina some: fica um pouco mais grossa
+const ESPERA_APERTO = 100, APERTO = 180; // o laço só entra depois do clarão branco do dano
+const FENDA = { largo: 1.42, aLargo: 1.22, borda: [0.5, 0.57, 0.66, 0.6, 0.72, 0.67, 0.73, 0.61, 0.65, 0.52] }; // `borda`: o contorno de cima das pedras da frente, da esquerda para a direita
+const SUBIDA = 350; // ms da batida até a garra chegar ao alto: passa do acerto
+const vaivem = (t) => (1 - Math.cos(Math.PI * t)) / 2; // sai e chega devagar
+const trecho = (k, de, ate) => Phaser.Math.Clamp((k - de) / (ate - de), 0, 1);
+// As pedras da frente da fenda, recortadas uma vez da própria imagem, com o alto irregular: escondem a base das raízes.
+function pedrasDaFrente(scene, golem) {
+  const chave = `fx-raiz-${golem}-borda`;
+  if (scene.textures.exists(chave)) return chave;
+  const chao = scene.textures.get(`fx-raiz-${golem}-chao`).getSourceImage(), { width: w, height: h } = chao;
+  const tela = scene.textures.createCanvas(chave, w, h), c = tela.getContext();
+  c.beginPath();
+  FENDA.borda.forEach((alto, i) => c.lineTo((w * i) / (FENDA.borda.length - 1), h * alto));
+  c.lineTo(w, h); c.lineTo(0, h); c.clip();
+  c.drawImage(chao, 0, 0);
+  tela.refresh();
+  return chave;
+}
+// Lê no desenho do herói: a altura do corpo (sem arma nem lanterna), a largura do tronco com os braços na altura do laço e o meio do tronco e dos pés.
+const corpos = new Map();
+export const esquecerCorpos = () => corpos.clear(); // na abertura da luta: trocar de roupa redesenha a mesma textura
+export function medirCorpo(spr) {
+  const f = spr.frame, chave = `${f.texture.key}/${f.name}`;
+  if (!corpos.has(chave)) {
+    const w = f.realWidth, h = f.realHeight, tela = document.createElement('canvas');
+    tela.width = w; tela.height = h;
+    const c = tela.getContext('2d', { willReadFrequently: true });
+    c.drawImage(f.source.image, f.cutX, f.cutY, f.cutWidth, f.cutHeight, f.x, f.y, f.cutWidth, f.cutHeight);
+    const d = c.getImageData(0, 0, w, h).data, cheio = (x, y) => d[(y * w + x) * 4 + 3] > 60;
+    let topo = 0;
+    achar: for (; topo < h - 1; topo++) for (let x = Math.round(w * 0.4); x < w * 0.6; x++) if (cheio(x, topo)) break achar;
+    const alto = h - topo, linha = (k) => Phaser.Math.Clamp(Math.round(h - alto * k), 0, h - 1);
+    // coluna de corpo é a cheia na maior parte da faixa da cintura ao peito: lâmina, cabo e arco cruzam só um pedaço dela
+    const de = linha(LACO.cintura + 0.14), ate = linha(LACO.cintura - 0.05);
+    const tronco = Array.from({ length: w }, (_, x) => { let n = 0; for (let y = de; y < ate; y++) n += cheio(x, y); return n > (ate - de) * 0.55; });
+    const folga = Math.round(alto * 0.02);
+    let melhor = [w * 0.35, w * 0.65], nota = 0;
+    for (let x = 0; x < w; x++) {
+      if (!tronco[x]) continue;
+      let fim = x;
+      for (let i = x + 1; i < w && i - fim <= folga + 1; i++) if (tronco[i]) fim = i;
+      const vale = fim - x - Math.abs((x + fim) / 2 - w / 2); // o maior trecho perto do meio é o corpo, e não a haste do cajado
+      if (vale > nota) { nota = vale; melhor = [x, fim + 1]; }
+      x = fim;
+    }
+    let e = melhor[1], dir = melhor[0];
+    for (let y = linha(0.07); y < h; y++) for (let x = Math.floor(melhor[0]); x < melhor[1]; x++) if (cheio(x, y)) { e = Math.min(e, x); dir = Math.max(dir, x + 1); }
+    corpos.set(chave, { alto, largo: Phaser.Math.Clamp(melhor[1] - melhor[0], alto * 0.3, alto * 0.62), tronco: (melhor[0] + melhor[1]) / 2, pes: dir > e ? (e + dir) / 2 : w / 2 });
+  }
+  const m = corpos.get(chave), lado = spr.flipX ? -1 : 1, meio = (x) => lado * (x - f.realWidth / 2) * spr.scaleX;
+  return { alto: m.alto * spr.scaleY, largo: m.largo * spr.scaleX, tronco: meio(m.tronco), pes: meio(m.pes) };
+}
+function raizes(scene, golem, alvo) {
+  const { x, y, depth } = alvo.spr, alt = alvo.alt, nome = (peca) => `fx-raiz-${golem}-${peca}`, pecas = [], corpo = medirCorpo(alvo.spr);
+  const por = (chave, px, py, prof, ox = 0.5, oy = 1) => { const i = scene.add.image(px, py, chave).setOrigin(ox, oy).setDepth(prof).setVisible(false); pecas.push(i); return i; };
+  const borda0 = () => scene.cameras.main.worldView.x + 4; // nada de raiz cortada na beirada esquerda, onde ficam os heróis
+  // a fenda no chão, por baixo de todo mundo, e a borda da frente dela, por cima da base das raízes
+  const pes = x + corpo.pes, fenda = por(nome('chao'), pes, y - alt * 0.03, 2, 0.5, 0.5), borda = por(pedrasDaFrente(scene, golem), pes, fenda.y, depth + 0.6, 0.5, 0.5);
+  const esc = (alt * FENDA.largo) / fenda.width;
+  const meiaFenda = () => Math.min((fenda.width * esc * FENDA.aLargo) / 2, pes - borda0()); // sempre no meio dos pés: na beirada, encolhe
+  const abrir = (k, treme = 0) => { // cresce do centro para as bordas, mais na largura do que na altura
+    if (!fenda.active) return;
+    const meia = meiaFenda();
+    for (const i of [fenda, borda]) i.setScale((meia * 2 / i.width) * (0.25 + 0.75 * k), esc * (0.55 + 0.45 * k)).setX(pes + treme).setVisible(k > 0);
+  };
+  // sobe de dentro do chão: a imagem desce e só aparece o que já passou da linha do chão
+  const erguer = (i, gy, e, k) => {
+    const sobe = Math.min(k, 1);
+    i.setVisible(sobe > 0.01).setScale(e, e * Math.max(1, k)).setY(gy + i.height * e * (1 - sobe)).setCrop(0, 0, i.width, i.height * sobe);
+  };
+  const garras = GARRAS.map((g) => ({ ...g, img: por(nome(g.peca), pes + alt * g.lado, y, depth + g.frente), gy: y + alt * g.chao, h: 0 }));
+  // onde há pouco espaço até a beirada, a garra chega mais perto do herói e, se ainda não couber, encolhe
+  const caber = () => {
+    for (const g of garras) {
+      g.esc = (alt * g.alto) / g.img.height;
+      let meia = (g.img.width * g.esc) / 2;
+      g.x = pes + Math.sign(g.lado) * Math.min(alt * Math.abs(g.lado), meiaFenda() * 0.8); // acompanha a fenda
+      if (g.lado < 0 && g.x - meia < borda0()) {
+        g.x = Math.min(pes - alt * 0.18, borda0() + meia);
+        if (g.x - meia < borda0()) { g.esc *= (g.x - borda0()) / meia; meia = g.x - borda0(); }
+      }
+    }
+  };
+  const laco = [0, 1].map((frente) => por(nome('laco'), x, y, depth + (frente ? 0.5 : -0.5), 0.5, LACO.frente));
+  const cintura = y - corpo.alto * LACO.cintura;
+  const volta = { y, largo: LACO.aberto, alfa: 0 }; // `largo`: em larguras do corpo
+  let aperto = 0, balanco = 0, preso = false; // `aperto`: quanto as garras se inclinam para dentro
+  let morto = false, visto = 1; // `visto`: some o anel de quem saiu do lugar antes de as raízes descerem
+  const desenhar = () => {
+    if (morto) return;
+    for (const g of garras) {
+      erguer(g.img, g.gy, g.esc, g.h);
+      g.img.setX(g.x).setAngle(g.giro * aperto + balanco * Math.sign(g.giro));
+    }
+    const grossa = scene.scale.displaySize.width < TELA_PEQUENA ? ENGROSSA : 1;
+    laco.forEach((i, frente) => {
+      const meio = x + corpo.tronco + balanco * 0.5, e = Math.min((corpo.largo * volta.largo) / (i.width * NUCLEO[golem]), ((meio - borda0()) * 2) / i.width), corte = i.height * LACO.corte; // aberto, também não passa da beirada
+      i.setVisible(volta.alfa * visto > 0).setAlpha(volta.alfa * visto).setScale(e, e * LACO.achatado * grossa).setPosition(meio, volta.y)
+        .setCrop(0, frente ? corte : 0, i.width, frente ? i.height - corte : corte);
+    });
+  };
+  // o herói sente o aperto: o corpo afina um instante
+  let tranco = null;
+  const sentir = () => {
+    if (alvo.vivo) tranco = scene.tweens.add({ targets: alvo.spr, scaleX: alvo.esc * 0.92, scaleY: alvo.esc * 1.025, delay: APERTO * 0.55, duration: 70, yoyo: true });
+  };
+  // torrões, lascas e folhas (Musgo) ou faíscas (Cinzas) jogados da fenda
+  const voar = (n, alturaDe, forca) => {
+    const g = scene.add.graphics().setDepth(depth + 0.7), cinzas = golem === 'cinzas', ms = 520;
+    pecas.push(g);
+    const lascas = Array.from({ length: n }, (_, i) => {
+      const leve = i % 3 === 0, lado = i % 2 ? 1 : -1;
+      return { bicos: Array.from({ length: 6 }, () => 0.6 + Math.random() * 0.8), x: x + lado * alt * (0.08 + Math.random() * 0.45), y: y - alturaDe, vx: lado * (30 + Math.random() * 190) * forca, vy: -(140 + Math.random() * 260) * forca, leve, giro: Math.random() * 6,
+        r: 3.2 + Math.random() * 3, cor: (cinzas ? [0xff8a2a, 0xffc94d] : [0x9fd23f, 0x6aa32c])[i % 2] };
+    });
+    contar(scene, ms, (k) => {
+      if (!g.active) return;
+      const s = (k * ms) / 1000;
+      g.clear();
+      for (const p of lascas) {
+        const px = p.x + p.vx * s, py = p.y + p.vy * s + (p.leve ? 250 : 520) * s * s, a = p.giro + s * 9, c = Math.cos(a) * p.r, d = Math.sin(a) * p.r, larga = cinzas ? 0.28 : 0.5;
+        const some = 1 - k * k;
+        if (p.leve) { // folha ou faísca: um losango comprido
+          const forma = [{ x: px - c * 1.3, y: py - d * 1.3 }, { x: px + d * larga, y: py - c * larga }, { x: px + c * 1.3, y: py + d * 1.3 }, { x: px - d * larga, y: py + c * larga }];
+          if (!cinzas) g.lineStyle(2, 0x17110d, some).strokePoints(forma, true);
+          g.fillStyle(p.cor, some).fillPoints(forma, true);
+          continue;
+        }
+        // torrão: seis bicos tortos e três faces, a clara virada para cima e a de sombra para baixo
+        const bicos = p.bicos.map((r, i) => ({ x: px + Math.cos(a + i * 1.047) * p.r * r, y: py + Math.sin(a + i * 1.047) * p.r * r }));
+        const miolo = { x: px - p.r * 0.15, y: py - p.r * 0.2 };
+        const faces = [0, 2, 4].map((i) => [miolo, bicos[i], bicos[i + 1], bicos[(i + 2) % 6]]).sort((m, n) => m[2].x + m[2].y * 2 - (n[2].x + n[2].y * 2));
+        faces.forEach((face, i) => g.fillStyle(TORRAO[golem][i], some).fillPoints(face, true));
+        g.lineStyle(2, 0x17110d, some).strokePoints(bicos, true);
+      }
+    }).then(() => g.destroy());
+  };
+  // a volta corre sozinha, com a luta andando: se o herói sair do lugar, o anel não fica no ar
+  let aviso = null;
+  const vigiar = () => {
+    if (aviso || !alvo.spr.active || Math.abs(alvo.spr.x - x) + Math.abs(alvo.spr.y - y) < 4) return;
+    aviso = contar(scene, 90, (k) => { visto = 1 - k; desenhar(); });
+  };
+  const sumir = () => {
+    if (morto) return;
+    morto = true;
+    scene.events.off('postupdate', vigiar).off('shutdown', sumir);
+    if (tranco?.isPlaying() && alvo.spr.active) { tranco.remove(); alvo.spr.setScale(alvo.esc); }
+    pecas.forEach((p) => p.destroy());
+    if (alvo.raizes === sumir) alvo.raizes = null;
+  };
+  alvo.raizes?.(); // outro Cipó no mesmo herói: as raízes de antes saem na hora
+  alvo.raizes = sumir;
+  scene.events.once('shutdown', sumir); // a luta acabou no meio
+  return {
+    sumir,
+    soltar: () => { if (!morto) scene.events.on('postupdate', vigiar); },
+    // o chão treme e começa a rachar, antes da batida
+    rachar: (ms) => contar(scene, ms, (k) => abrir(trecho(k, 0.45, 1) * 0.3, Math.sin(k * 60) * 2.5 * k)),
+    // as pontas despontam e as garras sobem sem arranque, com um repique pequeno no fim
+    romper: () => {
+      caber();
+      voar(18, 0, 1);
+      return contar(scene, SUBIDA, (k) => {
+        abrir(0.3 + 0.7 * trecho(k, 0, 0.3));
+        for (const g of garras) {
+          const t = trecho(k * SUBIDA, g.atraso, SUBIDA);
+          g.h = vaivem(t) + 0.05 * Math.sin(Math.PI * trecho(t, 0.72, 1));
+        }
+        desenhar();
+      });
+    },
+    // passado o clarão do dano, o anel aparece largo, sobe até a cintura e aperta até encostar, com um repique; as garras se inclinam para dentro
+    prender: async () => {
+      await contar(scene, ESPERA_APERTO, () => {});
+      preso = true;
+      sentir();
+      await contar(scene, APERTO, (k) => {
+        const e = k > 0.25 ? Phaser.Math.Easing.Back.Out(trecho(k, 0.25, 1), 1.9) : 0;
+        volta.alfa = Math.min(1, k * 5);
+        volta.y = Phaser.Math.Linear(y - corpo.alto * 0.25, cintura, Phaser.Math.Easing.Cubic.Out(trecho(k, 0, 0.45)));
+        volta.largo = Phaser.Math.Linear(LACO.aberto, LACO.fechado, e); aperto = e; desenhar();
+      });
+      await contar(scene, 170, (k) => { balanco = Math.sin(k * Math.PI * 3) * 2.2 * (1 - k); desenhar(); });
+    },
+    // o anel afrouxa primeiro e escorrega para o chão; as garras descem juntas, sem degrau
+    recolher: async () => {
+      const de = garras.map((g) => g.h), largo = volta.largo, inclinado = aperto;
+      await contar(scene, 320, (k) => {
+        const solta = vaivem(trecho(k, 0, 0.35));
+        aperto = inclinado * (1 - solta);
+        if (preso) {
+          volta.largo = Phaser.Math.Linear(largo, LACO.frouxo, solta);
+          volta.y = Phaser.Math.Linear(cintura, y - corpo.alto * 0.05, vaivem(trecho(k, 0.2, 0.85)));
+          volta.alfa = 1 - trecho(k, 0.55, 0.85);
+        }
+        garras.forEach((g, i) => { g.h = de[i] * (1 - vaivem(k)); });
+        desenhar();
+      });
+      await contar(scene, 130, (k) => { if (!morto) for (const i of [fenda, borda]) i.setAlpha(1 - k); });
+    },
+  };
+}
+// O golem bate no chão e as raízes saem debaixo do herói. `escapa`: o golpe errou ou foi aparado, e o laço não fecha.
+// As raízes descem sozinhas, depois que o golem já voltou ao parado: a luta não espera por elas, e o revide do aparo sai na hora.
+export async function enredar(scene, u, alvo, aoAcertar, escapa = async () => false) {
   pararRespiro(u);
   posar(u, 'armar');
+  const r = raizes(scene, RAIZ_DO[u.tex] ?? 'musgo', alvo);
+  r.rachar(250);
   await espera(scene, 260);
   posar(u, 'bater');
   tocar(scene, 'chicote', 0.7);
-  const { x, y } = alvo.spr, g = scene.add.graphics().setDepth(alvo.spr.depth + 1);
-  await contar(scene, 260, (k) => {
-    g.clear();
-    for (const [dx, cor, w] of [[-26, 0x3f5a1e, 9], [8, 0x6f8f2c, 7], [30, 0x3f5a1e, 6]]) {
-      g.lineStyle(w, cor, 1).beginPath().moveTo(x + dx * 1.6, y + 6);
-      for (let t = 0.1; t <= k + 0.001; t += 0.1) g.lineTo(x + dx * (1.6 - t) + Math.sin(t * 9 + dx) * 16, y + 6 - t * alvo.alt * 0.8);
-      g.strokePath();
-    }
-  });
+  scene.cameras.main.shake(160, 0.005);
+  const subida = r.romper(); // segue depois do acerto: o dano não espera as garras chegarem ao alto
+  await espera(scene, 260);
+  const solto = (await escapa()) || alvo.defendendo;
+  (solto ? subida : Promise.all([subida, r.prender()])).then(r.recolher).then(r.sumir);
   await aoAcertar(alvo);
-  await espera(scene, 160);
-  g.destroy();
+  if (!solto) await espera(scene, 160);
+  r.soltar();
   posar(u);
   if (u.vivo) respirar(scene, u);
 }

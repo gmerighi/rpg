@@ -43,6 +43,7 @@ export class Carga extends Phaser.Scene {
     img('mapa', 'mapa', 'torre-nossa', 'baus-frente', ...['floresta', 'ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `veu-${r}`), ...LUGARES.map((l, i) => `lugar-mapa-${i}`), ...['ruinas', 'mina', 'montanha', 'arcana', 'vulcao'].map((r) => `cidade-mapa-${r}`));
     img('inimigos', ...Object.keys(INIMIGOS).flatMap((m) => [m, ...(POSES_MONSTROS[m] ?? []).map((p) => `${m}-${p}`)]));
     img('inimigos', 'arqueiro-torre', 'arqueiro-torre-atirar', 'arqueiro-torre-caido');
+    img('efeitos', ...['musgo', 'cinzas'].flatMap((g) => ['grossa', 'media', 'laco', 'chao'].map((p) => `fx-raiz-${g}-${p}`))); // as raízes do Cipó
     img('efeitos', 'flecha-torre', 'chuva-flechas', 'flechas-chao', 'torre-fogo', 'aro', ...AURAS);
     img('itens', 'vela', ...new Set(Object.values(ITENS).filter((i) => i.tipo === 'Armas' || i.tipo === 'Acessórios').map((i) => i.img)), ...Object.values(ITENS).filter((i) => i.de === 'necromancer' && i.tipo === 'Armas').map((i) => `${i.img}-mao`));
     img('itens', ...Object.keys(RUNAS).map((r) => `runa-${r}`));
