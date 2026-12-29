@@ -11365,7 +11365,7 @@ def andar_passo(p, pasta):
           const { criarHeroi } = await import('/js/combate.js'), { ciclo, PASSOS } = await import('/js/passo.js');
           const s = cena('Vila'), u = criarHeroi(s, cls, x, 500, 125), spr = u.spr;
           const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
-          const quadro = () => Number(spr.texture.key.split('-passo-')[1]);
+          const quadro = () => { const q = spr.texture.key.split('-passo-')[1]; return q === 'meio' ? q : Number(q); };
           const passo = ciclo(cls) / PASSOS * Math.abs(spr.scaleX); // px de tela por quadro
           spr.play(cls + '-walk'); await um(); await um();
           const vistos = [quadro()];
@@ -11374,16 +11374,22 @@ def andar_passo(p, pasta):
           for (let i = 0; i < 12; i++) { spr.x += passo; await um(); vistos.push(quadro()); }
           spr.x += passo * 3; await um();
           const salto = quadro();
-          spr.play(cls + '-idle');
+          spr.play(cls + '-idle'); await um();
+          const parando = spr.texture.key;
           await new Promise((ok) => setTimeout(ok, 500));
           const depois = spr.texture.key;
           spr.destroy();
-          return { vistos, parado_no_lugar, salto, depois };
+          return { vistos, parado_no_lugar, salto, parando, depois };
         }""", [cls, x])
         v = r['vistos']
         assert r['parado_no_lugar'] == v[0], (cls, 'o quadro andou sem o herói sair do lugar', r)
-        assert v == [(v[0] + i) % 12 for i in range(13)], (cls, v)
-        assert r['salto'] == (v[0] + 3) % 12, (cls, r)
+        if cls == 'warrior':  # o trote: começa e para passando pelo quadro do meio do caminho, e o ciclo vem depois dele, do 2
+            assert v[0] == 'meio' and r['parando'] == 'warrior-passo-meio', (cls, r)
+            assert v[1:] == [(2 + i) % 12 for i in range(1, 13)], (cls, v)
+            assert r['salto'] == (2 + 15) % 12, (cls, r)
+        else:
+            assert v == [(v[0] + i) % 12 for i in range(13)], (cls, v)
+            assert r['salto'] == (v[0] + 3) % 12, (cls, r)
         assert r['depois'].startswith(f'{cls}-idle-1-parado-'), (cls, r['depois'])
     # andando pela vila de verdade, o líder passa pelos quadros e volta a parar
     t.pg.evaluate("(() => { const q = cena('Vila').passeio; q.destino = { x: q.x + 150, y: q.y }; })()")

@@ -218,7 +218,7 @@ async function montar(game, cls) {
       junto.width = junto.height = 0;
     }
     f.drawImage(im, 0, 0);
-    passo?.peca(lugar, im, Number(nivel));
+    passo?.peca(lugar, im, nivel);
     if (lugar === 'corpo') tirarContorno(f, cls);
     im.close();
   }
