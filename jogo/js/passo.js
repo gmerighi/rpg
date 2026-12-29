@@ -93,6 +93,7 @@ const RIG = {
 const { saia: _, cintura: __, axila: ___, trote: ____, ...doGuerreiro } = RIG.warrior;
 RIG.paladin = {
   ...doGuerreiro,
+  trote: { ...RIG.warrior.trote, inclina: 0.105 },
   aba: [[-30, -102], [30, -102], [25, -90], [19, -76], [13, -68], [10, -58], [2, -49], [-7, -58], [-14, -68], [-26, -74]], // o tabardo, em ponta e curto o bastante para a joelheira aparecer
   axila: [[-36, -130], [-28, -136], [-18, -148], [-12, -136], [-16, -96], [-30, -90], [-36, -104]],
   outraAxila: [[10, -140], [22, -140], [30, -128], [32, -108], [24, -96], [10, -100]], // a mão livre balança e abre uma fresta
