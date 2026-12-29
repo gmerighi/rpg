@@ -10338,7 +10338,7 @@ def posto_tela_passar(p, pasta):
         t = na_tela(p, pasta, salvo_tela(etapa=12, fim3Contado=True, mapa=[x, y + 70]))
         assert t.pg.evaluate(ABREM) == [0, 10, 12]
         t.pg.evaluate("([i, toca]) => { const m = cena('Mapa'), l = m.lugares[i]; m.trava = []; m.rumo = toca ? l : null; m.passeio.destino = { x: l.x, y: l.y }; }", [i, toca])
-        t.pg.wait_for_function("(i) => ativa('Vila') || cena('Mapa').passeio.dist(cena('Mapa').lugares[i]) < 25", arg=i, timeout=8000)
+        t.pg.wait_for_function("(i) => ativa('Vila') || !!cena('Mapa').posto || cena('Mapa').passeio.dist(cena('Mapa').lugares[i]) < 25", arg=i, timeout=8000)
         t.pg.wait_for_timeout(500)
         assert t.pg.evaluate("ativa('Vila')") == abre, (i, toca)
         assert t.pg.evaluate("!!cena('Mapa').posto") == (i == 8 and toca), 'o toque no posto abre a tela dele'
