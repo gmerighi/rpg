@@ -65,7 +65,7 @@ window.autoTatico = () => setInterval(() => { const s = cena('Tatico');
 
 def todos(xp):
     "A experiência como fica salva: a de cada herói, aqui a mesma para os quatro; quem chega depois começa do zero."
-    return {**dict.fromkeys(GRUPO, xp), 'priestess': 0, 'necromancer': 0}
+    return {**dict.fromkeys(GRUPO, xp), 'priestess': 0, 'necromancer': 0, 'paladin': 0}
 
 
 # O mesmo, com o jogo aberto.
@@ -1730,7 +1730,7 @@ def lojas(p, pasta):
         t.clicar(1110, 630, 200)  # o segundo toque não pode levar a seguinte
         assert t.pg.evaluate(ler)['moedas'] == esperado, (esperado, t.pg.evaluate(ler)['moedas'])
     j = t.pg.evaluate(ler)
-    assert j['bolsa'] == [] and pagos() == [] and len(j['veste']) == 6, j
+    assert j['bolsa'] == [] and pagos() == [] and len(j['veste']) == 7, j
     assert prog("return m.vender(m.jogo.veste.warrior.arma);") is False, 'o vestido não se vende'
     t.foto('l6-vender-vazio')
 
@@ -1843,7 +1843,7 @@ def maos_salvo(p, pasta):
     t.preparar()
     j = prog(t, "m.continuar(); return m.jogo;")
     assert j['veste'] == {'warrior': {'arma': it('espadao')}, 'mage': {'arma': it('cajado-galho')}, 'rogue': {'arma': it('arco-simples'), 'apoio': adaga},
-                          'dwarf': {'arma': it('martelo-ferro'), 'apoio': it('martelo-ferro', 'raro', m=2)}, 'priestess': {'arma': it('cetro-ferro')}, 'necromancer': {'arma': it('lanterna-mina')}}, j['veste']
+                          'dwarf': {'arma': it('martelo-ferro'), 'apoio': it('martelo-ferro', 'raro', m=2)}, 'priestess': {'arma': it('cetro-ferro')}, 'necromancer': {'arma': it('lanterna-mina')}, 'paladin': {'arma': it('espada-gasta')}}, j['veste']
     assert sorted(i['id'] for i in j['bolsa']) == sorted(['warrior-escudo-10', 'orbe', 'varinha-cristal', 'adaga-aco', 'arco-reforcado']), j['bolsa']
     # o MP do livro vale ao recarregar (nível 1: 30 do Mago + 10)
     registro = salvo(versao=4, grupo=GRUPO, veste={'mage': {'arma': it('varinha-galho'), 'apoio': it('livro-magia')}}, bolsa=[], mp={'mage': 37})
@@ -3270,7 +3270,7 @@ def posto_luta_casas(p, pasta):
       for (const u of S.vivos(false)) { u.vivo = false; u.spr.setVisible(false); } S.ondas = []; S.fila = Array(5).fill('goblin-scout'); await S.chegarOndas(2);
       const pilha = (l) => l.some(([c, r]) => l.some(([x, y]) => x === c && y === r + 1)), casas = Object.values(H).map(String);
       return [pilha([...Object.values(H), ...DEFESA.torres]), pilha(S.vivos(false).map((u) => [u.c, u.r])), S.vivos(false).length, new Set(casas).size, DEFESA.torres.some((t) => casas.includes(String(t)))]; }""")
-    assert r == [False, False, 5, 6, False], r
+    assert r == [False, False, 5, 7, False], r
     # a onda nova foge da casa logo abaixo ou acima de alguém; sem outra, entra assim mesmo
     entra = """async (herois) => { for (const u of S.vivos(false)) { u.vivo = false; u.spr.setVisible(false); } herois.forEach(([q, c, r]) => por(h[q], c, r));
       S.ondas = []; S.fila = ['goblin-scout']; await S.chegarOndas(2); return S.vivos(false).map((u) => [u.c, u.r]); }"""
@@ -5193,12 +5193,12 @@ def xp_luta(p, pasta):
     fim = [['warrior', True, 30, 5], ['mage', False, 0, 7], ['rogue', True, 11, 3], ['dwarf', True, 22, 4]]
     r = t.pg.evaluate(LUTOU, [20, fim])
     assert r['ganho'] == [20, 0, 40, 20], r  # o Mago caiu; o Ladino, atrás do maior nível, ganha o dobro
-    assert r['xp'] == {'warrior': 140, 'mage': 120, 'rogue': 80, 'dwarf': 145, 'priestess': 0, 'necromancer': 0}, r
+    assert r['xp'] == {'warrior': 140, 'mage': 120, 'rogue': 80, 'dwarf': 145, 'priestess': 0, 'necromancer': 0, 'paladin': 0}, r
     # o Guerreiro e o Anão passaram de 130 e o Ladino de 60: enchem; o Mago caído levanta com um quarto e o MP que tinha
     assert r['vida'] == {'mage': 15} and r['mp'] == {'mage': 7} and r['maior'] == 3, r
     r = t.pg.evaluate(LUTOU, [10, [['warrior', True, 31, 6], ['mage', True, 12, 8], ['rogue', True, 13, 2], ['dwarf', True, 14, 1]]])
     assert r['ganho'] == [10, 20, 20, 10], r  # agora o Mago e o Ladino estão um nível atrás
-    assert r['xp'] == {'warrior': 150, 'mage': 140, 'rogue': 100, 'dwarf': 155, 'priestess': 0, 'necromancer': 0}, r
+    assert r['xp'] == {'warrior': 150, 'mage': 140, 'rogue': 100, 'dwarf': 155, 'priestess': 0, 'necromancer': 0, 'paladin': 0}, r
     assert r['vida'] == {'warrior': 31, 'rogue': 13, 'dwarf': 14} and r['mp'] == {'warrior': 6, 'rogue': 2, 'dwarf': 1}, r  # só o Mago subiu (130)
     # os atributos e as habilidades são os do nível de cada um; a vida do chefe, a do maior nível
     t.pg.evaluate("import('/js/progresso.js').then((m) => { Object.assign(m.jogo.xp, { warrior: 60, mage: 600, rogue: 0, dwarf: 0 }); m.jogo.etapa = 3; })")
@@ -5209,7 +5209,7 @@ def xp_luta(p, pasta):
     r = t.pg.evaluate("""import('/js/progresso.js').then((m) => { Object.assign(m.jogo, { vida: { warrior: 9, mage: 9 }, mp: { warrior: 1, mage: 1 }, etapa: 1 });
       Object.assign(m.jogo.xp, { warrior: 120, mage: 600, rogue: 0, dwarf: 10 }); m.jogo.missoes.pessoas.horta = { p: { lutas: 2 }, feita: false };
       m.tratar({ id: 'horta', tipo: 'entrega' }); return [m.jogo.xp, m.jogo.vida, m.jogo.mp]; })""")
-    assert r == [{'warrior': 150, 'mage': 630, 'rogue': 30, 'dwarf': 40, 'priestess': 0, 'necromancer': 0}, {'mage': 9}, {'mage': 1}], r
+    assert r == [{'warrior': 150, 'mage': 630, 'rogue': 30, 'dwarf': 40, 'priestess': 0, 'necromancer': 0, 'paladin': 0}, {'mage': 9}, {'mage': 1}], r
     t.fechar()
 
 
@@ -9027,6 +9027,271 @@ def necro_salvo(p, pasta):
 PARTES.update({'necro-missao': necro_missao, 'necro-missao-cheio': partial(necro_missao, cheio=True), 'necro-coveira': necro_coveira, 'necro-turnos': necro_turnos,
                'necro-fim': necro_fim_de_luta, 'necro-retomar': necro_retomar, 'necro-chefe': necro_chefe, 'necro-itens': necro_itens,
                'necro-844x390': necro_telas, 'necro-844x340': partial(necro_telas, alto=340), 'necro-salvo': necro_salvo})
+
+
+# ---- Paladino (missão "Troca de guarda", Guardar, roupas) ----
+COM_PALADINO = ['warrior', 'mage', 'paladin', 'dwarf']
+
+
+def com_paladino(etapa=2, nivel_xp=9950, **k):
+    "Salvo com o Paladino no lugar do Ladino, todos no nível 15 e a 4ª brasa acesa."
+    return salvo(**{'versao': 6, 'etapa': etapa, 'brasas': 4, 'ouvidas': list(REVELADO), 'liberados': GRUPO + ['paladin'], 'grupo': COM_PALADINO, 'xp': dict.fromkeys(GRUPO + ['paladin'], nivel_xp),
+                    'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True, **k})
+
+
+def pal_missao(p, pasta, cheio=False):
+    """Na praça da Montanha só com a 4ª brasa; o Sineiro, depois o Guarda na vila; entra no nível do grupo, no grupo ou, cheio, na taverna; a Hospedeira conta do pão."""
+    NA_PRACA = "cena('Cidade').pontos.some((o) => o.quem === 'paladin')"
+    base = dict(versao=6, brasas=4, etapa=26, xp=9950, mapaLargo=True, fim2Contado=True, fim3Contado=True, fim4Contado=True, fim5Contado=True, fim6Contado=True,
+                bandos={'ruinas': [0, 1, 2], 'mina': [0, 1, 2]}, ouvidas=[*REVELADO, 'coveira2', 'coveira3', 'sineiro'],
+                liberados=list(GRUPO), grupo=GRUPO if cheio else GRUPO[:3])
+    base['xp'] = {c: 9950 if c == 'warrior' else 8250 for c in GRUPO}
+    t = Tela(p, pasta, salvo(**base))
+    t.pg.evaluate("Promise.all([import('/js/missoes.js'), import('/js/progresso.js')]).then(([{ MISSOES }, { jogo, salvar }]) => { for (const id in MISSOES) if (id !== 'troca') jogo.missoes.pessoas[id] = { p: {}, feita: true }; salvar(); })")
+
+    def ir(c):
+        t.pg.evaluate("for (const s of jogo.scene.getScenes(true)) s.scene.stop(); 0")
+        t.pg.wait_for_timeout(80)
+        t.pg.evaluate(f"jogo.scene.start('Cidade', {{ cidade: '{c}' }}); 0")
+        t.cena('Cidade')
+        t.pg.wait_for_timeout(350)
+
+    def fala(q):
+        t.pg.evaluate("q => { acelerar(4); const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", q)
+        falas = [f for _, f in ouvir_tudo(t)]
+        t.pg.wait_for_timeout(500)
+        if t.pg.evaluate("ativa('Loja')"):
+            t.pg.evaluate("jogo.scene.stop('Loja'); 0")
+        return falas
+
+    ir('montanha')
+    s = "const s = cena('Cidade'), o = s.pontos.find((q) => q.quem === 'paladin');"
+    assert t.pg.evaluate(f"(() => {{ {s} return [s.livre(o.x, o.y), !!o.sinal]; }})()") == [True, True]
+    t.pg.evaluate(f"(() => {{ {s} s.passeio.lider.spr.setPosition(o.x - 90, o.y + 10); }})()")
+    t.pg.wait_for_timeout(700)
+    t.foto(f'pal-praca-{int(cheio)}')
+    assert fala('paladin')[0].startswith('Alto. Este é o meu posto')
+    assert fala('paladin') == ['Perguntem ao sineiro se a estrada está segura. Eu espero. É o que faço.']
+    ir('montanha')
+    assert fala('sineiro')[0].startswith('Ele está ali há semanas')
+    ir('montanha')
+    assert fala('paladin') == ['Falta um guarda que aceite o turno. Guarda de verdade. Com apito, de preferência.']
+    t.ir('Vila')
+    t.pg.wait_for_timeout(500)
+    t.pg.evaluate("Promise.all([import('/js/progresso.js')]).then(([m]) => { const f = m.missaoCom('guarda'); m.tratar(f); window.passo = [f.id, f.tipo]; })")
+    t.pg.wait_for_function('() => window.passo')
+    assert t.pg.evaluate('passo') == ['troca', 'passo']
+    ir('montanha')
+    antes = t.dados()
+    assert 'paladin' not in antes['liberados'] and antes['xp']['paladin'] == 0
+    assert fala('paladin')[0].startswith('Posto passado')
+    j = t.dados()
+    assert 'paladin' in j['liberados'] and ('paladin' in j['grupo']) == (not cheio) and j['missoes']['pessoas']['troca']['feita'], j['grupo']
+    assert j['xp']['paladin'] == 9950 and j['moedas'] == antes['moedas'] + 20, (j['xp'], antes['moedas'], j['moedas'])
+    ir('montanha')
+    assert not t.pg.evaluate(NA_PRACA)
+    assert fala('hospedeira')[0].startswith('Achei um pão')
+    ir('montanha')
+    t.pg.wait_for_timeout(500)
+    t.foto(f'pal-fim-{int(cheio)}')
+    t.fechar()
+
+
+GUARDA_0 = """(() => { window.prox = cena('Turnos').proximo.bind(cena('Turnos')); })()"""
+# um golpe de monstro em `quem`; devolve quanto cada um perdeu
+GOLPE = """(async ([quem, id]) => { acelerar(4); const e = S.inimigos[0]; const antes = Object.fromEntries(S.herois.map((u) => [u.cls, u.vida]));
+  e.tonto = false; e.fumaca = null; const sorte_ = Math.random; Math.random = () => 0.5; try { await S.executar(e, { id, alvo: h[quem] }); } finally { Math.random = sorte_; } return Object.fromEntries(S.herois.map((u) => [u.cls, antes[u.cls] - u.vida])); })"""
+
+
+def pal_turnos(p, pasta):
+    """Em turnos: Guardar passa o golpe e o que ele deixa ao Paladino pela metade, um amigo por vez, por 2 vezes dele, e acaba se ele cair."""
+    t = Tela(p, pasta, com_paladino())
+    t.ir('Turnos')
+    t.pg.evaluate(GUARDA_0)
+    t.pg.evaluate(TURNOS_0)
+    t.pg.wait_for_timeout(700)
+    t.pg.evaluate("for (const u of S.herois) { u.vida = u.max = 900; u.protecao = 0; u.mp = u.mpMax = 99; }; S.inimigos[0].atk = 100")
+    livre = t.pg.evaluate(GOLPE, ['mage', 'chicote'])
+    assert livre['mage'] > 0 and livre['paladin'] == 0, livre
+    t.pg.evaluate("vez('paladin')")
+    t.pg.wait_for_timeout(400)
+    t.comando('bs[3]', 600)
+    lista = t.pg.evaluate("S.bMagias.filter((b) => b.visible).map((b) => [b.list[2].text, b.ligado])")
+    assert lista == [['Golpe de luz 7 MP', True], ['Guardar 6 MP', True]], lista
+    t.foto('pal-turnos-magias')
+    mp = t.pg.evaluate('h.paladin.mp')
+    assert t.pg.evaluate("S.alvosApoio(S.ativo.apoios[0]).map((u) => u.cls).sort()") == ['dwarf', 'mage', 'warrior']  # não guarda a si mesmo
+    t.pg.evaluate("(async () => { acelerar(4); S.esconder(); await S.apoiar(S.ativo.apoios[0], h.mage); })()")
+    assert t.pg.evaluate("[h.paladin.mp, h.mage.guarda.turnos, h.mage.guarda.corte]") == [mp - 6, 2, 0.5]
+    g = t.pg.evaluate(GOLPE, ['mage', 'chicote'])
+    assert g['mage'] == 0 and g['paladin'] == round(livre['mage'] / 2), (livre, g)
+    assert t.pg.evaluate("import('/js/previsto.js').then((m) => m.danoPrevisto(S.inimigos[0], { id: 'chicote', alvo: h.mage }, 4))") == g['paladin']
+    # o que o golpe deixa (ácido, atordoamento) vai junto
+    t.pg.evaluate(GOLPE, ['mage', 'acido'])
+    assert t.pg.evaluate("[!!h.mage.acido, !!h.paladin.acido]") == [False, True]
+    t.pg.evaluate('h.paladin.acido = null')
+    # quem não é o guardado apanha como sempre
+    outro = t.pg.evaluate(GOLPE, ['dwarf', 'chicote'])
+    assert outro['dwarf'] > 0 and outro['paladin'] == 0, outro
+    t.pg.evaluate("S.avisos()")
+    t.foto('pal-turnos-guardando')
+    # um amigo por vez
+    t.pg.evaluate("vez('paladin')")
+    t.pg.evaluate("(async () => { S.esconder(); await S.apoiar(S.ativo.apoios[0], h.dwarf); })()")
+    assert t.pg.evaluate("[!!h.mage.guarda, !!h.dwarf.guarda]") == [False, True]
+    # duas vezes dele, contadas como a Muralha
+    conta = "(() => { S.ativo = null; S.fila = [h.paladin, h.warrior]; S.fim = false; prox(); return h.dwarf.guarda?.turnos ?? null; })()"
+    assert t.pg.evaluate(conta) == 1
+    assert t.pg.evaluate(conta) is None
+    d = t.pg.evaluate(GOLPE, ['dwarf', 'chicote'])
+    assert d['dwarf'] > 0 and d['paladin'] == 0, d
+    # caído não guarda, e quem volta não retoma
+    t.pg.evaluate("vez('paladin')")
+    t.pg.evaluate("(async () => { S.esconder(); await S.apoiar(S.ativo.apoios[0], h.mage); h.paladin.vida = 0; h.paladin.vivo = false; })()")
+    c = t.pg.evaluate(GOLPE, ['mage', 'chicote'])
+    assert c['mage'] > 0 and c['paladin'] == 0, c
+    t.pg.evaluate("S.reerguer(h.paladin, 0.5)")
+    assert t.pg.evaluate("!!h.mage.guarda") is False
+    # engolir: quem vai para a boca é o Paladino
+    t.pg.evaluate("vez('paladin')")
+    t.pg.evaluate("(async () => { S.esconder(); await S.apoiar(S.ativo.apoios[0], h.mage); })()")
+    t.pg.evaluate(GOLPE, ['mage', 'engolir'])
+    assert t.pg.evaluate("[S.inimigos[0].dentro?.cls, !!h.mage.preso, !!h.paladin.preso]") == ['paladin', False, True]
+    preso = t.pg.evaluate(GOLPE, ['mage', 'chicote'])  # engolido, não guarda
+    assert preso['mage'] > 0, preso
+    t.pg.evaluate("(async () => { await S.soltar(S.inimigos[0]); })()")
+    # Golpe de luz bate a mais em esqueleto; Escudada atrasa; Clarão pega todos
+    r = t.pg.evaluate("""(async () => { const { MAGIAS } = await import('/js/magias.js'), h_ = await import('/js/habilidades.js'); const e = S.inimigos[0];
+      return [h_.noOsso(MAGIAS['golpe-de-luz'], { tex: 'skeleton-warrior' }), h_.noOsso(MAGIAS.clarao, { tex: 'skeleton-warrior' }), h_.noOsso(MAGIAS['golpe-de-luz'], e), MAGIAS.escudada.atrasa]; })()""")
+    assert r == [1.3, 1.3, 1, True], r
+    assert not t.erros, t.erros
+    t.fechar()
+
+
+def pal_tatico(p, pasta):
+    """No tabuleiro: Guardar só com o amigo a até 3 casas (ao lançar e na hora do golpe), por 2 vezes dos inimigos; a marca do chefe no chão não passa."""
+    t = Tela(p, pasta, com_paladino(etapa=3))
+    t.ir('Tatico')
+    t.pg.evaluate("""(() => { const s = window.S = cena('Tatico'); window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u])); window.e = s.vivos(false)[0];
+      window.por = (u, c, r) => { u.c = c; u.r = r; const p = s.pe(u, c, r); u.spr.setPosition(p.x, p.y).setDepth(p.y); }; e.vida = e.max = 9000;
+      for (const u of s.vivos(true)) { u.vida = u.max = 900; u.protecao = 0; u.mp = u.mpMax = 99; } })()""")
+    t.pg.wait_for_timeout(450)
+    t.pg.evaluate("por(h.paladin, 1, 1); por(h.mage, 4, 1); por(h.dwarf, 5, 1); por(h.warrior, 1, 5); por(e, 9, 3)")
+    assert t.pg.evaluate("S.podeApoio(h.paladin, h.paladin.apoios[0])")
+    t.pg.evaluate("por(h.mage, 4, 2); por(h.warrior, 1, 5)")  # o Mago a 4 casas, o Guerreiro a 4
+    t.clicar(*CASA(1, 1), 250)
+    assert t.pg.evaluate("S.alvosApoio(S.sel.apoios[0]).map((u) => u.cls)") == []
+    assert not t.pg.evaluate("S.podeApoio(h.paladin, h.paladin.apoios[0])")
+    t.pg.evaluate("por(h.mage, 4, 1)")  # 3 casas
+    assert t.pg.evaluate("S.alvosApoio(S.sel.apoios[0]).map((u) => u.cls)") == ['mage']
+    t.clicar(640, 680, 300)  # Magias
+    nomes = t.pg.evaluate("S.bLista.filter((b) => b.visible).map((b) => [b.list[1].text, b.x, b.y])")
+    assert [n for n, *_ in nomes] == ['Golpe de luz 7 MP', 'Guardar 6 MP'], nomes
+    t.clicar(*nomes[1][1:], 200)
+    t.pg.wait_for_function('() => !S.ocupado && !!h.mage.guarda', timeout=8000)
+    assert t.pg.evaluate("[h.mage.guarda.turnos, h.paladin.mp]") == [2, 93]
+    t.pg.wait_for_timeout(600)
+    t.foto('pal-tatico-guardando')
+    GOLPE_T = """(async () => { acelerar(4); const v = [h.mage.vida, h.paladin.vida]; await S.golpeDoMonstro(h.mage, 100); return [v[0] - h.mage.vida, v[1] - h.paladin.vida]; })()"""
+    assert t.pg.evaluate(GOLPE_T) == [0, 50]
+    t.pg.evaluate("por(h.mage, 5, 1)")  # saiu do alcance: apanha; voltou: guardado
+    assert t.pg.evaluate(GOLPE_T) == [100, 0]
+    t.pg.evaluate("por(h.mage, 4, 1)")
+    assert t.pg.evaluate(GOLPE_T) == [0, 50]
+    # o golpe de verdade do chefe (sem área) passa pelo guardião
+    r = t.pg.evaluate("""(async () => { acelerar(4); por(e, 5, 1); const v = [h.mage.vida, h.paladin.vida]; await S.bater(e, h.mage); return [v[0] - h.mage.vida, v[1] - h.paladin.vida]; })()""")
+    assert r[0] == 0 and r[1] > 0, r
+    # a marca no chão não é guardada
+    r = t.pg.evaluate("""(async () => { acelerar(4); const v = [h.mage.vida, h.paladin.vida]; S.marca = { tipo: S.cfg.marcas.find((m) => m !== 'chamar'), area: new Set(['4,1']), passo: [0, 0], c: 4, r: 1 };
+      await S.cuspir(); return [v[0] - h.mage.vida, v[1] - h.paladin.vida]; })()""")
+    assert r[0] > 0 and r[1] == 0, r
+    assert t.pg.evaluate("(() => { S.passarEfeitos(); return h.mage.guarda?.turnos; })()") == 1
+    assert t.pg.evaluate("(() => { S.passarEfeitos(); return h.mage.guarda; })()") is None
+    assert t.pg.evaluate(GOLPE_T) == [100, 0]
+    # Clarão: área em volta dele, aliados também
+    t.pg.evaluate("(() => { h.paladin.cargas = 2; h.paladin.agiu = false; por(h.paladin, 4, 3); por(h.mage, 5, 3); por(h.warrior, 0, 0); por(h.dwarf, 11, 6); por(e, 6, 3); })()")
+    r = t.pg.evaluate("""(async () => { acelerar(4); const { MAGIAS } = await import('/js/magias.js'); const m = MAGIAS.clarao; S.sel = h.paladin; S.mira = { hab: m }; const alvos = S.naArea(h.paladin, [4, 3]);
+      const v = [h.mage.vida, h.warrior.vida, h.paladin.vida, e.vida]; await S.usarHab(alvos, [4, 3], m); return [alvos.map((a) => a.cls ?? a.tex).sort(), v[0] - h.mage.vida, v[1] - h.warrior.vida, v[2] - h.paladin.vida, v[3] - e.vida]; })()""")
+    assert 'mage' in r[0] and r[1] > 0 and r[2] == 0 and r[3] == 0 and r[4] > 0, r
+    assert not t.erros, t.erros
+    t.fechar()
+
+
+def pal_roupas(p, pasta):
+    """Veste as roupas 5, 10, 15 e 25 e as armas do Guerreiro pela mochila, e entra nas duas lutas sem arquivo faltando."""
+    ids = [f'paladin-{lugar}-{n}' for n in (5, 10, 15, 25) for lugar in ('corpo', 'maos', 'pernas', 'pes')]
+    bolsa = [{'id': i, 'r': 'comum'} for i in ['espada-aco', 'warrior-escudo-25', *ids]]
+    t = Tela(p, pasta, com_paladino(bolsa=bolsa))
+    troca = """(ids) => import('/js/progresso.js').then((m) => ids.map((id) => m.equipar(m.jogo.bolsa.find((i) => i.id === id), undefined, 'paladin')))"""
+    assert t.pg.evaluate(troca, ['espada-aco', 'warrior-escudo-25']) == [True, True]
+    for n in (5, 10, 15, 25):
+        assert t.pg.evaluate(troca, [f'paladin-{l}-{n}' for l in ('corpo', 'maos', 'pernas', 'pes')]) == [True] * 4, n
+        t.ir('Mochila')
+        t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.cls = 'paladin'; s.scene.restart(s.estado); })()")
+        t.pg.wait_for_timeout(1500)
+        t.foto(f'pal-mochila-{n}')
+        t.ir('Turnos')
+        t.pg.wait_for_timeout(1200)
+        t.foto(f'pal-luta-{n}')
+    assert t.dados()['veste']['paladin']['corpo']['id'] == 'paladin-corpo-25'
+    assert not t.erros, t.erros
+    t.fechar()
+
+
+def pal_telas(p, pasta, larg=844, alto=390):
+    """Os sete heróis: taverna (as duas páginas), mochila e defesa do posto cabem com o Paladino. Título e ranking não listam herói."""
+    todos = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer', 'paladin']
+    t = Tela(p, pasta, com_paladino(etapa=26, liberados=todos, grupo=COM_PALADINO, xp=dict.fromkeys(todos, 9950), bandos={'ruinas': [0, 1, 2]}), viewport={'width': larg, 'height': alto})
+    t.ir('Grupo')
+    t.pg.wait_for_timeout(700)
+    t.clicar(*t.pg.evaluate("(() => { const s = cena('Grupo'), c = jogo.scale.canvasBounds, k = c.width / 1280; const b = s.children.list.find((o) => o.list?.some((x) => x.text === '›')); return [c.x + b.x * k, c.y + b.y * k]; })()"), 900)
+    t.foto(f'pal-grupo-{larg}')
+    t.ir('Mochila')
+    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.cls = 'paladin'; s.scene.restart(s.estado); })()")
+    t.pg.wait_for_timeout(1200)
+    t.foto(f'pal-mochila-{larg}')
+    assert not [e for e in t.erros if 'favicon' not in e], t.erros
+    t.fechar()
+    t = na_defesa(p, pasta, liberados=todos, grupo=COM_PALADINO, xp=dict.fromkeys(todos, 9950), brasas=4, viewport={'width': larg, 'height': alto})
+    r = t.pg.evaluate("(() => { const h = cena('Tatico').vivos(true).filter((u) => u.heroi); return [h.map((u) => u.cls).sort(), new Set(h.map((u) => `${u.c},${u.r}`)).size]; })()")
+    assert r == [sorted(COM_PALADINO), 4], r
+    t.foto(f'pal-defesa-{larg}')
+    assert not [e for e in t.erros if 'favicon' not in e], t.erros
+    t.fechar()
+
+
+def pal_salvo(p, pasta):
+    """Salvo sem o Paladino (0.16.0 e fase 7) abre igual; salvo mexido não o traz antes da 4ª brasa."""
+    for nome, k in (('0.16.0', dict(versao=6, etapa=23, brasas=3, liberados=list(GRUPO), grupo=GRUPO, xp={c: 9950 for c in GRUPO})),
+                    ('fase7', dict(versao=6, etapa=26, brasas=4, liberados=list(GRUPO), grupo=GRUPO, xp={c: 14100 for c in GRUPO})),
+                    ('mexido', dict(versao=6, etapa=23, brasas=3, liberados=GRUPO + ['paladin'], grupo=GRUPO[:3] + ['paladin'], xp={c: 9950 for c in GRUPO}))):
+        t = Tela(p, pasta, salvo(**k))
+        r = t.pg.evaluate("import('/js/progresso.js').then((m) => { m.continuar(); const j = m.jogo; return [j.etapa, j.brasas, j.liberados, j.grupo, j.xp.paladin, j.veste.paladin.arma.id]; })")
+        assert r[0] == k['etapa'] and r[1] == k['brasas'] and r[2] == GRUPO and 'paladin' not in r[3] and r[4] == 0 and r[5] == 'espada-gasta', (nome, r)
+        for tela in ('Mapa', 'Mochila'):
+            t.ir(tela)
+            t.pg.wait_for_timeout(500)
+        assert not [e for e in t.erros if 'favicon' not in e], (nome, t.erros)
+        t.fechar()
+    # a vitória (item na hora e no baú) só diz "Exclusivo" do que o Paladino também usa enquanto ele não entrou
+    for liberado in (False, True):
+        t = Tela(p, pasta, salvo(versao=6, etapa=26, brasas=4, liberados=GRUPO + (['paladin'] if liberado else []), grupo=GRUPO, xp={c: 14100 for c in GRUPO}))
+        t.pg.evaluate("import('/js/progresso.js').then((m) => { m.continuar(); })")
+        t.pg.evaluate("Promise.all([import('/js/itens.js'), import('/js/dados.js')]).then(([m, d]) => { const id = Object.keys(m.ITENS).find((k) => d.exclusivoDe(k) && m.serveEm(k, 'paladin')); jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); jogo.scene.start('Resultado', { lugar: 1, ganho: { herois: [{ cls: 'warrior', vivo: true, antes: 130, depois: 130 }], item: { id, r: 'comum' }, pocao: null, bau: { tipo: Object.keys(m.BAU)[0], item: { id, r: 'comum' } }, fraquezas: [] } }); })")
+        t.cena('Resultado')
+        t.pg.wait_for_timeout(300)
+        t.pg.evaluate("cena('Resultado').bau.abrir()")
+        t.pg.wait_for_timeout(2500)
+        n = t.pg.evaluate("cena('Resultado').children.list.filter((o) => o.type === 'Text' && o.text.includes('Exclusivo')).length")
+        assert n == (0 if liberado else 2), (liberado, n)
+        assert not [e for e in t.erros if 'favicon' not in e], t.erros
+        t.fechar()
+
+
+PARTES.update({'pal-missao': pal_missao, 'pal-missao-cheio': partial(pal_missao, cheio=True), 'pal-turnos': pal_turnos, 'pal-tatico': pal_tatico, 'pal-roupas': pal_roupas,
+               'pal-844x390': pal_telas, 'pal-667x375': partial(pal_telas, larg=667, alto=375), 'pal-salvo': pal_salvo})
+
+
 
 
 # ---- Infestação (prefixo infesta-) ----

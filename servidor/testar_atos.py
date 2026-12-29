@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro infesta capitao monstros regras vestir forja tenda postos campos ruinas montanha]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro paladino infesta capitao monstros regras vestir forja tenda postos campos ruinas montanha]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -484,7 +484,7 @@ def ranking():
 def igual():
     """Os mesmos atos, direto no progresso.js e pelo servidor, com a mesma semente."""
     atos.motor.desligar()
-    certo, semente = atos.COMANDO, 19  # semente em que os 2.000 atos passam por todos os tipos
+    certo, semente = atos.COMANDO, 184  # semente em que os 2.000 atos passam por todos os tipos
     atos.COMANDO = [atos.NODE, str(AQUI / 'testar_atos.mjs'), 'servidor', str(semente)]
     hora[0] = INICIO
     atos.usos.clear()
@@ -663,8 +663,8 @@ def niveis():
 def lista():
     """A lista dos atos com sorteio está completa: cada ato roda contando as chamadas ao sorteio."""
     # a semente e a quantidade são as que passam por todos os atos; com a história mais comprida ou um herói a mais, as antigas deixam atos de fora
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '19', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
-    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '19', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'direto', '184', '2000', str(INICIO)], capture_output=True, text=True, check=True, timeout=60)
+    r = subprocess.run([atos.NODE, str(AQUI / 'testar_atos.mjs'), 'medir', '184', str(INICIO)], input=json.dumps(json.loads(r.stdout)['ops']),
                        capture_output=True, text=True, check=True, timeout=60)
     medido = json.loads(r.stdout)
     assert set(medido['aceitos']) == set(atos_conhecidos()), set(atos_conhecidos()) - set(medido['aceitos'])
@@ -782,6 +782,59 @@ def necro():
     b.faz(compra)
     assert b.salvo()['moedas'] < moedas + 20
     print('Necromante: ok')
+
+
+def paladino():
+    """O Paladino no servidor: antes da 4ª brasa não entra (nem por salvo mexido); entra no nível do grupo, veste o dele e as armas do Guerreiro, e nada mais."""
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    feitas = {k: {'p': {}, 'feita': True} for k in ('horta', 'aco', 'carga', 'ronda', 'pintinho', 'cova', 'largar')}
+    xp = {'warrior': 9950, 'mage': 8250, 'rogue': 8250, 'dwarf': 8250}
+    base = {'versao': 6, 'liberados': turma, 'grupo': turma, 'etapa': 26, 'torre': 'aberta', 'bandos': {'ruinas': [0, 1, 2], 'mina': [0, 1, 2]}, 'moedas': 900,
+            'fim4Contado': True, 'fim5Contado': True, 'fim6Contado': True, 'xp': xp,
+            'bolsa': [{'id': i, 'r': 'comum'} for i in ('espada-aco', 'warrior-escudo-5', 'warrior-corpo-5', 'paladin-corpo-5', 'martelo-ferro')]}
+    trata = lambda q, tipo: ('tratar', {'quem': q, 'id': 'troca', 'tipo': tipo})
+    veste = lambda j, item, **k: ('equipar', {'i': [x['id'] for x in j.salvo()['bolsa']].index(item), 'id': item, 'r': 'comum', **k})
+
+    a = Jogador('PalCedo')  # salvo mexido com três brasas: não entra, não troca magia, não veste
+    mexido = {**base, 'brasas': 3, 'liberados': turma + ['paladin'], 'grupo': turma[:3] + ['paladin'], 'missoes': {'pessoas': {**feitas, 'troca': {'p': {'passo': 2}, 'feita': False}}}}
+    assert a.post('salvo', {'salvo': mexido}).status_code == 200
+    assert 'paladin' not in a.salvo()['liberados'] and 'paladin' not in a.salvo()['grupo'], a.salvo()['liberados']
+    a.recusa('regra', ('alternarNoGrupo', {'cls': 'paladin'}))
+    a.recusa('regra', trata('paladin', 'entrega'))
+    a.recusa('regra', ('ouvir', {'nome': 'hospedeira'}))
+    a.recusa('regra', ('trocarMagia', {'cls': 'paladin', 'sai': 'golpe-de-luz', 'entra': 'guardar'}))
+    a.recusa('regra', ('comprarLivro', {'id': 'escudada', 'cidade': 'montanha'}))
+    a.recusa('regra', veste(a, 'paladin-corpo-5'))
+    a.recusa('heroi', veste(a, 'espada-aco', cls='paladin'))
+
+    b = Jogador('Brasa4')
+    assert b.post('salvo', {'salvo': {**base, 'brasas': 4, 'missoes': {'pessoas': feitas}}}).status_code == 200
+    assert b.salvo()['xp']['paladin'] == 0 and b.salvo()['veste']['paladin']['arma']['id'] == 'espada-gasta'
+    b.recusa('regra', ('ouvir', {'nome': 'hospedeira'}))  # o pão é do Paladino, que ainda não veio
+    b.recusa('regra', trata('paladin', 'entrega'))
+    b.faz(trata('paladin', 'pede'))
+    b.recusa('regra', trata('guarda', 'passo'))  # primeiro o Sineiro
+    b.faz(trata('sineiro', 'passo'))
+    b.faz(trata('guarda', 'passo'))
+    moedas = b.salvo()['moedas']
+    b.faz(trata('paladin', 'entrega'))
+    j = b.salvo()
+    assert 'paladin' in j['liberados'] and 'paladin' not in j['grupo'] and j['moedas'] == moedas + 20, (j['liberados'], j['grupo'], j['moedas'])
+    assert j['xp']['paladin'] == 9950, j['xp']  # o nível do grupo é o do mais alto: 15
+    b.recusa('regra', trata('paladin', 'entrega'))  # a outra aba não recebe de novo
+    b.faz(('ouvir', {'nome': 'hospedeira'}))
+    b.faz(('alternarNoGrupo', {'cls': 'mage'}), ('alternarNoGrupo', {'cls': 'paladin'}))
+    b.faz(('comprarLivro', {'id': 'clarao', 'cidade': 'vila'}))
+    assert b.salvo()['magias']['paladin']['livros'] == {'clarao': 0}
+    b.recusa('campos', veste(b, 'warrior-corpo-5', cls='paladin'))  # roupa do Guerreiro não serve
+    b.recusa('campos', veste(b, 'martelo-ferro', cls='paladin'))
+    b.recusa('campos', veste(b, 'espada-aco', cls='mage'))
+    b.faz(veste(b, 'espada-aco', cls='paladin'))
+    b.faz(veste(b, 'warrior-escudo-5', cls='paladin'))
+    b.faz(veste(b, 'paladin-corpo-5'))
+    d = b.salvo()['veste']
+    assert (d['paladin']['arma']['id'], d['paladin']['apoio']['id'], d['paladin']['corpo']['id'], d['warrior']['arma']['id']) == ('espada-aco', 'warrior-escudo-5', 'paladin-corpo-5', 'espada-gasta'), d
+    print('Paladino: ok')
 
 
 def infesta():
@@ -1907,7 +1960,7 @@ def ruinas():
     print('ruinas: ok')
 
 
-PARTES = {f.__name__: f for f in (postos, campos, ruinas, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao, monstros, montanha)}
+PARTES = {f.__name__: f for f in (postos, campos, ruinas, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, paladino, infesta, capitao, monstros, montanha)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()
