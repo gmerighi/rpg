@@ -518,7 +518,7 @@ export const LUGARES = [
   mina('mina-orcs-3', CHAO_FORJA, [200, 80, 980], true, [444, 509], [901, 444], 0xe4b8a8, 0xeac8ba),
   mina('mina-orcs', CHAO_FORJA, [180, 120, 900], false, [384, 498], [953, 427], 0xd8a8a0, 0xe0bab2),
   serra('montanha', [183, 40, 960], false, [380, 490], [920, 420], 0xeef4ff, 0xf4f8ff),
-  serra('montanha-2', [100, 80, 940], false, [390, 500], [920, 430], 0xdce6fc, 0xe4ecfc),
+  serra('montanha-2', [100, 80, 940], false, [600, 500], [920, 430], 0xdce6fc, 0xe4ecfc),
   serra('montanha-3', [230, 80, 880], true, [400, 500], [930, 430], 0xc8d6f8, 0xd4def8),
   serra('montanha', [183, 40, 960], false, [380, 490], [920, 420], 0xb4c4ee, 0xc4d2f4),
 ];

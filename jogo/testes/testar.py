@@ -2913,6 +2913,30 @@ def b_seguinte(p, pasta, grupos=(['skeleton-warrior'] * 3,)):
     t.fechar()
 
 
+def b_tres_digitos(p, pasta):
+    """Com dano de três dígitos, o anúncio inteiro (nome, retrato e os números de todos os golpes) fica dentro do que a câmera mostra."""
+    ruins = []
+    for etapa in (24, 25, 26, 18, 22):  # as três da Montanha e duas da Mina
+        t = Tela(p, pasta, salvo_neve(etapa))
+        t.ir('Turnos')
+        t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=12000)
+        t.pg.evaluate("(() => { const s = cena('Turnos'); for (const h of s.herois) h.vida = h.max = 9000; })()")
+        for menu in (True, False):
+            # cada monstro anuncia todos os golpes que dá na vez, no mesmo herói, com o ataque alto
+            t.pg.evaluate("""(menu) => { const s = cena('Turnos'); if (!menu) s.esconder();
+              for (const e of s.inimigos) { e.atk = 400; const id = e.golpes.find((g) => !['fusao', 'chamar', 'grito'].includes(g)); e.golpe = { id, alvo: s.herois[0] }; e.depois = [{ id, alvo: s.herois[0] }]; } }""", menu)
+            t.pg.wait_for_timeout(500)
+            t.foto(f'tres-digitos-{etapa}-{int(menu)}')
+            d, fora = t.pg.evaluate("""(() => { const s = cena('Turnos'), v = s.cameras.main.worldView;
+              const textos = s.inimigos.flatMap((e) => [e.previsto, ...e.menores.map((m) => m.dano)]).filter((c) => c?.visible);
+              return [textos.map((c) => c.text.length), s.inimigos.flatMap((e, i) => [e.aviso, e.rosto, e.previsto, ...e.menores.flatMap((m) => [m.rosto, m.dano])].filter((c) => c?.visible)
+                .map((c) => [i, c.text ?? c.texture.key, Math.round(c.getBounds().right), Math.round(v.right)]).filter(([, , r, borda]) => r > borda))]; })()""")
+            assert len(d) >= 2 * len(t.pg.evaluate("cena('Turnos').inimigos.map(() => 0)")) and min(d) >= 3, (etapa, menu, d)
+            ruins += [(etapa, menu, x) for x in fora + t.pg.evaluate(MENORES_RUINS, 1)]
+        t.fechar()
+    assert not ruins, ruins
+
+
 def agressivo_terceiro(p, pasta, nome='', grupos=((['skeleton-warrior'] * 3, ['espadada'] * 3), (['blue-slime'] * 3, ['martelo', 'chicote', 'chicote'])), **ctx):
     """Com três ações, os três golpes ficam anunciados, sem cair em nome nem em outro anúncio; o vermelho soma os que vêm antes."""
     t = com_runas(p, pasta, etapa=16, xp=todos(1950)) if not ctx else Tela(p, pasta, salvo(versao=5, etapa=16, xp=todos(1950), torre='aberta'), **ctx)
@@ -8694,7 +8718,7 @@ PARTES = {
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'aparar-janelas': partial(aparar, janelas=True), 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'baus-lugares': baus_lugares, 'baus-a-pe': baus_a_pe, 'baus-fechados': baus_fechados, 'pocoes': pocoes, 'pocoes-chefe': pocoes_chefe,
-    'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-seguinte': b_seguinte, 'b-seguinte-dois': partial(b_seguinte, grupos=(['skeleton-warrior'] * 2,)), 'b-seguinte-guardas': partial(b_seguinte, grupos=(['temple-guard'] * 2,)), 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
+    'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-tres-digitos': b_tres_digitos, 'b-seguinte': b_seguinte, 'b-seguinte-dois': partial(b_seguinte, grupos=(['skeleton-warrior'] * 2,)), 'b-seguinte-guardas': partial(b_seguinte, grupos=(['temple-guard'] * 2,)), 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'voltar': voltar, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'turnos-apoio': turnos_apoio, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 

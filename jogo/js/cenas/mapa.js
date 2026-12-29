@@ -21,7 +21,7 @@ import { LUGARES_DOS_POSTOS, limiteDaRonda } from '../postos.js';
 import { ronda, derrubado } from './ronda.js';
 
 const TORRE = { x: TORRE_NO_MAPA[0], y: TORRE_NO_MAPA[1], alt: 110 }; // na ponte entre a floresta e as Ruínas
-const GUARDIAO = { dx: 62, dy: 34, alt: 74 }; // o Golem Glacial, de pé ao lado do lugar dele depois de vencido
+const GUARDIAO = { dx: 66, dy: 92, alt: 74 }; // o Golem Glacial, de pé ao lado do lugar dele depois de vencido
 // O que o mapa em duas partes mostra na Mina: a porta da frente da forja do clã, riscada, e a boca do túnel de serviço.
 const PORTA = { x: 1575, y: 235 }, TUNEL = { x: 2185, y: 228 };
 const SEMPRE_ABRE = [0, 10]; // a Vila e a Coveira
