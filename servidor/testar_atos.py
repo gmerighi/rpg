@@ -624,6 +624,9 @@ def elite():
         passar(5 if largar == 'perder' else 0)  # a derrota pede o mesmo tempo mínimo da vitória
         a.faz((largar, {'herois': herois} if largar == 'fugir' else {}))
         livre += largar == 'perder'
+        if largar == 'perder' and 'elite' in primeira:  # o elite que venceu virou capitão: o sorteio dele se gastou, e a região sorteia de novo
+            assert not json.loads(sql('SELECT aux FROM salvos WHERE conta = ?', a.id)[0][0])['sorteios']
+            primeira, contagem = pede({'tipo': 'solta', 'n': livre}), a.salvo()['elites']
         assert ('elite' in pede({'tipo': 'solta', 'n': livre})) == ('elite' in primeira), largar
     assert a.salvo()['elites'] == contagem
     herois = a.campo({'tipo': 'solta', 'n': livre}, sorteia=True)
