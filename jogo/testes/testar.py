@@ -2646,7 +2646,7 @@ def c_melhor(p, pasta):
     assert j['veste']['rogue'] == {'arma': it('arco-reforcado'), 'apoio': it('adaga-aco')}, j['veste']['rogue']
     assert j['veste']['dwarf'] == {'arma': it('martelo-ferro', 'raro'), 'apoio': it('martelo-ferro')}, j['veste']['dwarf']
     tudo = lambda bolsa, veste: sorted(json.dumps(i, sort_keys=True) for i in bolsa + [i for v in veste.values() for i in v.values()])
-    assert tudo(j['bolsa'], {k: v for k, v in j['veste'].items() if k not in ('priestess', 'necromancer')}) == tudo(bolsa, veste), 'perdeu ou duplicou'  # o cetro dela e a lanterna dele já vêm vestidos
+    assert tudo(j['bolsa'], {k: v for k, v in j['veste'].items() if k not in ('priestess', 'necromancer', 'paladin')}) == tudo(bolsa, veste), 'perdeu ou duplicou'  # o cetro, a lanterna e a Espada gasta deles já vêm vestidos
     assert abas_() == [False] * 4
     t.foto('c-melhor-depois')
     t.ir('Mapa')
