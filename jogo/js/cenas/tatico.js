@@ -3,6 +3,7 @@
 // O Esqueleto de Duas Mãos ocupa 2x2, gira a espada e investe; o Esqueleto Mago atira fogo azul e tem barreira enquanto os mortos dele estiverem de pé.
 // Com `{ defesa: regiao }` é a defesa de um posto (defesa.js): não há chefe; há a obra, as torres do jogador e as ondas.
 // O Golem de Ferro ocupa 2x2 e persegue quem leva as brasas (brasas.js); o Orc Xamã atira fogo verde, chama o clã e faz a fogueira que cura os orcs.
+// O Golem Glacial ocupa 2x2 e guarda a estrada: sem herói por perto, volta ao posto. Deixa gelo no chão.
 import { HEROIS, INIMIGOS, GOLPES, CAMPO, CHEFES, ETAPAS, lugarDaEtapa, textoMestre, mestres, alcanceDe, atributos, rolar, rolarGolpe, ataquesDe, vidaDoChefe, ETAPA_RUINAS, fatorDoChefe, fatorDoNivel } from '../dados.js';
 import { jogo, gancho, vencer, condicao, rende, forcaDosMonstros, fotografarLuta, nivelDoHeroi, nivelDoGrupo, emCampo, efeitosDe, magiasEmUso } from '../progresso.js';
 import { vencerNaConta } from '../conta.js';
@@ -27,10 +28,10 @@ import { escolherPortador } from '../brasas.js';
 import { defesa, fundoDaDefesa, HEROIS_NA_DEFESA } from '../defesa.js';
 import { sorte } from '../sorte.js';
 
-// Os magos que caem com o cajado no chão, e onde fica o aro queimado na pose caída (fração da largura e da altura).
-const CAJADO = { 'goblin-mage': [0.2, 0.8], 'orc-shaman': [0.35, 0.8] };
+// Quem fica no chão ao cair, com o aro queimado à mostra (no cajado dos magos, no gelo do golem): onde ele fica na pose caída (fração da largura e da altura).
+const CAJADO = { 'goblin-mage': [0.2, 0.8], 'orc-shaman': [0.35, 0.8], 'glacial-golem': [0.5, 0.55] };
 // O chão queimado de cada fogo: a terra e a luz.
-const QUEIMADO = { 'skeleton-mage': [0x05101c, 0x2a8cff], 'orc-shaman': [0x07160a, 0x52d81e] };
+const QUEIMADO = { 'skeleton-mage': [0x05101c, 0x2a8cff], 'orc-shaman': [0x07160a, 0x52d81e], 'glacial-golem': [0x123350, 0x8fd8ff] };
 
 const SEM_APARO = { punho() {}, investida() {}, async fogo() {}, aparou: () => false, async revidar() {} };
 const configDe = (chefe) => CHEFES[chefe] ?? ETAPAS[jogo.etapa]?.chefe ?? CHEFES['red-slime'];
@@ -94,6 +95,7 @@ export class Tatico extends Phaser.Scene {
     else this.chefe = this.inimigo(cfg.tex, ...cfg.em, cfg.tam, cfg.mov, vidaDoChefe(nivelDoGrupo(campo), cfg.tex));
     if (this.chefe) this.chefe.alc = cfg.alc ?? 1;
     if (CAJADO[this.chefe?.tex]) this.chefe.levanta = true; // não some ao cair: o cajado fica no chão
+    this.fagulha = cfg.peito ? this.add.graphics().setBlendMode('ADD') : null; // a brasa dentro dele
     this.selo = this.aura = null;
     if (cfg.barreira) { // corta o dano enquanto houver esqueleto chamado por ele em campo
       Object.defineProperty(this.chefe, 'barreira', { get: () => (this.batedores() ? cfg.barreira : 0) });
@@ -438,8 +440,11 @@ export class Tatico extends Phaser.Scene {
       e.atrasado = false;
       if (!e.vivo || e.estrutura) continue; // a torre atira à parte, e a barricada não age
       const provocou = this.provocador(e), alvo = provocou ?? this.preferido(e) ?? this.vivos(true).sort((a, b) => dist(e, a) - dist(e, b))[0];
+      // quem guarda um posto não sai atrás de quem está longe: volta para onde começou
+      const volta = e === this.chefe && this.cfg.guarda && !provocou && !this.vivos(true).some((h) => dist(e, h) <= this.cfg.guarda);
       const mapa = this.alcancar(e), deLonge = e.alc > 1, foge = e === this.chefe && this.cfg.foge && this.vivos(true).some((h) => dist(e, h) === 1);
       const nota = (n) => {
+        if (volta) return -Math.abs(n.c - this.cfg.em[0]) - Math.abs(n.r - this.cfg.em[1]);
         const d = dist(e, alvo, n.c, n.r), chega = d <= e.alc ? 1000 : 0;
         // quem atira de longe fica onde está se já alcança; encostado, procura a casa mais longe de todos
         if (foge) return chega + Math.min(...this.vivos(true).map((h) => dist(e, h, n.c, n.r))) * 20 - n.d * 0.1;
@@ -502,7 +507,7 @@ export class Tatico extends Phaser.Scene {
       e.base = segura; posar(e);
       await acertar(alvo);
     } else if (corpo) { // o de duas mãos chega e desce a espada (o golem, o punho), e volta a erguê-la se já tinha marcado
-      const segura = e.base, golem = e.tex === 'iron-golem';
+      const segura = e.base, golem = INIMIGOS[e.tex].macico;
       aparo.investida(golem ? 'soco' : 'montante');
       await (golem ? socar(this, e, alvo, acertar) : montante(this, e, alvo, acertar, 104));
       e.base = segura; posar(e);
@@ -591,7 +596,7 @@ export class Tatico extends Phaser.Scene {
     if (this.torre) return this.soltarTorre();
     const { tipo, area, passo } = this.marca, centro = (c, r) => this.centroDe(c, r), p = centro(this.marca.c, this.marca.r), s = this.chefe.spr, golpe = this.cfg.golpes[tipo];
     if (this.chefe.vivo) {
-      const pedra = this.chefe.tex === 'iron-golem';
+      const pedra = INIMIGOS[this.chefe.tex].macico;
       if (tipo !== 'giro' && tipo !== 'investida') tocar(this, pedra ? 'marreta' : 'fogo', 0.8);
       const casasDela = [...area].map((k) => k.split(',').map(Number));
       if (tipo === 'fogo') {
@@ -600,7 +605,8 @@ export class Tatico extends Phaser.Scene {
       } else if (tipo === 'bola') {
         await atirarFogo(this, this.chefe, [p], 1.9);
       } else if (tipo === 'parede' || tipo === 'cruz') {
-        await atirarFogo(this, this.chefe, casasDela.map(([c, r]) => centro(c, r)), 0.8);
+        if (pedra) await pisar(this, this.chefe); // o golem não atira: racha o chão
+        else await atirarFogo(this, this.chefe, casasDela.map(([c, r]) => centro(c, r)), 0.8);
         this.fogo = { area, turnos: golpe.turnos };
       } else if (tipo === 'fogueira') {
         await atirarFogo(this, this.chefe, [p], 2.1);
@@ -626,7 +632,7 @@ export class Tatico extends Phaser.Scene {
   }
   arder(h) {
     const { golpes } = this.cfg;
-    tocar(this, 'fogo', 0.6);
+    tocar(this, fogoDe(this.chefe.tex).som ?? 'fogo', 0.6);
     efeito(this, fogoDe(this.chefe.tex).estouro, h.spr.x, h.spr.y - h.alt / 2, 0.8);
     return ferir(this, h, rolar(this.chefe.atk, (golpes.parede ?? golpes.cruz ?? golpes.fogueira).resto));
   }
@@ -671,8 +677,9 @@ export class Tatico extends Phaser.Scene {
   }
   async reforcar() {
     this.reforcou = true;
-    const { tex, em } = this.cfg.reforco;
-    for (const [c, r] of em) if (!this.em(c, r)) await this.entrar(tex, c, r, 3);
+    const { tex, em, quantos = em.length } = this.cfg.reforco;
+    let falta = quantos;
+    for (const [c, r] of em) if (falta > 0 && !this.em(c, r)) { falta -= 1; await this.entrar(tex, c, r, 3); }
   }
 
   // Vence ao derrubar o chefe; os que sobrarem somem com ele.
@@ -690,7 +697,7 @@ export class Tatico extends Phaser.Scene {
       // a torre paga só o prêmio dela, sem moedas pelos defensores
       const herois = this.todos.filter((u) => u.heroi), mostrar = (ganho) => this.time.delayedCall(cajado ? 2200 : 900, () => trocarCena(this, 'Resultado', { ganho, lugar: this.etapa }));
       if (gancho.conta) { // o servidor paga: só conta quantos o chefe chamou e caíram
-        const { cfg } = this, teto = this.torre ? 0 : cfg.reforco ? cfg.reforco.em.length : cfg.golpes.chamar ? 8 : 0;
+        const { cfg } = this, teto = this.torre ? 0 : cfg.reforco ? cfg.reforco.quantos ?? cfg.reforco.em.length : cfg.golpes.chamar ? 8 : 0;
         vencerNaConta({ herois, ...(teto && { invocados: Math.max(0, Math.min(teto, derrotados.length - 1)) }) }).then(mostrar);
       } else mostrar(vencer(this.cfg, { herois, derrotados: this.torre ? [this.cfg.tex] : derrotados }));
     } else if (!this.vivos(true).length) { this.fim = true; this.soltar(); derrota(this); }
@@ -759,6 +766,15 @@ export class Tatico extends Phaser.Scene {
     barraVida(this.barras, 440, 62, 400, 16, topo.vida / topo.max, !!this.obra);
     if (this.aura) this.desenharBarreira(tempo);
     if (this.portador) this.desenharBrasas(tempo);
+    if (this.fagulha) this.desenharFagulha(tempo);
+  }
+  // A brasa no peito do Golem Glacial brilha por dentro do gelo; apaga quando ele cai.
+  desenharFagulha(tempo) {
+    const b = this.chefe, s = b.spr, g = this.fagulha.clear();
+    if (!b.vivo) return;
+    const [fx, fy] = this.cfg.peito, k = 1 + 0.16 * Math.sin(tempo / 260), x = s.x + (fx - 0.5) * s.displayWidth * (s.flipX ? -1 : 1), y = s.y - (1 - fy) * b.alt;
+    g.setDepth(s.depth + 0.5);
+    for (const [r, a] of [[20, 0.16], [12, 0.3], [6, 0.6]]) g.fillStyle(0xff7a1a, a).fillCircle(x, y, r * k);
   }
   // Brilho quente em volta de quem leva as brasas, enquanto estiver de pé.
   desenharBrasas(tempo) {

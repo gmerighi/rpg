@@ -1,10 +1,11 @@
 // Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
-import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, INIMIGOS } from '../dados.js';
+import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_POS_MONTANHA, INIMIGOS } from '../dados.js';
+import { CONVERSAS } from '../falas.js';
 import { jogo, gancho, fimPendente, lugarAtual, FINS, aOuvir, ouvir, liberar, turmaCompleta, faltaMissao } from '../progresso.js';
 import { REVELAM } from '../falas.js';
 import { ponto } from '../pecas.js';
 import { L, A, COR } from '../cores.js';
-import { fundo, botao, conversar, trocarCena, entrar } from '../interface.js';
+import { fundo, botao, conversar, trocarCena, entrar, tween, espera } from '../interface.js';
 import { criarHeroi, criarInimigo } from '../combate.js';
 import { Caminhada } from '../andar.js';
 import { clima, botaoSom } from '../som.js';
@@ -48,13 +49,39 @@ export class Vila extends Phaser.Scene {
     this.porInimigos();
     this.pontos.forEach((p) => this.tocavel(p));
     if (n === COVEIRA.lugar) this.porCoveira();
+    if (n === ETAPA_POS_MONTANHA - 1 && jogo.etapa >= ETAPA_POS_MONTANHA) this.porGuardiao();
 
     if (ETAPAS[jogo.etapa]?.item && !jogo.itemContado) this.contar('item', 'itemContado');
     const fim = FINS.find((f) => f.chave === fimPendente());
     if (fim && n === fim.lugar) this.contar(fim.chave, fim.marca);
   }
 
-  async contar(chave, marca) { await this.falar(chave); gancho.contar(marca); }
+  async contar(chave, marca) {
+    if (chave === 'f7-fim') { // a brasa gira sozinha antes do terceiro balão
+      await this.falar(CONVERSAS[chave].slice(0, 2));
+      await this.girarBrasa();
+      await this.falar(CONVERSAS[chave].slice(2));
+    } else await this.falar(chave);
+    gancho.contar(marca);
+  }
+  // A 4ª brasa sobe acima do grupo, dá voltas e para apontando para o norte, onde fica a Cidade Arcana no mapa.
+  async girarBrasa() {
+    this.parar(); this.falando = true;
+    const { x, y } = this.passeio, meio = { x, y: y - 190 }, brasa = this.add.sprite(x, y - 80, 'fx-brasa-1').setOrigin(0.5, 0.72).setScale(0.4).setDepth(6500).play({ key: 'fx-brasa', repeat: -1 });
+    const volta = { a: 0 };
+    await tween(this, { targets: brasa, y: meio.y, scale: 0.55, duration: 400, ease: 'Sine.easeOut' });
+    await tween(this, { targets: volta, a: Math.PI * 6, duration: 1500, ease: 'Cubic.easeOut', onUpdate: () => brasa.setPosition(meio.x + Math.sin(volta.a) * 46, meio.y - (1 - Math.cos(volta.a)) * 12).setAngle(volta.a * 180 / Math.PI) });
+    await tween(this, { targets: brasa, angle: 0, y: meio.y - 40, duration: 500, ease: 'Sine.easeIn' });
+    await espera(this, 300);
+    await tween(this, { targets: brasa, alpha: 0, duration: 250 });
+    brasa.destroy();
+    this.falando = false;
+  }
+  // O Golem Glacial depois de vencido: de pé no lugar dele, de costas para a serra, sem luta.
+  porGuardiao() {
+    const [x, y] = this.lugar.saida;
+    this.guardiao = criarInimigo(this, 'glacial-golem', x, y + 40, INIMIGOS['glacial-golem'].alt * 0.95);
+  }
 
   tocavel(p) {
     if (p.tocavel) return;

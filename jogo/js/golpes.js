@@ -24,6 +24,7 @@ export const POSES_MONSTROS = {
   'moss-golem': ['dano', 'armar', 'bater', 'caido'],
   'iron-golem': ['dano', 'armar', 'bater', 'caido'],
   'orc-shaman': ['dano', 'erguer', 'atirar', 'caido'],
+  'glacial-golem': ['dano', 'armar', 'bater', 'caido'],
   'ghost-wraith': ['dano', 'armar', 'bater', 'caido'],
   'ice-elemental': ['dano', 'armar', 'bater', 'caido'],
   'dark-knight': ['dano', 'armar', 'bater', 'caido'],
@@ -36,18 +37,19 @@ export const POSES_MONSTROS = {
 // Os elites têm as mesmas poses do monstro base, com os mesmos sufixos (ferramentas/recortar_poses_elites.py).
 for (const [id, { base }] of Object.entries(ELITES)) POSES_MONSTROS[id] = POSES_MONSTROS[base];
 // As cores do fogo de quem atira: o laranja de sempre, o azul do Esqueleto Mago ou o verde do Orc Xamã (ferramentas/recortar_goblins.py).
-// Do Golem de Ferro, que não tem fogo, o que cai na chuva é pedra.
+// Do Golem de Ferro, que não tem fogo, o que cai na chuva é pedra; do Golem Glacial é gelo, e o chão dele fica de cristais.
 const LARANJA = { bola: 'bola-de-fogo', estouro: 'mage', chama: 'chama', brasa: 'brasa' };
 const FOGOS = {
   'skeleton-mage': { bola: 'bola-azul', estouro: 'alma', chama: 'chama-azul', brasa: 'brasa-azul' },
   'orc-shaman': { bola: 'bola-verde', estouro: 'clarao', chama: 'chama-verde' },
-  'iron-golem': { ...LARANJA, brasa: 'pedra' },
+  'iron-golem': { ...LARANJA, brasa: 'pedra', punho: 'punho-ferro' },
+  'glacial-golem': { estouro: 'alma', chama: 'geada', brasa: 'lasca', punho: 'punho-gelo', som: 'gelo-ataque' },
 };
 export const fogoDe = (tex) => FOGOS[tex] ?? LARANJA;
 // quadros por segundo de cada efeito, todos com 4 quadros
-export const FX_MONSTROS = { cuspe: 14, acido: 9, 'gosma-azul': 9, punho: 14, brasa: 12, 'chicote-verde': 14, 'chicote-azul': 14, fusao: 8, chama: 10, 'brasa-azul': 12, 'chama-azul': 10, 'chama-verde': 10, pedra: 12, 'punho-ferro': 14 };
+export const FX_MONSTROS = { cuspe: 14, acido: 9, 'gosma-azul': 9, punho: 14, brasa: 12, 'chicote-verde': 14, 'chicote-azul': 14, fusao: 8, chama: 10, 'brasa-azul': 12, 'chama-azul': 10, 'chama-verde': 10, pedra: 12, 'punho-ferro': 14, geada: 6, lasca: 12, 'punho-gelo': 14 };
 // Onde fica o ponto de apoio de cada efeito na imagem: a ponta de quem voa, o chão de quem estoura.
-const ORIGEM = { cuspe: [0.18, 0.62], acido: [0.5, 0.9], 'gosma-azul': [0.5, 0.94], punho: [0.18, 0.6], brasa: [0.5, 0.86], 'brasa-azul': [0.5, 0.86], fusao: [0.5, 0.5], pedra: [0.5, 0.86], 'punho-ferro': [0.18, 0.6] };
+const ORIGEM = { cuspe: [0.18, 0.62], acido: [0.5, 0.9], 'gosma-azul': [0.5, 0.94], punho: [0.18, 0.6], brasa: [0.5, 0.86], 'brasa-azul': [0.5, 0.86], fusao: [0.5, 0.5], pedra: [0.5, 0.86], 'punho-ferro': [0.18, 0.6], lasca: [0.5, 0.86], 'punho-gelo': [0.18, 0.6] };
 const contar = (scene, ms, passo, ease = 'Linear') => new Promise((ok) => { scene.tweens.addCounter({ from: 0, to: 1, duration: ms, ease, onUpdate: (t) => passo(t.getValue()), onComplete: () => { passo(1); ok(); } }); });
 const peito = (u) => ({ x: u.spr.x, y: u.spr.y - u.alt * 0.5 });
 const novo = (scene, nome, x, y, k, volta) => scene.add.sprite(x, y, `fx-${nome}-1`).setOrigin(...ORIGEM[nome]).setScale(k).setDepth(8450).play({ key: `fx-${nome}`, repeat: volta ? -1 : 0 });
@@ -230,13 +232,13 @@ export async function punho(scene, u, a, b) {
   virar(u, b.x);
   await encher(scene, u, 'armar', 300);
   tocar(scene, 'marreta', 0.9);
-  const ferro = u.tex === 'iron-golem';
-  const p = novo(scene, ferro ? 'punho-ferro' : 'punho', a.x, a.y, 0.95, true).setRotation(Math.atan2(b.y - a.y, b.x - a.x) - Math.PI).setFlipY(b.x > a.x);
-  posar(u, ferro ? 'bater' : 'cuspir');
+  const { macico } = INIMIGOS[u.tex];
+  const p = novo(scene, fogoDe(u.tex).punho ?? 'punho', a.x, a.y, 0.95, true).setRotation(Math.atan2(b.y - a.y, b.x - a.x) - Math.PI).setFlipY(b.x > a.x);
+  posar(u, macico ? 'bater' : 'cuspir');
   await tween(scene, { targets: p, x: b.x, y: b.y, duration: 380, ease: 'Quad.easeIn' });
   p.destroy();
   scene.cameras.main.shake(220, 0.008);
-  efeito(scene, ferro ? 'dwarf' : 'mage', b.x, b.y, 1.4);
+  efeito(scene, macico ? 'dwarf' : 'mage', b.x, b.y, 1.4);
   murchar(scene, u);
 }
 // Enche a boca de fogo e solta; `atirar` desenha a bola.
@@ -251,10 +253,10 @@ export async function soprar(scene, u, x, atirar) {
 export async function chover(scene, u, pontos) {
   const { brasa } = fogoDe(u.tex);
   u.base = null;
-  await encher(scene, u, u.tex === 'iron-golem' ? 'armar' : INIMIGOS[u.tex].corpo ? 'erguer' : 'bracos', 300);
+  await encher(scene, u, INIMIGOS[u.tex].macico ? 'armar' : INIMIGOS[u.tex].corpo ? 'erguer' : 'bracos', 300);
   await Promise.all(pontos.map(async ({ x, y }, i) => {
     await espera(scene, i * 45);
-    const b = scene.add.sprite(x + 60, y - 420, `fx-${brasa}-1`).setOrigin(...ORIGEM[brasa]).setScale(brasa === 'pedra' ? 0.7 : 0.55).setDepth(8450).setAngle(8);
+    const b = scene.add.sprite(x + 60, y - 420, `fx-${brasa}-1`).setOrigin(...ORIGEM[brasa]).setScale(brasa === 'pedra' || brasa === 'lasca' ? 0.7 : 0.55).setDepth(8450).setAngle(8);
     await tween(scene, { targets: b, x, y: y + 14, duration: 420, ease: 'Quad.easeIn' });
     b.setAngle(0).setTexture(`fx-${brasa}-3`).setScale(0.7);
     scene.time.delayedCall(170, () => { b.setTexture(`fx-${brasa}-4`); scene.tweens.add({ targets: b, alpha: 0, delay: 250, duration: 350, onComplete: () => b.destroy() }); });
