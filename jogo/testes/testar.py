@@ -7783,13 +7783,13 @@ def fases_seta(p, pasta, metade):
 
 
 def fases_seta_lugares(p, pasta):
-    """Os oito lugares da Mina no mapa, com o mapa já inteiro."""
+    """Os lugares da Mina e da Montanha no mapa, com o mapa já inteiro."""
     t = Tela(p, pasta, salvo_fases(23, missoes={'pessoas': dict(FEITAS_MINA)}), **CELULAR)
     t.ir('Mapa')
     t.pg.wait_for_timeout(250)
-    # os oito lugares novos: em chão que se pisa, longe um do outro e do alcance de quem anda solto
+    # os doze lugares da Mina e da Montanha: em chão que se pisa, longe um do outro e do alcance de quem anda solto
     assert t.pg.evaluate("""(() => { const m = cena('Mapa'), l = m.lugares.slice(16), casas = m.cache.json.get('mapa').slimes.map((s) => s.em);
-      return l.length === 8 && l.every((a) => m.livre(a.x, a.y) && l.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 110)
+      return l.length === 12 && l.every((a) => m.livre(a.x, a.y) && l.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 110)
         && casas.every(([x, y]) => ((a.x - x) / 131) ** 2 + ((a.y - y) / 106) ** 2 > 1)); })()""")
     t.pg.evaluate("(() => { const m = cena('Mapa'), c = m.cameras.main; m.soltos = []; c.stopFollow(); c.centerOn(1750, 330); })()")
     t.pg.wait_for_timeout(300)
@@ -8451,7 +8451,9 @@ def montanha_mapa(p, pasta):
     t.pg.wait_for_function("() => cena('Mapa').falando === false", timeout=5000)
     assert t.dados()['semMapaContado']
     r = t.pg.evaluate(ver)
-    assert r == {'vai': 'vila', 'lugares': [True, True, True, False], 'guardiao': False}, r
+    # a seta aponta o lugar 0: com a turma completa, é por ele que se entra na cidade da Vila, onde está quem dá a primeira folha
+    assert r == {'vai': 0, 'lugares': [True, True, True, False], 'guardiao': False}, r
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.turmaCompleta())")
     t.ir('Mapa')
     t.pg.wait_for_timeout(400)
     assert not t.pg.evaluate("jogo.scene.isActive('Dialogo')"), 'a conversa toca uma vez só'
@@ -8486,7 +8488,8 @@ def montanha_luta(p, pasta, etapa):
     t.pg.wait_for_timeout(600)
     assert t.pg.evaluate("cena('Turnos').children.list.every((o) => o.texture?.key !== '__MISSING')")
     t.foto(f'neve-{etapa}-luta')
-    t.pg.evaluate("acelerar(8); autoTurnos(); 0")
+    # a força é do medir.mjs; aqui o salvo vem sem arma nem roupa e o robô só ataca: os inimigos ficam fracos para chegar à vitória
+    t.pg.evaluate("cena('Turnos').inimigos.forEach((e) => { e.vida = Math.min(e.vida, 25); e.atk = 1; }); acelerar(8); autoTurnos(); 0")
     t.cena('Resultado', 40000)
     assert t.dados()['etapa'] == etapa + 1
     t.fechar()
@@ -8544,7 +8547,10 @@ def montanha_fim(p, pasta, tam):
     """A vitória: a conversa do fim, a brasa que gira antes do terceiro balão, o Golem de pé e nada repetido depois."""
     t = Tela(p, pasta, salvo_neve(27), **({} if tam == 'mesa' else CELULAR))
     assert t.pg.evaluate(VENCER_ETAPA) == [28, 4]
-    continuar_no_titulo(t, 'Vila')
+    continuar = Tela.clicar if tam == 'mesa' else toque
+    continuar(t, 640, 440)  # no celular a tela é escalada
+    t.cena('Vila')
+    t.pg.wait_for_timeout(400)
     assert t.pg.evaluate("[cena('Vila').n, !!cena('Vila').guardiao]") == [27, True]
     frases = t.pg.evaluate(CONVERSA_DE, 'f7-fim')
     assert [f for _, f in ouvir_tudo(t, f'neve-fim-{tam}-a')] == frases[:2]
@@ -8557,7 +8563,9 @@ def montanha_fim(p, pasta, tam):
     t.foto(f'neve-fim-{tam}-guardiao')
     t.pg.reload()
     t.preparar()
-    continuar_no_titulo(t, 'Mapa')
+    continuar(t, 640, 440)  # no celular a tela é escalada
+    t.cena('Mapa')
+    t.pg.wait_for_timeout(400)
     assert not t.pg.evaluate("jogo.scene.isActive('Dialogo')")
     t.fechar()
 

@@ -412,9 +412,13 @@ def montar(T):
         m, a = com_conta(p, pasta, T.salvo(versao=5, etapa=27, brasas=3, xp=T.todos(14000), torre='aberta', mapa=None, liberados=T.GRUPO,
                                            fim4Contado=True, fim5Contado=True, fim6Contado=True, missoes={'pessoas': pessoas}))
         m.falhar('cair', '/api/jogo/atos', ato='vencer')
-        a.pg.evaluate("() => { for (const s of jogo.scene.getScenes(true)) s.scene.stop(); setTimeout(() => jogo.scene.start('Tatico', { chefe: 'glacial-golem' }), 80); }")
+        a.mapa()
+        a.pg.evaluate("() => cena('Mapa').sair('Vila', { n: 27 })")
+        a.cena('Vila')
+        a.pg.evaluate("() => { const v = cena('Vila'); v.falar = async () => {}; v.lutar(); }")  # como no jogo: o servidor abre a luta da história; a conversa tem parte própria
         a.cena('Tatico')
         a.pg.wait_for_function("() => !cena('Tatico').ocupado", timeout=12000)
+        a.pg.wait_for_timeout(3300)  # a duração mínima que o servidor exige
         a.pg.evaluate("(() => { const s = cena('Tatico'); s.chefe.vida = 0; s.chefe.vivo = false; s.acabou(); })()")
         a.recado(PREMIO)
         assert m.premios() == 0 and m.salvo()['etapa'] == 27
