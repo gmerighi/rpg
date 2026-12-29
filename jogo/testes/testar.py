@@ -11307,14 +11307,14 @@ def emendas(p, pasta):
 
 
 def andar_passo(p, pasta):
-    """O andar de 12 quadros dos seis heróis: o quadro segue a distância andada, parar volta ao parado e trocar de roupa refaz os quadros."""
+    """O andar de 12 quadros dos sete heróis: o quadro segue a distância andada, parar volta ao parado e trocar de roupa refaz os quadros."""
     t = Tela(p, pasta, salvo(etapa=3))
     t.ir('Vila')
-    seis = ('warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer')
+    seis = ('warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer', 'paladin')
     quantos = t.pg.evaluate("(cs) => cs.map((c) => jogo.anims.get(c + '-walk').frames.length)", list(seis))
-    assert quantos == [12] * 6, quantos
+    assert quantos == [12] * 7, quantos
     for i, cls in enumerate(seis):
-        x = 300 + 100 * i
+        x = 300 + 90 * i
         r = t.pg.evaluate("""async ([cls, x]) => {
           const { criarHeroi } = await import('/js/combate.js'), { ciclo, PASSOS } = await import('/js/passo.js');
           const s = cena('Vila'), u = criarHeroi(s, cls, x, 500, 125), spr = u.spr;

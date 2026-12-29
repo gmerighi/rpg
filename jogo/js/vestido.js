@@ -183,7 +183,7 @@ async function montar(game, cls) {
     if (n === pecas.length - (apoio ? 2 : 1)) { emprestarBraco(folha, f, cls); emprestarOmbro(f, cls, passo); } // com o corpo pronto e antes do que vai nas mãos
     const im = await createImageBitmap(new Blob([cache.binary.get(k)], { type: 'image/webp' }));
     f.drawImage(im, 0, 0);
-    passo?.peca(k.split('-')[2], im);
+    passo?.peca(k.split('-')[2], im, Number(k.split('-')[3]));
     if (k.split('-')[2] === 'corpo') tirarContorno(f, cls);
     im.close();
   }

@@ -1,4 +1,4 @@
-// O andar de 12 quadros dos seis heróis, feito por código com as peças da pose parada: pernas com quadril, joelho e tornozelo,
+// O andar de 12 quadros dos sete heróis, feito por código com as peças da pose parada: pernas com quadril, joelho e tornozelo,
 // braços ao contrário das pernas, o corpo que sobe e desce. O quadro sai da distância andada, e não do relógio, para o pé não escorregar.
 // Medidas em px da arte, a partir dos pés (x para a frente, y negativo para cima), tiradas da pose idle-1.
 export const PASSOS = 12;
@@ -49,6 +49,7 @@ const RIG = {
     axila: [[-44, -122], [-32, -126], [-22, -110], [-24, -70], [-42, -66], [-46, -92]],
     braco: { ombro: [-44, -130], fica: -116, ate: -96, angulo: 0.05, outraVai: 1.2, forma: [[-85, -124], [-42, -124], [-36, -108], [-36, -96], [-30, -60], [-30, -25], [-85, -25]] },
   },
+  paladin: null, // montado abaixo, sobre o do Guerreiro: o mesmo boneco
   priestess: {
     passada: 42, sobe: 9, joelhoAbre: 3, corpo: 2.5, partida: 3, eixo: -10,
     perto: { quadril: [-30, -46], joelho: [-32, -32], tornozelo: [-33, -20], canela: true },
@@ -65,6 +66,21 @@ const RIG = {
     maoLivre: { em: [-37, -86], raio: 34, vai: 3.5 }, maoArma: { em: [38, -116], raio: 26, vai: 3.5, balanca: 0.03 }, barra: 4.5, ergue: 5,
     vao: [[-26, -50], [14, -50], [14, -32], [2, -28], [-14, -28], [-26, -34]],
     pende: { em: [60, -180], area: [[52, -184], [88, -184], [88, -108], [50, -108]], angulo: 0.09 }, // a lanterna balança no gancho
+  },
+};
+// O Paladino é o boneco do Guerreiro, com duas peças de pano à parte: a capa, atrás das pernas, e a aba da frente, presa ao quadril.
+const { saia: _, cintura: __, axila: ___, ...doGuerreiro } = RIG.warrior;
+RIG.paladin = {
+  ...doGuerreiro,
+  aba: [[-30, -102], [30, -102], [25, -90], [19, -76], [13, -68], [10, -58], [2, -49], [-7, -58], [-14, -68], [-26, -74]], // o tabardo, em ponta e curto o bastante para a joelheira aparecer
+  axila: [[-36, -130], [-28, -136], [-18, -148], [-12, -136], [-16, -96], [-30, -90], [-36, -104]],
+  outraAxila: [[10, -140], [22, -140], [30, -128], [32, -108], [24, -96], [10, -100]], // a mão livre balança e abre uma fresta
+  casaco: [[-30, -102], [30, -102], [23, -80], [16, -66], [2, -58], [-14, -62], [-27, -72]], // a roupa 1 é um casaco, sem capa
+  capa: {
+    // onde a arte mostra a capa: atrás da perna esquerda da tela e uma nesga à direita
+    sobras: [[[-72, -94], [-37, -94], [-33, -72], [-22, -50], [-22, -18], [-72, -18]], [[21, -56], [44, -56], [44, -18], [21, -18]]],
+    forma: [[-40, -118], [14, -112], [22, -78], [31, -52], [33, -36], [26, -31], [14, -36], [0, -39], [-16, -38], [-30, -34], [-41, -28], [-50, -28], [-57, -35], [-61, -47], [-58, -66], [-52, -88], [-47, -104]],
+    balanca: 3,
   },
 };
 export const andaPorPasso = (cls) => cls in RIG;
@@ -88,9 +104,11 @@ export function recolherPasso(cls, w, h, celula) {
   const grupos = {};
   const em = (g) => (grupos[g] ??= tela(w, h));
   const copiar = (g, im, i) => { const [x, y] = celula(i); ctx(em(g)).drawImage(im, Math.round(x - w / 2), Math.round(y - h), w, h, 0, 0, w, h); };
+  const nivel = {};
   return {
-    w, h, em,
-    peca(lugar, im) {
+    w, h, em, nivel,
+    peca(lugar, im, n) {
+      nivel[lugar] = n;
       copiar(lugar === 'pernas' || lugar === 'pes' ? 'pernas' : lugar, im, 0);
       if (lugar === 'corpo' || lugar === 'maos') copiar(`${lugar}Andando`, im, 2);
     },
@@ -187,6 +205,34 @@ function sombrear(c, forma, sombra = 0.68) {
   }
   g.putImageData(im, 0, 0);
   m.width = m.height = 0;
+}
+
+// Tira, dentro da `forma`, os pontos escuros da beira do que está pintado.
+function roer(c, forma, voltas = 3) {
+  const { width: w, height: h } = c, m = tela(w, h), mg = ctx(m);
+  poligono(mg, forma, w, h); mg.fill();
+  const dentro = mg.getImageData(0, 0, w, h).data, g = ctx(c), im = g.getImageData(0, 0, w, h), d = im.data;
+  for (let volta = 0; volta < voltas; volta++) {
+    const beira = [];
+    for (let i = w; i < w * h - w; i++) if (dentro[i * 4 + 3] > 127 && d[i * 4 + 3] && d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] < 150 && [i - 1, i + 1, i - w, i + w].some((j) => d[j * 4 + 3] < 40)) beira.push(i);
+    for (const i of beira) d[i * 4 + 3] = 0;
+  }
+  g.putImageData(im, 0, 0);
+  m.width = m.height = 0;
+}
+
+// A capa: o que a arte mostra dela (`sobras`) e o resto inteirado na cor do pano, na sombra, dentro da `forma`.
+function fazerCapa(torso, { sobras, forma }) {
+  const { width: w, height: h } = torso, c = tela(w, h), g = ctx(c);
+  g.save(); g.beginPath(); for (const s of sobras) contorno(g, s, w, h); g.clip(); g.drawImage(torso, 0, 0); g.restore();
+  const cor = corDoMeio(g.getImageData(0, 0, w, h).data);
+  if (cor) inteirar(c, forma, { come: 2, claro: 60, cor: cor.map((v) => Math.round(v * 0.78)) });
+  return c;
+}
+function corDoMeio(d) {
+  const tons = [];
+  for (let o = 0; o < d.length; o += 4) if (d[o + 3] > 230 && d[o] + d[o + 1] + d[o + 2] > 90) tons.push([d[o], d[o + 1], d[o + 2]]);
+  return tons.length < 60 ? null : tons.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2])[tons.length >> 1];
 }
 
 // Apaga fiapos: manchas soltas pequenas e, abaixo de `ate`, riscos com menos de 4 px de largura.
@@ -315,6 +361,17 @@ export function fazerPasso(textures, cls, r) {
   const rig = RIG[cls], { w, h } = r;
   const torso = r.em('corpo'), pernas = r.em('pernas'), cabeca = r.em('cabeca'), maos = r.em('maos'), apoio = r.em('apoio'), arma = r.em('punho');
   const X = (v) => w / 2 + v, Y = (v) => h + v;
+  // o Paladino: a capa sai do corpo antes de tudo, para nem o braço nem as pernas a levarem junto
+  let capa = null;
+  if (rig.capa && r.nivel.corpo > 1) capa = fazerCapa(torso, rig.capa);
+  if (rig.aba) {
+    const aba = r.nivel.corpo > 1 ? rig.aba : rig.casaco, g = ctx(torso);
+    g.save(); g.beginPath(); g.rect(0, Y(-92), w, h); contorno(g, aba, w, h); g.clip('evenodd'); g.clearRect(0, Y(-92), w, h); g.restore();
+    roer(torso, aba); // o traço da arma que passava por cima
+    sombrear(torso, aba, 0.86);
+    g.save(); g.globalCompositeOperation = 'source-atop'; g.strokeStyle = 'rgb(34, 24, 22)'; g.lineWidth = 3;
+    g.beginPath(); for (const [x, y] of aba.slice(2)) g.lineTo(X(x), Y(y)); g.stroke(); g.restore();
+  }
   if (rig.cintura) ctx(torso).clearRect(0, Y(rig.cintura), w, -rig.cintura); // restos de perna que vieram na folha do corpo
   if (rig.saia) { // o que passa da barra (sobra do corte da arma) sai, e o que falta é inteirado
     const g = ctx(torso);
@@ -359,7 +416,7 @@ export function fazerPasso(textures, cls, r) {
     tg.drawImage(torso, 0, 0);
     tg.save(); poligono(tg, forma, w, h); tg.clip(); tg.clearRect(0, Y(fica), w, aba ? aba - fica : h); tg.restore();
     ctx(torso).clearRect(0, 0, w, h); ctx(torso).drawImage(tronco, 0, 0);
-    if (rig.axila) sombrear(torso, rig.axila);
+    for (const forma of [rig.axila, rig.outraAxila]) if (forma) sombrear(torso, forma);
     ctx(livre).drawImage(metade(maos, 0, false), 0, 0);
     ctx(livre).drawImage(presa, 0, 0);
   }
@@ -386,11 +443,17 @@ export function fazerPasso(textures, cls, r) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) pesos.set([suave(preso((y - (h - 80)) / 55)), perto(ml, x, y), perto(ma, x, y)], (y * w + x) * 3);
   }
 
+  const pxCapa = capa && ctx(capa).getImageData(0, 0, w, h), caixaCapa = capa && caixa(pxCapa, 12);
   for (let i = 0; i < PASSOS; i++) {
     const fase = i / PASSOS, t = textures.get(nome(cls, i)), g = t.getContext();
     const sobe = rig.corpo * Math.cos(4 * Math.PI * fase); // baixo no contato, alto na passagem
     const vai = Math.cos(2 * Math.PI * (fase + 0.04)); // +1: perna de perto na frente; o braço do mesmo lado vai atrás
     g.clearRect(0, 0, w, h);
+    if (capa) { // presa nos ombros, a barra vai e volta atrasada em relação ao passo
+      const onda = rig.capa.balanca * Math.sin(4 * Math.PI * fase - 1.8);
+      mover(pxCapa, tg, (x, y, q) => { const peso = suave(preso((y - Y(-110)) / 80)); q[0] = x - onda * peso; q[1] = y - sobe; }, caixaCapa);
+      g.drawImage(tmp, 0, 0);
+    }
     for (const arte of pes) {
       perna(arte, tg, rig, arte.p, pe(rig, (fase + arte.fase) % 1), sobe);
       g.drawImage(tmp, 0, 0);
@@ -432,7 +495,7 @@ export function fazerPasso(textures, cls, r) {
     }
     t.refresh();
   }
-  for (const c of [corpo, tmp, braco, livre, costas, maoDeFora, maoDaArma, pendurado]) if (c) c.width = c.height = 0;
+  for (const c of [capa, corpo, tmp, braco, livre, costas, maoDeFora, maoDaArma, pendurado]) if (c) c.width = c.height = 0;
   r.soltar();
 }
 
