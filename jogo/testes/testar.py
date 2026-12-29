@@ -9416,6 +9416,24 @@ def pal_magias(p, pasta, larg=1280, alto=720):
         t.fechar()
 
 
+def pal_misturas(p, pasta):
+    """Casaco (roupa 1) com a manopla de outra roupa: só o antebraço e a mão mudam; a manga continua a do casaco."""
+    t = Tela(p, pasta, com_paladino(etapa=2))
+    difere = t.pg.evaluate("""async () => { const { jogo: j } = await import('/js/progresso.js'), V = await import('/js/vestido.js');
+      const foto = async (m) => { j.veste.paladin = { arma: { id: 'espada-gasta', r: 'comum' }, ...(m > 1 && { maos: { id: `paladin-maos-${m}`, r: 'comum' } }) };
+        await V.vestir(window.jogo, 'paladin'); await new Promise((ok) => setTimeout(ok, 350));
+        const im = jogo.textures.get('paladin-idle-1').getSourceImage(), c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+        const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); return g.getImageData(0, 0, c.width, c.height); };
+      const um = await foto(1), r = [];
+      for (const m of [5, 10, 15, 25]) { const d = await foto(m); let topo = d.height, n = 0;
+        for (let i = 0; i < d.data.length; i += 4) if ([0, 1, 2].reduce((s, k) => s + Math.abs(d.data[i + k] - um.data[i + k]), 0) > 40) { topo = Math.min(topo, Math.floor(i / 4 / d.width)); n++; }
+        r.push([m, d.height - topo, n]); }
+      return r; }""")
+    # a manopla aparece (muitos pontos mudam) e nada muda acima de 125 px do pé: ali ficavam os blocos do cotovelo (137)
+    assert all(alto <= 125 and n > 500 for _, alto, n in difere), difere
+    t.fechar()
+
+
 def pal_cenas(p, pasta, larg=1280, alto=720):
     """Telas para conferir: os livros nas Magias, golpe nele e queda, duas armas, os três quadros da caminhada e a luta com ele vestido."""
     veste = {'paladin': {'corpo': {'id': 'paladin-corpo-15', 'r': 'raro'}, 'maos': {'id': 'paladin-maos-15', 'r': 'raro'}, 'pernas': {'id': 'paladin-pernas-15', 'r': 'raro'}, 'pes': {'id': 'paladin-pes-15', 'r': 'raro'},
@@ -9461,7 +9479,7 @@ def pal_cenas(p, pasta, larg=1280, alto=720):
 PARTES.update({'pal-magias': pal_magias, 'pal-magias-844': partial(pal_magias, larg=844, alto=390), 'pal-cenas': pal_cenas, 'pal-cenas-844': partial(pal_cenas, larg=844, alto=390),
                'pal-missao-844': partial(pal_missao, larg=844, alto=390)})
 PARTES.update({'pal-loja': pal_loja, 'pal-loja-844': partial(pal_loja, larg=844, alto=390)})
-PARTES.update({'pal-missao': pal_missao, 'pal-missao-cheio': partial(pal_missao, cheio=True), 'pal-turnos': pal_turnos, 'pal-tatico': pal_tatico, 'pal-roupas': pal_roupas,
+PARTES.update({'pal-missao': pal_missao, 'pal-missao-cheio': partial(pal_missao, cheio=True), 'pal-turnos': pal_turnos, 'pal-tatico': pal_tatico, 'pal-misturas': pal_misturas, 'pal-roupas': pal_roupas,
                'pal-844x390': pal_telas, 'pal-667x375': partial(pal_telas, larg=667, alto=375), 'pal-salvo': pal_salvo})
 
 
