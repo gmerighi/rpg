@@ -26,7 +26,7 @@ export const pular = async (s, u, x, y) => { u.spr.x = x; u.spr.y = y; };
 export const ferir = async (s, u, d, critico, golpe) => { if (!u.vivo || (s.esquiva && u.heroi)) return; u.vida = Math.max(0, u.vida - danoEm(u, d * (u.sofre?.mult ?? 1) * (1 - (u.barreira ?? 0)), golpe)); u.vivo = u.vida > 0; if (!u.vivo) u.favor = null; u.estrutura?.(); };
 export const pararRespiro = q, sumir = q;
 export const dispensar = (u) => { u.favor = null; };
-export const numero = q, auraDeItem = q, PROJETEIS = q;
+export const numero = q, auraDeItem = q, PROJETEIS = q, FX_MAGIA = {};
 export const posar = q;
 export const adagar = async (s, u, a, f) => { await f(a); };
 export const golpear = async (s, u, alvos, f) => { for (const a of alvos) await f(a); };
@@ -45,7 +45,7 @@ export const agachar = arma('agachar'), moedas = nada, erguerCajado = pose('ergu
 export const erguerMartelo = arma('armar'), desfazerMartelo = (s, u) => { if (u.arma) solta(u); }, devolver = pose(null), fundir = nada, desviar = nada, punho = nada, respingar = nada, chover = pose(null), soprar = nada;
 export const montante = desce, varrida = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); };
 export const erguerEscudo = nada, erguerDoChao = pose(null), girar = pose(null), correr = pose(null), convocar = pose('armar'), pisar = pose(null);
-export const machadada = bate, machados = async (s, u, alvo, f) => { await f(alvo); await f(alvo); }, socar = desce, enredar = bate;
+export const machadada = bate, machados = async (s, u, alvo, f) => { await f(alvo); await f(alvo); }, socar = desce, enredar = bate, esquecerCorpos = nada;
 export const tremer = async (s, u, alvo, outro, f) => { await f(alvo); if (outro) await f(outro); }, gritar = nada, brotar = nada;
 export const explodir = async (s, u, alvos, f) => { solta(u); for (const a of alvos) await f(a); };
 export const sumirNaSombra = nada, soltarAlma = nada;
