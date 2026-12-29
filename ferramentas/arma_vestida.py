@@ -17,7 +17,7 @@ from scipy import ndimage
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from segunda_mao_vestida import R, V, TAM, abrir, com_braco, pes  # noqa: E402
 
-PINTADA = {'warrior': 5, 'mage': 5, 'rogue': 5, 'dwarf': 5, 'priestess': 1}
+PINTADA = {'warrior': 5, 'mage': 5, 'rogue': 5, 'dwarf': 5, 'priestess': 1, 'paladin': 1}
 
 
 def z(i, p):
@@ -48,6 +48,8 @@ MAOS = {
              [(462, 345), (240, 465)], [(485, 365), (262, 428)], [(436, 398)], [], []],
 }
 MAOS['priestess'] = MAOS['mage']
+# o Paladino usa as espadas do Guerreiro, nas mesmas poses
+ARMAS['paladin'], MAOS['paladin'] = ESPADA, MAOS['warrior']
 
 # arco: (mão, ponta de cima, ponta de baixo ou None quando só o braço de cima aparece, caminho do arco pintado)
 MEIO = lambda g, a: (g, a, None, [g, *((g[0] + (a[0] - g[0]) * x, g[1] + (a[1] - g[1]) * y) for x, y in ((.31, .1), (.58, .3), (.72, .56), (.81, .86))), a])
@@ -68,7 +70,8 @@ FRENTE = {
     'rogue': {7: (300, 312, 640, 336, flecha), 8: (303, 310, 640, 336, flecha), 9: (293, 290, 700, 355, flecha)},
 }
 # folha pintada que fica por baixo da arma nova, fora do lugar da arma antiga: corte, barreira, aljava, corda e flecha
-FICA = {'warrior': {8, 9}, 'dwarf': {8, 9}, 'mage': {7, 8, 9, 11, 12}, 'priestess': {7, 8, 9, 11, 12}, 'rogue': set(range(13))}
+FICA = {'warrior': {8, 9}, 'dwarf': {8, 9}, 'mage': {7, 8, 9, 11, 12}, 'priestess': {7, 8, 9, 11, 12}, 'rogue': set(range(13)),
+        'paladin': {8, 9}}
 
 # ---- as artes: pontos na arte do item (px). `k`: escala da arte; sem ela, a arma estica inteira entre os dois pontos da pose.
 # `colo`: onde a haste vira cabeça; a cabeça mantém a proporção e só o cabo estica. `longa`: quanto a de duas mãos passa da ponta.
@@ -87,6 +90,21 @@ ITENS = {
     'priestess': {'5': dict(arte='priestess-5', p=(10, 241), t=(137, 3), colo=(84, 102), k=.34),
                   '10': dict(arte='priestess-10', p=(9, 241), t=(138, 3), colo=(85, 102), k=.34)},
 }
+
+
+# nenhuma espada dele é a pintada: todas saem da arte do item, a do 5 também
+ITENS['paladin'] = {**ITENS['warrior'], '5': dict(arte='warrior-5', p=(18, 236), t=(239, 3))}
+
+
+def espadas_altas():
+    """Os pontos das espadas 15 a 30, como recortar_armas_15_30.py os mede, para o Paladino."""
+    antes, sys.argv = sys.argv, sys.argv[:1]
+    import recortar_armas_15_30 as altas
+    sys.argv = antes
+    for n in altas.NIVEIS:
+        im, (x0, y0, _, _) = altas.recortar('warrior', n)
+        k = 250 / max(im.size)
+        ITENS['paladin'][str(n)] = dict(arte=f'warrior-{n}', **{q: ((p[0] - x0) * k, (p[1] - y0) * k) for q, p in altas.PONTOS['warrior', n].items()})
 
 
 def lado(o, v, p):
@@ -193,7 +211,7 @@ def lugar_antigo(cls, i):
         return np.zeros(TAM[::-1], bool)
     P, T = (z(i, p) for p in ARMAS[cls][i])
     u = (T - P) / np.linalg.norm(T - P)
-    if cls == 'warrior':  # lâmina e, no primeiro terço, a guarda
+    if cls in ('warrior', 'paladin'):  # lâmina e, no primeiro terço, a guarda
         n = np.array((-u[1], u[0]))
         return poli([P - u * 6, T + u * 6], 22) | poli([P + u * 38 + n * 20, P + u * 38 - n * 20], 26)
     if cls == 'dwarf':
@@ -408,7 +426,9 @@ def folha_de(cls, nome, origem, maos):
 
 if __name__ == '__main__':
     so = sys.argv[1:]
-    tapar_manto()
+    if not so or 'mage' in so:
+        tapar_manto()
+    espadas_altas()
     total = 0
     for cls, itens in ITENS.items():
         if so and cls not in so:

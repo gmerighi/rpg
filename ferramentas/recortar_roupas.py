@@ -33,10 +33,14 @@ CONJUNTOS = {
     'mage': {'cabeca': [1, 5, 10], 'corpo': [1, 5, 10], 'pes': [1], 'arma': [5]},  # o manto cobre mãos e pernas
     'priestess': {'cabeca': [1, 10], 'corpo': [1, 5, 10], 'maos': [1, 5, 10], 'pes': [1, 5, 10], 'arma': [1]},  # a túnica cobre as pernas
     'necromancer': {'cabeca': [1], 'corpo': [1, 5, 10], 'maos': [1, 10], 'pes': [1, 5, 10], 'arma': [1]},  # o casaco cobre as pernas
+    # sem elmo em nenhuma roupa; a espada e o escudo pintados são só a origem (os dele são os do Guerreiro)
+    'paladin': {'cabeca': [1], **{l: [1, 5, 10, 15, 25] for l in ('corpo', 'maos', 'pernas', 'pes')}, 'arma': [1]},
 }
 BARRA = 27  # px da barra da túnica dela até o chão
 # A luz dourada dela sai salmão, porque o fundo magenta vaza no brilho. Onde há luz na folha: x0, y0, x1, y1
-LUZES = {'priestess': [(1325, 590, 1480, 740), (1910, 640, 2080, 800), (2425, 690, 2600, 800), (270, 1130, 350, 1230), (870, 1180, 960, 1340), (1375, 1140, 1500, 1480)]}
+LUZES = {'priestess': [(1325, 590, 1480, 740), (1910, 640, 2080, 800), (2425, 690, 2600, 800), (270, 1130, 350, 1230), (870, 1180, 960, 1340), (1375, 1140, 1500, 1480)],
+         # o rastro de fogo dos golpes: as pontas saem rosadas pelo mesmo motivo (vale só para a camada da arma)
+         'paladin': [(1611, 600, 2148, 1010), (2148, 600, 2688, 1010)]}
 
 
 def dourar(cls, cor):
@@ -116,16 +120,18 @@ def mascara(cls, c, n, rot, cor):
 
 def cortar(cls):
     rot = partes(cls)
-    for n in (1, 5, 10):
+    for n in (1, 5, 10, 15, 25):
         lugares = [c for c, nome in NOMES.items() if n in CONJUNTOS[cls].get(nome, [])]
+        if not lugares:
+            continue
         img = Image.open(R / f'artes/roupas/pronta-{cls}-{n}.jpeg').convert('RGB').resize(TAM, Image.LANCZOS)
         cor, alfa = chroma_magenta(np.asarray(img).astype(float))
-        cor = dourar(cls, cor)
+        limpa, cor = cor.copy(), dourar(cls, cor)
         grupos, q = ndimage.label(alfa > 0.05)  # poeira do fundo
         areas = np.bincount(grupos.ravel(), minlength=q + 1)
         alfa = np.where((areas[grupos] > 40) & (grupos > 0), alfa, 0)
         for c in lugares:
-            m, tom = mascara(cls, c, n, rot, cor)
+            m, tom = mascara(cls, c, n, rot, limpa if cls == 'paladin' and c != ARMA else cor)
             peca = Image.fromarray(np.dstack([tom, alfa * m * 255]).clip(0, 255).astype('uint8'))
             if cls == 'mage':  # idle-2 veio com um escudo que não é do Mago: vira o idle-1, um tico mais baixo, como quem respira
                 w, h = round(CELULA[0] * K), round(CELULA[1] * K)
@@ -147,7 +153,9 @@ def manequim(cls, pose=2, alto=272):
     rot = partes(cls)
     x, y = (round(v * K) for v in lugar(pose))
     caixa = (x - W // 2, y - H + 6, x - W // 2 + W, y + 6)
-    for n in (1, 5, 10):
+    for n in (1, 5, 10, 15, 25):
+        if not any(n in ns for nome, ns in CONJUNTOS[cls].items() if nome != 'arma'):
+            continue
         img = Image.open(R / f'artes/roupas/pronta-{cls}-{n}.jpeg').convert('RGB').resize(TAM, Image.LANCZOS)
         cor, alfa = chroma_magenta(np.asarray(img).astype(float))
         for c, nome in NOMES.items():
@@ -172,5 +180,5 @@ if __name__ == '__main__':
     (R / 'jogo/img/vestido').mkdir(exist_ok=True)
     for cls in SO or CONJUNTOS:
         cortar(cls)
-        if cls in ('priestess', 'necromancer'):
-            manequim(cls)
+        if cls in ('priestess', 'necromancer', 'paladin'):
+            manequim(cls, pose=3 if cls == 'paladin' else 2)  # no dele, a única pose sem a espada pintada é a walk-2

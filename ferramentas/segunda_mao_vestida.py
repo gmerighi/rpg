@@ -6,6 +6,7 @@ Rodar de novo depois de ferramentas/recortar_roupas.py.
 2. Gera jogo/img/vestido/<classe>-apoio-<item>.webp, com as 13 poses, a partir da arte do item e da posição da mão em cada pose.
 Medidas em px da folha, contadas a partir dos pés da pose (x para a direita, y para baixo).
 """
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +16,7 @@ from scipy import ndimage
 R = Path(__file__).resolve().parent.parent
 V = R / 'jogo/img/vestido'
 TAM = (1613, 907)
+PINTADA = {'paladin': 1}  # a folha de arma pintada de cada um; os outros, a do conjunto 5
 
 
 def pes(i):
@@ -39,6 +41,9 @@ APAGAR = {
               6: [caixa(-92, -102, -38, -58)]},
 }
 
+# O Paladino foi desenhado sobre o boneco do Guerreiro: as 13 poses caem no mesmo lugar, e valem as mesmas medidas.
+APAGAR['paladin'] = APAGAR['warrior']
+
 # Onde o Ladino tem corpo por trás da adaga apagada: o que sumir aqui dentro é pintado de volta.
 TRONCO = {
     0: [(-42, -102), (2, -102), (2, -58), (-40, -58), (-46, -76)],
@@ -56,6 +61,8 @@ BRACO = {
     'dwarf': ([(31, -137), (46, -135), (58, -116), (70, -100), (80, -72), (73, -52), (54, -53), (44, -80), (35, -94), (29, -115)],
               {0: (-11, 1, True), 1: (-8, 0, True), 3: (-4, -1, True), 4: (-6, 2, True), 11: (-6, 13, False), 12: (-12, 14, False)}),
 }
+
+BRACO['paladin'] = BRACO['warrior']
 
 # Onde a peça fica em cada pose: (x, y) da mão, inclinação da ponta da arma em graus (0 = direita, 90 = para cima), o escudo (x, y do meio)
 # e "atras": as duas mãos estão ocupadas, a peça vai às costas e só aparece o que passa do corpo.
@@ -90,6 +97,8 @@ NO_BRACO = {
     'mage': {7: (8, -134, -25), 8: (14, -124, -25), 9: (20, -122, -20)},
 }
 NO_GOLPE = {'warrior': 62, 'dwarf': 66, 'mage': 54}
+POSES['paladin'] = POSES['warrior']
+NO_BRACO['paladin'], NO_GOLPE['paladin'] = NO_BRACO['warrior'], NO_GOLPE['warrior']
 # tamanho do maior lado, em px da folha: escudo de cada um; arma na outra mão; orbe e livro
 ESCUDO = {'warrior': (78, 92), 'dwarf': (82, 96), 'mage': (68, 72)}  # parado, defendendo
 COMPRIDO = {'warrior': 88, 'dwarf': 76, 'adaga': 66, 'orbe': 34, 'livro': 42}
@@ -100,6 +109,9 @@ ITENS = {
     'mage': ['escudo-5', 'escudo-10', 'orbe', 'livro'],
     'rogue': ['adaga-1', 'adaga-5'],
 }
+ESCUDO['paladin'] = ESCUDO['warrior']
+# os escudos e as espadas dele são os do Guerreiro
+ITENS['paladin'] = [*(f'escudo-{n}' for n in (5, 10, 15, 20, 25, 30)), *(f'warrior-{n}' for n in (1, 5, 10, 15, 20, 25, 30))]
 
 
 def abrir(cls, lugar, n):
@@ -165,14 +177,15 @@ def limpar_armas():
     for cls, poses in APAGAR.items():
         if cls == 'rogue':
             continue
-        px = np.array(abrir(cls, 'arma', 5))
+        pintada = PINTADA.get(cls, 5)
+        px = np.array(abrir(cls, 'arma', pintada))
         m = np.zeros(px.shape[:2], bool)
         for i, formas in poses.items():
             for f in formas:
                 m |= poligono(no_pe(i, f))
         if (px[..., 3][m] > 40).sum() > 40:  # já limpa: não regrava, para não perder qualidade à toa
             px[m] = 0
-            Image.fromarray(px).save(V / f'{cls}-arma-5.webp', quality=86, method=6)
+            Image.fromarray(px).save(V / f'{cls}-arma-{pintada}.webp', quality=86, method=6)
 
 
 def com_braco(cls, im):
@@ -206,7 +219,7 @@ def camadas(cls):
         maos = Image.alpha_composite(maos, abrir(cls, 'maos', n))
     if not any((V / f'{cls}-maos-{n}.webp').exists() for n in (1, 5, 10)):  # o Mago: as mãos estão no corpo
         maos = corpo
-    corpo = Image.alpha_composite(com_braco(cls, corpo), abrir(cls, 'arma', 5))
+    corpo = Image.alpha_composite(com_braco(cls, corpo), abrir(cls, 'arma', PINTADA.get(cls, 5)))
     return np.array(corpo)[..., 3] > 110, np.array(com_braco(cls, maos))[..., 3] > 110
 
 
@@ -266,7 +279,10 @@ def folha_de(cls, item, corpo, maos):
 if __name__ == '__main__':
     limpar_armas()
     total = 0
+    so = sys.argv[1:]
     for cls, itens in ITENS.items():
+        if so and cls not in so:
+            continue
         corpo, maos = camadas(cls)
         for item in itens:
             sai = V / f'{cls}-apoio-{item}.webp'
