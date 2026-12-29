@@ -32,7 +32,7 @@ globalThis.Date = class extends DataReal {
 
 const modulo = (m) => import(`${JOGO}js/${m}.js`);
 const P = await modulo('progresso');
-const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MONTANHA, CHEFES, REGIOES, REGIOES_DA_INFESTACAO, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
+const { CLASSES, TURMA, CHEGA_NO_NIVEL, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MONTANHA, CHEFES, REGIOES, REGIOES_DA_INFESTACAO, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
   atributos, nivelDe, forcaDoCapitao } = await modulo('dados');
 const { ITENS, POCAO, LUGARES_EM_USO, serveEm } = await modulo('itens');
 const { RUNAS } = await modulo('runas');
@@ -492,7 +492,9 @@ function eraDeFora(ato, dados, aux, ctx) {
 const PREMIO = ['vencer', 'receber', 'tratar', 'recolherTorre']; // os que dão experiência
 
 // ---- um pedido ----
-const somaXp = () => CLASSES.reduce((n, c) => n + P.jogo.xp[c], 0);
+const somaXp = (quem = CLASSES) => quem.reduce((n, c) => n + P.jogo.xp[c], 0);
+// Quem conta para o ranking neste ato: o herói que ainda vai chegar traz o nível do grupo pronto, e isso ninguém ganhou jogando.
+const pontuam = () => CLASSES.filter((c) => !CHEGA_NO_NIVEL.includes(c) || P.jogo.liberados.includes(c));
 function resumo() {
   const heroi = CLASSES.reduce((a, b) => (P.jogo.xp[b] > P.jogo.xp[a] ? b : a));
   const { brasas, moedas, etapa } = P.jogo;
@@ -531,11 +533,11 @@ export function responder({ agora, salvo = null, aux = null, ops = [], importar 
     try {
       exigir(Object.hasOwn(ATOS, ato), 'ato');
       exigir(!P.jogo.luta || NA_LUTA.includes(ato), 'em_luta');
-      const antes = somaXp(), resultado = ATOS[ato](dados, conta, ctx) ?? null, deFora = eraDeFora(ato, dados, conta, ctx);
+      const quem = pontuam(), antes = somaXp(quem), resultado = ATOS[ato](dados, conta, ctx) ?? null, deFora = eraDeFora(ato, dados, conta, ctx);
       delete ctx.capitao;
       delete ctx.defesa;
       // a cópia é do momento deste ato: um ato seguinte ainda pode mexer no mesmo objeto
-      resultados.push({ resultado: structuredClone(resultado), ganhou: PREMIO.includes(ato) && !deFora ? Math.max(0, somaXp() - antes) : 0 });
+      resultados.push({ resultado: structuredClone(resultado), ganhou: PREMIO.includes(ato) && !deFora ? Math.max(0, somaXp(quem) - antes) : 0 });
     } catch (e) {
       if (!(e instanceof Recusado)) throw e;
       return { recusado: i, motivo: e.motivo };

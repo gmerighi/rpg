@@ -816,9 +816,12 @@ def paladino():
     b.recusa('regra', trata('guarda', 'passo'))  # primeiro o Sineiro
     b.faz(trata('sineiro', 'passo'))
     b.faz(trata('guarda', 'passo'))
-    moedas = b.salvo()['moedas']
+    moedas, antes, pontos = b.salvo()['moedas'], b.salvo()['xp'], lambda: sql('SELECT xp_ranking FROM contas WHERE id = ?', b.id)[0][0]
+    de = pontos()
     b.faz(trata('paladin', 'entrega'))
     j = b.salvo()
+    ganho = sum(j['xp'][c] - antes[c] for c in turma)
+    assert pontos() - de == ganho > 0, (pontos() - de, ganho)  # o nível com que ele chega não foi ganho jogando: fica fora do ranking
     assert 'paladin' in j['liberados'] and 'paladin' not in j['grupo'] and j['moedas'] == moedas + 20, (j['liberados'], j['grupo'], j['moedas'])
     assert j['xp']['paladin'] == 9950, j['xp']  # o nível do grupo é o do mais alto: 15
     b.recusa('regra', trata('paladin', 'entrega'))  # a outra aba não recebe de novo
