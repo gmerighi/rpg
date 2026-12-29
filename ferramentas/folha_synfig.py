@@ -8,6 +8,7 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MOVIMENTOS = ['parado', 'golpe', 'dano', 'caido', 'caido-chao', 'grito', 'cuspir', 'encher', 'boca', 'cheio', 'bracos', 'erguer', 'atirar', 'agachar', 'salto']
 KB, MB = 350, 20  # por monstro: tamanho baixado e memória de vídeo (quatro diferentes numa luta somam até 80 MB)
 KB_DE = {'slime-glacial': 480}  # os cristais e a joia borram abaixo da qualidade 64; a memória fica a mesma
+ARTE_NA_FOLHA = {'red-slime': 0.5}  # quadros desenhados na metade da arte solta (que é o dobro da dos outros slimes): o jogo amplia
 LADO = 4096  # a maior textura que o iPhone aceita com folga
 
 
@@ -70,7 +71,7 @@ def main(pasta):
             break
     else:
         sys.exit(f'{quem}: não cabe em {KB_DE.get(quem, KB)} KB e {MB} MB nem reduzido à metade ({peso // 1024} KB, {memoria / 2 ** 20:.1f} MB); use menos quadros')
-    entrada = {'k': k}
+    entrada = {'k': round(k * ARTE_NA_FOLHA.get(quem, 1), 4)}
     for m, (bytes_, mem, w, h) in folhas.items():
         open(f'{RAIZ}/jogo/img/folhas/{quem}-{m}.webp', 'wb').write(bytes_)
         entrada[m] = {'w': w, 'h': h, **movs[m][1]}

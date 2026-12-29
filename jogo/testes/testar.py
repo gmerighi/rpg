@@ -12399,6 +12399,38 @@ PARTES.update({**{f'ruinas-posto-{f.__name__[13:]}': f for f in (ruinas_posto_ab
                'ruinas-fotos-844': partial(ruinas_fotos, larg=844, alt=390), 'ruinas-fotos-667': partial(ruinas_fotos, larg=667, alt=375)})
 
 
+def folha_slime_vermelho(p, pasta):
+    """O primeiro chefe usa a folha em cada golpe, sem cair na imagem solta, e aparece do tamanho da arte de sempre."""
+    t = Tela(p, pasta, salvo(etapa=3, xp=130))
+    t.ir('Tatico')
+    t.pg.wait_for_timeout(900)
+    t.pg.evaluate("""(() => { const s = window.S = cena('Tatico'), e = window.c = s.chefe; s.vivos(true).forEach((h) => { h.vida = h.max = 9000; }); window.poses = [];
+      window.seguir = () => { poses = []; };
+      s.events.on('postupdate', () => { if (!e.spr.active) return; const k = e.spr.texture.key.startsWith('folha-') ? e.spr.anims.currentAnim?.key.replace('folha-red-slime-', '') : `solta:${e.spr.texture.key}`;
+        if (poses.at(-1) !== k) poses.push(k); }); })(); 0""")
+    r = t.pg.evaluate("[c.spr.texture.key, c.spr.height / jogo.textures.get('red-slime').getSourceImage().height]")
+    assert r[0] == 'folha-red-slime-parado' and 0.8 < r[1] < 1.2, ('o chefe mudou de tamanho', r)
+    golpes = [(tipo, f"S.marca = {{ tipo: '{tipo}', area: new Set([`${{h.c}},${{h.r}}`]), passo: [-1, 0], c: h.c, r: h.r }}; return S.cuspir();", quer) for tipo, quer in
+              (('fogo', ['encher-encher', 'cuspir-cuspir']), ('punho', ['golpe-armar', 'cuspir-cuspir']), ('chuva', ['bracos-bracos']))]
+    golpes.append(('martelo', 'return S.bater(c, h);', ['golpe-armar', 'cuspir-cuspir']))
+    for nome, js, quer in golpes:
+        t.pg.evaluate(f"(() => {{ const h = S.vivos(true)[0]; seguir(); window.pronto = false; (() => {{ {js} }})().then(() => {{ window.pronto = true; }}); }})(); 0")
+        t.pg.wait_for_function('() => window.pronto', timeout=12000)
+        t.pg.wait_for_timeout(500)
+        v = t.pg.evaluate('poses')
+        assert all(q in v for q in quer) and 'golpe-bater' not in v and not [x for x in v if x.startswith('solta:')] and v[-1] == 'parado-parado', (nome, v)
+    t.pg.evaluate("seguir(); import('/js/combate.js').then((m) => m.ferir(S, c, 1)); 0")
+    t.pg.wait_for_timeout(900)
+    v = t.pg.evaluate('poses')
+    assert 'dano-dano' in v and v[-1] == 'parado-parado' and not [x for x in v if x.startswith('solta:')], ('dano', v)
+    t.pg.evaluate("seguir(); import('/js/combate.js').then((m) => m.ferir(S, c, 999999)); 0")
+    t.pg.wait_for_timeout(1200)
+    v = t.pg.evaluate('poses')
+    assert 'caido-caido' in v and not [x for x in v if x.startswith('solta:')], ('queda', v)
+    t.fechar()
+
+
+PARTES['folha-slime-vermelho'] = folha_slime_vermelho
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
 
