@@ -8580,7 +8580,38 @@ def montanha_missoes(p, pasta):
     t.fechar()
 
 
+def vila_para_antes(p, pasta):
+    """Tocar em qualquer inimigo, o da ponta também, leva o grupo até antes do mais próximo, sem ficar em cima; diante de morador, a parada é a de sempre."""
+    longe = "(() => { const v = cena('Vila'); return v.longe(v.pontos.find((q) => q.corpos)); })()"  # até o corpo mais perto, além da folga da figura
+    for etapa in (0, 1, 3, 27):
+        dados = salvo_neve(etapa) if etapa == 27 else salvo(versao=6, etapa=etapa, xp=70, brasas=0)
+        for i in (0, -1):  # o da esquerda e o da direita
+            t = Tela(p, pasta, dados, **CELULAR)
+            t.ir('Vila')
+            t.pg.wait_for_timeout(600)
+            x, y = t.pg.evaluate("(i) => { const c = cena('Vila').pontos.find((q) => q.corpos).corpos.at(i); return [c.x, c.y]; }", i)
+            t.pg.evaluate("acelerar(3)")
+            toque(t, x, y - 30)
+            t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+            d = t.pg.evaluate(longe)
+            assert 75 < d < 95, (etapa, i, d)
+            t.foto(f'vila-para-{etapa}-{i}')
+            t.fechar()
+    # morador: a distância até ele continua abaixo de PERTO (95), medida do centro
+    t = Tela(p, pasta, salvo(versao=6, etapa=0, grupo=['warrior'], liberados=['warrior']), **CELULAR)
+    t.ir('Vila')
+    t.pg.wait_for_timeout(600)
+    x, y = t.pg.evaluate("(() => { const q = cena('Vila').pontos.find((q) => q.u); return [q.x, q.y]; })()")
+    t.pg.evaluate("acelerar(3)")
+    toque(t, x, y - 40)
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+    d = t.pg.evaluate("(() => { const v = cena('Vila'); return v.passeio.dist(v.pontos.find((q) => q.u)); })()")
+    assert 75 < d < 95, d
+    t.fechar()
+
+
 PARTES = {
+    'vila-para-antes': vila_para_antes,
     'elitesmina-regras': elitesmina_regras, 'elitesmina-luta': elitesmina_luta, 'elitesmina-arte': elitesmina_arte,
     'elitesmina-poses': partial(elite_poses, grupo=['orc-fornalha', 'berserker-fogo', 'golem-incandescente']), 'elitesmina-poses-2': partial(elite_poses, grupo=['golem-cinzas', 'golem-incandescente', 'orc-fornalha']),
     **{f'elitesmina-livro-{t}': partial(elitesmina_livro, tam=t) for t in TELAS_MINA},

@@ -83,10 +83,16 @@ export class Vila extends Phaser.Scene {
     this.guardiao = criarInimigo(this, 'glacial-golem', x, y + 40, INIMIGOS['glacial-golem'].alt * 0.95);
   }
 
+  // Distância até o ponto. Nos inimigos, até o corpo mais perto, sem contar a largura que passa de um herói: o grupo para antes, e não em cima.
+  longe(p) {
+    const eu = this.passeio;
+    if (!p.corpos) return eu.dist(p);
+    return Math.min(...p.corpos.map((c) => Math.hypot(Math.max(0, Math.abs(c.x - eu.x) - c.folga), c.y - eu.y)));
+  }
   tocavel(p) {
     if (p.tocavel) return;
     p.tocavel = true;
-    this.add.zone(p.x, p.y - p.alt / 2, 130, p.alt + 30).setInteractive({ useHandCursor: true })
+    this.add.zone(p.x, p.y - p.alt / 2, p.larg ?? 130, p.alt + 30).setInteractive({ useHandCursor: true })
       .on('pointerdown', (e, lx, ly, ev) => { if (!p.falta()) return; ev.stopPropagation(); this.alvo = p; this.passeio.destino = { x: p.x, y: p.y }; });
   }
 
@@ -99,10 +105,17 @@ export class Vila extends Phaser.Scene {
     if (!completo || !etapa || this.n !== etapa.lugar || faltaMissao()) return; // sem o mapa, o chefe não se acha
     const [x, y] = this.lugar.saida;
     const lista = etapa.chefe ? [etapa.chefe.tex] : etapa.luta.inimigos;
-    lista.forEach((t, i) => criarInimigo(this, t, x + (i - (lista.length - 1) / 2) * (emPe(t) ? 95 : 75), y + (i % 2) * 34, INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8)));
+    // `meia`: meia largura da figura, perto de 0,6 da altura na arte
+    const corpos = lista.map((t, i) => {
+      const cx = x + (i - (lista.length - 1) / 2) * (emPe(t) ? 95 : 75), cy = y + (i % 2) * 34, a = INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8);
+      criarInimigo(this, t, cx, cy, a);
+      return { x: cx, y: cy, meia: a * 0.6, folga: Math.max(0, a * 0.6 - 40) };
+    });
     // a seta passa por cima de quem for alto
     const alt = Math.max(110, ...lista.map((t) => INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8)));
-    const p = { x, y, alt, falta: () => true, agir: () => this.lutar() };
+    // toca-se em qualquer um deles, e não só no meio: tocar no da ponta levava o grupo para cima dele
+    const larg = Math.max(130, 2 * Math.max(...corpos.map((c) => Math.abs(c.x - x) + c.meia)));
+    const p = { x, y, alt, larg, corpos, falta: () => true, agir: () => this.lutar() };
     this.pontos.push(p);
     this.tocavel(p);
   }
@@ -146,8 +159,8 @@ export class Vila extends Phaser.Scene {
     const acao = eu.acao();
     if (this.falando || this.saindo) return;
     if (eu.direcao()) this.alvo = null;
-    const perto = this.alvo ?? (acao ? this.pontos.filter((p) => p.falta() && eu.dist(p) < PERTO + 25).sort((a, b) => eu.dist(a) - eu.dist(b))[0] : null);
-    if (perto && eu.dist(perto) < PERTO + (acao ? 25 : 0)) {
+    const perto = this.alvo ?? (acao ? this.pontos.filter((p) => p.falta() && this.longe(p) < PERTO + 25).sort((a, b) => this.longe(a) - this.longe(b))[0] : null);
+    if (perto && this.longe(perto) < PERTO + (acao ? 25 : 0)) {
       this.parar();
       eu.lider.spr.setFlipX(perto.x < eu.x);
       perto.spr?.setFlipX(eu.x < perto.x);
