@@ -3080,7 +3080,7 @@ def b_mago_aparar(p, pasta):
 
 
 # ---- a defesa do Posto da Floresta (defesa.js) ----
-SEIS_HEROIS = [*GRUPO, 'priestess', 'necromancer']
+SETE_HEROIS = [*GRUPO, 'priestess', 'necromancer', 'paladin']
 
 
 def salvo_posto(torres=0, soldados=0, obra='serraria', nivel=1, **k):
@@ -3329,7 +3329,7 @@ def posto_luta_torre(p, pasta):
 def posto_luta_grupo(p, pasta):
     """Luta o grupo escolhido, sem o Guerreiro se ele ficou fora, e as auras carregadas são as dele."""
     grupo = ['mage', 'rogue', 'dwarf', 'priestess']
-    t = na_defesa(p, pasta, liberados=SEIS_HEROIS, grupo=grupo, xp={c: 950 for c in SEIS_HEROIS}, vagas=2)
+    t = na_defesa(p, pasta, liberados=SETE_HEROIS, grupo=grupo, xp={c: 950 for c in SETE_HEROIS}, vagas=2)
     assert t.pg.evaluate("S.todos.filter((u) => u.heroi).map((u) => u.cls).sort()") == sorted(grupo), t.pg.evaluate("S.todos.filter((u) => u.heroi).map((u) => u.cls)")
     assert len(t.pg.evaluate("[...new Set(S.todos.filter((u) => u.heroi).map((u) => `${u.c},${u.r}`))]")) == 4
     t.pg.wait_for_function("() => cena('Tatico').textures.exists('aura-cura-quadros')", timeout=6000)
@@ -9219,6 +9219,7 @@ def pal_tatico(p, pasta):
     assert t.pg.evaluate("[h.mage.guarda.turnos, h.paladin.mp]") == [2, 93]
     t.pg.wait_for_timeout(600)
     assert t.pg.evaluate("[h.mage.selo?.visible, h.mage.selo?.texture.key, h.mage.aura?.id]") == [True, 'luta-guardar', 'guardar']
+    assert t.pg.evaluate("h.mage.selo.x > h.mage.spr.x")  # à direita, como nos turnos
     t.foto('pal-tatico-guardando')
     GOLPE_T = """(async () => { acelerar(4); const v = [h.mage.vida, h.paladin.vida]; await S.golpeDoMonstro(h.mage, 100); return [v[0] - h.mage.vida, v[1] - h.paladin.vida]; })()"""
     assert t.pg.evaluate(GOLPE_T) == [0, 50]
@@ -10128,7 +10129,7 @@ PARTES.update({f.__name__.replace('_', '-'): f for f in (livro_m_sons, livro_m_m
 
 
 # ---- telas da onda C: livros, armas, ferreiro, mochila, magias e o que vem depois do título ----
-SEIS = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer']
+SETE = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer', 'paladin']
 # sem o sw.js nas partes de tela: guardar o jogo inteiro a cada uma passa dos 30 s do Chrome (quem o testa é `tc-carga`)
 SEM_SW = dict(service_workers='block')
 TOQUE_JOGO = 81  # 44 pt num iPhone de 844 x 390: a tela encolhe para 0,54
@@ -10148,7 +10149,7 @@ TORTOS = """(n) => { const t = [], b = [], ruins = []; const ver = (o) => { if (
 
 
 def salvo_c(**k):
-    base = {'versao': 6, 'liberados': SEIS, 'grupo': GRUPO, 'xp': dict.fromkeys(SEIS, 6750), 'brasas': 6, 'etapa': 20, 'moedas': 20000, 'mapa': None, 'mapaLargo': True,
+    base = {'versao': 6, 'liberados': SETE, 'grupo': GRUPO, 'xp': dict.fromkeys(SETE, 6750), 'brasas': 6, 'etapa': 20, 'moedas': 20000, 'mapa': None, 'mapaLargo': True,
             'torre': 'aberta', 'ouvidas': list(REVELADO), 'bandos': {'ruinas': [0, 1, 2]}, 'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True, 'fim5Contado': True, 'fim6Contado': True}
     return salvo(**{**base, **k})
 
@@ -10163,7 +10164,7 @@ def conferir_tela(t, cena, foto=None, pequenos=()):
     assert not toque, (foto, toque[:6])
 
 
-RETRATO_C = lambda i, y: (485 + i * 140, y)  # os seis retratos, na ordem das classes
+RETRATO_C = lambda i, y: (835 + (i - 3) * 700 / 6, y)  # os sete retratos, na ordem das classes
 
 
 def tela_livros(p, pasta):
@@ -10195,7 +10196,7 @@ def tela_livros_cidades(p, pasta, cidades=('boticaria', 'cristaleira', 'ervanari
     vistos = 0
     for quem in cidades:
         loja_de(t, quem)
-        for c in SEIS:
+        for c in SETE:
             r = t.pg.evaluate("""([c, T]) => { const s = cena('Loja'); s.estado = { livros: true, cls: c }; const ruins = []; let n = 0;
               for (let f = 0; f < 3; f++) { s.folha = f; s.desenhar(); ruins.push(...eval(T)('Loja')); n += s.conteudo.list.filter((o) => o.rotular && o.list.length > 2).length; } return [ruins.slice(0, 4), n]; }""", [c, TORTOS])
             assert not r[0], (quem, c, r[0])
@@ -10289,21 +10290,22 @@ def tela_acessorios(p, pasta):
     t.fechar()
 
 
-RETRATO_MOCHILA = lambda i: (105 + i * 78, 150)
+RETRATO_MOCHILA = lambda i: (105 + i * 65, 150)  # sete liberados: as casas encolhem
 
 
 def tela_bonecos(p, pasta, com=True, quais=(0, 1, 2)):
-    """As casas novas em volta da cabeça dos seis heróis, com e sem peça: fotos, e a casa não passa por cima do desenho do herói nem da arma."""
+    """As casas novas em volta da cabeça dos sete heróis, com e sem peça: fotos, e a casa não passa por cima do desenho do herói nem da arma."""
     veste = {c: {'arma': it(a, 'lendario'), **({'amuleto': it('amuleto-20'), 'fivela': it('fivela-20', 'raro')} if com else {})}
-             for c, a in zip(SEIS, ('espada-celeste', 'cajado-aurora', 'arco-vazio', 'martelo-primeira-forja', 'cetro-alvorada', 'lanterna-eterna'))}
-    for c in SEIS:
-        veste[c]['cabeca'] = it(f'{c}-cabeca-25') if c != 'necromancer' else it('necromancer-cabeca-1')
+             for c, a in zip(SETE, ('espada-celeste', 'cajado-aurora', 'arco-vazio', 'martelo-primeira-forja', 'cetro-alvorada', 'lanterna-eterna', 'espada-celeste'))}
+    for c in SETE:
+        if c != 'paladin':  # o Paladino não tem capacete
+            veste[c]['cabeca'] = it(f'{c}-cabeca-25') if c != 'necromancer' else it('necromancer-cabeca-1')
     veste['priestess'].pop('cabeca'), veste['necromancer'].pop('cabeca')
     veste['priestess']['cabeca'] = it('priestess-cabeca-25')
     t = Tela(p, pasta, salvo_c(veste=veste, bolsa=[]), **SEM_SW)
     t.ir('Mochila')
     encostos = []
-    for i, c in ((i, SEIS[i]) for i in quais):
+    for i, c in ((i, SETE[i]) for i in quais):
         t.clicar(*RETRATO_MOCHILA(i), 350)
         assert t.pg.evaluate("cena('Mochila').estado.cls") == c
         # pontos pintados do boneco (corpo e arma) que caem dentro das duas casas novas
@@ -10315,7 +10317,7 @@ def tela_bonecos(p, pasta, com=True, quais=(0, 1, 2)):
           return n; }"""))
         t.foto(f'tc-boneco-{c}' + ('' if com else '-vazio'))
     t.fechar()
-    assert encostos == [0] * len(quais), dict(zip([SEIS[i] for i in quais], encostos))
+    assert encostos == [0] * len(quais), dict(zip([SETE[i] for i in quais], encostos))
 
 
 def tela_magias(p, pasta):
@@ -10444,8 +10446,8 @@ def carga_depois(p, pasta):
 
 
 PARTES.update({'tc-livros': tela_livros, 'tc-livros-cidades': partial(tela_livros_cidades, cidades=('boticaria', 'cristaleira')), 'tc-livros-cidades-2': partial(tela_livros_cidades, cidades=('ervanaria', 'alquimista')), 'tc-armas': tela_armas, 'tc-armas-cidades': tela_armas_cidades, 'tc-descricoes': descricoes, 'tc-ferreiro': tela_ferreiro, 'tc-acessorios': tela_acessorios,
-               'tc-boneco': tela_bonecos, 'tc-boneco-2': partial(tela_bonecos, quais=(3, 4, 5)), 'tc-boneco-vazio': partial(tela_bonecos, com=False),
-               'tc-boneco-vazio-2': partial(tela_bonecos, com=False, quais=(3, 4, 5)), 'tc-magias': tela_magias, 'tc-carga': carga_depois, 'tc-boneco-lento': boneco_lento,
+               'tc-boneco': tela_bonecos, 'tc-boneco-2': partial(tela_bonecos, quais=(3, 4, 5, 6)), 'tc-boneco-vazio': partial(tela_bonecos, com=False),
+               'tc-boneco-vazio-2': partial(tela_bonecos, com=False, quais=(3, 4, 5, 6)), 'tc-magias': tela_magias, 'tc-carga': carga_depois, 'tc-boneco-lento': boneco_lento,
                **{f'tc-tam-{k}': partial(tela_tamanho, tam=k) for k in ('667', '844', '932', '1280')}})
 
 
@@ -12341,7 +12343,7 @@ PARTES.update({'campos-ataque-grande-sorteio': campos_ataque_grande_sorteio,
 
 
 # ---- a torre do jogador na defesa ----
-SEIS_NA_DEFESA = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer']
+SETE_NA_DEFESA = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer', 'paladin']
 # o que a torre pintada cobre na tela do jogo: a barra do topo, a obra e o corpo de cada herói que ela desenha por cima
 TORRE_NA_TELA = """(() => { const s = S, caixa = (o, l = 1) => { const w = o.displayWidth * l, h = o.displayHeight; return [o.x - w / 2, o.y - h, o.x + w / 2, o.y]; };
   const cruza = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
@@ -12355,9 +12357,9 @@ COM_OS_DOIS, OS_OUTROS = ['warrior', 'dwarf', 'priestess', 'necromancer'], ['war
 
 
 def com_grupo(s, grupo):
-    "O salvo com os seis liberados e `grupo` escolhido."
+    "O salvo com os sete liberados e `grupo` escolhido."
     d = json.loads(s)
-    d.update(grupo=grupo, liberados=SEIS_NA_DEFESA, xp=dict.fromkeys(SEIS_NA_DEFESA, 950), brasas=3, ouvidas=list(REVELADO))  # o Necromante pede a 3ª brasa
+    d.update(grupo=grupo, liberados=SETE_NA_DEFESA, xp=dict.fromkeys(SETE_NA_DEFESA, 950), brasas=3, ouvidas=list(REVELADO))  # o Necromante pede a 3ª brasa
     return json.dumps(d)
 
 

@@ -83,6 +83,33 @@ function emprestarOmbro(f, cls, passo) {
     f.restore();
   }
 }
+// O casaco do Paladino (corpo 1) com manopla de outra roupa: os pedaços de cima dela são a malha do braço, que só combina com
+// armadura e no casaco vira bloco escuro. Fica a manga do casaco (maos-1) e, por cima, só o antebraço com a mão da manopla:
+// as manchas grandes e altas da folha (a capa, que também vem nela ao andar, começa abaixo de -90 dos pés).
+const MANOPLA = { area: 450, topo: -90 };
+function sobAManga(manopla, manga) {
+  const c = document.createElement('canvas');
+  c.width = LARG; c.height = ALT;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(manopla, 0, 0);
+  const im = g.getImageData(0, 0, LARG, ALT), d = im.data, visto = new Uint8Array(LARG * ALT);
+  const chaos = [...Array(POSES.length)].map((_, i) => pes(i)[1]);
+  for (let s = 0; s < LARG * ALT; s++) {
+    if (visto[s] || !d[s * 4 + 3]) continue;
+    const mancha = [s];
+    visto[s] = 1;
+    for (let n = 0; n < mancha.length; n++) {
+      const i = mancha[n], x = i % LARG;
+      for (const j of [x && i - 1, x < LARG - 1 && i + 1, i - LARG, i + LARG]) if (j !== false && j >= 0 && j < LARG * ALT && !visto[j] && d[j * 4 + 3]) { visto[j] = 1; mancha.push(j); }
+    }
+    const alto = Math.floor(s / LARG), topo = alto - chaos.find((y) => y > alto); // a primeira mancha achada é o alto dela
+    if (mancha.length < MANOPLA.area || !(topo < MANOPLA.topo)) for (const i of mancha) d[i * 4 + 3] = 0;
+  }
+  g.putImageData(im, 0, 0);
+  g.globalCompositeOperation = 'destination-over';
+  g.drawImage(manga, 0, 0);
+  return c;
+}
 const chaveDe = (cls, lugar, n) => `vestido-${cls}-${lugar}-${n}`;
 const semPeca = (cls, lugar) => !!SEM_PECA[cls]?.includes(lugar);
 // A folha da arma na mão leva o nome do item (`1`, `5`, `10`, `duas`, `varinha-1`...): ferramentas/arma_vestida.py
@@ -181,10 +208,18 @@ async function montar(game, cls) {
   const passo = recolherPasso(cls, ...TELA[cls][0], pes);
   for (const [n, k] of pecas.entries()) {
     if (n === pecas.length - (apoio ? 2 : 1)) { emprestarBraco(folha, f, cls); emprestarOmbro(f, cls, passo); } // com o corpo pronto e antes do que vai nas mãos
-    const im = await createImageBitmap(new Blob([cache.binary.get(k)], { type: 'image/webp' }));
+    const abrir = (chave) => createImageBitmap(new Blob([cache.binary.get(chave)], { type: 'image/webp' }));
+    let im = await abrir(k);
+    const [, , lugar, nivel] = k.split('-');
+    if (cls === 'paladin' && lugar === 'maos' && nivel !== '1' && pecas.includes(chaveDe(cls, 'corpo', 1))) {
+      const manga = await abrir(chaveDe(cls, 'maos', 1)), junto = sobAManga(im, manga);
+      im.close(); manga.close();
+      im = await createImageBitmap(junto);
+      junto.width = junto.height = 0;
+    }
     f.drawImage(im, 0, 0);
-    passo?.peca(k.split('-')[2], im, Number(k.split('-')[3]));
-    if (k.split('-')[2] === 'corpo') tirarContorno(f, cls);
+    passo?.peca(lugar, im, Number(nivel));
+    if (lugar === 'corpo') tirarContorno(f, cls);
     im.close();
   }
   const copiar = (chave, i) => {
