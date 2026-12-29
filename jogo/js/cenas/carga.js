@@ -1,7 +1,7 @@
 // Carrega artes, sons e fontes, monta as animações e abre o título.
 import { CLASSES, INIMIGOS, LUGARES } from '../dados.js';
 import { L, A, COR } from '../cores.js';
-import { POSES, EFEITO_DE, PROJETEIS } from '../combate.js';
+import { POSES, EFEITO_DE, FX_MAGIA, PROJETEIS } from '../combate.js';
 import { ITENS, ROUPAS } from '../itens.js';
 import { RUNAS, GOLPES_RUNICOS } from '../runas.js';
 import { carregarPecas, carregarRoupas } from '../pecas.js';
@@ -53,6 +53,7 @@ export class Carga extends Phaser.Scene {
     carregarIcones(this);
     carregarRoupas(this, ROUPAS, cedo);
     for (const e of EFEITOS()) img('efeitos', ...serie(`fx-${e}`, 5));
+    for (const n of Object.keys(FX_MAGIA)) img('efeitos', ...serie(`fx-${n}`, 4));
     for (const p of [...TIROS(), ...Object.keys(FX_MONSTROS)]) img('efeitos', ...serie(`fx-${p}`, 4));
   }
   create() {
@@ -63,6 +64,7 @@ export class Carga extends Phaser.Scene {
     for (const c of CLASSES) for (const [p, n] of Object.entries(POSES)) {
       this.anims.create({ key: `${c}-${p}`, frames: p === 'idle' ? quadrosParado(`${c}-idle-1`) : p === 'walk' && andaPorPasso(c) ? quadrosPasso(c) : quadros(`${c}-${p}`, n), frameRate: taxa[p], repeat: p === 'idle' || p === 'walk' ? -1 : 0 });
     }
+    for (const [n, { quadros: taxaFx }] of Object.entries(FX_MAGIA)) this.anims.create({ key: `fx-${n}`, frames: quadros(`fx-${n}`, 4), frameRate: taxaFx });
     for (const e of EFEITOS()) this.anims.create({ key: `fx-${e}`, frames: quadros(`fx-${e}`, 5), frameRate: 16 });
     for (const p of TIROS()) this.anims.create({ key: `fx-${p}`, frames: quadros(`fx-${p}`, 4), frameRate: 14, repeat: -1 });
     for (const [n, taxaFx] of Object.entries(FX_MONSTROS)) this.anims.create({ key: `fx-${n}`, frames: quadros(`fx-${n}`, 4), frameRate: taxaFx });

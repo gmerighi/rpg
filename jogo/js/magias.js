@@ -46,10 +46,10 @@ const LISTA = [
   { cls: 'necromancer', id: 'favor', nome: 'Último favor', nivel: 3, custo: 12, em: 'si', vezes: 3, mult: 1, icone: 'levantar' },
 
   // Guardar: os golpes mirados no amigo vão para o Paladino, com `corte` a menos; no tabuleiro, com os dois a até `casas`
-  { cls: 'paladin', id: 'golpe-de-luz', nome: 'Golpe de luz', nivel: 1, acoes: 2, custo: 7, mult: 2.8, golpes: 1, osso: 1.3, icone: 'runa-luz' },
-  { cls: 'paladin', id: 'guardar', nome: 'Guardar', nivel: 3, custo: 6, em: 'amigo', turnos: 2, corte: 0.5, casas: 3, outro: true, icone: 'muralha' },
-  { cls: 'paladin', id: 'escudada', nome: 'Escudada', livro: true, nivel: 5, acoes: 2, custo: 8, mult: 2.2, golpes: 1, atrasa: true, icone: 'escudo' },
-  { cls: 'paladin', id: 'clarao', nome: 'Clarão', livro: true, nivel: 9, acoes: 2, custo: 12, mult: 1.5, golpes: 1, todos: true, osso: 1.3, tatico: { mult: 1.5, area: 'si', raio: 2 }, icone: 'runa-luz' },
+  { cls: 'paladin', id: 'golpe-de-luz', nome: 'Golpe de luz', nivel: 1, acoes: 2, custo: 7, mult: 2.8, golpes: 1, osso: 1.3, icone: 'golpe-de-luz', fx: 'golpe-de-luz' },
+  { cls: 'paladin', id: 'guardar', nome: 'Guardar', nivel: 3, custo: 6, em: 'amigo', turnos: 2, corte: 0.5, casas: 3, outro: true, icone: 'guardar' },
+  { cls: 'paladin', id: 'escudada', nome: 'Escudada', livro: true, nivel: 5, acoes: 2, custo: 8, mult: 2.2, golpes: 1, atrasa: true, icone: 'escudada', fx: 'escudada' },
+  { cls: 'paladin', id: 'clarao', nome: 'Clarão', livro: true, nivel: 9, acoes: 2, custo: 12, mult: 1.5, golpes: 1, todos: true, osso: 1.3, tatico: { mult: 1.5, area: 'si', raio: 2 }, icone: 'clarao', fx: 'clarao' },
 ];
 export const MAGIAS = Object.fromEntries(LISTA.map((m) => [m.id, m]));
 export const doHeroi = (cls) => LISTA.filter((m) => m.cls === cls);

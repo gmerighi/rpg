@@ -20,6 +20,8 @@ export const EFEITO_DE = {
   alma: { nome: 'explosao-azul', escala: 1 }, // o estouro do fogo azul do Esqueleto Mago
   clarao: { nome: 'explosao-verde', escala: 1 }, // e o do fogo verde do Orc Xamã
 };
+// Efeitos próprios de magia, quatro quadros cada. `chao`: nasce no chão em volta de quem lança, que não sai do lugar.
+export const FX_MAGIA = { 'golpe-de-luz': { escala: 1.15, quadros: 11 }, escudada: { escala: 1.1, quadros: 11 }, clarao: { escala: 1.1, quadros: 8, origem: [0.5, 0.63], chao: true } };
 // Escalas para um herói de 122 px; o projétil acompanha a altura de quem atira. A flecha tem 58% da altura do Ladino, como na arte.
 export const PROJETEIS = { flecha: { escala: 0.27, vel: 1.3 }, 'bola-de-fogo': { escala: 0.34, vel: 0.8 }, 'bola-azul': { escala: 0.34, vel: 0.8 }, 'bola-verde': { escala: 0.34, vel: 0.8 },
   luz: { escala: 0.26, vel: 1, arte: 'bola-de-fogo', cor: 0xffe9a0 } }; // `arte`: reaproveita o desenho de outro, pintado de `cor`
@@ -164,10 +166,11 @@ export function dispensar(u) {
 }
 export const sumir = (scene, u, queda = 0) => scene.tweens.add({ targets: u.spr, alpha: 0, delay: Math.max(650, queda + 150), duration: 350 }); // a queda longa acaba antes
 
-export function efeito(scene, cls, x, y, k = 1) {
-  const cfg = EFEITO_DE[cls];
-  const e = scene.add.sprite(x, y, `fx-${cfg.nome}-1`).setScale(cfg.escala * k).setDepth(8500).play(`fx-${cfg.nome}`);
+export function efeito(scene, cls, x, y, k = 1, fx = undefined) { // `fx`: o da magia (FX_MAGIA), no lugar do golpe do herói
+  const cfg = fx ? { nome: fx, ...FX_MAGIA[fx] } : EFEITO_DE[cls];
+  const e = scene.add.sprite(x, y, `fx-${cfg.nome}-1`).setOrigin(...cfg.origem ?? [0.5, 0.5]).setScale(cfg.escala * k).setDepth(8500).play(`fx-${cfg.nome}`);
   e.once('animationcomplete', () => e.destroy());
+  return e;
 }
 export async function projetil(scene, nome, x0, y0, x1, y1, k = 1) {
   const cfg = PROJETEIS[nome], arte = cfg.arte ?? nome;
@@ -200,8 +203,8 @@ export async function adagar(scene, u, alvo, aoAcertar, avanco, som = null) {
 const ACERTO = { mage: 'explosao', rogue: 'flecha-acerta', dwarf: 'martelo', priestess: 'sino-acerta', necromancer: 'explosao' }; // som de quando o golpe chega
 // Golpe do herói nos quadros 1 a 6. Mago e Ladino atiram de onde estão; `avanco` faz o corpo a corpo dar o bote.
 // `som`: o da magia, no lugar dos dois do ataque comum (lançar e acertar).
-export async function golpear(scene, u, alvos, aoAcertar, avanco = null, som = null) {
-  const { spr, cls } = u;
+export async function golpear(scene, u, alvos, aoAcertar, avanco = null, som = null, fx = undefined) {
+  const { spr, cls } = u, noChao = !!FX_MAGIA[fx]?.chao;
   const { esc } = u;
   const x0 = spr.x, y0 = spr.y, lado = spr.flipX ? -1 : 1;
   const q = (n) => spr.setTexture(`${cls}-golpe-${n}`);
@@ -215,10 +218,12 @@ export async function golpear(scene, u, alvos, aoAcertar, avanco = null, som = n
   q(5);
   if (som) som();
   else if (PROJETIL_DE[cls] || cls === 'warrior' || cls === 'paladin') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', paladin: 'espada', priestess: 'sino-lanca', necromancer: 'lanterna' }[cls]);
+  if (noChao && alvos.every((a) => a.cls || a.tex)) efeito(scene, cls, spr.x, spr.y, 1, fx).setDepth(spr.depth - 0.5);
   const golpes = alvos.map(async (a) => {
     const x = a.spr.x, y = a.spr.y - a.alt / 2;
     if (PROJETIL_DE[cls]) await projetil(scene, PROJETIL_DE[cls], spr.x + lado * SAIDA[cls].x * esc, spr.y - SAIDA[cls].y * esc, x, y, u.alt / 122);
-    efeito(scene, cls, x, EFEITO_DE[cls].chao ? a.spr.y : y);
+    if (noChao) await espera(scene, 180); // o clarão sobe antes de o dano entrar
+    else efeito(scene, cls, x, fx ? y : EFEITO_DE[cls].chao ? a.spr.y : y, 1, fx);
     if (ACERTO[cls] && !som) tocar(scene, ACERTO[cls]);
     await aoAcertar(a);
   });

@@ -1,6 +1,6 @@
 // As lojas das cidades. Quem atende aparece à esquerda; o que cada uma faz está em LOJAS (cidades.js) e as regras do negócio, em progresso.js.
 import { jogo, gancho, condicao, cansado, descansar, comprarPocao, abrirBanca, comprarPeca, comprarArma, cabeNaBolsa, vender, melhorar, livrosA, comprarLivro, diferenca, acenderVela, quadro, listaDe, bandosEm, aceitar, desistir, receber, nivelDoHeroi, alternarNoGrupo, proximoLugar, comprarLugar, encaixar, tirarRuna, abrirEncaixe } from '../progresso.js';
-import { ITENS, POCAO, PRECO, LUGARES_EM_USO, melhoravel, precoDeMelhorar, precoDaArma, tetoDoFerreiro, ARMAS_DE_LOJA, valorDe, valorNaMao, nomeDe, efeitoDe, maxDe } from '../itens.js';
+import { ITENS, serveEm, POCAO, PRECO, LUGARES_EM_USO, melhoravel, precoDeMelhorar, precoDaArma, tetoDoFerreiro, ARMAS_DE_LOJA, valorDe, valorNaMao, nomeDe, efeitoDe, maxDe } from '../itens.js';
 import { MAGIAS, comDegrau, descricaoDe } from '../magias.js';
 import { iconeDe } from './magias.js';
 import { textura } from '../icones.js';
@@ -17,6 +17,8 @@ import { clima, tocar } from '../som.js';
 
 const POR_PAGINA = 18;
 
+// Os retratos de quem usa a peça com dono: o dono e, depois que entra, o Paladino nas do Guerreiro que ele também usa.
+const quemCompra = (id) => (ITENS[id].de === 'warrior' && jogo.liberados.includes('paladin') && serveEm(id, 'paladin') ? ['warrior', 'paladin'] : [ITENS[id].de]);
 export class Loja extends Phaser.Scene {
   constructor() { super('Loja'); }
   create({ quem }) {
@@ -231,7 +233,8 @@ export class Loja extends Phaser.Scene {
     if (dono) this.linha(562, y + 36, dono, 24);
     const v = this.linha(562, meio, `${it.dado} ${valorDe(foco)}`), dif = diferenca(foco); // comparado com o que o herói veste
     if (dif) this.linha(562 + v.width + 14, meio, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
-    if (it.de) this.por(casaItem(this, 940, y, { lado: 72, img: `retrato-${it.de}` }));
+    const donos = quemCompra(foco.id); // a espada e o escudo que o Paladino também usa mostram os dois
+    if (it.de) donos.forEach((c, i) => this.por(casaItem(this, donos.length > 1 ? 878 + i * 77 : 940, y, { lado: 72, img: `retrato-${c}` })));
     if (s.vendendo) this.pago(1110, y, 230, 'Vender', PRECO.venda[foco.r], true, () => this.feito(vender(foco)), 0);
     else this.pago(1110, y, 230, 'Comprar', PRECO.peca[foco.r], cabeNaBolsa(), () => this.feito(comprarPeca(foco, this.cidade), 'comprar'));
   }
@@ -299,7 +302,7 @@ export class Loja extends Phaser.Scene {
     this.folhear(lista, 668).forEach((id, i) => {
       const y = 236 + i * 112, it = ITENS[id], item = { id, r: 'comum' }, dif = diferenca(item);
       this.por(casaItem(this, 488, y, { lado: 92, img: it.img, raridade: 'comum' }));
-      this.por(caber(this.add.image(458, y - 30, `retrato-${it.de}`), 48));
+      quemCompra(id).forEach((c, n) => this.por(caber(this.add.image(458 + n * 62, y - 30, `retrato-${c}`), 48)));
       this.linha(546, y - 22, it.nome, 25, { titulo: true, color: RARIDADE.comum.cor });
       const v = this.linha(546, y + 22, `${it.dado} ${valorDe(item)}`);
       if (dif) this.linha(546 + v.width + 14, y + 22, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });

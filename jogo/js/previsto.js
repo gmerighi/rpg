@@ -55,7 +55,7 @@ export function mostrarSeguintes(scene, sinais, e, primeiro, x) {
     // o que só se prepara nesta vez não soma com os de antes: o golpe dele cai na seguinte
     const antes = golpes.slice(0, k + 1), dano = danoPrevisto(e, golpe, livres.length, antes);
     const soma = dano + (prepara(golpe) ? 0 : antes.reduce((n, g, i) => n + (g.alvo === golpe.alvo ? danoPrevisto(e, g, livres.length, antes.slice(0, i)) : 0), 0));
-    rosto.setPosition(x0 + 53, y).setTexture(`retrato-${golpe.alvo.cls}`).setDisplaySize(32, 32);
+    rosto.setPosition(x0 + 53, y).setTexture(`retrato-${quemLeva(golpe.alvo)[0].cls}`).setDisplaySize(32, 32);
     conta.setPosition(x0 + 73, y).setText(String(dano));
     const cor = soma >= quemLeva(golpe.alvo)[0].vida ? '#ff5a4a' : COR.osso;
     if (conta.style.color !== cor) conta.setColor(cor);

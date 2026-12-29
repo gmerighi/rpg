@@ -5,7 +5,7 @@ import { jogo, gancho, vencer, perder, condicao, rende, furtar, recuperar, forca
 import { L, A, COR } from '../cores.js';
 import { vencerNaConta } from '../conta.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
-import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, numero, aDistancia, auraDeItem, posar, pararRespiro, sumir, dispensar } from '../combate.js';
+import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, numero, aDistancia, auraDeItem, posar, pararRespiro, sumir, dispensar, FX_MAGIA } from '../combate.js';
 import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar, drenar, esqueleto, favorPronto, golpeDoFavor, herdar, carregarAuras, pintarAura, marcarAura, doVeneno, passarMal, depoisDoGolpe, noOsso, interceptar, soltarGuarda } from '../habilidades.js';
 import { clima, tocar, tocarMagia, botaoSom, musicaFinal } from '../som.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
@@ -415,7 +415,7 @@ export class Turnos extends Phaser.Scene {
     await this.encerrar();
   }
   async bater(u, alvos, golpe, parte = null, comRunas = false) {
-    const corpo = golpe.perto || !aDistancia(u.cls), avanco = { dx: 30, dy: 0 };
+    const corpo = golpe.perto || (!aDistancia(u.cls) && !FX_MAGIA[golpe.fx]?.chao), avanco = { dx: 30, dy: 0 };
     const { tipo } = HEROIS[u.cls], outros = () => this.vivos(false).filter((e) => e !== alvos[0]);
     // a parte escolhida só vale no alvo escolhido
     const acertar = async (a) => {
@@ -432,7 +432,7 @@ export class Turnos extends Phaser.Scene {
       const sorteado = golpe.outro && i ? Phaser.Utils.Array.GetRandom(outros()) : null, quem = sorteado ? [sorteado] : alvos.filter((a) => a.vivo);
       if (!quem.length) break;
       if (u.cls === 'rogue' && golpe.perto) await adagar(this, u, alvos[0], acertar, avanco, som);
-      else await golpear(this, u, quem, acertar, corpo ? avanco : null, som);
+      else await golpear(this, u, quem, acertar, corpo ? avanco : null, som, golpe.fx);
     }
     if (corpo) { u.spr.setFlipX(true); await this.caminhar(u, u.casa.x, u.casa.y); u.spr.setFlipX(false); }
   }
@@ -724,7 +724,7 @@ export class Turnos extends Phaser.Scene {
           x -= sobra; e.aviso.x -= sobra;
         }
         g.por(iconeDoGolpe(e, a.id), x + 84, y, 50);
-        if (a.alvo) { g.por('alvo', x + 125, y, 26); e.rosto.setX(x + 158).setTexture(`retrato-${a.alvo.cls}`).setDisplaySize(46, 46).setY(y); }
+        if (a.alvo) { g.por('alvo', x + 125, y, 26); e.rosto.setX(x + 158).setTexture(`retrato-${quemLeva(a.alvo)[0].cls}`).setDisplaySize(46, 46).setY(y); }
       }
       mostrarPrevisto(this, e, a, x, y);
       mostrarSeguintes(this, g, e, a, x);
@@ -740,7 +740,10 @@ export class Turnos extends Phaser.Scene {
     }
     for (const h of this.herois) {
       if (!h.vivo) continue;
-      ['acido', h.atordoado && 'atordoado', h.preso && 'engolir', h.armadura && 'muralha', quemLeva(h)[0] !== h && 'escudo'].filter((k) => k && (k !== 'acido' || h.acido)).forEach((k, i) => g.por(k, h.casa.x - 78 - i * 38, h.casa.y + 8, 36));
+      const marcas = ['acido', h.atordoado && 'atordoado', h.preso && 'engolir', h.armadura && 'muralha', quemLeva(h)[0] !== h && 'guardar'].filter((k) => k && (k !== 'acido' || h.acido));
+      // à esquerda da barra; se a fila sairia da tela (herói da ponta com a câmera perto), vai para a direita, depois das poções
+      const cabe = h.casa.x - 96 - (marcas.length - 1) * 38 >= this.cameras.main.worldView.x, direita = h.casa.x + 76 + (h.icones?.size ?? 0) * 25;
+      marcas.forEach((k, i) => g.por(k, cabe ? h.casa.x - 78 - i * 38 : direita + i * 38, h.casa.y + 8, 36));
     }
   }
 

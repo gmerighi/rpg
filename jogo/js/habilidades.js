@@ -180,11 +180,11 @@ export const noOsso = (m, e) => (m.osso && INIMIGOS[e.tex]?.osso ? m.osso : 1);
 
 // ---- a aura no chão do herói: uma só, a da última magia lançada que ainda vale ----
 const DE_AURA = { bencao: 'bencao', cura: 'cura', fonte: 'fonte', furia: 'furia', manto: 'manto', muralha: 'muralha', provocar: 'provocar', purificar: 'purificar',
-  casca: 'muralha', reforjar: 'furia', guardar: 'muralha' };
+  casca: 'muralha', reforjar: 'furia', guardar: 'guardar' };
 export const AURAS = [...new Set(Object.values(DE_AURA))].map((a) => `aura-${a}`);
 const FRACA = 0.55;
 // As mesmas auras em quadros: acendem, ficam em ciclo e apagam sozinhas; a transparência já vem na folha. O número é o tempo de cada quadro do ciclo, em ms.
-const RITMO = { 'aura-furia': 70, 'aura-provocar': 80, 'aura-cura': 110, 'aura-fonte': 100, 'aura-purificar': 110, 'aura-bencao': 120, 'aura-manto': 120, 'aura-muralha': 120 };
+const RITMO = { 'aura-furia': 70, 'aura-provocar': 80, 'aura-cura': 110, 'aura-fonte': 100, 'aura-purificar': 110, 'aura-bencao': 120, 'aura-manto': 120, 'aura-muralha': 120, 'aura-guardar': 110 };
 const FASES = { entra: [0, 3], fica: [4, 15], sai: [16, 19] };
 const folhaDaAura = (k) => `${k}-quadros`;
 // Só as das magias que o grupo leva ou ainda tem valendo, e sem segurar a luta: até a folha chegar, ou sem internet, fica a imagem parada.
@@ -306,6 +306,17 @@ export function iconesPocao(scene, u, x, y, lado, dx, dy) {
 export const magiasDe = (u) => u.magias.map((m) => ({ nome: m.nome, custo: m.custo, acoes: acoesDe(m), icone: m.icone ?? m.id, [m.em ? 'apoio' : 'golpe']: m }));
 // A primeira de dano: a que vale quando ninguém diz qual.
 export const magiaDeDano = (u) => u?.magias.find((m) => !m.em);
+
+// O Clarão no tabuleiro: acende as casas que ele pega (raio em volta, cortado na borda) e o círculo cobre a área toda.
+function clarearArea(scene, [cc, cr], raio) {
+  const g = scene.add.graphics().setDepth(1).setBlendMode('ADD').fillStyle(0xffd76a, 0.34).lineStyle(2, 0xfff1b0, 0.8);
+  for (let c = Math.max(0, cc - raio); c <= Math.min(COLS - 1, cc + raio); c++) {
+    for (let r = Math.max(0, cr - raio); r <= Math.min(LINHAS - 1, cr + raio); r++) g.fillRect(OX + c * C + 3, OY + r * C + 3, C - 6, C - 6).strokeRect(OX + c * C + 3, OY + r * C + 3, C - 6, C - 6);
+  }
+  scene.tweens.add({ targets: g, alpha: 0, delay: 450, duration: 400, onComplete: () => g.destroy() });
+  const e = efeito(scene, null, OX + (cc + 0.5) * C, OY + (cr + 0.5) * C, 1, 'clarao'), k = ((2 * raio + 1) * C) / 270; // 270: a largura do círculo de fora na arte
+  e.setScale(k, k * 1.7).setDepth(1.1); // mais alto que a arte, para pegar as fileiras de cima e de baixo
+}
 
 export const habilidades = {
   // Segundo nível do menu: a lista de magias do herói escolhido.
@@ -461,11 +472,14 @@ export const habilidades = {
   // Escudo em quem está com a Muralha e exclamação em quem foi provocado, ao lado da barra de vida.
   desenharEfeitos(g) {
     for (const u of this.todos) {
+      const guardado = u.vivo && u.heroi && quemLeva(u)[0] !== u; // o selo do Guardar, o mesmo ícone da magia
+      if (guardado && !u.selo) u.selo = caber(this.add.image(0, 0, textura('guardar')), 34).setDepth(5001);
+      u.selo?.setVisible(guardado).setPosition(u.spr.x - (u.armadura ? 62 : 40), u.spr.y + 2);
       if (!u.vivo) continue;
-      if (u.armadura || (u.heroi && quemLeva(u)[0] !== u)) { // azul: Muralha; dourado: Guardar
+      if (u.armadura) { // azul: Muralha
         const x = u.spr.x - 38, y = u.spr.y + 3;
         g.fillStyle(0x0a0708, 1).fillRect(x - 11, y - 13, 22, 14).fillTriangle(x - 11, y + 1, x + 11, y + 1, x, y + 15);
-        g.fillStyle(u.armadura ? 0x7fc4ff : 0xffd76a, 1).fillRect(x - 8, y - 10, 16, 11).fillTriangle(x - 8, y + 1, x + 8, y + 1, x, y + 11);
+        g.fillStyle(0x7fc4ff, 1).fillRect(x - 8, y - 10, 16, 11).fillTriangle(x - 8, y + 1, x + 8, y + 1, x, y + 11);
       }
       if (this.provocador(u)) {
         const x = u.spr.x, y = u.spr.y - u.alt - 24;
@@ -483,10 +497,10 @@ export const habilidades = {
       const p = { x: OX + (centro[0] + 0.5) * C, y: OY + (centro[1] + 0.5) * C };
       if (p.x !== u.spr.x) u.spr.setFlipX(p.x < u.spr.x);
       await golpear(this, u, [{ spr: p, alt: 0 }], async () => {
-        efeito(this, u.cls, p.x, p.y, 1.9);
+        if (hab.fx === 'clarao') clarearArea(this, centro, hab.tatico.raio); else efeito(this, u.cls, p.x, p.y, 1.9);
         this.cameras.main.shake(180, 0.006);
         await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult) * (a.heroi ? 1 : noOsso(hab, a) * rende(a.tex, tipo)))));
-      }, null, som);
+      }, null, som, hab.fx);
     } else {
       for (let i = 0; i < hab.golpes; i++) {
         const outros = hab.outro && i ? this.noAlcance(u).filter((e) => e !== alvos[0]) : [];
@@ -501,7 +515,7 @@ export const habilidades = {
         const avanco = { dx: dx * 0.35, dy: dy * 0.35 };
         this.adaga = !!hab.perto; // golpe de perto: não derruba o arqueiro da torre
         if (hab.perto) await adagar(this, u, a, acertar, avanco, som);
-        else await golpear(this, u, [a], acertar, aDistancia(u.cls) ? null : avanco, i ? () => {} : som); // o som da magia já traz todos os golpes
+        else await golpear(this, u, [a], acertar, aDistancia(u.cls) ? null : avanco, i ? () => {} : som, hab.fx); // o som da magia já traz todos os golpes
         if (hab.dreno) drenar(this, u, antes - a.vida, hab.dreno);
         depoisDoGolpe(this, u, hab, a);
       }
