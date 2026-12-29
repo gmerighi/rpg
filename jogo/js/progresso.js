@@ -10,7 +10,7 @@ import { CIDADES, LOJAS } from './cidades.js';
 import { RUNAS, PRECO_TIRAR, encaixesDe, precoDoEncaixe, runasValidas } from './runas.js';
 import { regiaoDe, conferirContagem, sortearElite, contarVitoria, lutaComElite, quedaDaPedra, baseDe } from './elites.js';
 import { sorte } from './sorte.js';
-import { POSTOS, LUGARES_DOS_POSTOS, OBRAS, RECURSO_MAX, SOLDADOS, CHAMAR, ATAQUE, regiaoDoPosto } from './postos.js';
+import { POSTOS, LUGARES_DOS_POSTOS, OBRAS, RECURSO_MAX, SOLDADOS, CHAMAR, ATAQUE, CONSERTO, regiaoDoPosto } from './postos.js';
 
 // As antigas (até a 0.5.0) só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo.
 const CHAVE = 'a-ultima-forja-6', ANTIGAS = ['a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'];
@@ -171,9 +171,9 @@ function conferirCapitaes(lista) {
   return certos.filter((c) => !sobram.includes(c));
 }
 // ---- postos (postos.js): como os capitães, a conferência fica antes de `jogo` ----
-// Vencido na história. No último da floresta, só depois da conversa de fim de fase, que se conta ali.
+// Vencido na história. No último lugar de uma fase, só depois da conversa de fim dela, que se conta ali.
 const vencido = (estado, lugar) => estado.etapa >= POSTOS[regiaoDoPosto(lugar)].etapa && estado.etapa > lugar
-  && !(estado.etapa === ETAPA_RUINAS && lugar === ETAPA_RUINAS - 1 && !estado.fim2Contado);
+  && !FINS.some((f) => f.lugar === lugar && f.etapa === estado.etapa && !estado[f.marca]);
 const entre = (v, min, max, senao = min) => (Number.isInteger(v) ? Math.max(min, Math.min(max, v)) : senao);
 const nivelDaObra = (o) => OBRAS[o.tipo].niveis[o.nivel - 1];
 function obraNova(tipo) {
@@ -819,8 +819,8 @@ export function recolherTorre() {
   return ganho;
 }
 // ---- os postos ----
-// `jogo.postos`, só depois da primeira obra: { regiao: { madeira ou comida, torres, obras: { lugar: { tipo, nivel, danificada? } }, time, lutas, ataque } }.
-// Serraria e Fazenda: `desde` (o dia) e `junto` (o recurso separado antes dele). Acampamento: `lutas` vencidas desde o descanso. Soldado: { tipo, dePe, lutas? }.
+// `jogo.postos`, só depois da primeira obra: { regiao: { madeira, comida ou pedra, torres, obras: { lugar: { tipo, nivel, danificada? } }, time, lutas, ataque } }.
+// Serraria, Fazenda e Pedreira: `desde` (o dia) e `junto` (o recurso separado antes dele). Acampamento: `lutas` vencidas desde o descanso. Soldado: { tipo, dePe, lutas? }.
 export const postoDe = (regiao) => (Object.hasOwn(POSTOS, regiao) ? jogo.postos?.[regiao] ?? null : null);
 export const lugarLivre = (lugar) => !!regiaoDoPosto(lugar) && vencido(jogo, lugar);
 const obraEm = (lugar) => postoDe(regiaoDoPosto(lugar))?.obras[lugar] ?? null;
@@ -904,15 +904,20 @@ function voltar(o) {
   delete o.danificada;
   if (OBRAS[o.tipo].dias) o.desde = hoje();
 }
+// O que custa o conserto agora: o botão mostra e o ato cobra pelo mesmo lugar, como em `precoDeChamar`.
+export function precoDeConsertar(regiao) {
+  const { recurso, conserto } = POSTOS[regiao];
+  return recurso !== 'pedra' && estoque('pedra') >= CONSERTO.pedra ? { ...CONSERTO } : conserto;
+}
 export function consertarPosto(lugar) {
   const o = obraEm(lugar);
-  if (!o?.danificada || !pagarPosto(POSTOS[regiaoDoPosto(lugar)].conserto)) return false;
+  if (!o?.danificada || !pagarPosto(precoDeConsertar(regiaoDoPosto(lugar)))) return false;
   voltar(o);
   salvar();
   feito('consertarPosto', { lugar });
   return true;
 }
-// Recolhe a madeira da Serraria ou a comida da Fazenda, mesmo atacada ou danificada. Devolve quanto entrou, ou null.
+// Recolhe a madeira da Serraria, a comida da Fazenda ou a pedra da Pedreira, mesmo atacada ou danificada. Devolve quanto entrou, ou null.
 export function recolherPosto(lugar) {
   const regiao = regiaoDoPosto(lugar), p = postoDe(regiao), n = rendePosto(lugar);
   const entra = n && Math.min(n, RECURSO_MAX - p[POSTOS[regiao].recurso]);
