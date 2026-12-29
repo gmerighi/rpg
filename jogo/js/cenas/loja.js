@@ -234,7 +234,7 @@ export class Loja extends Phaser.Scene {
     const v = this.linha(562, meio, `${it.dado} ${valorDe(foco)}`), dif = diferenca(foco); // comparado com o que o herói veste
     if (dif) this.linha(562 + v.width + 14, meio, dif > 0 ? `+${dif}` : String(dif), 27, { color: dif > 0 ? '#8ee07a' : '#ff7d68' });
     const donos = quemCompra(foco.id); // a espada e o escudo que o Paladino também usa mostram os dois
-    if (it.de) donos.forEach((c, i) => this.por(casaItem(this, donos.length > 1 ? 878 + i * 77 : 940, y, { lado: 72, img: `retrato-${c}` })));
+    if (it.de) donos.forEach((c, i) => this.por(casaItem(this, donos.length > 1 ? 873 + i * 81 : 940, y, { lado: donos.length > 1 ? 78 : 72, img: `retrato-${c}` })));
     if (s.vendendo) this.pago(1110, y, 230, 'Vender', PRECO.venda[foco.r], true, () => this.feito(vender(foco)), 0);
     else this.pago(1110, y, 230, 'Comprar', PRECO.peca[foco.r], cabeNaBolsa(), () => this.feito(comprarPeca(foco, this.cidade), 'comprar'));
   }

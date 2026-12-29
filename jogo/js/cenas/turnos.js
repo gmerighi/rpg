@@ -741,10 +741,15 @@ export class Turnos extends Phaser.Scene {
     }
     for (const h of this.herois) {
       if (!h.vivo) continue;
-      const marcas = ['acido', h.atordoado && 'atordoado', h.preso && 'engolir', h.armadura && 'muralha', quemLeva(h)[0] !== h && 'guardar'].filter((k) => k && (k !== 'acido' || h.acido));
+      const marcas = ['acido', h.atordoado && 'atordoado', h.preso && 'engolir', h.armadura && 'muralha'].filter((k) => k && (k !== 'acido' || h.acido));
+      const vista = this.cameras.main.worldView, direita = h.casa.x + 76 + (h.icones?.size ?? 0) * 25;
       // à esquerda da barra; se a fila sairia da tela (herói da ponta com a câmera perto), vai para a direita, depois das poções
-      const cabe = h.casa.x - 96 - (marcas.length - 1) * 38 >= this.cameras.main.worldView.x, direita = h.casa.x + 76 + (h.icones?.size ?? 0) * 25;
+      const cabe = h.casa.x - 96 - (marcas.length - 1) * 38 >= vista.x;
       marcas.forEach((k, i) => g.por(k, cabe ? h.casa.x - 78 - i * 38 : direita + i * 38, h.casa.y + 8, 36));
+      // a de guardado fica sempre à direita; só passa para a esquerda se não couber
+      if (quemLeva(h)[0] === h) continue;
+      const x = direita + (cabe ? 0 : marcas.length * 38);
+      g.por('guardar', x + 18 <= vista.right ? x : h.casa.x - 78 - marcas.length * 38, h.casa.y + 8, 36);
     }
   }
 

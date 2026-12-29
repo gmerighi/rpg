@@ -9156,8 +9156,8 @@ def pal_turnos(p, pasta):
         t.pg.evaluate("p => S.palco.focar(p ? { x: 170, y: 58, zoom: 1.25 } : {}, 1)", perto)
         t.pg.wait_for_timeout(300)
         r = t.pg.evaluate("""(() => { const v = S.cameras.main.worldView, m = S.children.list.filter((o) => o.visible && o.texture?.key === 'luta-guardar');
-          return m.map((o) => [o.x - o.displayWidth / 2 - v.x, v.right - o.x - o.displayWidth / 2]); })()""")
-        assert len(r) == 1 and min(r[0]) >= 0, (perto, r)
+          return m.map((o) => [o.x - o.displayWidth / 2 - v.x, v.right - o.x - o.displayWidth / 2, o.x - h.mage.casa.x]); })()""")
+        assert len(r) == 1 and min(r[0][:2]) >= 0 and r[0][2] > 0, (perto, r)  # inteira na tela e à direita do herói
     t.pg.wait_for_timeout(500)
     assert t.pg.evaluate("h.mage.aura?.id") == 'guardar'
     t.foto('pal-turnos-guardando')
@@ -9331,6 +9331,17 @@ def pal_loja(p, pasta, larg=1280, alto=720):
         assert foco == (['retrato-paladin', 'retrato-warrior'] if entrou else ['retrato-warrior']), (entrou, foco)
         if entrou:
             t.foto(f'pal-loja-banca-{larg}')
+            # com os dois retratos, nenhum texto passa por baixo deles, em nenhuma espada ou escudo que os dois usam
+            bate = t.pg.evaluate("""Promise.all([import('/js/progresso.js'), import('/js/itens.js')]).then(([p, m]) => { const s = cena('Loja'), ruim = [];
+              for (const id of Object.keys(m.ITENS).filter((k) => m.ITENS[k].de === 'warrior' && m.serveEm(k, 'paladin'))) {
+                s.estado.foco = p.jogo.banca.itens[0] = { id, r: 'raro' }; s.desenhar();
+                const rostos = [], textos = [];
+                const anda = (o) => { if (o.texture?.key?.startsWith('retrato-') && o.getBounds().centerY > 590) rostos.push(o.parentContainer.getBounds()); if (o.type === 'Text' && o.text && o.getBounds().centerY > 580) textos.push(o); o.list?.forEach(anda); };
+                anda(s.conteudo);
+                for (const t of textos) for (const r of rostos) { const b = t.getBounds(); if (b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) ruim.push([id, t.text, Math.round(b.right), Math.round(r.left)]); }
+              }
+              return ruim; })""")
+            assert not bate, bate[:4]
         t.pg.evaluate("jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Loja', { quem: 'ferreira' }), 80); 0")
         t.cena('Loja')
         t.pg.wait_for_timeout(600)
@@ -9381,6 +9392,11 @@ def pal_magias(p, pasta, larg=1280, alto=720):
         for id in MAGIAS_PAL:
             abrir_luta(t, modo)
             t.pg.evaluate("jogo.anims.globalTimeScale = 0.35; 0")
+            if id == 'clarao':  # quando nasce o efeito e quando cai a primeira vida
+                t.pg.evaluate("""(modo) => { const s = cena(modo), vivos = modo === 'Turnos' ? s.inimigos : s.vivos(false), antes = vivos.map((u) => u.vida); window.tempos = {};
+                  const ver = () => { if (s.children.list.some((o) => o.anims?.currentAnim?.key === 'fx-clarao')) tempos.raios ??= s.time.now;
+                    if (vivos.some((u, i) => u.vida < antes[i])) { tempos.dano = s.time.now; s.events.off('postupdate', ver); } };
+                  s.events.on('postupdate', ver); }""", modo)
             lutar_magia(t, modo, id)
             t.pg.wait_for_function(NO_MEIO, arg=[modo, id], timeout=9000, polling=16)
             t.foto(f'pal-magia-{id}-{modo.lower()}-{larg}')
@@ -9389,8 +9405,11 @@ def pal_magias(p, pasta, larg=1280, alto=720):
             if id == 'clarao' and modo == 'Turnos':
                 assert abs(fx['x'] - fx['px']) < 2, fx  # no chão, em volta dele, sem sair do lugar
             if id == 'clarao' and modo == 'Tatico':
-                assert fx['w'] >= 5 * 64, fx
+                assert abs(fx['w'] * 225 / 336 - 5 * 64) < 8, fx  # o anel dourado da arte (225 de 336 px) com a largura da área
             t.pg.wait_for_function('() => window.pronto', timeout=15000)
+            if id == 'clarao':
+                r = t.pg.evaluate('tempos')
+                assert r['dano'] - r['raios'] >= 350, (modo, r)  # os raios sobem antes do número
         assert not [e for e in t.erros if 'favicon' not in e], t.erros
         t.fechar()
 
@@ -9409,7 +9428,7 @@ def pal_cenas(p, pasta, larg=1280, alto=720):
     t.pg.evaluate("jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Magias', { cls: 'paladin', volta: {} }), 80); 0")
     t.cena('Magias')
     t.pg.wait_for_timeout(600)
-    t.pg.evaluate("(() => { const s = cena('Magias'); Object.assign(s.estado, { foco: 'clarao', entra: 'clarao', sai: 'guardar' }); s.desenhar(); })()")
+    t.pg.evaluate("(() => { const s = cena('Magias'); Object.assign(s.estado, { foco: 'clarao', sai: 'clarao' }); s.desenhar(); })()")
     t.pg.wait_for_timeout(500)
     t.foto(f'pal-magias-livros-{larg}')
     abrir_luta(t, 'Turnos')

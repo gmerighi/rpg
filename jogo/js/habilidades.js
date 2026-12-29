@@ -314,7 +314,7 @@ function clarearArea(scene, [cc, cr], raio) {
     for (let r = Math.max(0, cr - raio); r <= Math.min(LINHAS - 1, cr + raio); r++) g.fillRect(OX + c * C + 3, OY + r * C + 3, C - 6, C - 6).strokeRect(OX + c * C + 3, OY + r * C + 3, C - 6, C - 6);
   }
   scene.tweens.add({ targets: g, alpha: 0, delay: 450, duration: 400, onComplete: () => g.destroy() });
-  const e = efeito(scene, null, OX + (cc + 0.5) * C, OY + (cr + 0.5) * C, 1, 'clarao'), k = ((2 * raio + 1) * C) / 270; // 270: a largura do círculo de fora na arte
+  const e = efeito(scene, null, OX + (cc + 0.5) * C, OY + (cr + 0.5) * C, 1, 'clarao'), k = ((2 * raio + 1) * C) / 225; // 225: a largura do anel dourado na arte, no quadro cheio
   e.setScale(k, k * 1.7).setDepth(1.1); // mais alto que a arte, para pegar as fileiras de cima e de baixo
 }
 
@@ -497,7 +497,8 @@ export const habilidades = {
       const p = { x: OX + (centro[0] + 0.5) * C, y: OY + (centro[1] + 0.5) * C };
       if (p.x !== u.spr.x) u.spr.setFlipX(p.x < u.spr.x);
       await golpear(this, u, [{ spr: p, alt: 0 }], async () => {
-        if (hab.fx === 'clarao') clarearArea(this, centro, hab.tatico.raio); else efeito(this, u.cls, p.x, p.y, 1.9);
+        if (hab.fx === 'clarao') { clarearArea(this, centro, hab.tatico.raio); await espera(this, 400); } // os raios sobem antes do número
+        else efeito(this, u.cls, p.x, p.y, 1.9);
         this.cameras.main.shake(180, 0.006);
         await Promise.all(alvos.map((a) => ferir(this, a, rolar(atkDe(u), hab.tatico.mult) * (a.heroi ? 1 : noOsso(hab, a) * rende(a.tex, tipo)))));
       }, null, som, hab.fx);

@@ -218,11 +218,12 @@ export async function golpear(scene, u, alvos, aoAcertar, avanco = null, som = n
   q(5);
   if (som) som();
   else if (PROJETIL_DE[cls] || cls === 'warrior' || cls === 'paladin') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', paladin: 'espada', priestess: 'sino-lanca', necromancer: 'lanterna' }[cls]);
-  if (noChao && alvos.every((a) => a.cls || a.tex)) efeito(scene, cls, spr.x, spr.y, 1, fx).setDepth(spr.depth - 0.5);
+  const emAlguem = alvos.every((a) => a.cls || a.tex); // no tabuleiro a área mira um ponto, e quem desenha o efeito é quem chamou
+  if (noChao && emAlguem) efeito(scene, cls, spr.x, spr.y, 1, fx).setDepth(spr.depth - 0.5);
   const golpes = alvos.map(async (a) => {
     const x = a.spr.x, y = a.spr.y - a.alt / 2;
     if (PROJETIL_DE[cls]) await projetil(scene, PROJETIL_DE[cls], spr.x + lado * SAIDA[cls].x * esc, spr.y - SAIDA[cls].y * esc, x, y, u.alt / 122);
-    if (noChao) await espera(scene, 180); // o clarão sobe antes de o dano entrar
+    if (noChao) { if (emAlguem) await espera(scene, 480); } // os raios sobem antes de o número aparecer
     else efeito(scene, cls, x, fx ? y : EFEITO_DE[cls].chao ? a.spr.y : y, 1, fx);
     if (ACERTO[cls] && !som) tocar(scene, ACERTO[cls]);
     await aoAcertar(a);
