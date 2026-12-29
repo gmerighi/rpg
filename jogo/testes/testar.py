@@ -10537,7 +10537,7 @@ def posto_tela_passar(p, pasta):
         t = na_tela(p, pasta, salvo_tela(etapa=12, fim3Contado=True, mapa=[x, y + 70]))
         assert t.pg.evaluate(ABREM) == [0, 10, 12]
         t.pg.evaluate("([i, toca]) => { const m = cena('Mapa'), l = m.lugares[i]; m.trava = []; m.rumo = toca ? l : null; m.passeio.destino = { x: l.x, y: l.y }; }", [i, toca])
-        t.pg.wait_for_function("(i) => ativa('Vila') || cena('Mapa').passeio.dist(cena('Mapa').lugares[i]) < 25", arg=i, timeout=8000)
+        t.pg.wait_for_function("(i) => ativa('Vila') || !!cena('Mapa').posto || cena('Mapa').passeio.dist(cena('Mapa').lugares[i]) < 25", arg=i, timeout=8000)
         t.pg.wait_for_timeout(500)
         assert t.pg.evaluate("ativa('Vila')") == abre, (i, toca)
         assert t.pg.evaluate("!!cena('Mapa').posto") == (i == 8 and toca), 'o toque no posto abre a tela dele'
@@ -12296,7 +12296,7 @@ def salvo_pedra(obras=None, pedra=0, torres=0, time=(), ataque=None, moedas=5000
                     'moedas': moedas, **FINS_CONTADOS, **({'postos': postos} if postos else {}), **k})
 
 
-def nas_ruinas(p, pasta, progresso, icones=True, **ctx):
+def na_pedra(p, pasta, progresso, icones=True, **ctx):
     t = na_tela(p, pasta, progresso, arte=False, **ctx)
     if icones:
         t.pg.wait_for_function("() => ['recurso-pedra', 'posto-quartel-1', 'soldado-mago'].every((k) => jogo.textures.exists(k)) && !cena('Mapa').arteNova", timeout=9000)
@@ -12312,7 +12312,7 @@ def ruinas_posto_abre(p, pasta):
     """Fechado antes da etapa 12; o 11 e o 15 só depois da conversa de fim de fase; o 10 (Coveira) nunca é posto."""
     for etapa, fins, certo in ((11, {'fim3Contado': False, 'fim4Contado': False}, []), (12, {'fim3Contado': False, 'fim4Contado': False}, [8, 9]),
                                (12, {'fim4Contado': False}, [8, 9, 11]), (16, {'fim4Contado': False}, [8, 9, 11, 12, 13, 14]), (16, {}, [8, 9, 11, 12, 13, 14, 15])):
-        t = nas_ruinas(p, pasta, salvo_pedra(etapa=etapa, **fins), icones=False)
+        t = na_pedra(p, pasta, salvo_pedra(etapa=etapa, **fins), icones=False)
         t.pg.wait_for_timeout(600)
         assert t.pg.evaluate("cena('Mapa').postos.map((q) => q.i).filter((i) => i >= 8)") == certo, (etapa, fins)
         if certo:
@@ -12325,7 +12325,7 @@ def ruinas_posto_abre(p, pasta):
 
 def ruinas_posto_obras(p, pasta):
     """As quatro obras, pelo toque, com os preços das Ruínas; a Pedreira aparece no mapa com a arte dela."""
-    t = nas_ruinas(p, pasta, salvo_pedra())
+    t = na_pedra(p, pasta, salvo_pedra())
     no_lugar(t, 8)
     escrito = t.pg.evaluate(ESCRITO)
     assert [n for n in ('Pedreira', 'Quartel', 'Acampamento', 'Mirante') if n in escrito] == ['Pedreira', 'Quartel', 'Acampamento', 'Mirante'], escrito
@@ -12337,7 +12337,7 @@ def ruinas_posto_obras(p, pasta):
     t.foto('ruinas-pedreira')
     t.pg.wait_for_function("() => jogo.textures.exists('posto-pedreira-1') && !cena('Mapa').lugares[8].im.visible", timeout=9000)
     t.fechar()
-    t = nas_ruinas(p, pasta, salvo_pedra({8: obra('pedreira', desde=10**5, junto=0)}, pedra=200))
+    t = na_pedra(p, pasta, salvo_pedra({8: obra('pedreira', desde=10**5, junto=0)}, pedra=200))
     for lugar, tipo, n, custo in ((9, 'quartel', 1, (560, 50)), (11, 'acampamento', 2, (340, 40))):
         antes = (t.dados()['moedas'], ruinas_de(t)['pedra'])
         no_lugar(t, lugar)
@@ -12354,7 +12354,7 @@ def ruinas_posto_obras(p, pasta):
 
 def ruinas_posto_pedreira(p, pasta):
     """Recolher a pedra, melhorar (o ritmo sobe), a torre (até duas)."""
-    t = nas_ruinas(p, pasta, salvo_pedra({8: obra('pedreira', desde=1, junto=0)}, pedra=100))
+    t = na_pedra(p, pasta, salvo_pedra({8: obra('pedreira', desde=1, junto=0)}, pedra=100))
     no_lugar(t, 8)
     assert t.pg.evaluate(ESCRITO).count('10/dia') == 1
     apertar(t, 'Recolher')
@@ -12370,7 +12370,7 @@ def ruinas_posto_pedreira(p, pasta):
 
 def ruinas_posto_soldados(p, pasta):
     """Contratar pelo preço das Ruínas."""
-    t = nas_ruinas(p, pasta, salvo_pedra({9: obra('quartel', nivel=2)}, moedas=1500, junto_de=9))
+    t = na_pedra(p, pasta, salvo_pedra({9: obra('quartel', nivel=2)}, moedas=1500, junto_de=9))
     no_lugar(t, 9)
     apertar(t, 'Soldados')
     for n in range(4):
@@ -12390,7 +12390,7 @@ def ruinas_conserto(p, pasta, regiao):
                  'vila': lambda: {'vila': {'comida': 100, 'torres': 0, 'obras': {str(lugar): quebrada[lugar]}, 'time': [], 'lutas': 0, 'ataque': None}},
                  'ruinas': dict}[regiao]()
         obras = quebrada if regiao == 'ruinas' else {8: obra('mirante')}
-        t = nas_ruinas(p, pasta, salvo_pedra(obras, pedra=pedra, moedas=500, junto_de=lugar, **outra), icones=False)
+        t = na_pedra(p, pasta, salvo_pedra(obras, pedra=pedra, moedas=500, junto_de=lugar, **outra), icones=False)
         t.pg.wait_for_function("() => jogo.textures.exists('recurso-pedra') && !cena('Mapa').arteNova", timeout=9000)
         no_lugar(t, lugar)
         com_pedra = regiao != 'ruinas' and pedra >= 25
@@ -12411,7 +12411,7 @@ def na_defesa_das_ruinas(p, pasta, torres=1, soldados=0, **k):
     time = [{'tipo': s, 'dePe': True} for s in ('guerreiro', 'arqueiro', 'anao', 'mago')[:soldados]]
     obras = {8: obra('pedreira', desde=10**5, junto=0), **({9: obra('quartel', nivel=2)} if soldados else {})}
     ctx = {c: k.pop(c) for c in ('viewport', 'device_scale_factor') if c in k}
-    t = nas_ruinas(p, pasta, salvo_pedra(obras, torres=torres, time=time, ataque=8, **k), icones=False, **ctx)
+    t = na_pedra(p, pasta, salvo_pedra(obras, torres=torres, time=time, ataque=8, **k), icones=False, **ctx)
     no_lugar(t, 8)
     apertar(t, 'Defender')
     if torres:
@@ -12476,10 +12476,9 @@ def ruinas_defesa_golpes(p, pasta):
 
 def ruinas_sem_arte(p, pasta):
     """Sem o arquivo da Pedreira (sem internet e sem cópia), fica o desenho do lugar no mapa e na tela, e a defesa abre com a torre no lugar da obra."""
-    t = Tela(p, pasta, salvo_pedra({8: obra('pedreira', desde=10**5, junto=0)}, ataque=8))
     try:
         Mudo.derrubar = '/img/postos/pedreira'
-        no_mapa_limpo(t)
+        t = na_tela(p, pasta, salvo_pedra({8: obra('pedreira', desde=10**5, junto=0)}, ataque=8), arte=False)
         t.pg.wait_for_timeout(1500)
         assert t.pg.evaluate("[jogo.textures.exists('posto-pedreira-1'), cena('Mapa').lugares[8].im.visible]") == [False, True]
         no_lugar(t, 8)
@@ -12510,7 +12509,7 @@ def ruinas_um_ataque(p, pasta):
 
 def ruinas_ronda(p, pasta):
     """O esquadrão das Ruínas para em cada obra sem ficar atrás de nenhuma, e sai a rondar pela estrada."""
-    t = nas_ruinas(p, pasta, salvo_pedra({9: obra('quartel', nivel=2), 8: obra('mirante')}, time=TIME_DE_PE, junto_de=9))
+    t = na_pedra(p, pasta, salvo_pedra({9: obra('quartel', nivel=2), 8: obra('mirante')}, time=TIME_DE_PE, junto_de=9))
     t.ir('Mapa')
     t.pg.wait_for_function("() => !!cena('Mapa').tropas?.ruinas", timeout=9000)
     for lugar in (8, 9, 11, 12, 13, 14, 15):
@@ -12534,18 +12533,55 @@ def ruinas_salvo_antigo(p, pasta):
 
 
 def ruinas_fotos(p, pasta, larg, alt):
-    """Mapa com as obras, tela vazia, Pedreira, Quartel e a defesa no começo e no meio."""
+    """Mapa com as obras e os soldados parados, tela vazia, Pedreira nos três estados, Quartel, conserto com pedra na Floresta e a defesa no começo e no meio."""
     tam = {'viewport': {'width': larg, 'height': alt}, 'device_scale_factor': 2}
     cheio = {8: obra('pedreira', desde=10**5, junto=0), 9: obra('quartel', nivel=2), 11: obra('acampamento', lutas=0), 12: obra('mirante')}
-    t = nas_ruinas(p, pasta, salvo_pedra(cheio, time=TIME_DE_PE, junto_de=9), **tam)
+    t = na_pedra(p, pasta, salvo_pedra(cheio, time=TIME_DE_PE, junto_de=13), **tam)
     t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(640, 360); })()")
     t.pg.wait_for_timeout(500)
     t.foto(f'ruinas-mapa-{larg}')
-    for lugar, nome in ((8, 'pedreira'), (9, 'quartel'), (13, 'vazio')):
+    for lugar, nome in ((8, 'pedreira'), (9, 'quartel'), (13, 'sem-obra-livre')):
         t.pg.evaluate("(i) => { const m = cena('Mapa'); m.abrirPosto(m.lugares[i]); }", lugar)
         t.pg.wait_for_timeout(500)
         t.foto(f'ruinas-{nome}-{larg}')
         t.pg.evaluate("cena('Mapa').fecharPosto()")
+    t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[9]); })()")
+    t.pg.wait_for_timeout(500)
+    apertar(t, 'Soldados')
+    t.foto(f'ruinas-soldados-{larg}')
+    t.fechar()
+    # os soldados parados em cada um dos sete lugares: duas arrumações, porque é uma obra de cada tipo por região
+    outro = {13: obra('pedreira', desde=10**5, junto=0), 14: obra('quartel', nivel=2), 15: obra('mirante'), 8: obra('acampamento', lutas=0)}
+    for obras, lugares, junto in ((cheio, (8, 9, 11, 12), 14), (outro, (13, 14, 15), 9)):
+        t = na_pedra(p, pasta, salvo_pedra(obras, time=TIME_DE_PE, junto_de=junto), **tam)
+        t.ir('Mapa')
+        t.pg.wait_for_function("() => !!cena('Mapa').tropas?.ruinas", timeout=9000)
+        for lugar in lugares:
+            t.pg.evaluate("""(i) => { const m = cena('Mapa'), tr = m.tropas.ruinas; m.procurarBriga = () => {}; m.largarBriga();
+              m.soltos.forEach((s) => s.u.spr.setVisible(false));
+              Object.assign(tr, m.peDaObra(m.lugares[i]), { rota: [], espera: 1e9, obra: i }); for (let k = 0; k < 400; k++) m.andarEsquadrao(50);
+              const c = m.cameras.main; c.stopFollow(); c.centerOn(m.lugares[i].x, m.lugares[i].y); }""", lugar)
+            t.pg.wait_for_timeout(350)
+            t.foto(f'ruinas-parada{lugar}-{larg}')
+        t.fechar()
+    # a tela sem nenhuma obra, e a Pedreira nos três estados (na tela e no mapa)
+    for nome, obras in (('vazio', None), ('pedreira-nivel1', {8: obra('pedreira', desde=10**5, junto=0)}),
+                        ('pedreira-nivel2', {8: obra('pedreira', nivel=2, desde=10**5, junto=0)}),
+                        ('pedreira-danificada', {8: obra('pedreira', desde=10**5, junto=0, danificada=True)})):
+        t = na_pedra(p, pasta, salvo_pedra(obras, pedra=200, junto_de=13), icones=bool(obras), **tam)
+        if obras:
+            t.pg.wait_for_function("() => jogo.textures.exists('posto-pedreira-1') && !cena('Mapa').lugares[8].im.visible", timeout=9000)
+            t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(640, 360); })()")
+            t.pg.wait_for_timeout(400)
+            t.foto(f'ruinas-mapa-{nome}-{larg}')
+        t.pg.evaluate("(() => { const m = cena('Mapa'); m.abrirPosto(m.lugares[8]); })()")
+        t.pg.wait_for_timeout(500)
+        t.foto(f'ruinas-{nome}-{larg}')
+        t.fechar()
+    quebrada = posto_da_floresta({4: obra('serraria', desde=10**5, junto=0, danificada=True)}, madeira=100)
+    t = na_pedra(p, pasta, salvo_pedra({8: obra('mirante')}, pedra=25, junto_de=4, floresta=quebrada), **tam)
+    no_lugar(t, 4)
+    t.foto(f'ruinas-conserto-floresta-{larg}')
     t.fechar()
     t = na_defesa_das_ruinas(p, pasta, torres=2, **tam)
     t.foto(f'ruinas-defesa-inicio-{larg}')
