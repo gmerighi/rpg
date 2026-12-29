@@ -9447,7 +9447,7 @@ def pal_cenas(p, pasta, larg=1280, alto=720):
     abrir_luta(t, 'Turnos')
     t.pg.evaluate("S.esconder(); S.palco.focar(); h.paladin.spr.stop(); 0")
     for n in (1, 2, 3):
-        t.pg.evaluate("n => { h.paladin.spr.setTexture(`paladin-walk-${n}`); }", n)
+        t.pg.evaluate("n => { h.paladin.spr.setTexture(`paladin-passo-${(n - 1) * 4}`); }", n)
         t.pg.wait_for_timeout(200)
         # de perto: a tela inteira deixaria o passo miúdo
         x, y, w, z = t.pg.evaluate("(() => { const v = S.cameras.main.worldView, b = h.paladin.spr.getBounds(), c = jogo.canvas.getBoundingClientRect(), k = c.width / 1280, z = S.cameras.main.zoom; return [c.x + (b.centerX - v.x) * z * k, c.y + (b.centerY - v.y) * z * k, c.width, z * k]; })()")
