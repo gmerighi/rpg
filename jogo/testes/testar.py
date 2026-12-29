@@ -7974,7 +7974,7 @@ def chefes_golem(p, pasta):
         dentro, feriu = t.pg.evaluate('window.res')
         assert dentro == feriu and any(dentro), (tipo, dentro, feriu)
     r = t.pg.evaluate("(async () => { h.mage.vida = 900; await S.bater(S.chefe, h.mage); return [900 - h.mage.vida > 0, S.chefe.spr.texture.key]; })()")
-    assert r[0] and r[1].startswith('iron-golem'), r
+    assert r[0] and r[1].startswith(('iron-golem', 'folha-iron-golem')), r
     assert t.pg.evaluate(SEM_FALTA)
     t.fechar()
 
@@ -12697,6 +12697,37 @@ def folha_golem(p, pasta, quem):
 
 PARTES['folha-golem-musgo'] = partial(folha_golem, quem='moss-golem')
 PARTES['folha-golem-cinzas'] = partial(folha_golem, quem='golem-cinzas')
+def folha_golem_ferro(p, pasta):
+    """O Golem de Ferro usa a folha no Punho, no Pisão, na Queda de pedras, no soco, no dano e na queda, sem cair na imagem solta, e aparece do tamanho da arte."""
+    t = na_mina(p, pasta, 'iron-golem')
+    levar_brasas(t)
+    t.pg.evaluate(B_CHEFE)
+    t.pg.evaluate("""(() => { const e = window.c = S.chefe; window.poses = []; window.seguir = () => { poses = []; }; por(c, 8, 2); por(h.warrior, 2, 2); por(h.mage, 6, 2); por(h.rogue, 0, 6); por(h.dwarf, 8, 5);
+      S.events.on('postupdate', () => { if (!e.spr.active) return; const k = e.spr.texture.key.startsWith('folha-') ? e.spr.anims.currentAnim?.key.replace('folha-iron-golem-', '') : `solta:${e.spr.texture.key}`;
+        if (poses.at(-1) !== k) poses.push(k); }); })(); 0""")
+    r = t.pg.evaluate("[c.spr.texture.key, c.spr.height / jogo.textures.get('iron-golem').getSourceImage().height]")
+    assert r[0] == 'folha-iron-golem-parado' and 0.8 < r[1] < 1.2, ('o chefe mudou de tamanho', r)
+    golpes = [(tipo, f'S.marcadas = {i}; S.marcar(); await new Promise((ok) => S.time.delayedCall(300, ok)); await S.cuspir();', quer, fim) for i, (tipo, quer, fim) in
+              enumerate((('punho', ['golpe-armar', 'golpe-bater'], 'golpe-armar'), ('giro', ['golpe-armar', 'golpe-bater'], 'parado-parado'), ('chuva', ['golpe-armar'], 'parado-parado')))]
+    golpes.append(('soco', 'c.base = null; await S.bater(c, h.mage);', ['golpe-armar', 'golpe-bater'], 'parado-parado'))  # no Punho ele fica de braço erguido, como antes
+    for nome, js, quer, fim in golpes:
+        t.pg.evaluate(f"(() => {{ seguir(); window.pronto = false; (async () => {{ {js} }})().then(() => {{ window.pronto = true; }}); }})(); 0")
+        t.pg.wait_for_function('() => window.pronto', timeout=12000)
+        t.pg.wait_for_timeout(500)
+        v = t.pg.evaluate('poses')
+        assert all(q in v for q in quer) and not [x for x in v if x.startswith('solta:')] and v[-1] == fim, (nome, v)
+    t.pg.evaluate("c.base = null; seguir(); import('/js/combate.js').then((m) => m.ferir(S, c, 1)); 0")
+    t.pg.wait_for_timeout(900)
+    v = t.pg.evaluate('poses')
+    assert 'dano-dano' in v and v[-1] == 'parado-parado' and not [x for x in v if x.startswith('solta:')], ('dano', v)
+    t.pg.evaluate("seguir(); import('/js/combate.js').then((m) => m.ferir(S, c, 999999)); 0")
+    t.pg.wait_for_timeout(1200)
+    v = t.pg.evaluate('poses')
+    assert v[:2] == ['caido-caido', 'caido-chao-caido-chao'] and v[2:] in ([], ['solta:iron-golem-caido']), ('queda', v)
+    t.fechar()
+
+
+PARTES['folha-golem-ferro'] = folha_golem_ferro
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
 
