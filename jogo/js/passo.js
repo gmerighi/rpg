@@ -19,12 +19,14 @@ const RIG = {
     // o trote (só do Guerreiro): troca a caminhada acima por um passo de corrida leve, montado em `fazerTrote`
     trote: {
       passada: 75, apoio: 0.32, partida: 2, inclina: 0.14, folga: 56, // `folga`: o quadro é mais largo, para a espada caber atrás
-      quadril: { perto: [-13, -80], longe: [1, -80] }, chao: { perto: -8, longe: -12 }, coxa: 36, canela: 32,
+      quadril: { perto: [-13, -80], longe: [1, -84] }, chao: { perto: -8, longe: -12 }, coxa: 34, canela: 30, // o quadril de trás sobe com o chão de trás
       ombro: [-37, -140], cotovelo: [-43, -117], mao: [-40, -90], pescoco: [-2, -160],
-      corta: [[-70, -134], [-31, -134], [-28, -124], [-30, -104], [-29, -96], [-28, -74], [-70, -74]], // o braço da arma, que sai do tronco
+      corta: [[-70, -150], [-30, -150], [-27, -124], [-30, -104], [-29, -96], [-28, -74], [-70, -74]], // o braço da arma, que sai do tronco
+      ombreira: [[-70, -180], [-24, -180], [-24, -134], [-70, -134]], // volta por cima do braço quando a roupa é de armadura
+      parado: { perto: [-12, -16, 0], longe: [12, -22, 0] }, // os tornozelos de pé, a partir do quadril
       outro: { // o braço livre
         ombro: [24, -141], cotovelo: [29, -118], mao: [41, -91],
-        corta: [[22, -134], [36, -136], [47, -118], [50, -96], [34, -96], [25, -112]],
+        corta: [[23, -150], [62, -150], [62, -96], [34, -96], [23, -116]], ombreira: [[19, -180], [62, -180], [62, -138], [19, -138]],
         forma: [[17, -144], [30, -150], [40, -140], [47, -118], [50, -108], [30, -108], [19, -122]],
       },
     },
@@ -101,11 +103,12 @@ const nome = (cls, i) => `${cls}-passo-${i}`;
 // e o pé escorrega um pouco. Na vila, na cidade e na luta o quadro segue a distância.
 export const CICLO_NO_MAPA = 97;
 export const quadrosPasso = (cls) => Array.from({ length: PASSOS }, (_, i) => ({ key: nome(cls, i) }));
-// Quem trota tem um quadro a mais, fora da animação: o do meio do caminho entre o parado e o trote, para começar e parar.
-const meio = (cls) => `${cls}-passo-meio`;
+// Quem trota tem três quadros a mais, fora da animação: os do caminho entre o parado e o trote, para começar e parar.
+const VIRAS = 3;
+const vira = (cls, k) => `${cls}-passo-vira-${k}`;
 export function prepararPasso(textures, cls, w, h) {
   const t = RIG[cls].trote;
-  for (const key of [...quadrosPasso(cls).map((q) => q.key), ...(t ? [meio(cls)] : [])]) textures.createCanvas(key, w + 2 * (t?.folga ?? 0), h);
+  for (const key of [...quadrosPasso(cls).map((q) => q.key), ...(t ? [1, 2, 3].map((k) => vira(cls, k)) : [])]) textures.createCanvas(key, w + 2 * (t?.folga ?? 0), h);
 }
 
 const tela = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -390,17 +393,25 @@ function curva(pontos, u) {
   });
 }
 
+// A altura do quadril na fase `f`: baixo no meio do apoio, alto no ar, duas vezes por ciclo.
+const QUADRIL = [[-0.09, -84], [0, -78.5], [0.16, -76], [0.32, -81.5], [0.41, -84], [0.5, -78.5], [0.66, -76]];
+export const quadrilTrote = (f) => curva(QUADRIL, ((f % 0.5) + 0.5) % 0.5)[0];
+const ESTICADA = 63.6; // do quadril ao tornozelo, a perna quase reta
+
 // Onde está o pé na fase `q` do ciclo dele, a partir do quadril: o tornozelo (x, y) e o giro da bota (positivo: calcanhar para cima).
-// No apoio, a ponta do pé (18 à frente e 10 abaixo do tornozelo) corre para trás junto com o caminho, sem escorregar.
+// No apoio, a ponta do pé (22 à frente e 10 abaixo do tornozelo) corre para trás junto com o caminho, sem escorregar, e o
+// calcanhar só sobe quando a perna já não estica mais.
 export function peTrote(t, q, chao) {
   const noApoio = (s) => { // s: 0 ao pisar, 1 ao sair
-    const giro = 1.15 * suave(preso((s - 0.62) / 0.38)), ponta = gira([-18, -10], giro);
-    return [t.passada * (0.56 - s) + ponta[0], chao + ponta[1], giro];
+    const x = t.passada * (0.5 - s) + 4, y = quadrilTrote(s * t.apoio) + chao + 8;
+    let giro = 0, ponta = gira([-22, -10], 0);
+    while (giro < 1.3 && Math.hypot(x + ponta[0], chao + ponta[1] - y) > ESTICADA) ponta = gira([-22, -10], giro += 0.02);
+    return [x + ponta[0], chao + ponta[1], giro];
   };
   if (q < t.apoio) return noApoio(q / t.apoio);
   const sai = noApoio(1), pisa = noApoio(0);
-  // no ar: o calcanhar sobe atrás, o joelho puxa o pé por baixo do corpo e ele estende à frente antes de pisar
-  return curva([[0, ...sai], [0.25, -41, chao - 34, 1.4], [0.5, -16, chao - 38, 0.8], [0.75, 17, chao - 29, 0.05], [0.9, 29, chao - 17, -0.2], [1, ...pisa]], (q - t.apoio) / (1 - t.apoio));
+  // no ar: o calcanhar sobe atrás, acima do joelho de apoio, o joelho puxa o pé por baixo do corpo e ele estende à frente
+  return curva([[0, ...sai], [0.22, -46, chao - 36, 1.4], [0.45, -39, chao - 49, 1.15], [0.62, -20, chao - 47, 0.7], [0.78, 9, chao - 31, 0.1], [0.9, 23, chao - 16, -0.15], [1, ...pisa]], (q - t.apoio) / (1 - t.apoio));
 }
 
 // O joelho, dados o quadril e o tornozelo: dobra sempre para a frente.
@@ -449,8 +460,8 @@ function pecasDaPerna(calca, botas, rig, t) {
   return { coxa, bota, pano, couro, tornozelo, joelhoArte: p.joelho };
 }
 
-function pernaTrote(g, w, h, a, t, lado, q, dx) {
-  const [hx, hy] = t.quadril[lado.nome], [px, ay, giro] = peTrote(t, q, t.chao[lado.nome]);
+function pernaTrote(g, w, h, a, t, lado, [px, ay, giro], dx) {
+  const [hx, hy] = t.quadril[lado.nome];
   const quadril = [hx + dx, hy + lado.sobe], pe = [hx + px, ay], k = joelho(quadril, pe, t.coxa, t.canela);
   const P = ([x, y]) => [w / 2 + x, h + y];
   const cor = (f) => `rgb(${a.pano.map((v) => Math.round(v * f * (1 - lado.sombra))).join(',')})`;
@@ -491,7 +502,7 @@ function fazerTrote(textures, cls, r, rig) {
   lixo.push(a.coxa, a.bota);
   const lados = {
     perto: { nome: 'perto', coxa: a.coxa, bota: a.bota, sombra: 0 },
-    longe: { nome: 'longe', sombra: 0.24, coxa: novo(escurecer(recorte(a.coxa, [[-120, -230], [120, -230], [120, 5], [-120, 5]]), 0.24)), bota: novo(escurecer(recorte(a.bota, [[-120, -230], [120, -230], [120, 5], [-120, 5]]), 0.24)) },
+    longe: { nome: 'longe', sombra: 0.4, coxa: novo(escurecer(recorte(a.coxa, [[-120, -230], [120, -230], [120, 5], [-120, 5]]), 0.4)), bota: novo(escurecer(recorte(a.bota, [[-120, -230], [120, -230], [120, 5], [-120, 5]]), 0.4)) },
   };
   // os braços: o de cima vem do corpo, o antebraço com a mão vem da peça das mãos
   const braco = novo(recorte(torso, rig.braco.forma));
@@ -499,29 +510,37 @@ function fazerTrote(textures, cls, r, rig) {
   const esq = novo(metade(maos, 0, true)), dir = novo(metade(maos, 0, false));
   const ate = (x0, x1, y) => [[x0, y], [x1, y], [x1, 0], [x0, 0]];
   const antebraco = novo(recorte(esq, ate(-120, -28, -130)));
-  catar(antebraco, h, false, 160);
+  // o traço que sobra do cabo, por cima e à direita da mão
+  const limpo = novo(recorte(antebraco, [[-35, -110], [-20, -110], [-20, -80], [-31, -80], [-31, -94], [-35, -98]], true));
+  catar(limpo, h, false, 160);
   const livre = novo(recorte(dir, ate(14, 120, -130)));
-  catar(livre, h, false, 160);
+  catar(livre, h, true, 160);
   const bracoLivre = novo(recorte(torso, o.forma));
-  const manga = corDoMeio(ctx(bracoLivre).getImageData(0, 0, w, h).data) ?? [90, 75, 60];
+  const corDe = (c, senao) => corDoMeio(ctx(c).getImageData(0, 0, w, h).data) ?? senao;
+  const manga = corDe(bracoLivre, [90, 75, 60]), pano = corDe(braco, manga);
   // o tronco sem os braços, inteirado onde eles o tapavam
   const tronco = novo(recorte(novo(recorte(torso, t.corta, true)), o.corta, true));
   for (const forma of [rig.axila, rig.outraAxila]) if (forma) sombrear(tronco, forma);
   ctx(tronco).drawImage(recorte(esq, ate(-28, 0, -200)), 0, 0); // o que é do peito e veio nas mãos
-  for (const [x0, x1] of [[-70, -30], [27, 70]]) roer(tronco, [[x0, -148], [x1, -148], [x1, -100], [x0, -100]]); // o traço do braço que saiu
-  catar(tronco, h, false, 120);
-  catar(livre, h, true, 160); catar(bracoLivre, h, true);
-  const pano = corDoMeio(ctx(braco).getImageData(0, 0, w, h).data) ?? manga;
+  for (const [x0, x1] of [[-70, -27], [20, 70]]) roer(tronco, [[x0, -152], [x1, -152], [x1, -100], [x0, -100]]); // o traço do braço que saiu
+  catar(tronco, h, true, 120);
+  // a armadura tem ombreira, que fica por cima do braço; a roupa de pano não
+  const armadura = r.nivel.corpo > 1;
+  const ombreiras = armadura ? [t.ombreira, o.ombreira].map((forma) => novo(recorte(torso, forma))) : [];
+  // a arma em duas partes: o pomo, que fica encostado na mão, e o resto, atrás do corpo
+  const atrasDaMao = [[-22, -123], [-66, -56], [-116, -89], [-72, -156]];
+  const pomo = novo(recorte(arma, atrasDaMao)), lamina = novo(recorte(arma, atrasDaMao, true));
   const escudo = r.nivel.apoio === 'escudo';
   const comprida = r.nivel.punho === 'duas' ? 0.86 : 1; // a arma de duas mãos vai um pouco mais de viés, para caber no quadro
 
+  // Um quadro: `q` diz onde está cada pé e quanto cada parte saiu do lugar.
   const desenhar = (chave, q) => {
     const tex = textures.get(chave), g = tex.getContext();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, tex.width, h);
     g.setTransform(1, 0, 0, 1, t.folga, 0);
     const P = ([x, y]) => [w / 2 + x, h + y];
-    const pivo = [-6, -80], noCorpo = (p) => soma(soma(pivo, [0, q.desce]), gira(menos(p, pivo), q.inclina));
+    const pivo = [-6, -80], noCorpo = (p, desce = q.desce) => soma(soma(pivo, [0, desce]), gira(menos(p, pivo), q.inclina));
     // a peça gira em `ang` e leva o ponto `naArte` até `em`
     const por = (img, naArte, em, ang, esc = 1, antes = null) => {
       g.save();
@@ -530,59 +549,74 @@ function fazerTrote(textures, cls, r, rig) {
       g.drawImage(img, 0, 0);
       g.restore();
     };
-    // um braço: ombro, cotovelo dobrado e a mão no fim; devolve onde a mão ficou
+    // um braço: ombro, cotovelo dobrado e a mão no fim
     const maoEm = (b, giro, dobra, dx) => {
       const ombro = soma(noCorpo(b.ombro), [dx, 0]), cot = soma(ombro, gira(menos(b.cotovelo, b.ombro), giro));
-      return { ombro, cot, mao: soma(cot, gira(menos(b.mao, b.cotovelo), giro + dobra)), ang: giro + dobra };
+      return { ombro, cot, mao: soma(cot, gira(menos(b.mao, b.cotovelo), giro + dobra)), giro, ang: giro + dobra };
     };
-    const solto = maoEm(o, -q.livre, q.dobraLivre, q.torce);
-    // pano por baixo do braço livre: ombro, cotovelo e antebraço nunca se soltam
-    const cor = (f) => `rgb(${manga.map((v) => Math.round(v * f)).join(',')})`;
-    gomo(g, P(solto.ombro), 9, P(solto.cot), 8, '#22181a'); gomo(g, P(solto.cot), 8, P(solto.mao), 5, '#22181a');
-    gomo(g, P(solto.ombro), 7, P(solto.cot), 6, cor(0.8)); gomo(g, P(solto.cot), 6, P(solto.mao), 3, cor(0.7));
-    por(bracoLivre, o.ombro, solto.ombro, -q.livre);
-    por(livre, o.cotovelo, solto.cot, solto.ang);
+    // o braço de cima: contorno e pano de pontas redondas, com a arte só dentro dele, e o antebraço cortado no cotovelo
+    const desenharBraco = (b, m, arte, frente, cor, sombra, cima = null) => {
+      const tom = (f) => `rgb(${cor.map((v) => Math.round(v * f * (1 - sombra))).join(',')})`;
+      gomo(g, P(m.ombro), 9, P(m.cot), 8, '#2e201e'); gomo(g, P(m.ombro), 9, P(m.cot), 7, tom(0.9)); // sem traço na ponta do ombro
+      const dir = Math.atan2(m.cot[1] - m.ombro[1], m.cot[0] - m.ombro[0]);
+      g.save(); g.beginPath();
+      g.arc(...P(m.ombro), 9, dir + Math.PI / 2, dir - Math.PI / 2); g.arc(...P(m.cot), 7, dir - Math.PI / 2, dir + Math.PI / 2); g.closePath(); g.clip();
+      por(arte, b.ombro, m.ombro, m.giro);
+      g.restore();
+      cima?.();
+      gomo(g, P(m.cot), 7, P(m.mao), 4.2, '#2e201e'); gomo(g, P(m.cot), 6, P(m.mao), 3, tom(0.7));
+      const [cx, cy] = b.cotovelo;
+      por(frente, b.cotovelo, m.cot, m.ang, 1, () => {
+        g.beginPath(); g.rect(0, h + cy - 3, w, -cy + 3); g.moveTo(...P([cx + 8, cy])); g.arc(...P(b.cotovelo), 8, 0, 2 * Math.PI); g.clip();
+      });
+    };
+    const forte = maoEm(t, q.balanco, q.dobra, -q.torce), solto = maoEm(o, q.livre, q.dobraLivre, q.torce);
+    // o pomo chega até a mão, com o cabo curto e grosso
+    const junto = [11 * q.quanto, 7 * q.quanto], comArma = (img, antes) => por(img, t.mao, forte.mao, q.espada, q.escala * comprida, antes);
+    // a arma vai atrás de tudo, para não cobrir as pernas
+    comArma(lamina, () => {
+      g.lineCap = 'round';
+      for (const [cor, larg] of [['#22181a', 11], ['#4a2e22', 7]]) {
+        g.strokeStyle = cor; g.lineWidth = larg; g.beginPath(); g.moveTo(...P([-52 + junto[0], -98 + junto[1]])); g.lineTo(...P([-31, -84])); g.stroke();
+      }
+    });
+    desenharBraco(o, solto, bracoLivre, livre, manga, 0.12);
     // a segunda mão vai junto: o escudo quase em pé, a arma apontada para trás
-    por(apoio, o.mao, solto.mao, escudo ? -0.3 * q.livre + q.inclina * 0.5 : q.apoioGira, escudo ? 1 : 1 - 0.1 * q.quanto);
+    por(apoio, o.mao, solto.mao, escudo ? -0.2 * q.livre + q.inclina * 0.5 : q.apoioGira, escudo ? 1 : 1 - 0.1 * q.quanto);
     for (const nomeLado of ['longe', 'perto']) {
       const lado = lados[nomeLado], sinal = nomeLado === 'perto' ? 1 : -1;
       lado.sobe = q.desce;
-      pernaTrote(g, w, h, a, t, lado, q.fase[nomeLado], sinal * q.pelve);
+      pernaTrote(g, w, h, a, t, lado, q.pes[nomeLado], sinal * q.pelve);
     }
     por(tronco, pivo, noCorpo(pivo), q.inclina);
-    por(cabeca, t.pescoco, noCorpo(t.pescoco), q.inclina * 0.2); // a cabeça compensa e segue olhando para a frente
-    const forte = maoEm(t, q.balanco, q.dobra, -q.torce);
-    // a espada recolhida, com a ponta para trás e para baixo; o cabo inteiro, que a mão tapava
-    por(arma, t.mao, forte.mao, q.espada, (q.quanto < 1 ? 0.76 : 0.9) * comprida, () => {
-      g.lineCap = 'round';
-      for (const [cor, larg] of [['#22181a', 9], ['#4a2e22', 5]]) {
-        g.strokeStyle = cor; g.lineWidth = larg; g.beginPath(); g.moveTo(...P([-52, -97])); g.lineTo(...P([-31, -85])); g.stroke();
-      }
-    });
-    const tom = (f) => `rgb(${pano.map((v) => Math.round(v * f)).join(',')})`;
-    gomo(g, P(forte.ombro), 9, P(forte.cot), 8, '#22181a'); gomo(g, P(forte.ombro), 7, P(forte.cot), 6, tom(0.85));
-    por(braco, t.ombro, forte.ombro, q.balanco);
-    por(antebraco, t.cotovelo, forte.cot, forte.ang);
+    if (armadura) por(ombreiras[1], o.ombro, solto.ombro, q.inclina);
+    por(cabeca, t.pescoco, noCorpo(t.pescoco, q.cabeca), q.inclina * 0.2); // a cabeça compensa e segue olhando para a frente
+    comArma(pomo, () => g.translate(...junto));
+    desenharBraco(t, forte, braco, limpo, pano, 0, armadura ? () => por(ombreiras[0], t.ombro, forte.ombro, q.inclina) : null);
     g.setTransform(1, 0, 0, 1, 0, 0);
     tex.refresh();
   };
 
-  for (let i = 0; i < PASSOS; i++) {
-    const f = i / PASSOS, vai = Math.cos(2 * Math.PI * (f - 0.03)); // +1: a perna de perto na frente
-    const no_ar = 0.16 + 0.25; // o meio do voo, metade de um passo depois do meio do apoio
-    desenhar(nome(cls, i), {
-      quanto: 1, fase: { perto: f, longe: (f + 0.5) % 1 },
-      desce: 3.5 - 2.5 * Math.cos(4 * Math.PI * (f - no_ar)), // mais baixo no meio do apoio, mais alto no ar
-      inclina: t.inclina, torce: 2.5 * vai, pelve: 2.5 * vai,
-      balanco: 0.08 + 0.4 * vai, livre: 0.02 + 0.42 * vai, dobra: -0.5 + 0.1 * vai, dobraLivre: -0.42 - 0.12 * vai,
-      espada: 2.26 - 0.06 * vai, apoioGira: 1.1 - 0.15 * vai,
-    });
+  const correndo = (f) => {
+    const vai = Math.cos(2 * Math.PI * (f - 0.03)), sobe = (x) => quadrilTrote(x) + 80; // +1: a perna de perto na frente
+    return {
+      quanto: 1, pes: { perto: peTrote(t, f, t.chao.perto), longe: peTrote(t, (f + 0.5) % 1, t.chao.longe) },
+      desce: sobe(f), cabeca: sobe(f - 1 / PASSOS), // a cabeça vai um quadro atrasada
+      inclina: t.inclina, torce: 5 * vai, pelve: vai,
+      balanco: 0.4 + 0.32 * vai, dobra: -0.5, // o braço da arma balança mais para trás
+      livre: 0.16 - 0.55 * vai, dobraLivre: -1.27, // o livre, com o cotovelo dobrado: a mão vai do quadril ao peito
+      espada: 1.87 - 0.05 * vai, escala: 0.9, apoioGira: 1.2 - 0.15 * vai,
+    };
+  };
+  for (let i = 0; i < PASSOS; i++) desenhar(nome(cls, i), correndo(i / PASSOS));
+  // do parado ao trote: cada parte anda um quarto do caminho por quadro, e a arma passa de viés, sem furar o chão
+  for (let k = 1; k <= VIRAS; k++) {
+    const q = correndo((t.partida + k - 1) / PASSOS), v = k / (VIRAS + 1);
+    for (const n of ['desce', 'cabeca', 'inclina', 'torce', 'pelve', 'balanco', 'dobra', 'livre', 'dobraLivre', 'espada', 'apoioGira', 'quanto']) q[n] *= v;
+    q.escala = 1 - 0.1 * v - 0.28 * Math.sin(Math.PI * v);
+    for (const n of ['perto', 'longe']) q.pes[n] = q.pes[n].map((x, j) => t.parado[n][j] + (x - t.parado[n][j]) * v);
+    desenhar(vira(cls, k), q);
   }
-  // no meio do caminho: pés quase juntos, tronco e braços a meio e a espada passando
-  desenhar(meio(cls), {
-    quanto: 0.5, fase: { perto: 0.13, longe: 0.66 }, desce: 2, inclina: t.inclina / 2, torce: 0, pelve: 0,
-    balanco: 0.05, livre: 0, dobra: -0.25, dobraLivre: -0.2, espada: 1.65, apoioGira: 0.75,
-  });
   for (const c of lixo) c.width = c.height = 0;
   r.soltar();
 }
@@ -734,7 +768,7 @@ export function fazerPasso(textures, cls, r) {
 // Liga o quadro à distância: enquanto a animação de andar está no sprite, quem manda no quadro é o caminho feito.
 export function andarPorDistancia(scene, spr, cls) {
   const chave = `${cls}-walk`, rig = RIG[cls], partida = (rig.trote ?? rig).partida;
-  let andando = false, ux = 0, uy = 0, d = 0, assenta = null, saindo = 0;
+  let andando = false, ux = 0, uy = 0, d = 0, d0 = 0, assenta = null;
   const passo = () => {
     if (!spr.active) return;
     const anim = spr.anims.currentAnim;
@@ -744,30 +778,35 @@ export function andarPorDistancia(scene, spr, cls) {
       if (anim?.key !== `${cls}-idle`) return;
       // ao parar, junta os pés por um instante antes de voltar a respirar
       spr.anims.pause();
-      spr.setTexture(rig.trote ? meio(cls) : nome(cls, partida));
-      assenta = scene.time.delayedCall(70, () => {
-        if (!spr.active || spr.anims.currentAnim !== anim) return;
+      const voltar = () => {
         spr.anims.resume();
         if (rig.trote) spr.anims.setCurrentFrame(spr.anims.currentFrame); // sem esperar o próximo quadro do parado, que demora
-      });
+      };
+      // quem trota desfaz o trote em quadros de 50 ms; os outros ficam 70 ms na passagem
+      const descer = (k) => {
+        if (!spr.active || spr.anims.currentAnim !== anim) return;
+        if (!k) { voltar(); return; }
+        spr.setTexture(vira(cls, k));
+        assenta = scene.time.delayedCall(50, () => descer(k - 1));
+      };
+      if (rig.trote) { descer(Math.min(VIRAS, Math.round((d - d0) * PASSOS) + 1)); return; }
+      spr.setTexture(nome(cls, partida));
+      assenta = scene.time.delayedCall(70, () => { if (spr.active && spr.anims.currentAnim === anim) voltar(); });
       return;
     }
     if (!andando) {
       andando = true;
       assenta?.remove();
       d = partida / PASSOS; // começa na passagem, a pose mais parecida com a de parado
-      saindo = rig.trote ? 0.5 / PASSOS : 0;
+      d0 = d;
       ux = spr.x; uy = spr.y;
       spr.anims.pause();
     }
     const px = ciclo(cls) * Math.abs(spr.scaleX || 1);
-    const andou = Math.hypot(spr.x - ux, spr.y - uy) / (scene.scene.key === 'Mapa' ? Math.max(px, CICLO_NO_MAPA) : px);
-    d += andou;
+    d += Math.hypot(spr.x - ux, spr.y - uy) / (scene.scene.key === 'Mapa' ? Math.max(px, CICLO_NO_MAPA) : px);
     ux = spr.x; uy = spr.y;
-    if (saindo > 0) { // quem trota passa pelo quadro do meio do caminho no primeiro meio quadro andado
-      saindo -= andou;
-      if (saindo > 0) { if (spr.texture.key !== meio(cls)) spr.setTexture(meio(cls)); return; }
-    }
+    const k = Math.round((d - d0) * PASSOS); // quem trota sai do parado nos três primeiros quadros andados
+    if (rig.trote && k < VIRAS) { if (spr.texture.key !== vira(cls, k + 1)) spr.setTexture(vira(cls, k + 1)); return; }
     const i = Math.round(d * PASSOS) % PASSOS;
     if (spr.texture.key !== nome(cls, i)) spr.anims.setCurrentFrame(anim.frames[i]);
   };

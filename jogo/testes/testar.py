@@ -11365,7 +11365,7 @@ def andar_passo(p, pasta):
           const { criarHeroi } = await import('/js/combate.js'), { ciclo, PASSOS } = await import('/js/passo.js');
           const s = cena('Vila'), u = criarHeroi(s, cls, x, 500, 125), spr = u.spr;
           const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
-          const quadro = () => { const q = spr.texture.key.split('-passo-')[1]; return q === 'meio' ? q : Number(q); };
+          const quadro = () => { const q = spr.texture.key.split('-passo-')[1]; return q.startsWith('vira') ? q : Number(q); };
           const passo = ciclo(cls) / PASSOS * Math.abs(spr.scaleX); // px de tela por quadro
           spr.play(cls + '-walk'); await um(); await um();
           const vistos = [quadro()];
@@ -11383,9 +11383,9 @@ def andar_passo(p, pasta):
         }""", [cls, x])
         v = r['vistos']
         assert r['parado_no_lugar'] == v[0], (cls, 'o quadro andou sem o herói sair do lugar', r)
-        if cls == 'warrior':  # o trote: começa e para passando pelo quadro do meio do caminho, e o ciclo vem depois dele, do 2
-            assert v[0] == 'meio' and r['parando'] == 'warrior-passo-meio', (cls, r)
-            assert v[1:] == [(2 + i) % 12 for i in range(1, 13)], (cls, v)
+        if cls == 'warrior':  # o trote: sai do parado em três quadros de passagem, e o ciclo segue deles
+            assert v[:3] == ['vira-1', 'vira-2', 'vira-3'] and r['parando'] == 'warrior-passo-vira-3', (cls, r)
+            assert v[3:] == [(2 + i) % 12 for i in range(3, 13)], (cls, v)
             assert r['salto'] == (2 + 15) % 12, (cls, r)
         else:
             assert v == [(v[0] + i) % 12 for i in range(13)], (cls, v)
