@@ -60,6 +60,20 @@ const RIG = {
       angulo: 0.17, forma: [[-70, -148], [-38, -148], [-35, -124], [-38, -106], [-28, -94], [-28, -66], [-70, -66]],
       costas: [[-70, -195], [-36, -195], [-36, -148], [-70, -148]], // a aljava vem na folha da arma e fica presa às costas
     },
+    // leve e comprido: tronco mais inclinado, calcanhar alto e mais tempo no ar; a adaga para trás e o arco na outra mão
+    trote: {
+      passada: 76, apoio: 0.29, partida: 2, inclina: 0.21, folga: 56,
+      quadril: { perto: [-19, -80], longe: [-5, -84] }, chao: { perto: -8, longe: -12 }, coxa: 34, canela: 30,
+      sobe: 3, avanco: 4, ponta: 22, calcanhar: 1.1, grosso: 0.9, eixo: -10,
+      ombro: [-43, -136], cotovelo: [-49, -113], mao: [-50, -89], pescoco: [-8, -148], juntos: true, soMaos: true,
+      corta: [[-75, -146], [-41, -146], [-36, -128], [-35, -108], [-33, -78], [-75, -78]],
+      parado: { perto: [-19, -18, 0], longe: [15, -22, 0] },
+      maos: -25, outraMaos: 0,
+      braco: { gira: 0.3, vai: 0.45, dobra: -0.8 }, livre: { gira: 0.15, vai: -0.5, dobra: -1.1 },
+      arma: { de: 'apoio', pega: [-49, -88], cabo: [[-56, -91], [-42, -85]], gira: 2.3 },
+      outra: { de: 'punho', pega: [31, -95], gira: 0.25, arco: true },
+      outro: { ombro: [9, -135], cotovelo: [16, -112], mao: [23, -90], corta: [[11, -142], [45, -142], [45, -76], [13, -76], [9, -112]] },
+    },
   },
   dwarf: { // curto e pesado, com o martelo firme na mão
     passada: 40, sobe: 7, joelhoAbre: 4, corpo: 4, partida: 9, eixo: -5,
