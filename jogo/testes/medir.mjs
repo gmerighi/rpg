@@ -384,13 +384,23 @@ const novos = [
     ...slimes.filter((s) => s.grupo.every((t) => monstros.includes(t))).map((s, i) => [`Novo ${onde} ${i + 1} nv${nv}`, (a, b) => turnos(a, b, lutaDaqui(s.grupo, id)), 16, NV(nv), false, roupa]),
     ...[2, 3, 4].map((n) => [`Novo ${onde} emb x${n} nv${nv}`, (a, b) => turnos(a, b, { ...lutaDaqui(sortear(monstros, n), id), emboscada: true }), 16, NV(nv), false, roupa])]);
 });
+// A Montanha na história (casos "Fase7" e "Golem Glacial"): o grupo como chega, e um nível abaixo e acima, com roupa e arma raras do degrau 15.
+const NEVE = degrau([5, 10, 15], ['espada-geada', 'cajado-runico', 'arco-vento', 'martelo-trovao', 'cetro-prata', 'lanterna-cristal']);
+const fase7 = [0, 1, 2].flatMap((i) => [16, 17, 18].map((nv) => [`Fase7 ${i + 1} no nível ${nv}`, turnos, 24 + i, NV(nv), false, NEVE]));
+const golemGlacial = [17, 18, 19].map((nv) => [`Golem Glacial no nível ${nv}`, (a, b) => tatico(a, b, 'glacial-golem'), 27, NV(nv), false, NEVE]);
+// GOLPES_CHEFE=1: no fim, quantas vezes cada golpe marcado saiu e quantas o reforço entrou, para nenhum ficar sem ser medido
+const golpesDoChefe = {};
+if (process.env.GOLPES_CHEFE) for (const [metodo, qual] of [['cuspir', (s) => s.marca?.tipo], ['reforcar', () => 'reforço'], ['arder', () => 'queimou no chão']]) {
+  const antes = Tatico.prototype[metodo];
+  Tatico.prototype[metodo] = function (...args) { const k = qual(this); if (k) golpesDoChefe[k] = (golpesDoChefe[k] ?? 0) + 1; return antes.apply(this, args); };
+}
 for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...soltas, ...soltasMina, ...ruinas, ...guardioes, ...chefesMina, ['Luta 1', turnos, 0, 0], ['Luta 2', turnos, 1, 30], ['Luta 3', turnos, 2, 70], ...[[0, ['green-slime', 'green-slime']], [30, ['blue-slime', 'green-slime', 'blue-slime']], [330, ['blue-slime', 'green-slime', 'blue-slime']]].map(([xp, g]) => [`Mapa xp ${xp}: ${g.length}`, (a, b) => turnos(a, b, lutaSolta(g)), 1, xp]),
   ...[5, 6, 8].flatMap((nv) => CIDADES.ruinas.bandos.map((b, i) => [`Bando ${i + 1} nv${nv}`, (a, c) => turnos(a, c, lutaSolta(b.grupo)), 8, XP_NIVEL[nv - 1], false, C5])),
   ['Chefe', tatico, 3, 130, true], ['Chefe sem a espada', tatico, 3, 130], ['Chefe no nível 4', tatico, 3, 330, true], ['Chefe no nível 5', tatico, 3, 600, true],
   ['Chefe nv3 conj5 raro', tatico, 3, 130, true, traje('raro', [5])], ['Chefe nv5 lendário', tatico, 3, 600, true, traje('lendario', [5, 10])],
   ['Slime nv5 conj5 comum', tatico, 3, 600, false, C5], ['Slime nv6 conj5 comum', tatico, 3, 950, false, C5],
   ...floresta, ['Mago no nível 5', tatico, 7, 600, false, C5], ['Mago no nível 6', tatico, 7, 950, false, C5], ['Nível 10 Mago raro', tatico, 7, 3400, false, RARO], ['Nível 10 Slime raro', tatico, 3, 3400, false, RARO],
-  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases, ...postos, ...campos, ...grandes, ...novos, ...defesaRuinas].filter(([n]) => !SO || n.startsWith(SO))) {
+  ['torre', tatico, 8, XP_NIVEL[5], false, C5, 'torre-arco'], ['Vila inicial', tatico, 3, 130], ['Mago inicial', tatico, 7, 600], ...Object.entries(MAOS).flatMap(([nome, m]) => [['vila', 3], ['Mago', 7]].map(([onde, e]) => [`N6 ${nome} ${onde}`, tatico, e, 950, false, traje('raro', [5, 10], m)])), ...[4, 5, 6].map((e, i) => [`Farm ${i + 1} nv6 raro`, turnos, e, 950, false, RARO]), ['Farm chefe nv5 raro', tatico, 3, 600, false, traje('raro', [5])], ['Farm Mago nv6 raro', tatico, 7, 950, false, RARO], ...niveis, ...fases, ...postos, ...campos, ...grandes, ...novos, ...defesaRuinas, ...fase7, ...golemGlacial].filter(([n]) => !SO || n.startsWith(SO))) {
   for (const [modo, atento, apoio] of [['atento', true, true], ['sem apoio', true, false], ['distraído', false, false]].filter(([m]) => !process.env.MODOS || process.env.MODOS.split(',').includes(m))) {
     let v = 0, vida = 0, pe = 0, rod = 0, obra = 0, perdeuObra = 0;
     for (let i = 0; i < N; i++) {
@@ -405,5 +415,6 @@ for (const [nome, f, ...estado] of [...infesta, ...mina, ...emboscadas, ...solta
     console.log(`${nome.padEnd(21)} ${modo.padEnd(10)} vitórias ${pct(v / N)}, vida restante ${pct(vida / v || 0)}, de pé ${(pe / v || 0).toFixed(1)}, rodadas ${(rod / N).toFixed(1)}${obra || perdeuObra ? `, obra ${pct(obra / N)}, obra no chão ${pct(perdeuObra / N)}` : ''}`);
   }
 }
+if (process.env.GOLPES_CHEFE) console.log('golpes do chefe:', JSON.stringify(golpesDoChefe));
 const mudos = [...presentes].filter((t) => !bateu.has(t));
 if (mudos.length) { console.error(`SEM DANO na medição inteira: ${mudos.join(', ')}`); process.exitCode = 1; }

@@ -116,7 +116,7 @@ else if (modo === 'medir') {
       assert.equal(J().magias.mage, undefined); // quem cabe nos espaços do nível não ganha `minimo`
       P.salvar();
       assert.equal(guardado.get('a-ultima-forja-5'), cinco);
-      assert.equal(JSON.parse(guardado.get('a-ultima-forja-6')).versao, 6);
+      assert.equal(JSON.parse(guardado.get('a-ultima-forja-7')).versao, 6);
       P.comecarNovo(); P.mudarDificuldade('facil'); P.continuar();
       assert.equal(guardado.get('a-ultima-forja-5'), cinco);
       // jogo que já é da 6 não ganha `minimo`: no nível 9 a Sacerdotisa leva três
@@ -320,7 +320,7 @@ else if (modo === 'medir') {
     let tipo = um(opcoes);
     if (tipo === 'emboscada' && !(J().etapa || Object.keys(J().abates).length)) tipo = 'solta';
     let ref, base, foto = null, cfg;
-    if (tipo === 'historia') { const e = D.ETAPAS[J().etapa]; ref = { tipo }; cfg = e.chefe ?? e.luta; if (e.chefe) tipo = 'chefe'; }
+    if (tipo === 'historia') { const e = D.ETAPAS[J().etapa]; ref = { tipo, etapa: J().etapa }; cfg = e.chefe ?? e.luta; if (e.chefe) tipo = 'chefe'; }
     else if (tipo === 'torre') { ref = { tipo }; cfg = D.CHEFES['torre-arco']; }
     else if (tipo === 'defesa') { ref = { tipo, regiao: 'floresta' }; cfg = P.lutaDaDefesa('floresta'); }
     else if (tipo === 'bando') {
