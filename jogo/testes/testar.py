@@ -9147,6 +9147,11 @@ def pal_turnos(p, pasta):
     r = t.pg.evaluate("""(() => { const e = S.inimigos[0]; e.golpe = { id: 'chicote', alvo: h.mage }; e.depois = [{ id: 'acido', alvo: h.mage }]; S.ativo = h.warrior; S.fim = false; S.avisos();
       return [e.rosto.texture.key, e.menores[0].rosto.texture.key]; })()""")
     assert r == ['retrato-paladin', 'retrato-paladin'], r
+    # o aviso de que vai cair soma por quem leva: um golpe nele e outro guardado, que também cai nele
+    r = t.pg.evaluate("""async () => { const { danoPrevisto } = await import('/js/previsto.js'), e = S.inimigos[0], g1 = { id: 'chicote', alvo: h.paladin }, g2 = { id: 'acido', alvo: h.mage };
+      e.golpe = g1; e.depois = [g2]; const d1 = danoPrevisto(e, g1, 4), d2 = danoPrevisto(e, g2, 4, [g1]), cor = (vida) => { h.paladin.vida = vida; S.avisos(); return e.menores[0].dano.style.color; };
+      const r = [d1, d2, cor(d1 + d2), cor(d1 + d2 + 1)]; h.paladin.vida = 900; g1.alvo = h.mage; S.avisos(); return r; }""")
+    assert r[0] > 0 and r[1] > 0 and r[2] == '#ff5a4a' and r[3] != '#ff5a4a', r
     for perto in (False, True):
         t.pg.evaluate("p => S.palco.focar(p ? { x: 170, y: 58, zoom: 1.25 } : {}, 1)", perto)
         t.pg.wait_for_timeout(300)
