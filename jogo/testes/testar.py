@@ -12695,6 +12695,39 @@ def folha_golem(p, pasta, quem):
     t.fechar()
 
 
+def raiz_cipo(p, pasta):
+    """O Cipó dos dois golens usa as raízes pintadas de cada um, acerta em 520 ms e não deixa nada na cena: nem acertando, nem defendido, nem aparado, nem com o herói caindo."""
+    t = Tela(p, pasta, salvo(etapa=12, xp=todos(3000)))
+    for golem, cor in (('moss-golem', 'musgo'), ('golem-cinzas', 'cinzas')):
+        if golem == 'golem-cinzas':
+            t.pg.evaluate("delete S.proximo; delete S.guarda; 0")  # a cena é reaproveitada: sem isto a vez não anda
+        solta(t, [golem])
+        t.pg.evaluate("""(() => { const s = window.S = cena('Turnos'), e = window.c = s.inimigos[0]; s.proximo = () => {}; s.esconder(); window.h = s.vivos(true)[0];
+          window.raizes = () => S.children.list.filter((o) => o.texture?.key?.startsWith('fx-raiz-') || o.type === 'Graphics' && o.depth === h.spr.depth + 0.7);
+          window.golpe = async (caso) => { h.vida = h.max = 9000; h.vivo = true; h.spr.setAlpha(1); h.defendendo = caso === 'defesa'; if (caso === 'queda') h.vida = 1;
+            const t0 = S.time.now, usadas = new Set(); let chegou = 0, valor = false, aperto = 9;
+            Object.defineProperty(S, 'guarda', { configurable: true, get: () => valor, set: (v) => { if (valor && !v) chegou = S.time.now - t0; valor = v; } });
+            const olhar = () => { for (const o of raizes()) if (o.visible && o.texture) { usadas.add(o.texture.key); if (o.texture.key.endsWith('-laco')) aperto = Math.min(aperto, o.scaleX / o.scaleY); } };
+            S.events.on('postupdate', olhar);
+            const x = S.executar(c, { id: 'cipo', alvo: h }); if (caso === 'aparo') S.toque = 1e12; await x; S.events.off('postupdate', olhar);
+            return { chegou: Math.round(chegou), usadas: [...usadas].sort(), fechou: aperto < 1.1, sobra: raizes().length, dano: 9000 - h.vida }; }; })(); 0""")
+        for caso in ('acerto', 'defesa', 'aparo', 'queda'):
+            if caso == 'aparo':
+                t.pg.evaluate("window.h = S.vivos(true).at(-1); 0")  # outro herói: o revide não mexe em quem já levou
+            r = t.pg.evaluate('(c) => golpe(c)', caso)
+            assert r['usadas'] == sorted(f'fx-raiz-{cor}-{q}' for q in ('borda', 'chao', 'grossa', 'laco', 'media')), (golem, caso, r)
+            assert abs(r['chegou'] - 520) < 90, (golem, caso, 'o acerto saiu da hora', r)
+            assert r['sobra'] == 0 and r['fechou'] == (caso in ('acerto', 'queda')), (golem, caso, r)
+    # a luta acaba no meio do golpe: a cena leva tudo embora
+    t.pg.evaluate("h.vida = 9000; h.vivo = true; S.executar(c, { id: 'cipo', alvo: h }); 0")
+    t.pg.wait_for_timeout(450)
+    t.pg.evaluate("delete S.proximo; delete S.guarda; 0")
+    solta(t, ['moss-golem'])
+    assert t.pg.evaluate("cena('Turnos').children.list.filter((o) => o.texture?.key?.startsWith('fx-raiz-')).length") == 0
+    t.fechar()
+
+
+PARTES['raiz-cipo'] = raiz_cipo
 PARTES['folha-golem-musgo'] = partial(folha_golem, quem='moss-golem')
 PARTES['folha-golem-cinzas'] = partial(folha_golem, quem='golem-cinzas')
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))

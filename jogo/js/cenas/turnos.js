@@ -584,7 +584,7 @@ export class Turnos extends Phaser.Scene {
       await engolir(this, u, alvo, acertar, aparado);
       if (!aparou) { u.dentro = alvo; alvo.preso = u; alvo.defendendo = false; }
     } else await { acido: cuspir, chicote: chicotear, martelo: martelar, engolir: chicotear, facada, roubo: facada, duplo, salto: saltar, espadada: facada, montante,
-      varrida: (s, m, a, f) => varrida(s, m, a, outro, f), machadada, machados, soco: socar, tremor: (s, m, a, f) => tremer(s, m, a, outro, f), cipo: enredar,
+      varrida: (s, m, a, f) => varrida(s, m, a, outro, f), machadada, machados, soco: socar, tremor: (s, m, a, f) => tremer(s, m, a, outro, f), cipo: (s, m, a, f) => enredar(s, m, a, f, async () => errou || aparado()),
       espectral: machadada, sugar: machadada, geada: machadada, quebra: machadada, 'chama-azul': machadada, rasgo: machados, congelar: montante,
       labareda: (s, m, a, f) => varrida(s, m, a, outro, f), explosao: (s, m, a, f) => explodir(s, m, [a, ...demais], f) }[g.id](this, u, alvo, acertar);
     if (aparou && u.vivo) await this.bater(alvo, [u], { ...ataquesDe(alvo.cls).at(-1), mult: APARAR.contra });
