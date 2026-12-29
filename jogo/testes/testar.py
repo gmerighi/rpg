@@ -9100,6 +9100,9 @@ def pal_missao(p, pasta, cheio=False, larg=1280, alto=720):
     if not cheio:  # entrou no grupo
         t.ir('Grupo')
         t.pg.wait_for_timeout(700)
+        x, y = t.pg.evaluate("(() => { const b = cena('Grupo').children.list.find((o) => o.list?.some((x) => x.text === '›')), c = jogo.canvas.getBoundingClientRect(); return [c.x + b.x * c.width / 1280, c.y + b.y * c.width / 1280]; })()")
+        t.clicar(x, y, 700)
+        assert t.pg.evaluate("cena('Grupo').children.list.some((o) => o.text === '2/2')")
         t.foto(f'pal-entrou-{larg}')
     t.fechar()
 
