@@ -24,6 +24,14 @@ export function carregarPecas(scene) {
 
 export function caber(im, lado) { return im.setScale(lado / Math.max(im.width, im.height)); }
 
+// Só a cabeça e o peito do retrato (que é o herói de corpo inteiro), para casa pequena continuar legível no celular.
+function busto(im, lado) {
+  const { width: w, height: h, texture } = im, meio = Math.round(w / 2), alcance = 90;
+  let topo = 0; // a primeira linha pintada acima do corpo (lâmina e cajado ficam dos lados)
+  for (; topo < h - alcance; topo += 2) if ([-12, -6, 0, 6, 12].some((dx) => im.scene.textures.getPixelAlpha(meio + dx, topo, texture.key) > 40)) break;
+  return im.setCrop(meio - alcance / 2, topo, alcance, alcance).setOrigin(0.5, (topo + alcance / 2) / h).setScale(lado / alcance);
+}
+
 // Imagem que pode ainda estar vindo (vestido.js): até chegar fica invisível, nunca o quadrado de imagem ausente.
 function imagem(scene, x, y, chave, ajustar) {
   const falta = !scene.textures.exists(chave), im = scene.add.image(x, y, falta ? '__DEFAULT' : chave);
@@ -33,7 +41,7 @@ function imagem(scene, x, y, chave, ajustar) {
 }
 
 // Casa de item. `raridade` pinta o filete e põe losangos embaixo, para não depender só da cor.
-export function casaItem(scene, x, y, { lado = 96, img, qtd, raridade, em = false, vazio, cb } = {}) {
+export function casaItem(scene, x, y, { lado = 96, img, qtd, raridade, em = false, vazio, cb, rosto = false } = {}) {
   const ct = scene.add.container(x, y), r = RARIDADE[raridade];
   const f = scene.add.image(0, 0, chapa(scene, lado, lado, img ? 'casa-cheia' : 'casa', r?.cor));
   const m = lado / 2 + 6, c = 17; // realce com os mesmos cantos cortados da chapa
@@ -41,7 +49,7 @@ export function casaItem(scene, x, y, { lado = 96, img, qtd, raridade, em = fals
   const foco = scene.add.graphics().lineStyle(4, COR.ouroN, 1).strokePoints(cantos, true, true).setVisible(false);
   ct.add([f, foco]);
   if (vazio && !img) ct.add(caber(scene.add.image(0, 0, vazio), lado * 0.56)); // silhueta do que cabe ali
-  if (img) ct.add(imagem(scene, 0, r ? -3 : 0, img, (im) => caber(im, lado * 0.72)));
+  if (img) ct.add(imagem(scene, 0, r ? -3 : 0, img, (im) => (rosto ? busto(im, lado * 0.88) : caber(im, lado * 0.72))));
   if (r) ct.add(losangos(scene, r, lado / 2 - 12));
   if (qtd > 1) ct.add(texto(scene, lado / 2 - 9, lado / 2 - 16, String(qtd), 25).setOrigin(1, 0.5));
   if (em) { // em uso: canto dourado

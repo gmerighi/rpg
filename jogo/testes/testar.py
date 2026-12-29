@@ -9337,7 +9337,8 @@ def pal_loja(p, pasta, larg=1280, alto=720):
               for (const id of Object.keys(m.ITENS).filter((k) => m.ITENS[k].de === 'warrior' && m.serveEm(k, 'paladin'))) {
                 s.estado.foco = p.jogo.banca.itens[0] = { id, r: 'raro' }; s.desenhar();
                 const rostos = [], textos = [];
-                const anda = (o) => { if (o.texture?.key?.startsWith('retrato-') && o.getBounds().centerY > 590) rostos.push(o.parentContainer.getBounds()); if (o.type === 'Text' && o.text && o.getBounds().centerY > 580) textos.push(o); o.list?.forEach(anda); };
+                // o que aparece é a chapa (list[0]): a imagem é recortada no busto, e o retângulo dela inteira não se vê
+                const anda = (o) => { if (o.texture?.key?.startsWith('retrato-') && o.getBounds().centerY > 590) rostos.push(o.parentContainer.list[0].getBounds()); if (o.type === 'Text' && o.text && o.getBounds().centerY > 580) textos.push(o); o.list?.forEach(anda); };
                 anda(s.conteudo);
                 for (const t of textos) for (const r of rostos) { const b = t.getBounds(); if (b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) ruim.push([id, t.text, Math.round(b.right), Math.round(r.left)]); }
               }
