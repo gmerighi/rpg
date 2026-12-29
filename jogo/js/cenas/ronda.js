@@ -30,9 +30,11 @@ const FOLGA = 26; // entre um soldado e outro na briga
 
 // O esquadrão para no chão limpo, à vista da obra: logo abaixo de quase todas ficam as copas. [x, y] do mapa, por lugar.
 // Com uma obra só, ele anda pela estrada em volta dela (`VOLTA_NA_ESTRADA`, as distâncias; na Floresta a estrada passa mais longe).
-const PARADAS = { 1: [665, 912], 2: [765, 920], 3: [915, 1165], 4: [712, 790], 5: [566, 712], 6: [779, 658], 7: [575, 660] };
-const JUNTOS = { 6: [[0, 0], [-33, 0], [33, 0], [-63, 32]] }; // onde o chão limpo não dá para a FORMA, o lugar de cada um na parada
-const VOLTA_NA_ESTRADA = { vila: [70, 170], floresta: [70, 195] };
+const PARADAS = { 1: [665, 912], 2: [765, 920], 3: [915, 1165], 4: [712, 790], 5: [566, 712], 6: [779, 658], 7: [575, 660],
+  8: [704, 378], 9: [855, 335], 11: [535, 340], 12: [385, 272], 13: [310, 318], 14: [278, 490], 15: [354, 280] };
+const FILA_JUNTA = [[0, 0], [-33, 0], [33, 0], [-63, 32]];
+const JUNTOS = { 6: FILA_JUNTA, 9: FILA_JUNTA, 12: FILA_JUNTA, 13: [[0, 0], [-28, 4], [10, -32], [-14, -28]], 14: [[0, 0], [-24, 4], [8, -32], [-10, -30]], 15: [[-48, 0], [-16, 0], [16, 0], [48, 0]] }; // onde o chão limpo não dá para a FORMA, o lugar de cada um na parada
+const VOLTA_NA_ESTRADA = { vila: [70, 170], floresta: [70, 195], ruinas: [70, 195] };
 
 const DESVIOS = [0, 0.8, -0.8, 1.5, -1.5], DESVIO = [0, 0]; // os ângulos que se tentam, e o passo escolhido
 

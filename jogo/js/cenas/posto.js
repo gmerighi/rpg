@@ -1,7 +1,7 @@
 // Os Postos no mapa: a marca de cada lugar limpo, a arte da obra e a tela em camada. São métodos da cena Mapa (`this` é a cena).
 // As regras e os atos estão em progresso.js e postos.js; aqui só se mostra o que dá para fazer e se chama o ato.
 import { jogo, postoDe, lugarLivre, rendePosto, podeDescansarNoPosto, erguerPosto, trocarPosto, melhorarPosto, erguerTorreDoPosto, consertarPosto,
-  recolherPosto, descansarNoPosto, contratarSoldado, chamarSoldado, estoque, precoDeChamar } from '../progresso.js';
+  recolherPosto, descansarNoPosto, contratarSoldado, chamarSoldado, estoque, precoDeChamar, precoDeConsertar } from '../progresso.js';
 import { POSTOS, LUGARES_DOS_POSTOS, OBRAS, RECURSO_MAX, SOLDADOS, regiaoDoPosto } from '../postos.js';
 import { caber, ponto, losangos } from '../pecas.js';
 import { chapa } from '../chapas.js';
@@ -13,15 +13,15 @@ import { tocar } from '../som.js';
 import { VERSAO } from '../versao.js';
 import { fixar } from './mapa.js';
 
-const NOMES = { serraria: 'Serraria', fazenda: 'Fazenda', quartel: 'Quartel', acampamento: 'Acampamento', mirante: 'Mirante' };
+const NOMES = { serraria: 'Serraria', fazenda: 'Fazenda', pedreira: 'Pedreira', quartel: 'Quartel', acampamento: 'Acampamento', mirante: 'Mirante' };
 const NOMES_SOLDADOS = { guerreiro: 'Guerreiro', arqueiro: 'Arqueiro', anao: 'Anão', mago: 'Mago' };
 const arteSoldado = (tipo) => `soldado-${tipo === 'arqueiro' ? 'arqueira' : tipo}`;
 const PARADO = 0, CAIDO = 7, QUADROS = 8; // a tira de cada soldado
-const RECURSOS = { madeira: 'Madeira', comida: 'Comida' }; // o nome só aparece enquanto o ícone não chegou
+const RECURSOS = { madeira: 'Madeira', comida: 'Comida', pedra: 'Pedra' }; // o nome só aparece enquanto o ícone não chegou
 const arteDoRecurso = (r) => `recurso-${r}`;
 const arteDaObra = (o) => `posto-${o.tipo}-${o.danificada ? 'danificada' : o.nivel}`;
 const caminho = (k) => (k.startsWith('posto-') ? `postos/${k.slice(6)}` : k.startsWith('recurso-') ? `itens/${k}` : `soldados/${k}`);
-// Só as obras das regiões que já têm posto; os soldados e os dois recursos, sempre (a comida paga a volta do soldado em qualquer lugar).
+// Só as obras das regiões que já têm posto; os soldados e os recursos, sempre (comida e pedra se gastam em qualquer região).
 const artesDe = (regioes) => [...new Set(regioes.flatMap((r) => Object.keys(POSTOS[r].precos)))].flatMap((t) => [1, 2, 'danificada'].map((n) => `posto-${t}-${n}`))
   .concat(Object.keys(SOLDADOS).map(arteSoldado), Object.keys(RECURSOS).map(arteDoRecurso));
 const PAUSA = 350; // ms sem aceitar toque depois de a tela mudar: o segundo de um toque duplo comprava o que surgisse debaixo do dedo
@@ -146,9 +146,11 @@ export const posto = {
     else this.telaObra(p.i, o);
     this.camada.forEach(fixar);
   },
-  // No alto: o recurso da região, a comida havendo posto nos Campos (ela paga a volta do soldado em qualquer lugar) e as moedas.
+  // No alto: o recurso da região, a comida havendo posto nos Campos (ela paga a volta do soldado em qualquer lugar), a pedra na obra
+  // danificada de outra região (é o que o conserto gasta) e as moedas.
   saldoDoPosto() {
-    const recursos = [...new Set([POSTOS[this.posto.regiao].recurso, ...(postoDe('vila') ? ['comida'] : [])])], tam = recursos.length > 1 ? 28 : 32;
+    const conserto = !this.posto.vista && obraDe(this.posto.p.i)?.danificada && precoDeConsertar(this.posto.regiao).pedra;
+    const recursos = [...new Set([POSTOS[this.posto.regiao].recurso, ...(postoDe('vila') ? ['comida'] : []), ...(conserto ? ['pedra'] : [])])], tam = recursos.length > 2 ? 26 : recursos.length > 1 ? 28 : 32;
     const pecas = [...recursos.flatMap((r) => this.pecaRecurso(r, estoque(r), tam)), this.moeda(tam), texto(this, 0, 0, String(jogo.moedas), tam, { color: COR.ouro })];
     const linha = this.enfileirar(1090, 84, pecas), larg = pecas.reduce((n, o) => n + o.displayWidth, 10 * (pecas.length - 1));
     linha.x = Math.min(linha.x, 1220 - larg / 2); // com os dois recursos, não passa da borda
@@ -226,7 +228,8 @@ export const posto = {
       botoes.push((y) => this.botaoDoPosto(880, y, 560, 'Defender', () => this.defender(), { principal: true }));
       if (rendePosto(lugar) > 0) recolher();
     } else if (o.danificada) {
-      botoes.push((y) => this.botaoCom(880, y, 560, 'Consertar', this.precoEm(R.conserto), daPara(R.conserto), () => this.agir(() => consertarPosto(lugar)), { principal: true }));
+      const custo = precoDeConsertar(regiao);
+      botoes.push((y) => this.botaoCom(880, y, 560, 'Consertar', this.precoEm(custo), daPara(custo), () => this.agir(() => consertarPosto(lugar)), { principal: true }));
       if (rendePosto(lugar) > 0) recolher();
     }
     if (!parada) {

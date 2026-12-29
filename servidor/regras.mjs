@@ -456,7 +456,7 @@ export const ATOS = {
 export const SO_LEITURA = ['lerSalvo', 'lerArquivo', 'trazer', 'salvar', 'quandoVestir', 'continuar', 'forcaDosMonstros', 'fimPendente', 'lugarAtual', 'aOuvir',
   'nivelDoHeroi', 'degrauDe', 'conhecidas', 'espacosDoHeroi', 'magiasEmUso', 'livrosA', 'cabeNaBolsa', 'nivelDoGrupo', 'mediaEmCampo', 'turmaCompleta', 'emCampo', 'condicao', 'efeitosDe', 'bandosEm', 'marcar', 'previsao', 'podeEquipar', 'diferenca',
   'podeTirar', 'feridos', 'cansado', 'proximoLugar', 'capitaoDe', 'lutaDoCapitao', 'hoje', 'rendeTorre', 'emboscar', 'podeInfestar', 'lutaDaqui', 'misturar', 'listaDe', 'missaoCom', 'entregue', 'faltaMissao', 'repeteDe', 'emCurso', 'rende', 'lerMemoria', 'reporMemoria',
-  'postoDe', 'estoque', 'precoDeChamar', 'lugarLivre', 'obraAtiva', 'esquadraoDe', 'rendePosto', 'podeDescansarNoPosto', 'lutaDaDefesa'];
+  'postoDe', 'estoque', 'precoDeChamar', 'precoDeConsertar', 'lugarLivre', 'obraAtiva', 'esquadraoDe', 'rendePosto', 'podeDescansarNoPosto', 'lutaDaDefesa'];
 // Com uma luta aberta, só o que é dela: comprar no meio e retomar a foto devolveria as moedas.
 const NA_LUTA = ['talvezElite', 'fotografarLuta', 'retomarLuta', 'apagarLuta', 'gastarVela', 'gastarPocao', 'furtar', 'recuperar', 'vencer', 'perder', 'fugir',
   'mover', 'mudarDificuldade', 'comecarNovo'];

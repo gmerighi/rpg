@@ -7,13 +7,16 @@ const producao = () => ({ dias: 3, niveis: [{ porDia: 10, porLuta: 2 }, { porDia
 export const OBRAS = {
   serraria: producao(),
   fazenda: producao(),
+  pedreira: producao(),
   quartel: { niveis: [{ vagas: 2 }, { vagas: 4 }] },
   acampamento: { niveis: [{ lutas: 5 }, { lutas: 3 }] },
   mirante: { niveis: [{ emboscada: 0.5 }, { emboscada: 0 }] }, // `emboscada`: quanto sobra da chance
 };
 export const RECURSO_MAX = 999;
 const custo = (recurso) => (moedas, n = 0) => ({ moedas, [recurso]: n });
-const madeira = custo('madeira'), comida = custo('comida');
+const madeira = custo('madeira'), comida = custo('comida'), pedra = custo('pedra');
+// Havendo pedra, ela paga o conserto de qualquer obra, no lugar do preço da região; onde a pedra é o recurso, vale o preço de lá.
+export const CONSERTO = { pedra: 25 };
 // O que a defesa tem de igual em todo lugar. `xp`: fração da XP dos monstros. `soldados`: de pé, cada tantos tiram um monstro das duas primeiras
 // ondas (o prêmio continua o da lista inteira). `torres`: as casas marcadas [coluna, linha].
 // `grande` (só onde há): a chance de o ataque vir grande, com `soldados` de pé ou mais e o Quartel valendo (todos numa onda só, até `vivos` no campo, com a `forca` dele, e os soldados caem no fim).
@@ -55,6 +58,24 @@ export const POSTOS = {
       ondas: [['green-slime', 'green-slime'], ['blue-slime', 'blue-slime', 'green-slime'], ['green-slime', 'blue-slime']],
       elites: ['slime-geada', 'slime-glacial'],
       piso: 3, moedas: 10, lugar: 3, grande: { chance: 0.25, vivos: 8, soldados: 2, forca: { padrao: 0.8, dificil: 0.7 } }, forca: { padrao: 0.91, dificil: 0.8 }, obra: 300, torre: 10, // medidos (medir.mjs, casos "Campos" e "Grande")
+    }),
+  },
+  // as Ruínas e o templo enterrado são a mesma terra no mapa; o lugar 10 é a Coveira
+  ruinas: {
+    lugares: [8, 9, 11, 12, 13, 14, 15], etapa: 12, recurso: 'pedra',
+    precos: {
+      pedreira: [pedra(560), pedra(750, 75)],
+      quartel: [pedra(560, 50), pedra(940, 150)],
+      acampamento: [pedra(340, 40), pedra(600, 100)],
+      mirante: [pedra(450, 40), pedra(750, 125)],
+    },
+    torre: { preco: pedra(225, 25), max: 2 },
+    conserto: pedra(75, 25),
+    soldados: { guerreiro: 300, arqueiro: 375, anao: 375, mago: 450 },
+    defesa: defesa({
+      ondas: [['skeleton-warrior', 'skeleton-warrior'], ['temple-guard', 'skeleton-warrior', 'skeleton-warrior'], ['skeleton-warrior', 'temple-guard']],
+      elites: ['esqueleto-rubro', 'guarda-sangrento'],
+      piso: 8, moedas: 30, lugar: 11, forca: { padrao: 1.14, dificil: 0.99 }, obra: 300, torre: 14, // medidos (medir.mjs, casos "Ruinas t")
     }),
   },
 };

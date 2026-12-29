@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro infesta capitao monstros regras vestir forja tenda postos campos]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro infesta capitao monstros regras vestir forja tenda postos campos ruinas]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -1235,7 +1235,7 @@ def postos():
     # preço, lugar, obra e campo inventados não entram
     for extra in ({'preco': 0}, {'moedas': -999}, {'madeira': 0}, {'nivel': 2}, {'desde': 1}):
         a.recusa('campos', ('erguerPosto', {'lugar': 4, 'tipo': 'serraria', **extra}))
-    for lugar in (0, 8, -1, 4.5, '4', '__proto__', None, [4], 10**30):  # o 0 é a Vila; 1 a 3 são os dos Campos
+    for lugar in (0, 10, 16, -1, 4.5, '4', '__proto__', None, [4], 10**30):  # o 0 é a Vila; 10 é a Coveira; 16 é da Mina
         a.recusa('campos', erguer(lugar, 'serraria'))
     for tipo in ('torre', '__proto__', 'constructor', None, 1):
         a.recusa('campos', erguer(4, tipo))
@@ -1246,7 +1246,7 @@ def postos():
                       aqui('contratarSoldado', tipo='mago'), aqui('cairSoldados'), aqui('chamarSoldado', n=0)):
         a.recusa('regra', sem_posto)
     a.recusa('etapa', ('fotografarLuta', {'luta': DEF}))  # sem posto não há ataque
-    for ruim in ({'regiao': 'ruinas'}, {'regiao': '__proto__'}, {'ondas': []}, {'xp': 9}):
+    for ruim in ({'regiao': 'mina'}, {'regiao': '__proto__'}, {'ondas': []}, {'xp': 9}):
         a.recusa('campos', ('fotografarLuta', {'luta': {**DEF, **ruim}}))
     a.recusa('regra', erguer(4, 'quartel'))  # sem madeira: a serraria vem primeiro
     a.faz(erguer(4, 'serraria'))
@@ -1673,7 +1673,118 @@ def campos():
     print('campos: ok')
 
 
-PARTES = {f.__name__: f for f in (postos, campos, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao, monstros)}
+def ruinas():
+    """As Ruínas pelo servidor: lugar e etapa, a Pedreira, os preços em pedra, o conserto com pedra nas três regiões, um ataque só e a defesa."""
+    erguer = lambda lugar, tipo: ('erguerPosto', {'lugar': lugar, 'tipo': tipo})
+    em = lambda ato, lugar: (ato, {'lugar': lugar})
+    aqui = lambda ato, regiao='ruinas', **k: (ato, {'regiao': regiao, **k})
+    do = lambda j, r='ruinas': j.salvo()['postos'][r]
+    moedas = lambda j: j.salvo()['moedas']
+    das = lambda obras, **k: {'ruinas': {'pedra': 0, 'torres': 0, 'obras': obras, 'time': [], 'lutas': 0, 'ataque': None, **k}}
+    DEF = {'tipo': 'defesa', 'regiao': 'ruinas'}
+    FINS = {'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True}
+
+    def vence(j, ref={'tipo': 'solta', 'n': 0}, espera=5):
+        atos.usos.clear()
+        herois = j.campo(ref, sorteia=ref['tipo'] == 'solta')
+        passar(espera)
+        return j.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
+
+    atos.usos.clear()
+    cedo = com_tudo('RuCedo', etapa=11, brasas=1, moedas=9000, **FINS)
+    cedo.recusa('regra', erguer(8, 'pedreira'))
+    # etapa 12: o 8 e o 9 livres; o 11 só depois da conversa de fim de fase; o 10 nunca; o 12 ainda não vencido
+    a = com_tudo('RuNova', etapa=12, brasas=1, moedas=9000, fim2Contado=True)
+    a.recusa('regra', erguer(11, 'pedreira'))
+    a.recusa('campos', erguer(10, 'pedreira'))
+    a.recusa('regra', erguer(12, 'pedreira'))
+    a.recusa('regra', erguer(8, 'serraria'))
+    a.recusa('regra', erguer(4, 'pedreira'))
+    for tipo in ('quartel', 'acampamento', 'mirante'):
+        a.recusa('regra', erguer(9, tipo))  # pede pedra, e não há
+    a.recusa('regra', aqui('erguerTorreDoPosto'))
+    a.faz(erguer(8, 'pedreira'))
+    assert moedas(a) == 9000 - 560 and do(a)['pedra'] == 0 and set(a.salvo()['postos']) == {'ruinas'}
+    a.recusa('regra', erguer(9, 'pedreira'))  # uma de cada
+    passar(86400 * 10)
+    a.faz(em('recolherPosto', 8))
+    assert do(a)['pedra'] == 30
+    a.recusa('regra', em('recolherPosto', 8))
+    vence(a)
+    assert do(a)['pedra'] == 32
+    depois = com_tudo('RuDepois', etapa=16, brasas=1, moedas=20000, postos=das({'8': obra('pedreira', desde=1, junto=0)}, pedra=999), **FINS)
+    depois.faz(erguer(9, 'quartel'), erguer(11, 'acampamento'), erguer(15, 'mirante'))
+    assert moedas(depois) == 20000 - 560 - 340 - 450 and do(depois)['pedra'] == 999 - 50 - 40 - 40, do(depois)
+    antes = moedas(depois), do(depois)['pedra']
+    depois.faz(em('melhorarPosto', 8), em('melhorarPosto', 9), em('melhorarPosto', 11), em('melhorarPosto', 15), aqui('erguerTorreDoPosto'), aqui('erguerTorreDoPosto'))
+    assert (antes[0] - moedas(depois), antes[1] - do(depois)['pedra']) == (750 + 940 + 600 + 750 + 2 * 225, 75 + 150 + 100 + 125 + 2 * 25), do(depois)
+    antes = moedas(depois)
+    depois.faz(*[aqui('contratarSoldado', tipo=t) for t in ('guerreiro', 'arqueiro', 'anao', 'mago')])
+    assert antes - moedas(depois) == 300 + 375 + 375 + 450
+
+    # conserto: nas outras regiões, 25 de pedra no lugar do preço de lá; sem isso, o de sempre. Nas Ruínas, o da tabela
+    quebrada = lambda tipo: obra(tipo, danificada=True)
+    casos = (('floresta', 4, lambda **k: floresta({'4': quebrada('serraria')}, **k), 'madeira', (50, 25)),
+             ('vila', 1, lambda **k: vila({'1': quebrada('fazenda')}, **k), 'comida', (25, 15)))
+    for regiao, lugar, monta, recurso, (custo, quanto) in casos:
+        for pedra, paga in ((25, (0, 0, 25)), (24, (custo, quanto, 0))):
+            j = com_tudo(f'Ru{regiao}{pedra}', etapa=16, moedas=500, postos={**monta(**{recurso: 100}), **das({'8': obra('pedreira', desde=10**5, junto=0)}, pedra=pedra)}, **FINS)
+            j.faz(em('consertarPosto', lugar))
+            assert (500 - moedas(j), 100 - do(j, regiao)[recurso], pedra - do(j)['pedra']) == paga, (regiao, pedra, j.salvo()['postos'])
+    for nome, dinheiro, pedra, ok in (('Tem', 75, 25, True), ('SemPedra', 75, 24, False), ('SemMoeda', 74, 25, False)):
+        j = com_tudo(f'Ru{nome}', etapa=16, moedas=dinheiro, postos=das({'8': quebrada('pedreira')}, pedra=pedra), **FINS)
+        if ok:
+            j.faz(em('consertarPosto', 8))
+            assert moedas(j) == 0 and do(j)['pedra'] == 0 and 'danificada' not in do(j)['obras']['8']
+        else:
+            j.recusa('regra', em('consertarPosto', 8))
+    # dois aparelhos com pedra para um conserto só: o outro paga o preço de lá ou é recusado, e a pedra não fica negativa
+    d = com_tudo('RuDois', etapa=16, moedas=0, postos={**floresta({'4': quebrada('serraria')}), **vila({'1': quebrada('fazenda')}), **das({'8': obra('mirante')}, pedra=25)}, **FINS)
+    um, outro = d.ops(em('consertarPosto', 4)), d.ops(em('consertarPosto', 1))
+    with ThreadPoolExecutor(2) as ex:
+        r = list(ex.map(lambda o: d.post('jogo/atos', {'ops': o}).status_code, (um, outro)))
+    assert sorted(r) == [200, 409] and do(d)['pedra'] == 0, (r, d.salvo())
+
+    # um ataque só no mapa todo, com três regiões
+    tres = lambda lutas, **k: {**floresta({'4': obra('serraria')}, lutas=lutas), **vila({'1': obra('fazenda')}, lutas=lutas), **das({'8': obra('pedreira', desde=10**5, junto=0)}, lutas=lutas, **k)}
+    u = com_tudo('RuTres', etapa=16, postos=tres(7), **FINS)
+    vence(u)
+    atacadas = [r for r in ('floresta', 'vila', 'ruinas') if do(u, r)['ataque']]
+    assert len(atacadas) == 1 and all(do(u, r)['lutas'] == 0 for r in ('floresta', 'vila', 'ruinas')), u.salvo()['postos']
+    ataque = do(u, atacadas[0])['ataque']
+    for _ in range(8):
+        vence(u)
+    assert [r for r in ('floresta', 'vila', 'ruinas') if do(u, r)['ataque']] == atacadas and do(u, atacadas[0])['ataque'] == ataque
+
+    # defesa vencida e perdida
+    for elite in ('esqueleto-rubro', 'guarda-sangrento'):
+        v = com_tudo(f'Ru{elite[:5]}', etapa=16, moedas=100, postos=das({'8': obra('pedreira', desde=10**5, junto=0)}, ataque={'lugar': 8, 'elite': elite}), **FINS)
+        herois = v.campo(DEF)
+        passar(5)
+        for extra in ({'xp': 10**6}, {'moedas': 10**6}):
+            v.recusa('campos', ('vencer', {'herois': herois, **extra}))
+        ganho = v.faz(('vencer', {'herois': herois}))['resultados'][0]['resultado']
+        assert ganho['moedas'] > 5 * 10 + 2 * 13 + 30 and moedas(v) == 100 + ganho['moedas'] and do(v)['ataque'] is None, (ganho, v.salvo()['postos'])
+        v.recusa('etapa', ('fotografarLuta', {'luta': DEF}))
+    w = com_tudo('RuPerde', etapa=16, postos=das({'8': obra('pedreira', desde=10**5, junto=0)}, ataque={'lugar': 8, 'elite': 'esqueleto-rubro'}), **FINS)
+    w.campo(DEF)
+    w.faz(('perder', {}))
+    assert do(w)['ataque'] is None and do(w)['obras']['8']['danificada'] is True
+
+    # o salvo da 0.16.0 (Floresta e Campos, sem Ruínas) entra igual
+    velho = {**floresta({'4': obra('serraria')}, madeira=120), **vila({'1': obra('fazenda', desde=10**5)}, comida=33, lutas=3)}
+    v = com_tudo('Ru0160', etapa=16, postos=velho, **FINS)
+    lido = v.salvo()['postos']
+    assert set(lido) == {'floresta', 'vila'} and lido['floresta']['madeira'] == 120 and lido['vila']['comida'] == 33 and lido['vila']['lutas'] == 3, lido
+    # salvo adulterado: o lugar da Coveira, o de outra região e a obra de outra somem
+    z = com_tudo('RuSujo', etapa=16, postos={'ruinas': {'pedra': 10**30, 'torres': 9, 'lutas': 99, 'time': 7, 'ataque': {'lugar': 10, 'elite': 'esqueleto-rubro'},
+                                                        'obras': {'4': obra('pedreira'), '8': obra('serraria'), '10': obra('pedreira'), '9': obra('mirante')}}}, **FINS)
+    lido = z.salvo()['postos']['ruinas']
+    assert (lido['pedra'], lido['torres'], list(lido['obras']), lido['ataque']) == (999, 2, ['9'], None), lido
+    print('ruinas: ok')
+
+
+PARTES = {f.__name__: f for f in (postos, campos, ruinas, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao, monstros)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

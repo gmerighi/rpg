@@ -14,7 +14,7 @@ import { clima, tocar, botaoSom } from '../som.js';
 import { COLS, LINHAS, C, OX, OY, chave, casas, dist } from '../grade.js';
 import { habilidades, temPocao, atkDe, rapido, passarPocoes, pulsar, iconesPocao, magiasDe, esqueleto, favorPronto, golpeDoFavor, herdar, carregarAuras, pintarAura, doVeneno, erra } from '../habilidades.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
-import { chicotear, erguerMartelo, martelar, punho, chover, soprar, facada, duplo, agachar, saltar, erguerCajado, atirarFogo, montante, girar, correr, convocar, fogoDe, socar, pisar, desviar } from '../golpes.js';
+import { chicotear, erguerMartelo, martelar, punho, chover, soprar, facada, duplo, agachar, saltar, erguerCajado, atirarFogo, montante, varrida, girar, correr, convocar, fogoDe, socar, pisar, desviar } from '../golpes.js';
 import { icone, porIcone } from '../icones.js';
 import { derrota } from './turnos.js';
 import { controleDeRitmo } from '../ritmo.js';
@@ -482,11 +482,14 @@ export class Tatico extends Phaser.Scene {
   async bater(e, alvo) {
     if (this.obra && INIMIGOS[e.tex].golpes.includes('salto')) return this.baterSaltando(e, alvo);
     if (this.obra && INIMIGOS[e.tex].golpes.includes('martelo')) return this.baterMartelando(e, alvo);
+    if (this.obra && INIMIGOS[e.tex].golpes.includes('montante')) return this.baterDeMontante(e, alvo);
     const { basico } = this.cfg, errou = erra(e), aparo = errou || alvo === this.obra ? SEM_APARO : armarAparo(this, e, alvo); // o que vai errar não se apara, e a obra não apara
     const longe = alvo === this.obra && 90;
+    // o Esqueleto na defesa bate com a Espadada da luta por turnos
+    const comEspada = this.obra && INIMIGOS[e.tex].golpes.includes('espadada') ? GOLPES.espadada.mult : 1;
     const acertar = async (h) => {
       if (errou) { if (h !== this.obra) await desviar(this, h); }
-      else if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, e === this.chefe ? basico?.mult : 1));
+      else if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, e === this.chefe ? basico?.mult : comEspada));
     };
     const { corpo } = INIMIGOS[e.tex];
     if (e !== this.chefe) {
@@ -535,6 +538,21 @@ export class Tatico extends Phaser.Scene {
     };
     aparo.punho();
     await martelar(this, e, alvo, acertar);
+    await aparo.revidar();
+  }
+  // O Guarda do Templo e o Guarda Sangrento na defesa, com os golpes da luta por turnos: a Varrida, que pega um segundo herói ao alcance,
+  // ou o Montante, que numa vez ergue e na outra bate.
+  async baterDeMontante(e, alvo) {
+    const cai = !!e.arma;
+    if (!cai && sorte() < 0.5) { e.cargas = 0; await erguerMartelo(this, e); return; } // erguer toma o resto da vez
+    const errou = erra(e), aparo = errou || alvo === this.obra ? SEM_APARO : armarAparo(this, e, alvo);
+    const nome = cai ? 'montante' : 'varrida', outro = cai ? null : this.noAlcance(e).find((h) => h !== alvo) ?? null;
+    const acertar = async (h) => {
+      if (errou) { if (h !== this.obra) await desviar(this, h); }
+      else if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, GOLPES[nome].mult));
+    };
+    aparo.investida(nome);
+    await (cai ? montante(this, e, alvo, acertar) : varrida(this, e, alvo, outro, acertar));
     await aparo.revidar();
   }
   // Anuncia o próximo golpe: marca a área, que só acerta no turno seguinte, para dar tempo de sair. Chamar batedores age na hora.

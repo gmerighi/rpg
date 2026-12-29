@@ -425,7 +425,7 @@ else if (modo === 'medir') {
   const bolso = (lista) => { const i = n(0, lista.length - 1); return [i, lista[i]]; };
   // os postos: cada ato mira no que há (a obra, a serraria, o caído), senão quase nada seria aceito
   function posto() {
-    const regiao = 'floresta', p = P.postoDe(regiao), lugar = um(LUGARES_DOS_POSTOS.floresta), tipo = um(Object.keys(OBRAS));
+    const regiao = 'floresta', p = P.postoDe(regiao), lugar = um(LUGARES_DOS_POSTOS.floresta), tipo = um(Object.keys(OBRAS).filter((t) => t !== 'pedreira')); // a Pedreira é só das Ruínas: sortear entre as outras mantém o passeio que passa por todos os atos
     const erguer = (t = tipo) => fazer('erguerPosto', { lugar, tipo: t }, () => P.erguerPosto(lugar, t));
     if (!p) { erguer('serraria'); return; }
     const obras = Object.entries(p.obras), onde = (serve) => { const l = obras.filter(([, o]) => serve(o)).map(([k]) => +k); return l.length ? um(l) : null; };
