@@ -12461,6 +12461,7 @@ def folha_golem(p, pasta, quem):
 
 
 PARTES['folha-golem-musgo'] = partial(folha_golem, quem='moss-golem')
+PARTES['folha-golem-cinzas'] = partial(folha_golem, quem='golem-cinzas')
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
 
