@@ -745,7 +745,11 @@ export function andarPorDistancia(scene, spr, cls) {
       // ao parar, junta os pés por um instante antes de voltar a respirar
       spr.anims.pause();
       spr.setTexture(rig.trote ? meio(cls) : nome(cls, partida));
-      assenta = scene.time.delayedCall(70, () => { if (spr.active && spr.anims.currentAnim === anim) spr.anims.resume(); });
+      assenta = scene.time.delayedCall(70, () => {
+        if (!spr.active || spr.anims.currentAnim !== anim) return;
+        spr.anims.resume();
+        if (rig.trote) spr.anims.setCurrentFrame(spr.anims.currentFrame); // sem esperar o próximo quadro do parado, que demora
+      });
       return;
     }
     if (!andando) {
