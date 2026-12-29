@@ -12707,11 +12707,19 @@ def raiz_cipo(p, pasta):
           window.golpe = async (caso) => { h.vida = h.max = 9000; h.vivo = true; h.spr.setAlpha(1); h.defendendo = caso === 'defesa'; if (caso === 'queda') h.vida = 1;
             const t0 = S.time.now, usadas = new Set(); let chegou = 0, valor = false, laco = false; const fora = new Set();
             Object.defineProperty(S, 'guarda', { configurable: true, get: () => valor, set: (v) => { if (valor && !v) chegou = S.time.now - t0; valor = v; } });
-            const olhar = () => { for (const o of raizes()) if (o.visible && o.texture) { usadas.add(o.texture.key); if (o.texture.key.endsWith('-laco')) laco = true;
+            const { medirCorpo } = await import('/js/golpes.js'), corpo = medirCorpo(h.spr), pes = h.spr.x + corpo.pes; const larguras = {}; let centro = 0;
+            const olhar = () => { for (const o of raizes()) if (o.visible && o.texture) { usadas.add(o.texture.key); if (o.texture.key.endsWith('-laco')) { laco = true; const l = (o.scaleX * o.width * (o.texture.key.includes('musgo') ? 0.93 : 0.99) / corpo.largo).toFixed(2); larguras[l] = (larguras[l] ?? 0) + 1; }
+              if (o.texture.key.endsWith('-chao')) centro = Math.max(centro, Math.abs(o.x - pes));
               const b = o.getBounds(), v = S.cameras.main.worldView; if (b.left < v.x || b.right > v.right) fora.add(o.texture.key); } };
             S.events.on('postupdate', olhar);
-            const x = S.executar(c, { id: 'cipo', alvo: h }); if (caso === 'aparo') S.toque = 1e12; await x; S.events.off('postupdate', olhar);
-            return { chegou: Math.round(chegou), usadas: [...usadas].sort(), laco, fora: [...fora], sobra: raizes().length, dano: 9000 - h.vida }; }; })(); 0""")
+            const estado = () => [h.spr.x, h.spr.y, h.spr.scaleX, h.spr.scaleY].map((v) => Math.round(v * 1000)), antes = estado(), agora = S.time.now;
+            let revide = 0; S.bater = (...a) => { revide = Math.round(S.time.now - agora); return Object.getPrototypeOf(S).bater.apply(S, a); };
+            const x = S.executar(c, { id: 'cipo', alvo: h }); if (caso === 'aparo') S.toque = 1e15; await x; delete S.bater;
+            const durou = caso === 'aparo' ? revide : Math.round(S.time.now - agora); // aparado, conta até o revide começar
+            await new Promise((ok) => { const fim = () => { if (!raizes().length) { S.events.off('postupdate', fim); ok(); } }; S.events.on('postupdate', fim); }); // as raízes descem sozinhas
+            S.events.off('postupdate', olhar);
+            const voltou = caso === 'queda' || estado().every((v, i) => Math.abs(v - antes[i]) <= 1);
+            return { durou, voltou, chegou: Math.round(chegou), usadas: [...usadas].sort(), laco, justo: Object.entries(larguras).reduce((n, [l, q]) => n + (l >= 1.05 && l <= 1.15 ? q : 0), 0), menor: Math.min(9, ...Object.keys(larguras).map(Number)), centro, corpo: corpo.largo / corpo.alto, fora: [...fora], sobra: raizes().length, dano: 9000 - h.vida }; }; })(); 0""")
         for caso in ('acerto', 'defesa', 'aparo', 'queda'):
             if caso == 'aparo':
                 t.pg.evaluate("window.h = S.vivos(true).at(-1); 0")  # outro herói: o revide não mexe em quem já levou
@@ -12719,13 +12727,26 @@ def raiz_cipo(p, pasta):
             pecas = ('borda', 'chao', 'grossa', 'media') + (('laco',) if caso in ('acerto', 'queda') else ())
             assert r['usadas'] == sorted(f'fx-raiz-{cor}-{q}' for q in pecas), (golem, caso, r)
             assert abs(r['chegou'] - 520) < 90, (golem, caso, 'o acerto saiu da hora', r)
+            assert 0.3 <= r['corpo'] <= 0.62 and r['centro'] < 4, (golem, caso, 'a fenda saiu do meio dos pés', r)  # 4: o tremor de antes da batida
+            assert not r['laco'] or r['justo'] >= 5 and r['menor'] >= 0.98,  (golem, caso, 'o laço não encostou no corpo', r)  # fica parado a 5% de cada lado do tronco, e o repique não entra no corpo
+            # sem esperar as raízes: o Cipó antigo levava 1,1 s (1,48 s no de Cinzas, com a runa do elite) e o novo pode passar 150 ms disso; aparado, o revide sai no acerto
+            assert r['voltou'] and 0 < r['durou'] < (700 if caso == 'aparo' else 1630 if cor == 'cinzas' else 1250), (golem, caso, 'o herói ficou torto ou o golpe segurou a luta', r)
             assert r['sobra'] == 0 and r['laco'] == (caso in ('acerto', 'queda')) and not r['fora'], (golem, caso, r)
-    # a luta acaba no meio do golpe: a cena leva tudo embora
-    t.pg.evaluate("h.vida = 9000; h.vivo = true; S.executar(c, { id: 'cipo', alvo: h }); 0")
-    t.pg.wait_for_timeout(450)
-    t.pg.evaluate("delete S.proximo; delete S.guarda; 0")
-    solta(t, ['moss-golem'])
-    assert t.pg.evaluate("cena('Turnos').children.list.filter((o) => o.texture?.key?.startsWith('fx-raiz-')).length") == 0
+    # outro Cipó no mesmo herói e o herói saindo do lugar, com as raízes ainda descendo
+    r = t.pg.evaluate("""(async () => { const no = (p) => S.children.list.filter((o) => o.texture?.key?.startsWith('fx-raiz-') && o.texture.key.endsWith(p)), espera = (ms) => new Promise((ok) => S.time.delayedCall(ms, ok));
+      h.vida = 9000; h.vivo = true; h.defendendo = false; await S.executar(c, { id: 'cipo', alvo: h }); const x = S.executar(c, { id: 'cipo', alvo: h }); const duas = no('-grossa').length; await x;
+      const x0 = h.spr.x; h.spr.x = x0 + 60; await espera(250); const laco = no('-laco').filter((o) => o.visible).length; h.spr.x = x0; await espera(1200); return [duas, laco, no('').length]; })()""")
+    assert r == [1, 0, 0], ('raízes repetidas, laço no ar ou sobra', r)
+    # a luta acaba no meio do golpe e depois dele, com as raízes descendo: a cena parada não guarda nada
+    for ms in (450, 1150):
+        t.pg.evaluate("h.vida = 9000; h.vivo = true; S.executar(c, { id: 'cipo', alvo: h }); 0")
+        t.pg.wait_for_timeout(ms)
+        t.pg.evaluate("S.scene.stop(); 0")
+        t.pg.wait_for_timeout(200)
+        assert t.pg.evaluate("[S.children.list.filter((o) => o.texture?.key?.startsWith('fx-raiz-')).length, S.events.listenerCount('postupdate') > 9]") == [0, False], ms
+        t.pg.evaluate("delete S.proximo; delete S.guarda; 0")
+        solta(t, ['moss-golem'])
+        t.pg.evaluate("window.c = S.inimigos[0]; window.h = S.vivos(true)[0]; S.proximo = () => {}; S.esconder(); 0")
     t.fechar()
 
 

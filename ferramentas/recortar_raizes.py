@@ -39,6 +39,10 @@ for linha, golem in enumerate(['musgo', 'cinzas']):
             ImageDraw.Draw(dentro).polygon([(x * im.width, y * im.height) for x, y in ANEL], fill=255)
             im.putalpha(ImageChops.multiply(im.getchannel('A'), dentro))
             im = im.crop(im.getbbox())
+            trama = Image.new('RGBA', (im.width, im.height + 10))  # uma segunda volta um pouco abaixo engrossa os ramos, que o jogo achata
+            trama.alpha_composite(im, (0, 10))
+            trama.alpha_composite(im)
+            im = trama
         saida = R / f'jogo/img/efeitos/fx-raiz-{golem}-{peca}.webp'
         im.save(saida, quality=80, method=6, alpha_quality=90)
         print(saida.name, im.size, saida.stat().st_size)
