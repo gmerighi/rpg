@@ -25,8 +25,8 @@ import jornada_conta
 
 JOGO = Path(__file__).resolve().parent.parent
 GRUPO = ['warrior', 'mage', 'rogue', 'dwarf']
-SALVO, SALVO_V5, SALVO_V4, SALVO_V3, SALVO_ANTIGO = 'a-ultima-forja-6', 'a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'  # a 0.9.0 gravava na segunda, a 0.5.0 na terceira; até a 0.4.2, na quarta
-LER_SALVO = f"localStorage.getItem('{SALVO}') ?? localStorage.getItem('{SALVO_V5}') ?? localStorage.getItem('{SALVO_V4}') ?? localStorage.getItem('{SALVO_V3}') ?? localStorage.getItem('{SALVO_ANTIGO}')"
+SALVO, SALVO_016, SALVO_V5, SALVO_V4, SALVO_V3, SALVO_ANTIGO = 'a-ultima-forja-7', 'a-ultima-forja-6', 'a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'  # a 0.9.0 gravava na segunda, a 0.5.0 na terceira; até a 0.4.2, na quarta
+LER_SALVO = f"localStorage.getItem('{SALVO}') ?? localStorage.getItem('{SALVO_016}') ?? localStorage.getItem('{SALVO_V5}') ?? localStorage.getItem('{SALVO_V4}') ?? localStorage.getItem('{SALVO_V3}') ?? localStorage.getItem('{SALVO_ANTIGO}')"
 
 # Acelera o relógio de todas as cenas e oferece jogadores automáticos que usam as mesmas funções dos botões.
 AJUDA = """
@@ -711,7 +711,7 @@ def telas(p, pasta):
     t.clicar(820, 430, 700)  # "Continuar", ao lado de "Tentar de novo"
     t.cena('Cidade')
     for ruim in ('{estragado', '{"versao":1,"xp":-5,"etapa":99,"grupo":["x"],"armas":7}', 'null'):
-        t.pg.evaluate("([ks, v]) => ks.forEach((k) => localStorage.setItem(k, v))", [[SALVO, SALVO_V5, SALVO_V4, SALVO_V3, SALVO_ANTIGO], ruim])
+        t.pg.evaluate("([ks, v]) => ks.forEach((k) => localStorage.setItem(k, v))", [[SALVO, SALVO_016, SALVO_V5, SALVO_V4, SALVO_V3, SALVO_ANTIGO], ruim])
         t.pg.reload()
         t.preparar()
     t.fechar()
@@ -1763,7 +1763,7 @@ def lojas(p, pasta):
     t.foto('l9-grupo')
     t.ir('Mochila')
     t.pg.wait_for_timeout(300)
-    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = s.boneco && Object.values(JSON.parse(localStorage.getItem('a-ultima-forja-6') ?? localStorage.getItem('a-ultima-forja-4')).veste.warrior)[0]; })()")
+    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = s.boneco && Object.values(JSON.parse(localStorage.getItem('a-ultima-forja-7') ?? localStorage.getItem('a-ultima-forja-4')).veste.warrior)[0]; })()")
     t.clicar(*ARMA_NO_BONECO)
     assert t.pg.evaluate("cena('Mochila').ficha.list.some((o) => o.text === 'Espada de aço +3')")
     t.foto('l10-mochila-arma')
@@ -1930,7 +1930,7 @@ def maos_tela(p, pasta):
     assert t.pg.evaluate("cena('Mochila').boneco.casas.apoio.list.find((o) => o.texture?.key.startsWith('arma-')).alpha") < 0.5
     t.clicar(*APOIO_NO_BONECO, 250)
     assert t.pg.evaluate("cena('Mochila').estado.foco.id") == 'espadao' and botoes() == [], 'a arma principal só se troca'
-    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = JSON.parse(localStorage.getItem('a-ultima-forja-6') ?? localStorage.getItem('a-ultima-forja-4')).bolsa[0]; })()")
+    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.foco = JSON.parse(localStorage.getItem('a-ultima-forja-7') ?? localStorage.getItem('a-ultima-forja-4')).bolsa[0]; })()")
     t.clicar(225, 150, 250)  # o Mago
     t.clicar(620, 244)  # o livro
     t.clicar(1130, 628, 300)
@@ -2911,6 +2911,30 @@ def b_seguinte(p, pasta, grupos=(['skeleton-warrior'] * 3,)):
                 ruins += [(grupo, menu, com_alvo, x) for x in t.pg.evaluate(MENORES_RUINS, 1)]
     assert not ruins, ruins
     t.fechar()
+
+
+def b_tres_digitos(p, pasta):
+    """Com dano de três dígitos, o anúncio inteiro (nome, retrato e os números de todos os golpes) fica dentro do que a câmera mostra."""
+    ruins = []
+    for etapa in (24, 25, 26, 18, 22):  # as três da Montanha e duas da Mina
+        t = Tela(p, pasta, salvo_neve(etapa))
+        t.ir('Turnos')
+        t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=12000)
+        t.pg.evaluate("(() => { const s = cena('Turnos'); for (const h of s.herois) h.vida = h.max = 9000; })()")
+        for menu in (True, False):
+            # cada monstro anuncia todos os golpes que dá na vez, no mesmo herói, com o ataque alto
+            t.pg.evaluate("""(menu) => { const s = cena('Turnos'); if (!menu) s.esconder();
+              for (const e of s.inimigos) { e.atk = 400; const id = e.golpes.find((g) => !['fusao', 'chamar', 'grito'].includes(g)); e.golpe = { id, alvo: s.herois[0] }; e.depois = [{ id, alvo: s.herois[0] }]; } }""", menu)
+            t.pg.wait_for_timeout(500)
+            t.foto(f'tres-digitos-{etapa}-{int(menu)}')
+            d, fora = t.pg.evaluate("""(() => { const s = cena('Turnos'), v = s.cameras.main.worldView;
+              const textos = s.inimigos.flatMap((e) => [e.previsto, ...e.menores.map((m) => m.dano)]).filter((c) => c?.visible);
+              return [textos.map((c) => c.text.length), s.inimigos.flatMap((e, i) => [e.aviso, e.rosto, e.previsto, ...e.menores.flatMap((m) => [m.rosto, m.dano])].filter((c) => c?.visible)
+                .map((c) => [i, c.text ?? c.texture.key, Math.round(c.getBounds().right), Math.round(v.right)]).filter(([, , r, borda]) => r > borda))]; })()""")
+            assert len(d) >= 2 * len(t.pg.evaluate("cena('Turnos').inimigos.map(() => 0)")) and min(d) >= 3, (etapa, menu, d)
+            ruins += [(etapa, menu, x) for x in fora + t.pg.evaluate(MENORES_RUINS, 1)]
+        t.fechar()
+    assert not ruins, ruins
 
 
 def agressivo_terceiro(p, pasta, nome='', grupos=((['skeleton-warrior'] * 3, ['espadada'] * 3), (['blue-slime'] * 3, ['martelo', 'chicote', 'chicote'])), **ctx):
@@ -7595,7 +7619,7 @@ def fases_chefe(p, pasta, fase):
     t.preparar()
     continuar_no_titulo(t, 'Mapa')
     assert not t.pg.evaluate("jogo.scene.isActive('Dialogo')")
-    assert t.pg.evaluate("cena('Mapa').seta.visible") == (etapa == 19)
+    assert t.pg.evaluate("[cena('Mapa').objetivo().i, cena('Mapa').seta.visible]") == [etapa + 1, True]  # depois do Xamã vem a Montanha
     t.fechar()
 
 
@@ -7783,13 +7807,13 @@ def fases_seta(p, pasta, metade):
 
 
 def fases_seta_lugares(p, pasta):
-    """Os oito lugares da Mina no mapa, com o mapa já inteiro."""
+    """Os lugares da Mina e da Montanha no mapa, com o mapa já inteiro."""
     t = Tela(p, pasta, salvo_fases(23, missoes={'pessoas': dict(FEITAS_MINA)}), **CELULAR)
     t.ir('Mapa')
     t.pg.wait_for_timeout(250)
-    # os oito lugares novos: em chão que se pisa, longe um do outro e do alcance de quem anda solto
+    # os doze lugares da Mina e da Montanha: em chão que se pisa, longe um do outro e do alcance de quem anda solto
     assert t.pg.evaluate("""(() => { const m = cena('Mapa'), l = m.lugares.slice(16), casas = m.cache.json.get('mapa').slimes.map((s) => s.em);
-      return l.length === 8 && l.every((a) => m.livre(a.x, a.y) && l.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 110)
+      return l.length === 12 && l.every((a) => m.livre(a.x, a.y) && l.every((b) => a === b || Math.hypot(a.x - b.x, a.y - b.y) > 110)
         && casas.every(([x, y]) => ((a.x - x) / 131) ** 2 + ((a.y - y) / 106) ** 2 > 1)); })()""")
     t.pg.evaluate("(() => { const m = cena('Mapa'), c = m.cameras.main; m.soltos = []; c.stopFollow(); c.centerOn(1750, 330); })()")
     t.pg.wait_for_timeout(300)
@@ -8412,7 +8436,214 @@ def orcs_telas(p, pasta, tam):
     t.fechar()
 
 
+# ---- a Montanha (fase 7): etapas 24 a 27, o mapa dos três ferreiros e o Golem Glacial ----
+FEITAS_NEVE = {k: {'p': {}, 'feita': True} for k in ('mapa3', 'mapa4', 'mapa5')}
+
+
+def salvo_neve(etapa, mapa=True, **k):
+    """Salvo parado na Montanha, com tudo o que vem antes entregue; `mapa`: com o mapa dos três ferreiros."""
+    pessoas = {**SEM_MISSOES['pessoas'], **RUINAS_FEITAS['pessoas'], **FEITAS_MINA, **(FEITAS_NEVE if mapa else {})}
+    return salvo_fases(etapa, **{'brasas': 3, 'xp': todos(14000), 'fim6Contado': True, 'missoes': {'pessoas': pessoas}, **k})
+
+
+def montanha_salvo(p, pasta):
+    """O salvo que a 0.16.0 deixou na etapa 24 abre, segue para a Montanha, e a chave antiga fica como estava."""
+    antes = salvo_neve(24, versao=6)
+    t = Tela(p, pasta)
+    t.pg.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, v); }", [SALVO_016, antes])
+    t.pg.reload()
+    t.preparar()
+    continuar_no_titulo(t, 'Mapa')
+    assert t.pg.evaluate("[cena('Mapa').objetivo().i, cena('Mapa').seta.visible]") == [24, True]
+    assert t.pg.evaluate(VENCER_ETAPA) == [25, 3]
+    assert t.pg.evaluate("([a, b]) => [JSON.parse(localStorage.getItem(a)).etapa, localStorage.getItem(b)]", [SALVO, SALVO_016]) == [25, antes]
+    t.fechar()
+
+
+def montanha_mapa(p, pasta):
+    """Os quatro lugares só aparecem a partir da etapa 24; sem o mapa, o do chefe não aparece, a conversa toca uma vez e a seta leva a um ferreiro."""
+    ver = """(() => { const m = cena('Mapa'), o = m.objetivo(); return { vai: o ? o.cidade ?? o.i : null, lugares: [24, 25, 26, 27].map((i) => !!m.children.list.find((c) => c.texture?.key === `lugar-mapa-${i}`)),
+      guardiao: !!m.guardiao }; })()"""
+    t = Tela(p, pasta, salvo_neve(23))
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(300)
+    assert t.pg.evaluate(ver)['lugares'] == [False] * 4, t.pg.evaluate(ver)
+    t.fechar()
+    t = Tela(p, pasta, salvo_neve(27, mapa=False), **CELULAR)
+    t.ir('Mapa')
+    assert [f for _, f in ouvir_tudo(t, 'neve-sem-mapa')] == t.pg.evaluate(CONVERSA_DE, 'f7-semmapa')
+    t.pg.wait_for_function("() => cena('Mapa').falando === false", timeout=5000)
+    assert t.dados()['semMapaContado']
+    r = t.pg.evaluate(ver)
+    # a seta aponta o lugar 0: com a turma completa, é por ele que se entra na cidade da Vila, onde está quem dá a primeira folha
+    assert r == {'vai': 0, 'lugares': [True, True, True, False], 'guardiao': False}, r
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => m.turmaCompleta())")
+    t.ir('Mapa')
+    t.pg.wait_for_timeout(400)
+    assert not t.pg.evaluate("jogo.scene.isActive('Dialogo')"), 'a conversa toca uma vez só'
+    t.foto('neve-mapa-sem-folha')
+    t.fechar()
+    for etapa, vai in ((24, 24), (27, 27), (28, None)):
+        t = Tela(p, pasta, salvo_neve(etapa, fim7Contado=True, brasas=4 if etapa == 28 else 3), **CELULAR)
+        t.ir('Mapa')
+        t.pg.wait_for_timeout(400)
+        r = t.pg.evaluate(ver)
+        assert (r['vai'], r['lugares'], r['guardiao']) == (vai, [True] * 4, etapa == 28), (etapa, r)
+        t.pg.evaluate("(() => { const c = cena('Mapa').cameras.main; c.stopFollow(); c.centerOn(2780, 260); })()")
+        t.pg.wait_for_timeout(300)
+        t.foto(f'neve-mapa-{etapa}')
+        t.fechar()
+
+
+def montanha_luta(p, pasta, etapa):
+    """Uma luta comum da fase, pela história: a conversa aprovada, os retratos, o cenário e a vitória."""
+    t = Tela(p, pasta, salvo_neve(etapa), **CELULAR)
+    t.ir('Vila')
+    t.pg.wait_for_timeout(600)
+    n, x, y = t.pg.evaluate("[cena('Vila').n, ...cena('Vila').lugar.saida]")
+    assert n == etapa
+    t.foto(f'neve-{etapa}-chegada')
+    t.pg.evaluate("acelerar(3)")
+    toque(t, x, y - 55)
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+    t.pg.evaluate("acelerar(1)")
+    assert [f for _, f in ouvir_tudo(t, f'neve-{etapa}-conversa')] == t.pg.evaluate(CONVERSA_DE, f'f7-luta{etapa - 23}')  # o balão com ♪ sai na foto
+    t.cena('Turnos')
+    t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate("cena('Turnos').children.list.every((o) => o.texture?.key !== '__MISSING')")
+    t.foto(f'neve-{etapa}-luta')
+    # a força é do medir.mjs; aqui o salvo vem sem arma nem roupa e o robô só ataca: os inimigos ficam fracos para chegar à vitória
+    t.pg.evaluate("cena('Turnos').inimigos.forEach((e) => { e.vida = Math.min(e.vida, 25); e.atk = 1; }); acelerar(8); autoTurnos(); 0")
+    t.cena('Resultado', 40000)
+    assert t.dados()['etapa'] == etapa + 1
+    t.fechar()
+
+
+def montanha_chefe(p, pasta):
+    """Punho, Fenda (o gelo fica duas vezes), Pisão e Queda de gelo: a área anunciada é a que fere; um Espectro só na metade da vida; sem ninguém perto, ele volta ao posto."""
+    t = Tela(p, pasta, salvo_neve(27))
+    abrir_chefe(t, 'glacial-golem')
+    t.pg.evaluate(B_CHEFE)
+    assert t.pg.evaluate("[S.chefe.tex, S.chefe.tam, S.chefe.c, S.chefe.r, !!S.fagulha]") == ['glacial-golem', 2, 8, 2, True]
+    t.foto('neve-golem-inicio')
+    t.pg.evaluate("por(S.chefe, 8, 2); por(h.warrior, 2, 2); por(h.mage, 8, 0); por(h.rogue, 0, 6); por(h.dwarf, 8, 5)")
+    for i, (tipo, nome, sinal) in enumerate((('punho', 'Punho de gelo', 'fx-punho-gelo'), ('cruz', 'Fenda de gelo', None), ('giro', 'Pisão glacial', None), ('chuva', 'Queda de gelo', 'fx-lasca'))):
+        r = t.pg.evaluate("(i) => { S.marcadas = i; S.marcar(); return [S.marca.tipo, S.marca.area.size]; }", i)
+        assert r[0] == tipo and r[1] > 0, r
+        t.pg.wait_for_timeout(200)
+        assert t.pg.evaluate("S.nomeMarca.text") == nome
+        t.foto(f'neve-golem-{i}-marca')
+        t.pg.evaluate(CAI)
+        if sinal:
+            t.pg.wait_for_function(TEM, arg=sinal, timeout=4000)
+        t.foto(f'neve-golem-{i}-golpe')
+        t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+        dentro, feriu = t.pg.evaluate('window.res')
+        assert dentro == feriu, (tipo, dentro, feriu)
+        assert t.pg.evaluate(SEM_FALTA)
+        if tipo == 'cruz':
+            assert t.pg.evaluate("S.fogo.turnos") == 2
+            t.pg.evaluate("S.acender(); 0")
+            assert t.pg.evaluate(TEM, 'fx-geada')
+            t.foto('neve-golem-gelo-no-chao')
+            t.pg.evaluate("(async () => { await S.queimar(); await S.queimar(); S.acender(); })()")
+            assert t.pg.evaluate("S.fogo") is None
+    # ninguém a até 5 casas: ele anda de volta para o posto
+    t.pg.evaluate("por(S.chefe, 6, 2); for (const u of S.vivos(true)) por(u, 0, u === h.warrior ? 1 : u === h.mage ? 3 : u === h.rogue ? 5 : 6); S.marca = null; 0")
+    t.pg.evaluate(ANDA % "S.vezDosInimigos()")
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=15000)
+    assert t.pg.evaluate("[S.chefe.c, S.chefe.r]") == [8, 2]
+    t.pg.evaluate("S.chefe.vida = Math.floor(S.chefe.max / 2); 0")
+    assert t.pg.evaluate("S.vaiReforcar()")
+    t.pg.evaluate(ANDA % "S.reforcar()")
+    t.pg.wait_for_function('() => window.pronto === 1', timeout=8000)
+    assert t.pg.evaluate("S.vivos(false).filter((u) => u.tex === 'ghost-wraith').length") == 1
+    t.foto('neve-golem-reforco')
+    t.pg.evaluate("S.chefe.vida = 0; S.chefe.vivo = false; S.acabou(); 0")
+    t.pg.wait_for_timeout(1200)
+    assert t.pg.evaluate("S.fagulha.commandBuffer.length") == 0 or not t.pg.evaluate("jogo.scene.isActive('Tatico')")
+    t.foto('neve-golem-caido-aro')
+    t.cena('Resultado', 9000)
+    t.fechar()
+
+
+def montanha_fim(p, pasta, tam):
+    """A vitória: a conversa do fim, a brasa que gira antes do terceiro balão, o Golem de pé e nada repetido depois."""
+    t = Tela(p, pasta, salvo_neve(27), **({} if tam == 'mesa' else CELULAR))
+    assert t.pg.evaluate(VENCER_ETAPA) == [28, 4]
+    continuar = Tela.clicar if tam == 'mesa' else toque
+    continuar(t, 640, 440)  # no celular a tela é escalada
+    t.cena('Vila')
+    t.pg.wait_for_timeout(400)
+    assert t.pg.evaluate("[cena('Vila').n, !!cena('Vila').guardiao]") == [27, True]
+    frases = t.pg.evaluate(CONVERSA_DE, 'f7-fim')
+    assert [f for _, f in ouvir_tudo(t, f'neve-fim-{tam}-a')] == frases[:2]
+    t.pg.wait_for_function(TEM.replace('S.children', "cena('Vila').children"), arg='fx-brasa', timeout=4000)
+    t.pg.wait_for_timeout(700)
+    t.foto(f'neve-fim-{tam}-brasa')
+    assert [f for _, f in ouvir_tudo(t, f'neve-fim-{tam}-b')] == frases[2:]
+    t.pg.wait_for_timeout(400)
+    assert t.dados()['fim7Contado']
+    t.foto(f'neve-fim-{tam}-guardiao')
+    t.pg.reload()
+    t.preparar()
+    continuar(t, 640, 440)  # no celular a tela é escalada
+    t.cena('Mapa')
+    t.pg.wait_for_timeout(400)
+    assert not t.pg.evaluate("jogo.scene.isActive('Dialogo')")
+    t.fechar()
+
+
+def montanha_missoes(p, pasta):
+    """O mapa dos três ferreiros: cada um pede e entrega com as frases aprovadas, na ordem."""
+    t = Tela(p, pasta, salvo_neve(24, mapa=False))
+    texto = lambda id, parte: t.pg.evaluate("async ([i, k]) => (await import('/js/missoes.js')).MISSOES[i][k].map(([, f]) => f)", [id, parte])
+    cumprir = lambda id, prog_: prog(t, "m.jogo.missoes.pessoas.%s = { p: %s, feita: false }; return 0;" % (id, json.dumps(prog_)))
+    assert falar(t, 'vila', 'aprendiz') == texto('mapa3', 'pede')
+    cumprir('mapa3', {'passo': 1, 'bandos': [20, 21, 22]})
+    assert falar(t, 'vila', 'aprendiz') == texto('mapa3', 'entrega')
+    assert falar(t, 'ruinas', 'ferreira') == texto('mapa4', 'pede')
+    cumprir('mapa4', {'aparos': 8})
+    assert falar(t, 'ruinas', 'ferreira') == texto('mapa4', 'entrega')
+    assert falar(t, 'mina', 'fundidor') == texto('mapa5', 'pede')
+    cumprir('mapa5', {'lutas': 2})
+    assert falar(t, 'mina', 'fundidor') == texto('mapa5', 'entrega')
+    assert all(t.dados()['missoes']['pessoas'][m]['feita'] for m in FEITAS_NEVE)
+    t.fechar()
+
+
+def vila_para_antes(p, pasta):
+    """Tocar em qualquer inimigo, o da ponta também, leva o grupo até antes do mais próximo, sem ficar em cima; diante de morador, a parada é a de sempre."""
+    longe = "(() => { const v = cena('Vila'); return v.longe(v.pontos.find((q) => q.corpos)); })()"  # até o corpo mais perto, além da folga da figura
+    for etapa in (0, 1, 3, 27):
+        dados = salvo_neve(etapa) if etapa == 27 else salvo(versao=6, etapa=etapa, xp=70, brasas=0)
+        for i in (0, -1):  # o da esquerda e o da direita
+            t = Tela(p, pasta, dados, **CELULAR)
+            t.ir('Vila')
+            t.pg.wait_for_timeout(600)
+            x, y = t.pg.evaluate("(i) => { const c = cena('Vila').pontos.find((q) => q.corpos).corpos.at(i); return [c.x, c.y]; }", i)
+            t.pg.evaluate("acelerar(3)")
+            toque(t, x, y - 30)
+            t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+            d = t.pg.evaluate(longe)
+            assert 75 < d < 95, (etapa, i, d)
+            t.foto(f'vila-para-{etapa}-{i}')
+            t.fechar()
+    # morador: a distância até ele continua abaixo de PERTO (95), medida do centro
+    t = Tela(p, pasta, salvo(versao=6, etapa=0, grupo=['warrior'], liberados=['warrior']), **CELULAR)
+    t.ir('Vila')
+    t.pg.wait_for_timeout(600)
+    x, y = t.pg.evaluate("(() => { const q = cena('Vila').pontos.find((q) => q.u); return [q.x, q.y]; })()")
+    t.pg.evaluate("acelerar(3)")
+    toque(t, x, y - 40)
+    t.pg.wait_for_function("() => jogo.scene.isActive('Dialogo')", timeout=9000)
+    d = t.pg.evaluate("(() => { const v = cena('Vila'); return v.passeio.dist(v.pontos.find((q) => q.u)); })()")
+    assert 75 < d < 95, d
+    t.fechar()
+
+
 PARTES = {
+    'vila-para-antes': vila_para_antes,
     'elitesmina-regras': elitesmina_regras, 'elitesmina-luta': elitesmina_luta, 'elitesmina-arte': elitesmina_arte,
     'elitesmina-poses': partial(elite_poses, grupo=['orc-fornalha', 'berserker-fogo', 'golem-incandescente']), 'elitesmina-poses-2': partial(elite_poses, grupo=['golem-cinzas', 'golem-incandescente', 'orc-fornalha']),
     **{f'elitesmina-livro-{t}': partial(elitesmina_livro, tam=t) for t in TELAS_MINA},
@@ -8487,7 +8718,7 @@ PARTES = {
     'floresta-salvo': floresta_salvo, 'floresta-mapa': floresta_mapa, **{f'floresta-luta-{e - 3}': partial(floresta_luta, etapa=e) for e in (4, 5, 6)},
     'goblins': goblins, 'goblins-moedas': goblins_moedas, 'goblins-fotos': goblins_fotos, 'mago': mago, 'mago-fim': mago_fim, 'floresta-celular': floresta_celular,
     'dificuldade': dificuldade, 'fraquezas': fraquezas, 'mestre': mestre, 'golpes': golpes, 'marcas': marcas, 'aparar': aparar, 'aparar-janelas': partial(aparar, janelas=True), 'salvo-antigo': salvo_antigo, 'mochila': mochila, 'baus': baus, 'baus-lugares': baus_lugares, 'baus-a-pe': baus_a_pe, 'baus-fechados': baus_fechados, 'pocoes': pocoes, 'pocoes-chefe': pocoes_chefe,
-    'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-seguinte': b_seguinte, 'b-seguinte-dois': partial(b_seguinte, grupos=(['skeleton-warrior'] * 2,)), 'b-seguinte-guardas': partial(b_seguinte, grupos=(['temple-guard'] * 2,)), 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
+    'b-ritmo': b_ritmo, 'b-fugir': b_fugir, 'b-previsto': b_previsto, 'b-tres-digitos': b_tres_digitos, 'b-seguinte': b_seguinte, 'b-seguinte-dois': partial(b_seguinte, grupos=(['skeleton-warrior'] * 2,)), 'b-seguinte-guardas': partial(b_seguinte, grupos=(['temple-guard'] * 2,)), 'b-auto': b_auto, 'b-chefe-aparar': b_chefe_aparar, 'b-mago-aparar': b_mago_aparar,
     'comeco': comeco, 'celular': celular, 'aplicativo': aplicativo, 'voltar': voltar, 'versoes': versoes, 'atualizar': atualizar, 'companheiros': companheiros, 'sair-conversa': sair_conversa, 'turnos': turnos, 'turnos-apoio': turnos_apoio, 'chefe': chefe, 'habilidades': habilidades, 'apoio': apoio, 'telas': telas, 'final': final, 'lugares': lugares, 'mapa': mapa, 'design': design,
 }
 
@@ -12397,6 +12628,10 @@ PARTES.update({**{f'ruinas-posto-{f.__name__[13:]}': f for f in (ruinas_posto_ab
                **{f'ruinas-defesa-{f.__name__[14:]}': f for f in (ruinas_defesa_vitoria, ruinas_defesa_derrota, ruinas_defesa_golpes)},
                'ruinas-um-ataque': ruinas_um_ataque, 'ruinas-sem-arte': ruinas_sem_arte, 'ruinas-ronda': ruinas_ronda, 'ruinas-salvo-antigo': ruinas_salvo_antigo,
                'ruinas-fotos-844': partial(ruinas_fotos, larg=844, alt=390), 'ruinas-fotos-667': partial(ruinas_fotos, larg=667, alt=375)})
+
+
+PARTES.update({'montanha-salvo': montanha_salvo, 'montanha-mapa': montanha_mapa, **{f'montanha-luta-{e}': partial(montanha_luta, etapa=e) for e in (24, 25, 26)},
+               'montanha-chefe': montanha_chefe, **{f'montanha-fim-{t}': partial(montanha_fim, tam=t) for t in ('mesa', 'celular')}, 'montanha-missoes': montanha_missoes})
 
 
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))

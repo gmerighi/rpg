@@ -1,6 +1,6 @@
 // Mapa-múndi: viajar entre os lugares da história e enfrentar os slimes que andam soltos, para ganhar nível e armas.
 // Regiões, estradas, lugares, slimes e baús estão em dados/mapa.json, que também desenha a arte (ferramentas/mapa_mundi.py).
-import { INIMIGOS, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_FIM, TORRE_NOSSA, TORRE_NO_MAPA, lutaSolta, exclusivoDe } from '../dados.js';
+import { INIMIGOS, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_MONTANHA, ETAPA_POS_MONTANHA, ETAPA_FIM, TORRE_NOSSA, TORRE_NO_MAPA, lutaSolta, exclusivoDe } from '../dados.js';
 import { CIDADES } from '../cidades.js';
 import { jogo, gancho, abrirBau, fimPendente, lugarAtual, apagarLuta, emCurso, turmaCompleta, passarNoMapa, emboscar, erguerTorre, rendeTorre, recolherTorre, lugarLivre, entregue, faltaMissao, lutaDaqui, capitaoDe, lutaDoCapitao } from '../progresso.js';
 import { ITENS, BAU } from '../itens.js';
@@ -8,7 +8,7 @@ import { MISSOES, cumprida } from '../missoes.js';
 import { pedir } from '../conta.js';
 import { casaItem, bau, fumaca, contador, ponto, acompanhar } from '../pecas.js';
 import { L, A, COR, RARIDADE } from '../cores.js';
-import { texto, botao, painel, trocarCena, entrar } from '../interface.js';
+import { texto, botao, painel, trocarCena, entrar, conversar } from '../interface.js';
 import { criarInimigo, pular } from '../combate.js';
 import { Caminhada } from '../andar.js';
 import { clima, tocar, temMusica, botaoSom } from '../som.js';
@@ -21,6 +21,7 @@ import { LUGARES_DOS_POSTOS, limiteDaRonda } from '../postos.js';
 import { ronda, derrubado } from './ronda.js';
 
 const TORRE = { x: TORRE_NO_MAPA[0], y: TORRE_NO_MAPA[1], alt: 110 }; // na ponte entre a floresta e as Ruínas
+const GUARDIAO = { dx: 66, dy: 92, alt: 74 }; // o Golem Glacial, de pé ao lado do lugar dele depois de vencido
 // O que o mapa em duas partes mostra na Mina: a porta da frente da forja do clã, riscada, e a boca do túnel de serviço.
 const PORTA = { x: 1575, y: 235 }, TUNEL = { x: 2185, y: 228 };
 const SEMPRE_ABRE = [0, 10]; // a Vila e a Coveira
@@ -62,7 +63,7 @@ export class Mapa extends Phaser.Scene {
     this.abertas = abertas; // a emboscada é da região onde o grupo está
     this.livre = livre;
     this.comMusica = m.regioes.filter((r) => r.aberta && chegou(r) && temMusica(r.id)).map((r) => ({ id: r.id, terra: new Phaser.Geom.Polygon(r.terra.flat()) }));
-    const escondido = (i) => !!ETAPAS[i]?.requer && !entregue(ETAPAS[i].requer); // o que só o mapa da missão mostra
+    const escondido = (i) => i >= jogo.etapa && !!ETAPAS[i]?.requer && !entregue(ETAPAS[i].requer); // o que só o mapa da missão mostra
     this.lugares = m.lugares.map(([x, y], i) => ({ x, y, i, aberto: i <= jogo.etapa && !fechado(i) && !escondido(i) }));
     // o véu de quem abre antes fica por cima: mapa_mundi.py tira cada um já com as anteriores abertas
     const ordem = m.regioes.filter((r) => r.etapa).sort((a, b) => a.etapa - b.etapa);
@@ -79,13 +80,18 @@ export class Mapa extends Phaser.Scene {
     }
     for (const p of this.lugares) {
       // os lugares de uma região ainda fechada não aparecem
-      if ([ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA].some((e) => p.i >= e && jogo.etapa < e) || fechado(p.i) || escondido(p.i)) continue;
+      if ([ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_MONTANHA].some((e) => p.i >= e && jogo.etapa < e) || fechado(p.i) || escondido(p.i)) continue;
       const im = p.im = this.add.image(p.x, p.y, `lugar-mapa-${p.i}`).setScale(p.i ? 0.62 : 0.9).setDepth(0);
       if (!p.aberto) im.setTint(0x5a5a6a);
       else im.setInteractive({ useHandCursor: true }).on('pointerdown', (e, lx, ly, ev) => { ev.stopPropagation(); this.segurando = false; this.passeio.destino = { x: p.x, y: p.y }; this.rumo = p; });
     }
 
     this.marcasDaMina();
+    this.guardiao = null;
+    if (jogo.etapa >= ETAPA_POS_MONTANHA) { // fica de guarda na estrada, sem luta
+      const { x, y } = this.lugares[ETAPA_POS_MONTANHA - 1];
+      this.guardiao = criarInimigo(this, 'glacial-golem', x + GUARDIAO.dx, y + GUARDIAO.dy, GUARDIAO.alt);
+    }
 
     // as cidades de fora da vila: entra-se pelo desenho delas
     const cidades = m.regioes.filter((r) => r.etapa && CIDADES[r.id] && chegou(r)).map((r) => ({ x: r.cidade[0], y: r.cidade[1], cidade: r.id, aberto: true }));
@@ -145,6 +151,16 @@ export class Mapa extends Phaser.Scene {
       return [id, limiteDaRonda(terra ? m.slimes.filter((s) => terra.contains(...s.em)).length : 0)];
     }));
     this.verEsquadrao();
+    this.avisarSemMapa();
+  }
+  // Na estrada que acaba em branco, uma conversa curta, uma vez: só para quem chegou ao chefe da Montanha sem o mapa.
+  async avisarSemMapa() {
+    this.falando = false; // a cena é reaproveitada
+    if (ETAPAS[jogo.etapa]?.requer !== 'mapa5' || !faltaMissao() || jogo.semMapaContado) return;
+    this.falando = true;
+    await conversar(this, 'f7-semmapa');
+    gancho.contar('semMapaContado');
+    this.falando = false;
   }
 
   // A torre da ponte, onde o chão já está aberto: de pé, toca-se ou encosta-se para lutar. Caída, tocar nos restos leva o grupo
@@ -379,7 +395,7 @@ export class Mapa extends Phaser.Scene {
     // saindo com a conta, a luta já foi pedida: um turno passado agora chegaria depois dela
     if (!(gancho.conta && this.saindo)) passarNoMapa(dt); // as magias que sobraram da luta contam com o mapa aberto
     eu.acompanhar(dt);
-    if (this.saindo) return;
+    if (this.saindo || this.falando) return;
     this.verArteNova();
     if (this.camada) { eu.acao(); return; } // baú aberto na tela: o grupo não anda e slime não ataca
     this.conduzir();

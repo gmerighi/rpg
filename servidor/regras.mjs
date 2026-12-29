@@ -32,7 +32,7 @@ globalThis.Date = class extends DataReal {
 
 const modulo = (m) => import(`${JOGO}js/${m}.js`);
 const P = await modulo('progresso');
-const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, CHEFES, REGIOES, REGIOES_DA_INFESTACAO, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
+const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MONTANHA, CHEFES, REGIOES, REGIOES_DA_INFESTACAO, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
   atributos, nivelDe, forcaDoCapitao } = await modulo('dados');
 const { ITENS, POCAO, LUGARES_EM_USO } = await modulo('itens');
 const { RUNAS } = await modulo('runas');
@@ -52,7 +52,7 @@ export const DURACAO = { historia: 0.7, solta: 0.7, emboscada: 1, capitao: 0.7, 
 // Teto, por luta, do que só o aparelho conta e serve às missões.
 const TETO_FEITOS = { nucleo: 30, aparos: 40, saltos: 10, quebrados: 12 };
 const INVOCADOS = 8; // monstros que um chefe chama e que, derrubados, deixam moedas
-const MARCAS = { intro: 0, itemContado: ETAPAS.findIndex((e) => e.item), ...Object.fromEntries(P.FINS.map((f) => [f.marca, f.etapa])) };
+const MARCAS = { intro: 0, itemContado: ETAPAS.findIndex((e) => e.item), semMapaContado: ETAPAS.findIndex((e) => e.requer === 'mapa5'), ...Object.fromEntries(P.FINS.map((f) => [f.marca, f.etapa])) };
 
 class Recusado extends Error {
   constructor(motivo) { super(motivo); this.motivo = motivo; }
@@ -121,7 +121,7 @@ const conheceALuta = (f, ref) => !!ref.novos || !f.luta?.inimigos?.some((t) => R
 
 // ---- lutas: o aparelho diz qual é, o servidor monta com as tabelas do jogo ----
 const FORMA_DA_LUTA = {
-  historia: {}, torre: {}, solta: { n: inteiro(0, 99), feridos: talvez(um([true])), novos: talvez(um([true])) }, defesa: { ...naRegiao, torres: talvez(casasMarcadas) },
+  historia: { etapa: talvez(inteiro(0, 99)) }, torre: {}, solta: { n: inteiro(0, 99), feridos: talvez(um([true])), novos: talvez(um([true])) }, defesa: { ...naRegiao, torres: talvez(casasMarcadas) },
   capitao: { n: talvez(inteiro(0, 99)), id: talvez(inteiro(1, 1e9)) }, // um dos dois: o do grupo do mapa ou o de emboscada
   emboscada: { regiao: talvez((v) => typeof v === 'string'), monstros: talvez((v) => Array.isArray(v) && v.length <= 8), novos: talvez(um([true])) },
   bando: { cidade: qualCidade, n: inteiro(0, 99), onde: talvez(ponto) },
@@ -134,6 +134,10 @@ function referencia(ref) {
 // O que identifica a luta, para conferir o sorteio do elite e a retomada.
 const chaveDaLuta = (r) => JSON.stringify([r.tipo, r.n ?? null, r.cidade ?? null, r.regiao ?? null, r.monstros ?? null]);
 const mesmaLuta = (f, r) => !!f && (f.tipo === r.tipo || (f.tipo === 'chefe' && r.tipo === 'historia')) && (f.n ?? null) === (r.n ?? null) && (f.id ?? null) === (r.id ?? null) && (f.cidade ?? null) === (r.cidade ?? null);
+
+// O jogo antigo lê como 0 a etapa que não conhece (depois da 24): sem isto ele ganharia a luta da Montanha vencendo a primeira do jogo, ou
+// apagaria tudo num Novo jogo. Da Montanha em diante, o aparelho diz em que etapa está, e tem de ser a do servidor.
+const conheceAEtapa = (etapa) => exigir(P.jogo.etapa < ETAPA_MONTANHA || etapa === P.jogo.etapa, 'etapa');
 
 function montar(ref) {
   const j = P.jogo;
@@ -246,6 +250,7 @@ export const ATOS = {
   },
   fotografarLuta(d, aux, ctx) {
     const ref = referencia(campos(d, { luta: objeto }).luta);
+    if (ref.tipo === 'historia') conheceAEtapa(ref.etapa);
     let f;
     if (P.jogo.luta) { // jogo fechado no meio: a mesma luta, com o elite que já tinha
       exigir(mesmaLuta(aux.luta, ref), 'sem_luta');
@@ -271,7 +276,8 @@ export const ATOS = {
     return { campo };
   },
   retomarLuta(d, aux) {
-    campos(d, {});
+    campos(d, { etapa: talvez(inteiro(0, 99)) });
+    if (aux.luta?.tipo === 'historia' || aux.luta?.tipo === 'chefe') conheceAEtapa(d.etapa);
     exigir(P.retomarLuta());
     P.reporMemoria({ ...P.lerMemoria(), feitos: {} }); // a luta recomeça: o que foi feito nela também
     if (aux.luta) Object.assign(aux.luta, { levado: 0, devolvido: 0 });
@@ -310,7 +316,7 @@ export const ATOS = {
   vencer(d, aux, ctx) {
     emLuta(aux);
     const f = aux.luta, cfg = tabela(f), chefe = f.tipo === 'chefe';
-    const invoca = chefe ? (cfg.reforco ? cfg.reforco.em.length : cfg.golpes.chamar ? INVOCADOS : 0) : 0;
+    const invoca = chefe ? (cfg.reforco ? cfg.reforco.quantos ?? cfg.reforco.em.length : cfg.golpes.chamar ? INVOCADOS : 0) : 0;
     campos(d, { herois: Array.isArray, feitos: talvez(objeto), ...(chefe && { invocados: talvez(inteiro(0, invoca)) }) });
     demorou(aux, ctx, DURACAO[f.tipo] * forcaDoCapitao(f.luta ?? {})); // contra capitão, o tempo mínimo cresce com a força
     if (f.etapa !== undefined) exigir(P.jogo.etapa === f.etapa, 'etapa');
@@ -447,7 +453,8 @@ export const ATOS = {
   usarPocao(d) { campos(d, { cls: classe, id: de(POCAO) }); exigir(P.jogo.liberados.includes(d.cls) && P.usarPocao(d.cls, d.id)); },
   mudarDificuldade(d) { campos(d, { dificuldade: de(DIFICULDADES) }); P.mudarDificuldade(d.dificuldade); },
   comecarNovo(d, aux) {
-    campos(d, {});
+    campos(d, { etapa: talvez(inteiro(0, 99)) });
+    if (P.jogo.etapa > ETAPA_MONTANHA) conheceAEtapa(d.etapa); // na 24 o antigo ainda lê certo
     P.comecarNovo();
     Object.assign(aux, { luta: null, sorteios: {}, derrota: null, importado: null });
   },

@@ -170,8 +170,27 @@ def medalhoes_mina():
         medalhao(D / f'cenarios/{arq}.webp', f'lugar-mapa-{i}', c)
 
 
+def montanha():
+    """A Montanha (fase 7): três recortes da arte, os mesmos de LUGARES, em jogo/js/dados.js. ARTES=<pasta> lê as artes de outro lugar."""
+    f = Path(os.environ.get('ARTES', R / 'artes')) / 'batalhas/batalha-4-niveis-16-20-montanha.jpeg'
+    for i, (x, y, larg) in enumerate(((183, 40, 960), (100, 80, 940), (230, 80, 880))):
+        yield recorte, f, f'cenarios/montanha' + ('', '-2', '-3')[i], x, y, i == 2, larg
+
+
+# medalhões do mapa das etapas 24 a 27
+MEDALHOES_MONTANHA = (('montanha', (.02, .12, .32)), ('montanha-2', (.24, .08, .32)), ('montanha-3', (.56, .14, .32)), ('montanha', (.56, .02, .32)))
+
+
+def medalhoes_montanha():
+    """Roda depois dos cenários, de onde eles saem."""
+    from mapa_mundi import medalhao
+    for i, (arq, c) in enumerate(MEDALHOES_MONTANHA, 24):
+        medalhao(D / f'cenarios/{arq}.webp', f'lugar-mapa-{i}', c)
+
+
 def tarefas():
     yield from mina()
+    yield from montanha()
     yield from regioes()
     yield from ruinas()
     yield (cidade_ruinas,)
@@ -205,5 +224,6 @@ if __name__ == '__main__':
         for r in [ex.submit(*t) for t in tarefas()]:
             r.result()
     medalhoes_mina()
+    medalhoes_montanha()
     prontos = list(D.rglob('*.webp'))
     print(len(prontos), 'arquivos,', sum(f.stat().st_size for f in prontos) // 1024, 'KB')

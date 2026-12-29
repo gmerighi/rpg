@@ -186,6 +186,41 @@ export const CONVERSAS = {
     ['dwarf', 'Forja acesa esquenta quem chegar perto.'],
     ['dwarf', 'Abre a porta, colega.'],
   ],
+  // Montanha, fase 7 (aprovadas em 29/12/2026)
+  'f7-luta1': [
+    ['ghost-wraith', '♪ Sopra o fole devagar, que a noite custa a passar... ♪'],
+    ['rogue', 'Morto cantando. Prefiro os que só batem.'],
+    ['dwarf', 'De costas e balançando o braço. Isso é gente ninando alguém.'],
+    ['warrior', 'Calem um pouco. Quero ouvir.'],
+  ],
+  'f7-luta2': [
+    ['ghost-wraith', '♪ Sopra o fole devagar, que a noite custa a passar... ♪'],
+    ['warrior', '♪ Guarda a brasa sob a cinza, que alguém vai precisar. ♪'],
+    ['rogue', 'Eles pararam. Onde você aprendeu isso?'],
+    ['warrior', 'Com a minha mãe. Em casa. Na minha casa.'],
+  ],
+  'f7-luta3': [
+    ['mage', 'Então alguém do seu mundo passou por aqui.'],
+    ['warrior', 'Passou, não. Morou. Cantiga demora para pegar.'],
+    ['rogue', 'E a sua mãe, está cantando para quem?'],
+    ['warrior', 'Domingo ela liga. Eu já não sei que dia é hoje.'],
+  ],
+  'f7-chefe': [
+    ['glacial-golem', 'Guarde.'],
+    ['dwarf', 'Guardar o quê? Para quem?'],
+    ['glacial-golem', 'Disseram: guarde. Não disseram até quando.'],
+  ],
+  'f7-fim': [
+    ['dwarf', 'Acabou o serviço velho. Toma outro: quem vier pelo sino, chega inteiro.'],
+    ['glacial-golem', 'Guardo.'],
+    ['mage', 'A brasa está puxando. Cidade Arcana.'],
+    ['mage', 'Tudo bem. Eu só vou por último.'],
+  ],
+  // antes da etapa 27, só para quem não tem o mapa dos três ferreiros (aprovada em 29/12/2026)
+  'f7-semmapa': [
+    ['rogue', 'A estrada acabou em branco. Alguém aí tem mapa?'],
+    ['dwarf', 'Mapa é coisa de ferreiro. E eu conheço três.'],
+  ],
 };
 
 // Moradores da vila, aprovadas em 23/12/2026. `antes` e `depois` da primeira brasa; `segunda`, depois da segunda (aprovadas em 24/12/2026);
@@ -282,6 +317,13 @@ export const REVELAM = {
     ['coveira', 'Alguém fechou a cova do rapaz. Ficou melhor que as minhas.'],
     ['rogue', 'Quanto eu devo?'],
     ['coveira', 'Nada. Volte de vez em quando.'],
+  ],
+  // só com a 4ª brasa (progresso.js, aOuvir)
+  sineiro: [
+    ['sineiro', 'Essa que os mortos cantam, minha avó cantava. Todo berço daqui ouviu.'],
+    ['sineiro', 'Só que a gente sabe metade. A outra ninguém nunca cantou.'],
+    ['warrior', 'É a que manda guardar a brasa.'],
+    ['sineiro', 'Canta de novo, devagar. Tenho um neto e memória ruim.'],
   ],
   coveira3: [
     ['coveira', 'Passou aqui um rapaz de chama azul. Deitava morto meu e não cobrava.'],

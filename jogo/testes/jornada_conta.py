@@ -22,7 +22,7 @@ from pathlib import Path
 JOGO = Path(__file__).resolve().parent.parent
 RAIZ = JOGO.parent
 SENHA, NOVA_SENHA = 'cavalo-bateria-7', 'grampo-correto-9'
-CHAVE_CONTA, CHAVE_LOCAL = 'a-ultima-forja-conta', 'a-ultima-forja-6'
+CHAVE_CONTA, CHAVE_LOCAL = 'a-ultima-forja-conta', 'a-ultima-forja-7'
 PREMIO = 'Sem conexão. Seu prêmio está guardado.'
 FORA = 'Sem conexão. Com a conta aberta, o jogo precisa de internet.'
 OUTRO = 'Sua conta foi usada em outro aparelho. O progresso foi atualizado.'
@@ -404,6 +404,33 @@ def montar(T):
         a.botao('Tentar de novo')
         a.resultado()
         assert m.premios() == 1 and m.vencidas() == 1 and a.meu()['xp'] == m.salvo()['xp']
+        m.fechar()
+
+    def montanha_sem_rede(p, pasta):
+        """A internet cai no golpe que derruba o Golem Glacial: a etapa e a 4ª brasa sobem uma vez, quando a rede volta; Sair encerra a sessão."""
+        pessoas = {**T.SEM_MISSOES['pessoas'], **T.FEITAS_MINA, **T.FEITAS_NEVE}
+        m, a = com_conta(p, pasta, T.salvo(versao=5, etapa=27, brasas=3, xp=T.todos(14000), torre='aberta', mapa=None, liberados=T.GRUPO,
+                                           fim4Contado=True, fim5Contado=True, fim6Contado=True, missoes={'pessoas': pessoas}))
+        m.falhar('cair', '/api/jogo/atos', ato='vencer')
+        a.mapa()
+        a.pg.evaluate("() => cena('Mapa').sair('Vila', { n: 27 })")
+        a.cena('Vila')
+        a.pg.evaluate("() => { const v = cena('Vila'); v.falar = async () => {}; v.lutar(); }")  # como no jogo: o servidor abre a luta da história; a conversa tem parte própria
+        a.cena('Tatico')
+        a.pg.wait_for_function("() => !cena('Tatico').ocupado", timeout=12000)
+        a.pg.wait_for_timeout(3300)  # a duração mínima que o servidor exige
+        a.pg.evaluate("(() => { const s = cena('Tatico'); s.chefe.vida = 0; s.chefe.vivo = false; s.acabou(); })()")
+        a.recado(PREMIO)
+        assert m.premios() == 0 and m.salvo()['etapa'] == 27
+        m.falhas.clear()
+        a.botao('Tentar de novo')
+        a.resultado()
+        assert (m.salvo()['etapa'], m.salvo()['brasas'], m.premios(), m.vencidas()) == (28, 4, 1, 1), m.salvo()
+        assert a.meu()['etapa'] == 28 and a.meu()['xp'] == m.salvo()['xp']
+        cookie = a.contexto.cookies()[0]
+        a.js('await C.sair();')
+        m.sessoes(0, a.pg)
+        assert m.status_com(cookie) == 401
         m.fechar()
 
     def resposta_perdida(p, pasta):
@@ -1811,7 +1838,7 @@ def montar(T):
               'conta-links': links, 'conta-trocar-senha': trocar_senha, 'conta-termos': termos_novos, 'conta-termos-na-luta': termos_na_luta,
               'conta-sair-sem-rede': sair_sem_rede, 'conta-sair-rede-muda': sair_rede_muda, 'conta-sair-sem-rede-outra': sair_sem_rede_outra, 'conta-sair-atrasado': sair_atrasado,
               'conta-sair-reabrir': sair_e_reabrir, 'conta-trava-retomada': trava_retomada, 'conta-apagada-a-mao': apagada_a_mao,
-              'conta-telas-c': telas_c, 'conta-infesta': infesta, 'conta-infesta-outro': infesta_outro}
+              'conta-telas-c': telas_c, 'conta-infesta': infesta, 'conta-montanha-sem-rede': montanha_sem_rede, 'conta-infesta-outro': infesta_outro}
     for w, h in ((667, 375), (844, 390), (1024, 768), (1280, 720)):
         partes[f'conta-telas-{w}'] = partial(telas, largura=w, altura=h)
         partes[f'conta-telas-novas-{w}'] = partial(telas_novas, largura=w, altura=h)

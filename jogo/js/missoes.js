@@ -2,12 +2,13 @@
 // andamento fica no jogo salvo (progresso.js). Falas e recompensas se mexem só aqui.
 // `alvos`: { contador: quanto }. `conta(v)`: o que uma vitória soma; `v` = { solta, n, inimigos, dePe, feitos }, com `n` o grupo do mapa e
 // `feitos` o que se fez na luta (nucleo, aparos, saltos, pocoes, quebrados); `elites`, os de elite entre os `inimigos`. Contador em lista (`bandos`) só cresce com valor que ainda não está nela.
-import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_ORCS } from './dados.js';
+import { INIMIGOS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_ORCS, ETAPA_MONTANHA } from './dados.js';
 
 const slime = (t) => !INIMIGOS[t].corpo; // goblins, esqueletos, orcs e golens têm corpo
 const osso = (t) => !!INIMIGOS[t].osso;
 const orc = (t) => t.startsWith('orc-');
 const goblin = (t) => !!INIMIGOS[t].goblin;
+const neve = (t) => t === 'ghost-wraith' || t === 'ice-elemental';
 const contra = (v, f) => v.solta && v.inimigos.length > 0 && v.inimigos.every(f);
 const quantos = (v, tex) => v.inimigos.filter((t) => t === tex).length;
 
@@ -31,6 +32,30 @@ export const MISSOES = {
       ['ferreira', 'Orc amola onde acha pedra. Aparem seis golpes e me tragam o aço marcado.']],
     entrega: [['ferreira', 'Lasca cinza, veio branco. É a pedreira de baixo, atrás dos trilhos.'], ['dwarf', 'Volto para casa e entro pela porta do lixo.'],
       ['ferreira', 'Marquei na folha. Agora me arrumem outra coisa para calçar a bigorna.']],
+  },
+  // O mapa dos três ferreiros, em cadeia, que leva ao Golem Glacial (aprovado em 29/12/2026). Também no alto, na frente das outras de quem as pede.
+  mapa3: {
+    quem: 'aprendiz', nome: 'A chapa riscada', brasas: 3, etapa: ETAPA_MONTANHA, xp: 220, moedas: 130, alvos: { passo: 1, bandos: 3 },
+    conta: (v) => ({ bandos: Number.isInteger(v.n) && contra(v, neve) ? [v.n] : [] }),
+    pede: [['aprendiz', 'Veio uma chapa riscada no carro de ferro. Varri por cima duas vezes.'], ['dwarf', 'Guia de carroceiro. Risco é estrada. Mas não diz onde começa.'],
+      ['aprendiz', 'O Sineiro lá de cima deve saber. Ele passa o dia ouvindo o caminho.'], ['aprendiz', 'E andem pelos três bandos da neve. Em cada um, risquem um marco.']],
+    passos: [['sineiro', [['sineiro', 'Tinha estrada para o alto. A neve comeu e não devolveu.'], ['sineiro', 'Eu toco, e de lá respondem. Não é gente que eu conheça.']]]],
+    entrega: [['aprendiz', 'Os marcos bateram com os riscos. Menos o último trecho.'], ['dwarf', 'A ferrugem comeu.'],
+      ['aprendiz', 'A Ferreira das Ruínas limpa sem levar o risco junto. Eu só varro.']],
+  },
+  mapa4: {
+    quem: 'ferreira', nome: 'Geada no risco', brasas: 3, etapa: ETAPA_MONTANHA, requer: 'mapa3', xp: 290, moedas: 160, alvos: { aparos: 8 },
+    conta: (v) => ({ aparos: contra(v, neve) ? v.feitos.aparos ?? 0 : 0 }),
+    pede: [['ferreira', 'Chapa de ferro? Nem para calçar a bigorna. É torta.'], ['ferreira', 'Geada de lá gruda em risco que o olho não vê.'],
+      ['ferreira', 'Aparem oito golpes na neve e me tragam o aço ainda branco.']],
+    entrega: [['ferreira', 'A geada assentou. A estrada dobra depois do último marco.'], ['dwarf', 'E termina onde?'],
+      ['ferreira', 'Num furo. Furo é estaca. Estaca é com o Fundidor.']],
+  },
+  mapa5: {
+    quem: 'fundidor', nome: 'A estaca do fim', brasas: 3, etapa: ETAPA_MONTANHA, requer: 'mapa4', xp: 360, moedas: 190, alvos: { lutas: 2 },
+    conta: (v) => ({ lutas: !v.feitos.pocoes && contra(v, neve) ? 1 : 0 }),
+    pede: [['fundidor', 'Estaca de estrada? Ferro comum racha lá em cima. Tenho de temperar.'], ['fundidor', 'Enquanto isso, duas lutas na neve sem abrir frasco. Vidro frio trinca.']],
+    entrega: [['fundidor', 'Cravem no último marco. Ela segura o caminho até o fim.'], ['dwarf', 'E o que tem no fim?'], ['fundidor', 'Se eu soubesse, cobrava mais.']],
   },
   horta: {
     quem: 'campones', nome: 'Horta de gosma', brasas: 0, xp: 30, moedas: 25, alvos: { lutas: 2 },

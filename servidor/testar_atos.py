@@ -1,4 +1,4 @@
-"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro infesta capitao monstros regras vestir forja tenda postos campos ruinas]
+"""Uso: uv run --with-requirements servidor/requirements.txt --with httpx python servidor/testar_atos.py [pagamento trapaca sorteio repetir baus elite niveis lista teto queda conta ranking igual mina necro infesta capitao monstros regras vestir forja tenda postos campos ruinas montanha]
 
 Sem partes, roda todas. Pede o Node no caminho. Nada sai do computador."""
 import json
@@ -876,6 +876,129 @@ def infesta():
     vence(sem, herois)
     assert sem.salvo()['infesta'] == 'acabada'
     print('Infestação: ok')
+
+
+def montanha():
+    """A Montanha (fase 7): as etapas 24 a 27, o mapa dos três ferreiros, o Golem Glacial e a 4ª brasa; e o jogo antigo, ainda aberto, não mexe nela."""
+    turma = ['warrior', 'mage', 'rogue', 'dwarf']
+    antigas = {k: {'p': {}, 'feita': True} for k in ('horta', 'aco', 'carga', 'ronda', 'pintinho', 'derruba', 'mapa1', 'mapa2')}
+    # o jogo salvo como a 0.16.0 o deixa: versão 6, na etapa 24, sem nada da Montanha
+    base = {'versao': 6, 'liberados': turma, 'grupo': turma, 'etapa': 24, 'brasas': 3, 'torre': 'aberta', 'bandos': {'ruinas': [0, 1, 2]}, 'moedas': 900,
+            'fim4Contado': True, 'fim5Contado': True, 'fim6Contado': True, 'missoes': {'pessoas': antigas}, 'xp': {c: 14000 for c in turma}}
+
+    def entra(nome, **k):
+        j = Jogador(nome)
+        assert j.post('salvo', {'salvo': {**base, **k}}).status_code == 200
+        sql('UPDATE contas SET semente = ? WHERE id = ?', '7' * 64, j.id)  # o elite e o prêmio se repetem
+        return j
+
+    def luta(etapa):
+        return {'tipo': 'historia', 'etapa': etapa}
+
+    def vence(j, ref, invocados=None):
+        herois = j.campo(ref, sorteia=ref['tipo'] == 'solta')
+        passar(5)
+        return j.faz(('vencer', {'herois': herois, **({'invocados': invocados} if invocados is not None else {})}))['resultados'][0]['resultado']
+
+    trata = lambda q, i, tipo: ('tratar', {'quem': q, 'id': i, 'tipo': tipo})
+
+    a = entra('Neve24')
+    assert a.salvo()['etapa'] == 24 and a.salvo()['fim7Contado'] is False and a.salvo()['semMapaContado'] is False, a.salvo()
+    # a 0.16.0 aberta não diz a etapa: não abre a luta da Montanha, nem com a etapa errada
+    for ref in (HIST, luta(23), luta(25)):
+        a.recusa('etapa', ('fotografarLuta', {'luta': ref}))
+    a.recusa('etapa', ('contar', {'marca': 'fim7Contado'}))
+    a.recusa('etapa', ('contar', {'marca': 'semMapaContado'}))
+    for etapa, xp in ((24, 700), (25, 760), (26, 820)):
+        antes = a.salvo()['xp']['warrior']
+        assert vence(a, luta(etapa))['xp'] == xp and a.salvo()['etapa'] == etapa + 1 and a.salvo()['xp']['warrior'] == antes + xp
+    # sem o mapa, o chefe não se enfrenta
+    a.recusa('etapa', ('fotografarLuta', {'luta': luta(27)}))
+    a.faz(('contar', {'marca': 'semMapaContado'}))
+    # da 25 em diante o antigo lê como começo de jogo: nem um Novo jogo dele apaga, nem a primeira luta dele anda
+    a.recusa('etapa', ('comecarNovo', {}))
+    a.recusa('etapa', ('comecarNovo', {'etapa': 0}))
+    assert a.salvo()['etapa'] == 27
+    # o mapa, na ordem: cada parte pede a anterior
+    a.recusa('regra', trata('ferreira', 'mapa4', 'pede'))
+    a.recusa('regra', trata('fundidor', 'mapa5', 'pede'))
+    a.faz(trata('aprendiz', 'mapa3', 'pede'))
+    a.faz(trata('sineiro', 'mapa3', 'passo'))
+    a.recusa('regra', trata('aprendiz', 'mapa3', 'entrega'))  # faltam os três bandos
+    for n in (20, 21, 22):
+        vence(a, {'tipo': 'solta', 'n': n, 'novos': True})
+    assert sorted(a.salvo()['missoes']['pessoas']['mapa3']['p']['bandos']) == [20, 21, 22], a.salvo()['missoes']['pessoas']['mapa3']
+    moedas = a.salvo()['moedas']
+    a.faz(trata('aprendiz', 'mapa3', 'entrega'))
+    assert a.salvo()['moedas'] == moedas + 130
+    a.recusa('regra', trata('aprendiz', 'mapa3', 'entrega'))  # a outra aba não recebe de novo
+    a.faz(trata('ferreira', 'mapa4', 'pede'))
+    a.recusa('regra', trata('ferreira', 'mapa4', 'entrega'))
+    herois = a.campo({'tipo': 'solta', 'n': 22, 'novos': True}, sorteia=True)
+    passar(5)
+    a.faz(('vencer', {'herois': herois, 'feitos': {'aparos': 8}}))
+    a.faz(trata('ferreira', 'mapa4', 'entrega'))
+    a.faz(trata('fundidor', 'mapa5', 'pede'))
+    a.recusa('etapa', ('fotografarLuta', {'luta': luta(27)}))  # pedida não basta
+    for n in (20, 21):
+        vence(a, {'tipo': 'solta', 'n': n, 'novos': True})
+    a.faz(trata('fundidor', 'mapa5', 'entrega'))
+    a.recusa('regra', ('ouvir', {'nome': 'sineiro'}))  # o Sineiro só reconhece a cantiga com a 4ª brasa
+
+    # o Golem Glacial: a luta é aberta com rede, vencida sem ela, e a fila sobe depois, uma vez só
+    herois = a.campo(luta(27))
+    assert a.salvo()['luta']
+    passar(3600)
+    lote = a.ops(('vencer', {'herois': herois, 'invocados': 1}), ('contar', {'marca': 'fim7Contado'}))
+    xp, moedas = a.salvo()['xp']['warrior'], a.salvo()['moedas']
+    r = a.manda(lote[:1])
+    assert r.status_code == 200 and r.json()['resultados'][0]['resultado']['xp'] == 1100, r.text
+    j = a.salvo()
+    assert (j['etapa'], j['brasas'], j['xp']['warrior']) == (28, 4, xp + 1100) and j['moedas'] >= moedas + 200, (j['etapa'], j['brasas'], j['moedas'] - moedas)
+    a.manda(lote)
+    depois = a.estado()
+    for _ in range(3):  # a resposta se perdeu: o aparelho manda de novo
+        assert a.manda(lote).status_code == 200 and a.estado() == depois
+    assert a.salvo()['fim7Contado'] is True and a.salvo()['etapa'] == 28
+    a.faz(('ouvir', {'nome': 'sineiro'}))
+    a.recusa('etapa', ('fotografarLuta', {'luta': luta(28)}))  # acabou o que há para contar
+
+    # o segundo aparelho, atrasado, com a fila da mesma etapa: não paga de novo
+    b = entra('Dois', etapa=25)
+    herois = b.campo(luta(25))
+    passar(5)
+    um = b.ops(('vencer', {'herois': herois}))
+    outro = [{**um[0], 'id': 'outro-aparelho-mont1'}]
+    assert b.manda(um).status_code == 200
+    antes = b.estado()
+    assert b.manda(outro).status_code == 409 and b.estado() == antes and b.salvo()['etapa'] == 26
+
+    # a luta aberta pelo jogo novo não é retomada nem vencida pelo antigo
+    c = entra('Meio', etapa=26)
+    c.campo(luta(26))
+    c.recusa('etapa', ('retomarLuta', {}))
+    c.faz(('retomarLuta', {'etapa': 26}))
+    c.faz(('apagarLuta', {}))
+    c.faz(('comecarNovo', {'etapa': 26}))
+    assert c.salvo()['etapa'] == 0
+
+    # na 24 o antigo ainda lê certo: o Novo jogo dele vale, e a fila que ele tinha das fases antigas também
+    d = entra('Antigo24')
+    d.faz(('comecarNovo', {}))
+    assert d.salvo()['etapa'] == 0
+    e = entra('Antigo23', etapa=23, brasas=2)
+    assert vence(e, HIST)['xp'] == 900 and (e.salvo()['etapa'], e.salvo()['brasas']) == (24, 3)
+
+    # sair encerra a sessão no servidor: o que estava na fila não entra
+    f = entra('Saiu', etapa=24)
+    herois = f.campo(luta(24))
+    passar(5)
+    lote, antes = f.ops(('vencer', {'herois': herois})), f.estado()
+    cookie = f.c.cookies.get('__Host-forja')
+    assert f.post('conta/sair', {}).status_code in (200, 204)
+    f.c.cookies.set('__Host-forja', cookie)  # o cookie guardado não serve mais
+    assert f.manda(lote).status_code in (401, 403) and f.estado() == antes
+    print('Montanha: ok')
 
 
 SEIS = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer']
@@ -1784,7 +1907,7 @@ def ruinas():
     print('ruinas: ok')
 
 
-PARTES = {f.__name__: f for f in (postos, campos, ruinas, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao, monstros)}
+PARTES = {f.__name__: f for f in (postos, campos, ruinas, regras, vestir, forja, tenda, pagamento, trapaca, sorteio, repetir, baus, elite, niveis, lista, teto, queda, conta, ranking, igual, mina, necro, infesta, capitao, monstros, montanha)}
 for nome in sys.argv[1:] or PARTES:
     PARTES[nome]()
 atos.motor.desligar()

@@ -1,6 +1,6 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, ACOMPANHA, pisoDaRegiao, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, REGIOES_DA_INFESTACAO, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe, CAPITAO, forcaDoCapitao, MAPA, TORRE_NO_MAPA, IDS_DAS_REGIOES } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_POS_MONTANHA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, ACOMPANHA, pisoDaRegiao, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, REGIOES_DA_INFESTACAO, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe, CAPITAO, forcaDoCapitao, MAPA, TORRE_NO_MAPA, IDS_DAS_REGIOES } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
   sortearBanca, melhoravel, tetoDaRaridade, tetoDoFerreiro, precoDeMelhorar, precoDaArma } from './itens.js';
 import { doHeroi, comDegrau, melhora, precoDoLivro, espacosDe, CIDADES_DO_LIVRO, MAX_DEGRAU, MAX_ESPACOS } from './magias.js';
@@ -12,8 +12,9 @@ import { regiaoDe, conferirContagem, sortearElite, contarVitoria, lutaComElite, 
 import { sorte } from './sorte.js';
 import { POSTOS, LUGARES_DOS_POSTOS, OBRAS, RECURSO_MAX, SOLDADOS, CHAMAR, ATAQUE, CONSERTO, regiaoDoPosto } from './postos.js';
 
-// As antigas (até a 0.5.0) só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo.
-const CHAVE = 'a-ultima-forja-6', ANTIGAS = ['a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'];
+// As antigas só são lidas: uma versão velha aberta sem internet não grava por cima do progresso novo. A 6 é a da 0.16.0, que lê como
+// começo de jogo qualquer etapa depois da 24.
+const CHAVE = 'a-ultima-forja-7', ANTIGAS = ['a-ultima-forja-6', 'a-ultima-forja-5', 'a-ultima-forja-4', 'a-ultima-forja-3', 'a-ultima-forja'];
 const ALARGOU = 1.45; // quanto o mapa cresceu na largura depois da 0.7.0
 const MAX_BOLSA = 300;
 const FOLGA = 8; // na leitura, o que a conversão ou o conserto manda para a bolsa cheia não se perde
@@ -47,6 +48,7 @@ export const FINS = [
   { etapa: ETAPA_MINA, chave: 'f4-fim', marca: 'fim4Contado', lugar: ETAPA_MINA - 1 },
   { etapa: ETAPA_ORCS, chave: 'f5-fim', marca: 'fim5Contado', lugar: ETAPA_ORCS - 1 },
   { etapa: ETAPA_POS_MINA, chave: 'f6-fim', marca: 'fim6Contado', lugar: ETAPA_POS_MINA - 1 },
+  { etapa: ETAPA_POS_MONTANHA, chave: 'f7-fim', marca: 'fim7Contado', lugar: ETAPA_POS_MONTANHA - 1 },
 ];
 const novo = () => ({
   versao: 6, dificuldade: 'padrao', intro: false,
@@ -292,6 +294,7 @@ function conferir(d) {
     if (bandos && Array.isArray(lidos)) p.bandos[cidade] = bandos.map((b, i) => i).filter((i) => lidos.includes(i));
   }
   p.itemContado = d.itemContado === true;
+  p.semMapaContado = d.semMapaContado === true;
   for (const { marca } of FINS) p[marca] = d[marca] === true;
   if (Array.isArray(d.mapa) && d.mapa.length === 2 && d.mapa.every(Number.isFinite)) p.mapa = d.mapaLargo === true ? d.mapa : [Math.round(d.mapa[0] * ALARGOU), d.mapa[1]];
   if (p.etapa >= ETAPA_POS_MINA) p.infesta = d.infesta === 'vencida' ? 'vencida' : 'acabada';
@@ -331,7 +334,8 @@ export function salvar() {
 // Quem desenha os heróis (vestido.js) se inscreve aqui para saber que a roupa mudou: de um herói, ou de todos (sem argumento).
 let mudouRoupa = () => {};
 export function quandoVestir(f) { mudouRoupa = f; }
-export function comecarNovo() { jogo = { ...novo(), dificuldade: jogo.dificuldade }; salvar(); mudouRoupa(); feito('comecarNovo'); }
+// `etapa`: a que se larga, para o servidor saber que quem pediu a conhecia (o jogo antigo lê como 0 o que não conhece)
+export function comecarNovo() { const { etapa } = jogo; jogo = { ...novo(), dificuldade: jogo.dificuldade }; salvar(); mudouRoupa(); feito('comecarNovo', { etapa }); }
 // No título: vale para o jogo salvo, na hora, e para o próximo jogo novo.
 export function mudarDificuldade(d) {
   const salvo = lerSalvo();
@@ -355,6 +359,7 @@ export const lugarAtual = () => faseAcabou()?.lugar ?? Math.min(jogo.etapa, ETAP
 
 // Conversa que revela a história: ainda falta ouvir?
 export const aOuvir = (nome) => jogo.brasas > 0 && Object.hasOwn(REVELAM, nome) && !jogo.ouvidas.includes(nome)
+  && (nome !== 'sineiro' || jogo.brasas >= 4)
   && (nome !== 'coveira3' || (jogo.brasas >= 3 && jogo.ouvidas.includes('coveira2')));
 export function ouvir(nome) {
   if (!aOuvir(nome)) return;
@@ -605,7 +610,7 @@ export function retomarLuta() {
   if (!foto) return null;
   Object.assign(jogo, { vida: { ...foto.vida }, mp: { ...foto.mp }, pocoes: { ...foto.pocoes }, moedas: foto.moedas, vela: foto.vela });
   salvar();
-  feito('retomarLuta');
+  feito('retomarLuta', { etapa: jogo.etapa });
   return foto;
 }
 // "Tentar de novo" depois da derrota: vida, MP e lugar no mapa de antes; a poção gasta continua gasta.

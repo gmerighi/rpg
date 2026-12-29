@@ -22,7 +22,7 @@ import { DANO_RUNICO, RUNICO, golpeRunico, carregarRunico, runicoPronto, usarRun
 import { runaDoGolpe, baseDe } from '../elites.js';
 import { enfeitar } from '../capitao.js';
 import { aplicarRunas, soltarRunico, faisca, curar } from '../runico.js';
-import { ATE_ONDE_CABE, mostrarPrevisto, mostrarSeguintes, iconeDoGolpe } from '../previsto.js';
+import { ATE_ONDE_CABE, sobraDoDano, mostrarPrevisto, mostrarSeguintes, iconeDoGolpe } from '../previsto.js';
 
 const LUGAR_HEROI = { warrior: [430, 270], mage: [240, 350], rogue: [400, 482], dwarf: [230, 575] }; // quem chega depois fica no lugar de quem não veio
 const LUGAR_INIMIGO = [[860, 300], [980, 420], [850, 540]];
@@ -694,8 +694,9 @@ export class Turnos extends Phaser.Scene {
       const v = naVez(e) && !this.fim && this.ativo !== e && (!this.alvo || this.alvo === e), a = v && !e.dentro ? e.golpe : null;
       let x = e.acima ? e.casa.x - 140 : e.casa.x + e.alt * 0.62 - 60; // ao lado (ou acima) da cabeça; acompanha quem cresceu na fusão
       // por pouco os outros golpes não caberiam ao lado, e embaixo cairiam no vizinho: chega tudo para a esquerda
-      const limite = ATE_ONDE_CABE - (e.previsto?.width ?? 0);
-      if (!e.acima && e.depois.length && x > limite && x - limite < 30) x = limite;
+      const sobra = sobraDoDano(e), limite = ATE_ONDE_CABE - (e.previsto?.width ?? 0) - sobra;
+      // com três dígitos os dois números engordam, e o anúncio pode precisar chegar mais (50 em vez de 30)
+      if (!e.acima && e.depois.length && x > limite && x - limite < (sobra ? 50 : 30)) x = limite;
       let y = e.acima ? e.casa.y - Math.min(e.alt, 140) - 26 : e.casa.y - 52; // o teto: acima disso o anúncio de baixo cobre o nome do de cima
       e.aviso.setVisible(!!a).setX(x + (e.acima ? 59 : 66)); e.rosto.setVisible(!!a?.alvo);
       if (a) {

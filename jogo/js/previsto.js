@@ -35,12 +35,14 @@ export function mostrarPrevisto(scene, e, golpe, x, y) {
 
 // O maior `x` com que os outros golpes ainda cabem ao lado do primeiro, sem contar a largura do dano dele.
 export const ATE_ONDE_CABE = 901;
+// O que o dano dos golpes menores pede a mais de lado: até 28 px (dois dígitos) ele cabe no limite acima; com três, o anúncio chega a diferença para a esquerda.
+export const sobraDoDano = (e) => Math.max(0, ...(e.menores ?? []).map((m) => (m.dano.visible ? Math.ceil(m.dano.width) - 28 : 0)));
 // Os outros golpes da vez, menores: ícone, retrato e dano, à direita do primeiro. Sem espaço até a borda, vão para baixo do nome.
 // Com os golpes anunciados acima da cabeça (`e.acima`), o segundo vai à direita do nome, por cima do primeiro. O terceiro fica embaixo do segundo.
 export function mostrarSeguintes(scene, sinais, e, primeiro, x) {
   const golpes = primeiro ? [primeiro, ...e.depois] : [], livres = primeiro ? scene.livres() : [];
   e.menores ??= [0, 1].map(() => ({ rosto: scene.add.image(0, 0, 'retrato-warrior').setDepth(5002), dano: texto(scene, 0, 0, '', 21).setOrigin(0, 0.5).setDepth(5002) }));
-  const largo = e.previsto?.visible ? e.previsto.width : 0, ao = x + 192 + largo, cabe = x <= ATE_ONDE_CABE - largo;
+  const largo = e.previsto?.visible ? e.previsto.width : 0, ao = x + 192 + largo, cabe = x <= ATE_ONDE_CABE - largo - sobraDoDano(e);
   e.menores.forEach(({ rosto, dano: conta }, k) => {
     const golpe = golpes[k + 1], mira = !!golpe?.alvo && livres.includes(golpe.alvo);
     rosto.setVisible(mira); conta.setVisible(mira);

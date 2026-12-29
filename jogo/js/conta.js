@@ -624,8 +624,10 @@ export async function doZero() {
 async function prepararLuta(cena, dados) {
   const s = dados.solta, retomada = !!jogo.luta;
   let luta;
-  if (cena === 'Tatico') luta = dados.defesa ? { tipo: 'defesa', regiao: dados.defesa, ...(dados.torres && { torres: dados.torres }) } : { tipo: dados.chefe ? 'torre' : 'historia' };
-  else if (!s) luta = { tipo: 'historia' };
+  // `etapa`: o jogo antigo não conhece as etapas depois da 24, leria como 0 e ganharia a luta de lá vencendo a primeira (regras.mjs)
+  const historia = { tipo: 'historia', etapa: jogo.etapa };
+  if (cena === 'Tatico') luta = dados.defesa ? { tipo: 'defesa', regiao: dados.defesa, ...(dados.torres && { torres: dados.torres }) } : dados.chefe ? { tipo: 'torre' } : historia;
+  else if (!s) luta = historia;
   else if (s.bando) luta = { tipo: 'bando', cidade: dados.cidade, n: dados.n, ...(dados.onde && { onde: dados.onde }) };
   else if (s.capitao) luta = { tipo: 'capitao', ...(s.capitao.n !== undefined ? { n: s.capitao.n } : { id: s.capitao.id }) };
   // `novos`: este jogo conhece os monstros da Montanha, da Arcana e do Vulcão; sem a marca o servidor manda os de antes (regras.mjs)

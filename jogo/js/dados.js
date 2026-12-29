@@ -85,8 +85,11 @@ export const INIMIGOS = {
   'fire-elemental': { nome: 'Elemental de Fogo', nivel: 27, xp: 94, moedas: 37, vida: 1720, atk: 16, vel: 9, alt: 144, golpes: ['labareda', 'explosao'], fracos: ['nucleo', 'perfuracao'], forte: 'fogo', corpo: true },
   'blue-flame-elemental': { nome: 'Elemental Azul', nivel: 27, xp: 98, moedas: 39, vida: 1620, atk: 15, vel: 10, alt: 144, golpes: ['chama-azul', 'avivar'], fracos: ['base', 'impacto'], forte: 'fogo', corpo: true },
   // os chefes da Mina (vida e ataque medidos e aprovados em 26/12/2026)
-  'iron-golem': { nome: 'Golem de Ferro', moedas: 140, vida: 3700, atk: 35, vel: 6, alt: 190, chefe: true, forte: 'corte', corpo: true },
+  'iron-golem': { nome: 'Golem de Ferro', moedas: 140, vida: 3700, atk: 35, vel: 6, alt: 190, chefe: true, forte: 'corte', corpo: true, macico: true },
   'orc-shaman': { nome: 'Orc Xamã', moedas: 170, vida: 2700, atk: 44, vel: 8, alt: 165, chefe: true, forte: 'fogo', corpo: true },
+  // o chefe da Montanha (vida e ataque propostos, à espera do ok). `macico`: pisa, soca e ergue os braços como o de Ferro (golpes.js e tatico.js)
+  // `atkEm` (opcional): ataque próprio numa dificuldade, no lugar do `atk`, para o Fácil não travar quem não sai das áreas
+  'glacial-golem': { nome: 'Golem Glacial', moedas: 200, vida: 6000, atk: 48, atkEm: { facil: 39.5 }, vel: 6, alt: 196, chefe: true, forte: 'corte', corpo: true, macico: true },
   // a torre da ponte e as barricadas dela (torre.js): não são bichos. `dobra`: o tipo de dano que rende o dobro nelas
   'torre-arco': { nome: 'Torre de arco', moedas: 100, vida: 1000, atk: 26, vel: 0, alt: 336, chefe: true, dobra: 'impacto' },
   barricada: { nome: 'Barricada', moedas: 0, vida: 60, atk: 0, vel: 0, alt: 66, dobra: 'impacto' },
@@ -182,6 +185,10 @@ export const LUTAS = [
   { inimigos: ['orc-warrior', 'orc-berserker'], xp: 540, vida: 2.9, atk: 3.35 },
   { inimigos: ['orc-warrior', 'orc-berserker', 'orc-warrior'], xp: 590, vida: 2.15, atk: 2.3 },
   { inimigos: ['orc-berserker', 'orc-warrior', 'orc-berserker'], xp: 640, vida: 1.95, atk: 2.15 },
+  // Montanha: fase 7, os mortos da neve (números propostos, à espera do ok)
+  { inimigos: ['ghost-wraith', 'ghost-wraith'], xp: 700, vida: 0.9, atk: 8 },
+  { inimigos: ['ghost-wraith', 'ice-elemental', 'ghost-wraith'], xp: 760, vida: 0.5, atk: 8.5 },
+  { inimigos: ['ice-elemental', 'ghost-wraith', 'ice-elemental'], xp: 820, vida: 0.5, atk: 12 },
 ];
 
 // O campo das lutas táticas, em casas [coluna, linha], e onde cada herói começa.
@@ -272,6 +279,20 @@ export const CHEFES = {
   },
 };
 
+// `guarda`: sem herói a até tantas casas, o chefe volta para onde começou em vez de perseguir. `peito`: onde a brasa brilha nele, em fração da figura.
+// O Golem Glacial guarda a estrada do sino. `requer` da etapa dele está em ETAPAS.
+CHEFES['glacial-golem'] = {
+  tex: 'glacial-golem', modo: 'chefe-7', xp: 1100, brasa: 4, tam: 2, mov: 3, guarda: 5, em: [8, 2], obst: [], nivelBase: 18, vidaPorNivel: 0.15, peito: [0.5, 0.56],
+  reforco: { com: 0.5, tex: 'ghost-wraith', quantos: 1, em: [[11, 1], [11, 5], [11, 3]] }, // um só, na primeira casa livre
+  marcas: ['punho', 'cruz', 'giro', 'chuva'],
+  golpes: {
+    punho: { nome: 'Punho de gelo', mult: 1.1 },
+    cruz: { nome: 'Fenda de gelo', mult: 1.2, turnos: 2, resto: 0.5 },
+    giro: { nome: 'Pisão glacial', mult: 1.5, raio: 2 },
+    chuva: { nome: 'Queda de gelo', mult: 0.6, soltas: 6 },
+  },
+};
+
 // A história, uma etapa por vitória: a luta ou o chefe que espera, o lugar (em LUGARES) e a conversa antes dele.
 // `item`: ao chegar ali o Anão mostra o que caiu na etapa anterior. Depois da última vem ETAPA_FIM.
 export const ETAPAS = [
@@ -299,11 +320,16 @@ export const ETAPAS = [
   { luta: LUTAS[16], lugar: 21, conversa: 'f6-luta2' },
   { luta: LUTAS[17], lugar: 22, conversa: 'f6-luta3' },
   { chefe: CHEFES['orc-shaman'], lugar: 23, conversa: 'f6-chefe', requer: 'mapa2' }, // `requer`: a missão sem a qual não se chega (missoes.js)
+  { luta: LUTAS[18], lugar: 24, conversa: 'f7-luta1' },
+  { luta: LUTAS[19], lugar: 25, conversa: 'f7-luta2' },
+  { luta: LUTAS[20], lugar: 26, conversa: 'f7-luta3' },
+  { chefe: CHEFES['glacial-golem'], lugar: 27, conversa: 'f7-chefe', requer: 'mapa5' },
 ];
 export const ETAPA_FLORESTA = 4; // a primeira da floresta: antes dela, a fase 1 acabou
 export const ETAPA_RUINAS = 8, ETAPA_TEMPLO = 12; // a primeira das Ruínas (fase 3) e a do templo enterrado (fase 4)
 export const ETAPA_MINA = 16, ETAPA_ORCS = 20; // a primeira contra os golens (fase 5) e contra os orcs (fase 6)
 export const ETAPA_POS_MINA = ETAPAS.findIndex((e) => e.chefe === CHEFES['orc-shaman']) + 1; // com o segundo chefe da Mina caído
+export const ETAPA_MONTANHA = 24, ETAPA_POS_MONTANHA = 28; // a primeira da Montanha (fase 7) e a de depois do Golem Glacial
 export const ETAPA_FIM = ETAPAS.length;
 
 // Dificuldade escolhida no título: multiplica a vida e o ataque de todo monstro; `aparar`: até quantos ms antes do golpe o toque vale. XP, moedas e itens não mudam (só o chefe da Mina na Infestação, que no Difícil não sobe de nível, paga a XP sem o aumento).
@@ -460,6 +486,10 @@ const CHAO_FORJA = [[338, 358], [412, 345], [517, 330], [586, 298], [711, 298], 
 // lugares fixos da luta (cenas/turnos.js) e o tabuleiro do chefe (CAMPO) caírem em chão limpo. O grupo entra pela esquerda.
 const mina = (fundo, chao, [x0, y0, larg], espelhar, inicio, saida, tom, tomLuta) =>
   ({ fundo, inicio, saida, chao: chao.map(recortar(x0, y0, espelhar, 1280 / larg)), tom, tomLuta, zoomLuta: 1.25 });
+// A Montanha (fase 7): o pátio debaixo do portão, três recortes da mesma arte (mina() recorta qualquer arte de 1280x720), cada vez mais frio.
+const CHAO_MONTANHA = [[258, 378], [348, 328], [447, 298], [596, 293], [770, 288], [870, 278], [944, 348], [1044, 393], [1083, 427], [994, 477],
+  [944, 522], [845, 532], [795, 571], [646, 586], [547, 537], [447, 522], [348, 457], [278, 412]];
+const serra = (fundo, corte, espelhar, inicio, saida, tom, tomLuta) => mina(fundo, CHAO_MONTANHA, corte, espelhar, inicio, saida, tom, tomLuta);
 export const LUGARES = [
   { ...vila, tom: 0x7d8cc4, tomLuta: 0xa9b2dc },
   { fundo: 'lugar-2', inicio: [200, 540], saida: [870, 270], chao: CHAO.map(recortar(480, 80, false)), tom: 0x929ad2, tomLuta: 0xb4b9e2 },
@@ -487,6 +517,10 @@ export const LUGARES = [
   mina('mina-orcs-2', CHAO_FORJA, [140, 50, 1020], false, [389, 527], [891, 464], 0xecc8b4, 0xf0d4c2),
   mina('mina-orcs-3', CHAO_FORJA, [200, 80, 980], true, [444, 509], [901, 444], 0xe4b8a8, 0xeac8ba),
   mina('mina-orcs', CHAO_FORJA, [180, 120, 900], false, [384, 498], [953, 427], 0xd8a8a0, 0xe0bab2),
+  serra('montanha', [183, 40, 960], false, [380, 490], [920, 420], 0xeef4ff, 0xf4f8ff),
+  serra('montanha-2', [100, 80, 940], false, [600, 500], [920, 430], 0xdce6fc, 0xe4ecfc),
+  serra('montanha-3', [230, 80, 880], true, [400, 500], [930, 430], 0xc8d6f8, 0xd4def8),
+  serra('montanha', [183, 40, 960], false, [380, 490], [920, 420], 0xb4c4ee, 0xc4d2f4),
 ];
 // A luta na Montanha, na Cidade Arcana e no Vulcão tem o fundo da região (fora de LUGARES, que são os da história e têm miniatura no mapa).
 export const CENARIOS_DE_REGIAO = {

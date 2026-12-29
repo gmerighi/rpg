@@ -1,10 +1,11 @@
 // Um lugar da história: andar, conversar e ir até a luta que espera ali. Os lugares estão em LUGARES (dados.js).
-import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, INIMIGOS } from '../dados.js';
+import { LUGARES, AMANHECER, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_POS_MONTANHA, INIMIGOS } from '../dados.js';
+import { CONVERSAS } from '../falas.js';
 import { jogo, gancho, fimPendente, lugarAtual, FINS, aOuvir, ouvir, liberar, turmaCompleta, faltaMissao } from '../progresso.js';
 import { REVELAM } from '../falas.js';
 import { ponto } from '../pecas.js';
 import { L, A, COR } from '../cores.js';
-import { fundo, botao, conversar, trocarCena, entrar } from '../interface.js';
+import { fundo, botao, conversar, trocarCena, entrar, tween, espera } from '../interface.js';
 import { criarHeroi, criarInimigo } from '../combate.js';
 import { Caminhada } from '../andar.js';
 import { clima, botaoSom } from '../som.js';
@@ -48,18 +49,50 @@ export class Vila extends Phaser.Scene {
     this.porInimigos();
     this.pontos.forEach((p) => this.tocavel(p));
     if (n === COVEIRA.lugar) this.porCoveira();
+    if (n === ETAPA_POS_MONTANHA - 1 && jogo.etapa >= ETAPA_POS_MONTANHA) this.porGuardiao();
 
     if (ETAPAS[jogo.etapa]?.item && !jogo.itemContado) this.contar('item', 'itemContado');
     const fim = FINS.find((f) => f.chave === fimPendente());
     if (fim && n === fim.lugar) this.contar(fim.chave, fim.marca);
   }
 
-  async contar(chave, marca) { await this.falar(chave); gancho.contar(marca); }
+  async contar(chave, marca) {
+    if (chave === 'f7-fim') { // a brasa gira sozinha antes do terceiro balão
+      await this.falar(CONVERSAS[chave].slice(0, 2));
+      await this.girarBrasa();
+      await this.falar(CONVERSAS[chave].slice(2));
+    } else await this.falar(chave);
+    gancho.contar(marca);
+  }
+  // A 4ª brasa sobe acima do grupo, dá voltas e para apontando para o norte, onde fica a Cidade Arcana no mapa.
+  async girarBrasa() {
+    this.parar(); this.falando = true;
+    const { x, y } = this.passeio, meio = { x, y: y - 190 }, brasa = this.add.sprite(x, y - 80, 'fx-brasa-1').setOrigin(0.5, 0.72).setScale(0.4).setDepth(6500).play({ key: 'fx-brasa', repeat: -1 });
+    const volta = { a: 0 };
+    await tween(this, { targets: brasa, y: meio.y, scale: 0.55, duration: 400, ease: 'Sine.easeOut' });
+    await tween(this, { targets: volta, a: Math.PI * 6, duration: 1500, ease: 'Cubic.easeOut', onUpdate: () => brasa.setPosition(meio.x + Math.sin(volta.a) * 46, meio.y - (1 - Math.cos(volta.a)) * 12).setAngle(volta.a * 180 / Math.PI) });
+    await tween(this, { targets: brasa, angle: 0, y: meio.y - 40, duration: 500, ease: 'Sine.easeIn' });
+    await espera(this, 300);
+    await tween(this, { targets: brasa, alpha: 0, duration: 250 });
+    brasa.destroy();
+    this.falando = false;
+  }
+  // O Golem Glacial depois de vencido: de pé no lugar dele, de costas para a serra, sem luta.
+  porGuardiao() {
+    const [x, y] = this.lugar.saida;
+    this.guardiao = criarInimigo(this, 'glacial-golem', x, y + 40, INIMIGOS['glacial-golem'].alt * 0.95);
+  }
 
+  // Distância até o ponto. Nos inimigos, até o corpo mais perto, sem contar a largura que passa de um herói: o grupo para antes, e não em cima.
+  longe(p) {
+    const eu = this.passeio;
+    if (!p.corpos) return eu.dist(p);
+    return Math.min(...p.corpos.map((c) => Math.hypot(Math.max(0, Math.abs(c.x - eu.x) - c.folga), c.y - eu.y)));
+  }
   tocavel(p) {
     if (p.tocavel) return;
     p.tocavel = true;
-    this.add.zone(p.x, p.y - p.alt / 2, 130, p.alt + 30).setInteractive({ useHandCursor: true })
+    this.add.zone(p.x, p.y - p.alt / 2, p.larg ?? 130, p.alt + 30).setInteractive({ useHandCursor: true })
       .on('pointerdown', (e, lx, ly, ev) => { if (!p.falta()) return; ev.stopPropagation(); this.alvo = p; this.passeio.destino = { x: p.x, y: p.y }; });
   }
 
@@ -72,10 +105,17 @@ export class Vila extends Phaser.Scene {
     if (!completo || !etapa || this.n !== etapa.lugar || faltaMissao()) return; // sem o mapa, o chefe não se acha
     const [x, y] = this.lugar.saida;
     const lista = etapa.chefe ? [etapa.chefe.tex] : etapa.luta.inimigos;
-    lista.forEach((t, i) => criarInimigo(this, t, x + (i - (lista.length - 1) / 2) * (emPe(t) ? 95 : 75), y + (i % 2) * 34, INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8)));
+    // `meia`: meia largura da figura, perto de 0,6 da altura na arte
+    const corpos = lista.map((t, i) => {
+      const cx = x + (i - (lista.length - 1) / 2) * (emPe(t) ? 95 : 75), cy = y + (i % 2) * 34, a = INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8);
+      criarInimigo(this, t, cx, cy, a);
+      return { x: cx, y: cy, meia: a * 0.6, folga: Math.max(0, a * 0.6 - 40) };
+    });
     // a seta passa por cima de quem for alto
     const alt = Math.max(110, ...lista.map((t) => INIMIGOS[t].alt * (emPe(t) ? 0.95 : 0.8)));
-    const p = { x, y, alt, falta: () => true, agir: () => this.lutar() };
+    // toca-se em qualquer um deles, e não só no meio: tocar no da ponta levava o grupo para cima dele
+    const larg = Math.max(130, 2 * Math.max(...corpos.map((c) => Math.abs(c.x - x) + c.meia)));
+    const p = { x, y, alt, larg, corpos, falta: () => true, agir: () => this.lutar() };
     this.pontos.push(p);
     this.tocavel(p);
   }
@@ -119,8 +159,8 @@ export class Vila extends Phaser.Scene {
     const acao = eu.acao();
     if (this.falando || this.saindo) return;
     if (eu.direcao()) this.alvo = null;
-    const perto = this.alvo ?? (acao ? this.pontos.filter((p) => p.falta() && eu.dist(p) < PERTO + 25).sort((a, b) => eu.dist(a) - eu.dist(b))[0] : null);
-    if (perto && eu.dist(perto) < PERTO + (acao ? 25 : 0)) {
+    const perto = this.alvo ?? (acao ? this.pontos.filter((p) => p.falta() && this.longe(p) < PERTO + 25).sort((a, b) => this.longe(a) - this.longe(b))[0] : null);
+    if (perto && this.longe(perto) < PERTO + (acao ? 25 : 0)) {
       this.parar();
       eu.lider.spr.setFlipX(perto.x < eu.x);
       perto.spr?.setFlipX(eu.x < perto.x);
