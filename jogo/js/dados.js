@@ -88,7 +88,8 @@ export const INIMIGOS = {
   'iron-golem': { nome: 'Golem de Ferro', moedas: 140, vida: 3700, atk: 35, vel: 6, alt: 190, chefe: true, forte: 'corte', corpo: true, macico: true },
   'orc-shaman': { nome: 'Orc Xamã', moedas: 170, vida: 2700, atk: 44, vel: 8, alt: 165, chefe: true, forte: 'fogo', corpo: true },
   // o chefe da Montanha (vida e ataque propostos, à espera do ok). `macico`: pisa, soca e ergue os braços como o de Ferro (golpes.js e tatico.js)
-  'glacial-golem': { nome: 'Golem Glacial', moedas: 200, vida: 6000, atk: 48, vel: 6, alt: 196, chefe: true, forte: 'corte', corpo: true, macico: true },
+  // `atkEm` (opcional): ataque próprio numa dificuldade, no lugar do `atk`, para o Fácil não travar quem não sai das áreas
+  'glacial-golem': { nome: 'Golem Glacial', moedas: 200, vida: 6000, atk: 48, atkEm: { facil: 39.5 }, vel: 6, alt: 196, chefe: true, forte: 'corte', corpo: true, macico: true },
   // a torre da ponte e as barricadas dela (torre.js): não são bichos. `dobra`: o tipo de dano que rende o dobro nelas
   'torre-arco': { nome: 'Torre de arco', moedas: 100, vida: 1000, atk: 26, vel: 0, alt: 336, chefe: true, dobra: 'impacto' },
   barricada: { nome: 'Barricada', moedas: 0, vida: 60, atk: 0, vel: 0, alt: 66, dobra: 'impacto' },

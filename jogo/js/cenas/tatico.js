@@ -159,7 +159,7 @@ export class Tatico extends Phaser.Scene {
   inimigo(tex, c, r, tam, mov, vida = INIMIGOS[tex].vida, nivel = null) { // `nivel`: o fator da defesa; sem ele, o da Infestação
     const p = this.pe({ tam }, c, r), forca = forcaDosMonstros(), alt = tam === 2 ? INIMIGOS[tex].alt : INIMIGOS[tex].corpo ? INIMIGOS[tex].alt * 0.8 : Math.round(58 * INIMIGOS[tex].alt / INIMIGOS['green-slime'].alt); // o slime de uma casa: na proporção do Verde
     const k = nivel ?? (!this.mais ? 1 : tex === this.cfg.tex ? fatorDoChefe(tex, this.mais) : fatorDoNivel(tex, null, this.mais));
-    return this.por(criarInimigo(this, tex, p.x, p.y, alt), { ...INIMIGOS[tex], vida: Math.round(vida * k * forca.vida), atk: INIMIGOS[tex].atk * k * forca.atk }, c, r, tam, 1, mov);
+    return this.por(criarInimigo(this, tex, p.x, p.y, alt), { ...INIMIGOS[tex], vida: Math.round(vida * k * forca.vida), atk: (INIMIGOS[tex].atkEm?.[jogo.dificuldade] ?? INIMIGOS[tex].atk) * k * forca.atk }, c, r, tam, 1, mov);
   }
   vivos(heroi) { return this.todos.filter((u) => u.vivo && u.heroi === heroi && !u.aliado); } // `aliado`: a obra do posto não é alvo nem age
   em(c, r) { return this.todos.find((u) => u.vivo && casas(u).some(([x, y]) => x === c && y === r)); }
