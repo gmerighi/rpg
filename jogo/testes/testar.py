@@ -12431,6 +12431,36 @@ def folha_slime_vermelho(p, pasta):
 
 
 PARTES['folha-slime-vermelho'] = folha_slime_vermelho
+
+
+def folha_golem(p, pasta, quem):
+    """O golem usa a folha no Cipó, no Musgo, no dano e na queda, sem cair na imagem solta, e aparece do tamanho da arte de sempre."""
+    t = Tela(p, pasta, salvo(etapa=12, xp=todos(3000)))
+    solta(t, [quem])
+    t.pg.evaluate("""(quem) => { const s = window.S = cena('Turnos'), e = window.c = s.inimigos[0]; s.vivos(true).forEach((h) => { h.vida = h.max = 9000; }); window.poses = [];
+      window.seguir = () => { poses = []; };
+      s.events.on('postupdate', () => { if (!e.spr.active) return; const k = e.spr.texture.key.startsWith('folha-') ? e.spr.anims.currentAnim?.key.replace(`folha-${quem}-`, '') : `solta:${e.spr.texture.key}`;
+        if (poses.at(-1) !== k) poses.push(k); }); }""", quem)
+    r = t.pg.evaluate("(q) => [c.spr.texture.key, c.spr.height / jogo.textures.get(q).getSourceImage().height]", quem)
+    assert r[0] == f'folha-{quem}-parado' and 0.8 < r[1] < 1.2, ('mudou de tamanho', r)
+    for golpe, quer in (('cipo', ['golpe-armar', 'golpe-bater']), ('musgo', ['golpe-armar'])):
+        t.pg.evaluate(f"(() => {{ seguir(); window.pronto = false; S.executar(c, {{ id: '{golpe}', alvo: S.vivos(true)[0] }}).then(() => {{ window.pronto = true; }}); }})(); 0")
+        t.pg.wait_for_function('() => window.pronto', timeout=12000)
+        t.pg.wait_for_timeout(500)
+        v = t.pg.evaluate('poses')
+        assert all(q in v for q in quer) and not [x for x in v if x.startswith('solta:')] and v[-1] == 'parado-parado', (golpe, v)
+    t.pg.evaluate("seguir(); import('/js/combate.js').then((m) => m.ferir(S, c, 1)); 0")
+    t.pg.wait_for_timeout(900)
+    v = t.pg.evaluate('poses')
+    assert 'dano-dano' in v and v[-1] == 'parado-parado' and not [x for x in v if x.startswith('solta:')], ('dano', v)
+    t.pg.evaluate("seguir(); import('/js/combate.js').then((m) => m.ferir(S, c, 999999)); 0")
+    t.pg.wait_for_timeout(1200)
+    v = t.pg.evaluate('poses')
+    assert v[:2] == ['caido-caido', 'caido-chao-caido-chao'] and v[2:] in ([], [f'solta:{quem}-caido']), ('queda', v)  # no fim fica a imagem do caído
+    t.fechar()
+
+
+PARTES['folha-golem-musgo'] = partial(folha_golem, quem='moss-golem')
 PARTES.update(jornada_conta.montar(sys.modules[__name__]))
 
 
