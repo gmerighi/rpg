@@ -11383,7 +11383,7 @@ def andar_passo(p, pasta):
         }""", [cls, x])
         v = r['vistos']
         assert r['parado_no_lugar'] == v[0], (cls, 'o quadro andou sem o herói sair do lugar', r)
-        if cls in ('warrior', 'paladin', 'rogue'):  # o trote: sai do parado em três quadros de passagem, e o ciclo segue deles
+        if cls in ('warrior', 'paladin', 'rogue', 'dwarf'):  # o trote: sai do parado em três quadros de passagem, e o ciclo segue deles
             assert v[:3] == ['vira-1', 'vira-2', 'vira-3'] and r['parando'] == f'{cls}-passo-vira-3', (cls, r)
             assert v[3:] == [(2 + i) % 12 for i in range(3, 13)], (cls, v)
             assert r['salto'] == (2 + 15) % 12, (cls, r)

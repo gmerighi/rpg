@@ -83,6 +83,25 @@ const RIG = {
     vao: [[-32, -96], [2, -96], [6, -56], [-4, -40], [-32, -40]], // o que o martelo tapava
     axila: [[-44, -122], [-32, -126], [-22, -110], [-24, -70], [-42, -66], [-46, -92]],
     braco: { ombro: [-44, -130], fica: -116, ate: -96, angulo: 0.05, outraVai: 1.2, forma: [[-85, -124], [-42, -124], [-36, -108], [-36, -96], [-30, -60], [-30, -25], [-85, -25]] },
+    // curto e pesado: passos curtos, tronco quase em pé que balança para os lados, o martelo baixo atrás e a barba atrasada
+    trote: {
+      passada: 52, apoio: 0.33, partida: 2, inclina: 0.09, folga: 56,
+      quadril: { perto: [-22, -68], longe: [2, -72] }, chao: { perto: -8, longe: -12 }, coxa: 28, canela: 26,
+      sobe: 3, avanco: 14, ponta: 20, calcanhar: 0.8, grosso: 1.3, liso: true, eixo: -6, balanca: 0.035, barba: -150,
+      ombro: [-43, -130], cotovelo: [-52, -103], mao: [-50, -72], pescoco: [-2, -130], juntos: true,
+      corta: [[-90, -145], [-38, -145], [-32, -115], [-36, -100], [-38, -55], [-90, -55]],
+      ombreira: [[-90, -170], [-30, -170], [-30, -128], [-90, -128]],
+      parado: { perto: [-11, -18, 0], longe: [22, -22, 0] },
+      maos: -25, outraMaos: 20,
+      barra: [[-36, -92], [30, -92], [30, -66], [18, -52], [0, -48], [-16, -52], [-34, -62]], // abaixo dela, só perna
+      braco: { gira: 0.2, vai: 0.22, dobra: -0.35 }, livre: { gira: 0.1, vai: -0.28, dobra: -0.8 },
+      arma: { de: 'punho', pega: [-50, -71], cabo: [[-70, -78], [-36, -65]], gira: 2.2 },
+      outra: { de: 'apoio', pega: [49, -72], cabo: [[46, -85], [57, -58]], gira: 1.1 },
+      outro: {
+        ombro: [23, -126], cotovelo: [39, -104], mao: [49, -74], corta: [[31, -138], [75, -138], [75, -55], [34, -55], [31, -90]],
+        ombreira: [[24, -170], [75, -170], [75, -126], [24, -126]],
+      },
+    },
   },
   paladin: null, // montado abaixo, sobre o do Guerreiro: o mesmo boneco
   priestess: {
