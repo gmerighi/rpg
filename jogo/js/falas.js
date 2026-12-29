@@ -279,6 +279,12 @@ export function conversaDe(quem, brasas, infesta) {
 
 // Conversas que revelam a história, aprovadas em 24/12/2026: cada uma se ouve uma vez, a partir da primeira brasa (a Coveira repete).
 export const REVELAM = {
+  // só com o Paladino no grupo (progresso.js)
+  hospedeira: [
+    ['hospedeira', 'Achei um pão no beliche do seu amigo. Tem semanas e continua macio.'],
+    ['dwarf', 'Jogou fora?'],
+    ['hospedeira', 'Provei. Igual ao primeiro dia. Não gostei nada disso.'],
+  ],
   taverneira: [
     ['taverneira', MORADORES.taverneira.depois],
     ['taverneira', 'Olha a moeda do homem de capuz. Ninguém aceita.'],

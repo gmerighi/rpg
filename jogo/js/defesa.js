@@ -14,7 +14,7 @@ import { VERSAO } from './versao.js';
 
 // Ninguém nasce logo abaixo de outro: a barra de vida de quem está em cima cobriria o rosto do de baixo. Vale para as ondas
 // e para as casas das torres (DEFESA.torres): a torre tem mais de duas casas de altura, e as das duas primeiras ficam atrás dos heróis.
-export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 4], mage: [2, 2], rogue: [2, 4], priestess: [2, 0], necromancer: [2, 6] };
+export const HEROIS_NA_DEFESA = { warrior: [3, 2], dwarf: [3, 4], mage: [2, 2], rogue: [2, 4], priestess: [2, 0], necromancer: [2, 6], paladin: [3, 6] };
 const ENTRADAS = [[11, 3], [11, 1], [11, 5], [10, 2], [10, 4], [10, 0], [10, 6], [11, 0], [11, 2], [11, 4], [11, 6], [10, 1], [10, 3], [10, 5]];
 const ENTRADAS_DO_GRANDE = [...ENTRADAS, [9, 1], [9, 3], [9, 5]]; // oito de uma vez pedem mais casas com folga
 const OBRA_EM = [0, 2], PASSOS = 3;

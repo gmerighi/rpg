@@ -1,6 +1,6 @@
 // Mochila: o boneco com o que cada herói veste, os itens guardados e as poções.
 import { jogo, equipar, desequipar, podeEquipar, podeTirar, diferenca, usarPocao, condicao, nivelDoHeroi, feridos } from '../progresso.js';
-import { ITENS, POCAO, LUGARES_EM_USO, DUAS_ARMAS, fixo, valorDe, nomeDe, efeitoDe } from '../itens.js';
+import { ITENS, POCAO, LUGARES_EM_USO, DUAS_ARMAS, fixo, valorDe, nomeDe, efeitoDe, quemUsa } from '../itens.js';
 import { L, COR, RARIDADE } from '../cores.js';
 import { texto, fundo, painel, botao, trocarCena, entrar } from '../interface.js';
 import { RUNAS, efeitoDaRuna } from '../runas.js';
@@ -41,7 +41,7 @@ export class Mochila extends Phaser.Scene {
   // Só o que serve no herói (amuleto e fivela não têm dono: servem em todos), e as poções que ele tem.
   lista() {
     const { cls, tipo } = this.estado;
-    const itens = jogo.bolsa.filter((i) => (ITENS[i.id].de ?? cls) === cls && (!tipo || ITENS[i.id].tipo === tipo))
+    const itens = jogo.bolsa.filter((i) => (quemUsa(i.id, cls) ?? cls) === cls && (!tipo || ITENS[i.id].tipo === tipo))
       .map((i) => ({ chave: i, img: ITENS[i.id].img, raridade: i.r }));
     const pocoes = !tipo || tipo === 'Poções' ? Object.keys(POCAO).filter((k) => jogo.pocoes[k] > 0).map((k) => ({ chave: k, img: k, qtd: jogo.pocoes[k] })) : [];
     // as pedras são de todos: aparecem em Tudo e em Armas, depois do resto
@@ -129,7 +129,7 @@ export class Mochila extends Phaser.Scene {
     const it = item(foco), r = RARIDADE[it.r];
     if (r.marcas > 2) ficha.add(fumaca(this, 640, y - 20, it.r, 90, 0.8));
     ficha.add(casaItem(this, 640, y, { lado: 108, img: it.img, raridade: it.r }));
-    const dono = exclusivoDe(foco.id), meio = dono ? 2 : 20; // com a terceira linha, as outras sobem
+    const dono = exclusivoDe(foco.id, jogo.liberados), meio = dono ? 2 : 20; // com a terceira linha, as outras sobem
     linha(dono ? -36 : -24, nomeDe(foco), 29, { titulo: true, color: r.cor });
     if (dono) linha(36, dono, 24);
     const v = linha(meio, `${it.dado} ${valorDe(foco)}`, 27);

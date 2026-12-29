@@ -1,6 +1,7 @@
 // Vitória: XP, nível e o que caiu na luta.
 import { LUGARES, XP_NIVEL, textoMestre, nivelDe, iconeDaParte, exclusivoDe } from '../dados.js';
 import { ITENS, POCAO } from '../itens.js';
+import { jogo } from '../progresso.js';
 import { RUNAS } from '../runas.js';
 import { casaItem, bau, fumaca, contador } from '../pecas.js';
 import { L, COR, RARIDADE } from '../cores.js';
@@ -70,7 +71,7 @@ export class Resultado extends Phaser.Scene {
       else if (que === 'mestre') {
         icone(this, 'corte', x, 470, 92);
         texto(this, x, 546, `Dano Mestre\n${textoMestre(mestre)}`, 22, { color: COR.ouro, align: 'center' });
-      } else if (que === 'item') this.peca(x, ITENS[item.id].img, ITENS[item.id].nome, item.r, exclusivoDe(item.id));
+      } else if (que === 'item') this.peca(x, ITENS[item.id].img, ITENS[item.id].nome, item.r, exclusivoDe(item.id, jogo.liberados));
       else if (que === 'pocao') this.peca(x, pocao, POCAO[pocao].nome);
       else if (que === 'runa') this.peca(x, `runa-${runa}`, RUNAS[runa].nome);
       else {
@@ -78,7 +79,7 @@ export class Resultado extends Phaser.Scene {
         const ct = this.bau = bau(this, x, 528, caixa.tipo, 175, { raridade: caixa.item.r, aoAbrir: () => this.time.delayedCall(700, () => {
           this.tweens.killTweensOf(ct.list);
           ct.destroy();
-          this.peca(x, ITENS[caixa.item.id].img, ITENS[caixa.item.id].nome, caixa.item.r, exclusivoDe(caixa.item.id));
+          this.peca(x, ITENS[caixa.item.id].img, ITENS[caixa.item.id].nome, caixa.item.r, exclusivoDe(caixa.item.id, jogo.liberados));
         }) }).setScale(0.55);
       }
     });

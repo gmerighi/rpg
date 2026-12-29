@@ -34,7 +34,7 @@ const modulo = (m) => import(`${JOGO}js/${m}.js`);
 const P = await modulo('progresso');
 const { CLASSES, TURMA, INIMIGOS, ETAPAS, ETAPA_FIM, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MONTANHA, CHEFES, REGIOES, REGIOES_DA_INFESTACAO, EMBOSCADA, DIFICULDADES, GOLPES, MAGIAS, DURAM,
   atributos, nivelDe, forcaDoCapitao } = await modulo('dados');
-const { ITENS, POCAO, LUGARES_EM_USO } = await modulo('itens');
+const { ITENS, POCAO, LUGARES_EM_USO, serveEm } = await modulo('itens');
 const { RUNAS } = await modulo('runas');
 const { CIDADES, LOJAS, lojaAberta } = await modulo('cidades');
 const { LISTA, cidadeDaLista } = await modulo('missoes');
@@ -445,8 +445,10 @@ export const ATOS = {
   equipar(d) {
     campos(d, { ...naBolsa, mao: talvez(um(['apoio'])), cls: talvez(classe) });
     const item = doBolso(P.jogo.bolsa, d);
-    // só o item sem dono diz quem veste; nos outros o campo não é aceito
-    if (ITENS[item.id].de === null) exigir(P.jogo.liberados.includes(d.cls), 'heroi'); else exigir(d.cls === undefined, 'campos');
+    // só dizem quem veste o item sem dono e o do Guerreiro indo para o Paladino; nos outros o campo não é aceito
+    const { de } = ITENS[item.id];
+    if (de === null) exigir(P.jogo.liberados.includes(d.cls), 'heroi');
+    else if (d.cls !== undefined) { exigir(d.cls !== de && serveEm(item.id, d.cls), 'campos'); exigir(P.jogo.liberados.includes(d.cls), 'heroi'); }
     exigir(P.equipar(item, d.mao, d.cls));
   },
   desequipar(d) { campos(d, { cls: classe, lugar: um(LUGARES_EM_USO) }); exigir(P.desequipar(d.cls, d.lugar)); },

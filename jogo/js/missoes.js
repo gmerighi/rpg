@@ -110,6 +110,16 @@ export const MISSOES = {
     entrega: [['necromancer', 'Li um por um. Pediram desculpa pela demora e largaram as picaretas.'], ['dwarf', 'O Tonho também? Ficou me devendo um cinzel.'],
       ['necromancer', 'Disse que está na forja, para quem voltasse. Acho que é o senhor.'], ['necromancer', 'Lá embaixo acabou. Com licença, eu vou com vocês.']],
   },
+  troca: {
+    quem: 'paladin', nome: 'Troca de guarda', brasas: 4, xp: 30, moedas: 20, traz: 'paladin', alvos: { passo: 2 }, conta: () => ({}),
+    pede: [['paladin', 'Alto. Este é o meu posto. Identifiquem-se e digam que dia é.'], ['rogue', 'Posto de quem? Ninguém te pôs aí.'],
+      ['paladin', 'Ninguém me tirou. Só saio quando alguém me render.'], ['paladin', 'Perguntem ao sineiro se a estrada está segura. Eu espero. É o que faço.']],
+    repete: ['Perguntem ao sineiro se a estrada está segura. Eu espero. É o que faço.', 'Falta um guarda que aceite o turno. Guarda de verdade. Com apito, de preferência.'],
+    passos: [['sineiro', [['sineiro', 'Ele está ali há semanas. Levo sopa e ele pede recibo.'], ['sineiro', 'Segura está, tem golem nela. Mas render é com guarda. Eu sou de sino.']]],
+      ['guarda', [['guarda', 'Render um paladino? Eu rendo. Meu turno não tem glória nem cadeira.'], ['guarda', 'Diga que pode dormir. Está no regulamento. Se não estiver, eu ponho.']]]],
+    entrega: [['paladin', 'Posto passado. Fazia tempo que eu não dizia isso.'], ['dwarf', 'Quanto tempo?'], ['paladin', 'Desde que o meu companheiro ficou no dele.'],
+      ['paladin', 'Conheço o caminho que a brasa aponta. Vou com vocês. De guarda.']],
+  },
   // ---- Ruínas: só pedem com a praça livre ----
   ferramentas: {
     quem: 'pedreiro', nome: 'Ferramentas de morto', brasas: 1, xp: 150, moedas: 80, alvos: { bandos: 3 },

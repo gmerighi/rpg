@@ -1,8 +1,8 @@
 // Progresso salvo no próprio navegador (localStorage). O que for lido é conferido campo a campo:
 // um registro estragado vira jogo novo em vez de quebrar a tela.
-import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_POS_MONTANHA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, ACOMPANHA, pisoDaRegiao, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, REGIOES_DA_INFESTACAO, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe, CAPITAO, forcaDoCapitao, MAPA, TORRE_NO_MAPA, IDS_DAS_REGIOES } from './dados.js';
+import { CLASSES, INIMIGOS, DIFICULDADES, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_TEMPLO, ETAPA_MINA, ETAPA_ORCS, ETAPA_POS_MINA, ETAPA_POS_MONTANHA, ETAPA_FIM, VIDA_CAIDO, VIDA_DERROTA, atributos, reveladas, mestres, rendimento, nivelDe, nivelDoLugar, ACOMPANHA, pisoDaRegiao, NO_CAMPO, LUGARES_EXTRAS, TORRE_NOSSA, TURMA, CHEGAM_DEPOIS, CHEGA_NO_NIVEL, XP_NIVEL, MAGIAS, DURAM, TURNO_NO_MAPA, EMBOSCADA, REGIOES, REGIOES_DA_INFESTACAO, INFESTACAO, maisDaInfestacao, lutaSolta, fatorDoChefe, CAPITAO, forcaDoCapitao, MAPA, TORRE_NO_MAPA, IDS_DAS_REGIOES } from './dados.js';
 import { ITENS, ARMA_INICIAL, LUGARES_EM_USO, POCAO, BAU, DROP, PRECO, BANCA, itemValido, cabeEm, aoVestir, fixo, sortearItem, sortearPocao, sortearBau, maxDe,
-  sortearBanca, melhoravel, tetoDaRaridade, tetoDoFerreiro, precoDeMelhorar, precoDaArma } from './itens.js';
+  sortearBanca, quemUsa, melhoravel, tetoDaRaridade, tetoDoFerreiro, precoDeMelhorar, precoDaArma } from './itens.js';
 import { doHeroi, comDegrau, melhora, precoDoLivro, espacosDe, CIDADES_DO_LIVRO, MAX_DEGRAU, MAX_ESPACOS } from './magias.js';
 import { REVELAM } from './falas.js';
 import { MISSOES, LISTA, NO_QUADRO, cumprida, somar, progressoValido, feitoDe, totalDe, cidadeDaLista } from './missoes.js';
@@ -97,7 +97,8 @@ function daVersao1(d) {
   const veste = {}, usadas = [];
   for (const c of CLASSES) {
     const a = d.armas?.[c], id = armas.includes(a) && ITENS[a].de === c ? a : ARMA_INICIAL[c];
-    veste[c] = { arma: comum(id) }; usadas.push(id);
+    veste[c] = { arma: comum(id) };
+    if (ITENS[id].de === c) usadas.push(id); // a espada inicial do Paladino não gasta a do Guerreiro
   }
   return { ...d, versao: 2, veste, bolsa: armas.filter((a) => !usadas.includes(a)).map(comum) };
 }
@@ -241,7 +242,8 @@ function conferir(d) {
   if (Object.hasOwn(DIFICULDADES, d.dificuldade)) p.dificuldade = d.dificuldade;
   // registro sem `liberados` (até a 0.9.0): são os do grupo
   const entrou = Array.isArray(d.liberados) ? d.liberados : Array.isArray(d.grupo) ? d.grupo : [];
-  const cedo = (c) => c === 'necromancer' && !(Number.isInteger(d.brasas) && d.brasas >= 3 && d.brasas <= 6); // só entra depois da 3ª brasa
+  // o Necromante só entra depois da 3ª brasa e o Paladino, depois da 4ª
+  const cedo = (c) => { const minimo = { necromancer: 3, paladin: 4 }[c]; return !!minimo && !(Number.isInteger(d.brasas) && d.brasas >= minimo && d.brasas <= 6); };
   p.liberados = CLASSES.filter((c) => c === 'warrior' || (entrou.includes(c) && !cedo(c)));
   const emCampoSalvo = p.liberados.filter((c) => Array.isArray(d.grupo) && d.grupo.includes(c)).slice(0, NO_CAMPO);
   if (emCampoSalvo.length) p.grupo = emCampoSalvo;
@@ -360,6 +362,7 @@ export const lugarAtual = () => faseAcabou()?.lugar ?? Math.min(jogo.etapa, ETAP
 // Conversa que revela a história: ainda falta ouvir?
 export const aOuvir = (nome) => jogo.brasas > 0 && Object.hasOwn(REVELAM, nome) && !jogo.ouvidas.includes(nome)
   && (nome !== 'sineiro' || jogo.brasas >= 4)
+  && (nome !== 'hospedeira' || (jogo.brasas >= 4 && jogo.liberados.includes('paladin'))) // o pão no beliche é o dele
   && (nome !== 'coveira3' || (jogo.brasas >= 3 && jogo.ouvidas.includes('coveira2')));
 export function ouvir(nome) {
   if (!aOuvir(nome)) return;
@@ -438,6 +441,7 @@ export function liberar(cls) {
 }
 function chegar(cls) {
   if (jogo.liberados.includes(cls)) return false;
+  if (CHEGA_NO_NIVEL.includes(cls)) jogo.xp[cls] = Math.max(jogo.xp[cls], XP_NIVEL[nivelDoGrupo() - 1]);
   jogo.liberados = naOrdem([...jogo.liberados, cls]);
   const cabe = jogo.grupo.length < NO_CAMPO;
   if (cabe) jogo.grupo = naOrdem([...jogo.grupo, cls]);
@@ -682,7 +686,7 @@ function guardar(item) {
 function devolverPedras(item) { for (const k of item.runas ?? []) jogo.runas[k] = Math.min(99, jogo.runas[k] + 1); }
 // Como fica a roupa ao equipar um item (da bolsa ou da banca): { veste, saem, bolsa }, ou null se não der.
 // `cls`: quem veste o item sem dono (amuleto e fivela); nos outros vale o dono. O mesmo nas três funções abaixo.
-const quemVeste = (item, cls) => ITENS[item.id].de ?? (CLASSES.includes(cls) ? cls : null);
+const quemVeste = (item, cls) => quemUsa(item.id, CLASSES.includes(cls) ? cls : null);
 export function previsao(item, mao, cls) {
   const dono = quemVeste(item, cls);
   const r = dono && aoVestir(jogo.veste[dono], jogo.bolsa, item, mao, dono);
@@ -707,9 +711,11 @@ export function diferenca(item, mao, cls) {
 }
 // Veste um item da bolsa em quem pode usá-lo; o que estava no lugar volta para a bolsa.
 export function equipar(item, mao, cls) {
-  const semDono = ITENS[item.id].de === null;
-  if (!jogo.bolsa.includes(item) || (semDono && !jogo.liberados.includes(cls)) || !podeEquipar(item, mao, cls)) return false;
-  const dados = { ...naBolsa(jogo.bolsa, item), ...(mao === 'apoio' && { mao }), ...(semDono && { cls }) };
+  // `dizQuem`: a peça sem dono, ou a do Guerreiro no Paladino, vai com o herói na ação
+  const dizQuem = ITENS[item.id].de === null || quemVeste(item, cls) !== ITENS[item.id].de;
+  const semEle = (dizQuem || ITENS[item.id].de === 'paladin') && !jogo.liberados.includes(quemVeste(item, cls));
+  if (!jogo.bolsa.includes(item) || semEle || !podeEquipar(item, mao, cls)) return false;
+  const dados = { ...naBolsa(jogo.bolsa, item), ...(mao === 'apoio' && { mao }), ...(dizQuem && { cls }) };
   const { veste, bolsa } = previsao(item, mao, cls), de = quemVeste(item, cls);
   jogo.veste[de] = veste;
   jogo.bolsa = bolsa;

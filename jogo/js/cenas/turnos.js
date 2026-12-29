@@ -1,12 +1,12 @@
 // Lutas comuns, em turnos: a velocidade decide a ordem.
 // O esqueleto que cai e ainda pode levantar (`caido`) sai do alcance de todos, mas continua na ordem das vezes.
-import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_ORCS, LUGARES, MP_DEFENDER, CARGAS, iconeDaParte, reveladas, atributos, rolar, rolarGolpe, ataquesDe, acoesDe, daTempo, ataqueDe, fatorNaLuta, nivelNaLuta, CENARIOS_DE_REGIAO } from '../dados.js';
+import { HEROIS, INIMIGOS, GOLPES, APARAR, PARTES, FECHADA, ETAPAS, ETAPA_FLORESTA, ETAPA_RUINAS, ETAPA_MINA, ETAPA_ORCS, LUGARES, MP_DEFENDER, CARGAS, iconeDaParte, reveladas, atributos, rolar, rolarGolpe, ataquesDe, acoesDe, daTempo, ataqueDe, fatorNaLuta, nivelNaLuta, CENARIOS_DE_REGIAO, quemLeva } from '../dados.js';
 import { jogo, gancho, vencer, perder, condicao, rende, furtar, recuperar, forcaDosMonstros, fotografarLuta, repetirLuta, marcar, gastarVela, nivelDoHeroi, emCampo, mediaEmCampo, efeitosDe, magiasEmUso, talvezElite } from '../progresso.js';
 import { L, A, COR } from '../cores.js';
 import { vencerNaConta } from '../conta.js';
 import { texto, fundo, painel, botao, trocarCena, entrar, barraVida, barraMp, espera, tween } from '../interface.js';
 import { criarHeroi, criarInimigo, ferir, golpear, adagar, efeito, numero, aDistancia, auraDeItem, posar, pararRespiro, sumir, dispensar } from '../combate.js';
-import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar, drenar, esqueleto, favorPronto, golpeDoFavor, herdar, carregarAuras, pintarAura, marcarAura, doVeneno, passarMal, depoisDoGolpe, noOsso } from '../habilidades.js';
+import { temPocao, atkDe, rapido, beber, passarPocoes, fileiraPocoes, iconesPocao, serve, alvosPocao, magiasDe, pulsar, alvosDe, lancar, reanimar, drenar, esqueleto, favorPronto, golpeDoFavor, herdar, carregarAuras, pintarAura, marcarAura, doVeneno, passarMal, depoisDoGolpe, noOsso, interceptar, soltarGuarda } from '../habilidades.js';
 import { clima, tocar, tocarMagia, botaoSom, musicaFinal } from '../som.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { decidir, completar, tomaVez, prepara } from '../monstros.js';
@@ -341,9 +341,10 @@ export class Turnos extends Phaser.Scene {
   async runaDoElite(e, h, dano) {
     const r = runaDoGolpe(e.tex, dano, h, this.livres());
     if (r.cura) { faisca(this, e, 'sangue'); curar(this, e, r.cura); }
-    if (r.espalha.length) await Promise.all(r.espalha.map((s) => { faisca(this, s.alvo, 'fogo'); return ferir(this, s.alvo, s.dano); }));
+    const bate = (alvo, d) => { const [quem, k] = interceptar(this, alvo); return ferir(this, quem, d * k); };
+    if (r.espalha.length) await Promise.all(r.espalha.map((s) => { faisca(this, s.alvo, 'fogo'); return bate(s.alvo, s.dano); }));
     if (r.atrasa && h.vivo) { faisca(this, h, 'gelo'); this.atrasar(h); }
-    if (r.salto) { faisca(this, r.salto.alvo, 'raio', h); await ferir(this, r.salto.alvo, r.salto.dano); }
+    if (r.salto) { faisca(this, r.salto.alvo, 'raio', h); await bate(r.salto.alvo, r.salto.dano); }
   }
 
   // Escolhido o monstro, mostra o que se sabe dele e as partes; tocar em outro monstro troca o alvo.
@@ -395,8 +396,9 @@ export class Turnos extends Phaser.Scene {
     if (a.id === 'favor') await this.favorGolpe(u);
     await this.encerrar();
   }
-  reerguer(h, volta) { reanimar(h, volta); }
-  passarMuralha(vale) { for (const h of this.herois) if (h.armadura && vale(h.armadura.por) && (h.armadura.turnos -= 1) <= 0) h.armadura = null; }
+  reerguer(h, volta) { reanimar(h, volta); soltarGuarda(this, h); }
+  // Muralha e Guardar contam os turnos de quem lançou.
+  passarMuralha(vale) { for (const h of this.herois) for (const k of ['armadura', 'guarda']) if (h[k] && vale(h[k].por) && (h[k].turnos -= 1) <= 0) h[k] = null; }
 
   async agir(u, alvos, golpe, parte = null) {
     this.palco.focar();
@@ -561,13 +563,14 @@ export class Turnos extends Phaser.Scene {
       if (aparou) this.mostrarAparo(alvo);
       return aparou;
     };
-    const acertar = errou ? (h) => desviar(this, h) : async (h) => {
+    const acertar = errou ? (h) => desviar(this, h) : async (mirado) => {
       if (await aparado()) return;
+      const [h, k] = interceptar(this, mirado); // Guardar: o golpe e o que ele deixa vão para o Paladino
       if (GOLPES[g.id].quebraDefesa && h.defendendo) { h.defendendo = false; h.spr.play(`${h.cls}-idle`); }
       const defendeu = h.defendendo;
       if (g.id === 'roubo' && !defendeu) this.roubar(u, h);
       const antes = h.vida;
-      await ferir(this, h, rolar(ataqueDe(u), GOLPES[g.id].mult), false, GOLPES[g.id]); // o golpe diz se fura a armadura
+      await ferir(this, h, rolar(ataqueDe(u), GOLPES[g.id].mult) * k, false, GOLPES[g.id]); // o golpe diz se fura a armadura
       if (INIMIGOS[u.tex].elite) await this.runaDoElite(u, h, antes - h.vida);
       if (!h.vivo || defendeu) return; // defender anula o ácido, o atordoamento, o roubo, o cipó e a alma sugada
       if (g.id === 'sugar' && h.mp > 0) {
@@ -581,8 +584,13 @@ export class Turnos extends Phaser.Scene {
       if (GOLPES[g.id].atordoa) h.atordoado = true;
     };
     if (g.id === 'engolir' && !errou) {
-      await engolir(this, u, alvo, acertar, aparado);
-      if (!aparou) { u.dentro = alvo; alvo.preso = u; alvo.defendendo = false; }
+      // com Guardar, quem vai para a boca é o Paladino, com o corte no golpe
+      const [engolido, k] = quemLeva(alvo);
+      await engolir(this, u, engolido, k === 1 ? acertar : async () => {
+        if (await aparado()) return;
+        await ferir(this, engolido, rolar(ataqueDe(u), GOLPES[g.id].mult) * k, false, GOLPES[g.id]);
+      }, aparado);
+      if (!aparou && engolido.vivo) { u.dentro = engolido; engolido.preso = u; engolido.defendendo = false; }
     } else await { acido: cuspir, chicote: chicotear, martelo: martelar, engolir: chicotear, facada, roubo: facada, duplo, salto: saltar, espadada: facada, montante,
       varrida: (s, m, a, f) => varrida(s, m, a, outro, f), machadada, machados, soco: socar, tremor: (s, m, a, f) => tremer(s, m, a, outro, f), cipo: enredar,
       espectral: machadada, sugar: machadada, geada: machadada, quebra: machadada, 'chama-azul': machadada, rasgo: machados, congelar: montante,
@@ -732,7 +740,7 @@ export class Turnos extends Phaser.Scene {
     }
     for (const h of this.herois) {
       if (!h.vivo) continue;
-      ['acido', h.atordoado && 'atordoado', h.preso && 'engolir', h.armadura && 'muralha'].filter((k) => k && (k !== 'acido' || h.acido)).forEach((k, i) => g.por(k, h.casa.x - 78 - i * 38, h.casa.y + 8, 36));
+      ['acido', h.atordoado && 'atordoado', h.preso && 'engolir', h.armadura && 'muralha', quemLeva(h)[0] !== h && 'escudo'].filter((k) => k && (k !== 'acido' || h.acido)).forEach((k, i) => g.por(k, h.casa.x - 78 - i * 38, h.casa.y + 8, 36));
     }
   }
 

@@ -1,16 +1,18 @@
 // Números e configuração da fase 1. Balanceamento se mexe aqui; o dos itens, em itens.js.
-import { ITENS, somaDe, corteDe, melhoriaDaArmadura, VIDA_POR_MELHORIA } from './itens.js';
+import { ITENS, somaDe, corteDe, melhoriaDaArmadura, VIDA_POR_MELHORIA, serveEm } from './itens.js';
 import { MAGIAS, DURAM, TETO_MAGIA, doHeroi } from './magias.js';
 import { RONDA } from './postos.js';
 export { MAGIAS, DURAM };
 
-export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer'];
+export const CLASSES = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer', 'paladin'];
 // Quantos heróis lutam de cada vez, e o preço dos lugares a mais, em ordem, que só valem contra chefe.
 export const NO_CAMPO = 4, LUGARES_EXTRAS = [600, 1500, 3000];
 // A torre da ponte reconstruída pelo grupo: o que custa e o que rende por dia, juntando até `dias` (aprovado em 25/12/2026).
 export const TORRE_NOSSA = { preco: 200, xp: 60, moedas: 30, dias: 3 };
-// Quem chega depois dos quatro da vila: começa no nível 1, e os itens dela só caem e só se vendem com ela no grupo.
-export const CHEGAM_DEPOIS = ['priestess', 'necromancer'];
+// Quem chega depois dos quatro da vila: começa no nível 1 (o Paladino, no nível do grupo), e os itens dela só caem e só se vendem com ela no grupo.
+export const CHEGAM_DEPOIS = ['priestess', 'necromancer', 'paladin'];
+// Destes, quem entra já no nível do grupo, e não no 1.
+export const CHEGA_NO_NIVEL = ['paladin'];
 // Camadas que o herói não tem na arte: o manto cobre as mãos e as pernas do Mago; a Sacerdotisa usa túnica e o Necromante, casaco.
 export const SEM_PECA = { mage: ['maos', 'pernas'], priestess: ['pernas'], necromancer: ['pernas'] };
 
@@ -39,6 +41,7 @@ export const HEROIS = {
   necromancer: {
     nome: 'Necromante', tipo: 'fogo', vida: 40, mp: 30, atk: 9, vel: 10, alc: 3, mov: 3, porte: 202,
   },
+  paladin: { nome: 'Paladino', tipo: 'corte', vida: 66, mp: 18, atk: 11, vel: 7, alc: 1, mov: 3 },
 };
 for (const [cls, h] of Object.entries(HEROIS)) {
   const vem = doHeroi(cls).filter((m) => !m.livro);
@@ -414,7 +417,8 @@ export function atributos(cls, nivel, veste) {
 }
 export const vidaDoChefe = (nivel, tex = 'red-slime') => Math.round(INIMIGOS[tex].vida * (1 + CHEFES[tex].vidaPorNivel * Math.max(0, nivel - CHEFES[tex].nivelBase)));
 // Item com o mesmo nome em mais de um herói (os escudos): a descrição diz de quem é. Nos outros, null.
-export const exclusivoDe = (id) => (ITENS[id].de && Object.values(ITENS).filter((i) => i.nome === ITENS[id].nome).length > 1 ? `Exclusivo ${HEROIS[ITENS[id].de].do ?? 'do'} ${HEROIS[ITENS[id].de].nome}` : null);
+// `liberados`: com o Paladino no grupo, a espada e o escudo do Guerreiro deixam de ser só dele.
+export const exclusivoDe = (id, liberados = []) => (ITENS[id].de && !(ITENS[id].de !== 'paladin' && liberados.includes('paladin') && serveEm(id, 'paladin')) && Object.values(ITENS).filter((i) => i.nome === ITENS[id].nome).length > 1 ? `Exclusivo ${HEROIS[ITENS[id].de].do ?? 'do'} ${HEROIS[ITENS[id].de].nome}` : null);
 export const apoiosDe = (cls, nivel) => (HEROIS[cls].apoio ?? []).filter((a) => nivel >= a.nivel);
 // Dano que de fato entra: a armadura vestida corta `protecao`, a defesa corta pela metade (turnos), a Muralha corta a sua fração (tático)
 // e a poção de proteção, a dela. Os cortes se multiplicam; entre as magias (Muralha, Manto de brasa e Casca de pedra) vale só o maior, até TETO_MAGIA.
@@ -429,6 +433,13 @@ export function danoEm(u, dano, { furaArmadura } = {}) {
   dano *= 1 - corteDeMagia(u);
   if (u.pocao?.['pocao-protecao']) dano *= 1 - u.pocao['pocao-protecao'].corte;
   return Math.max(1, Math.round(dano));
+}
+// Guardar (Paladino): quem leva o golpe mirado em `h`, e a fração que entra. No tabuleiro (`c`), só com o guardião a até `casas`
+// dele; caído ou engolido, o guardião não guarda. As marcas de chefe no chão não passam por aqui.
+export function quemLeva(h) {
+  const g = h.guarda;
+  if (!g?.por.vivo || g.por.preso || (g.por.c !== undefined && Math.abs(g.por.c - h.c) + Math.abs(g.por.r - h.r) > g.casas)) return [h, 1];
+  return [g.por, 1 - g.corte];
 }
 // Alcance em casas no tático. Quem ataca de longe (Mago e Ladino) começa com 3 e ganha 1 por nível a partir do 4, até 6.
 export const alcanceDe = (cls, nivel) => (HEROIS[cls].alc > 1 ? Math.min(6, HEROIS[cls].alc + Math.max(0, nivel - 3)) : HEROIS[cls].alc);

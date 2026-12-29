@@ -113,18 +113,18 @@ const CAMADAS = ['forro-pernas', 'forro-corpo', 'pes', 'pernas', 'corpo', 'maos'
 const vestida = (cls, camada, n) => `${cls}-${camada}-${n}`;
 export function carregarRoupas(scene, roupas, cedo = () => true) {
   const pedir = (k, ja = true) => { const url = `img/vestir/${k}.webp?v=${VERSAO}`; if (ja) scene.load.image(k, url); else adiar(k, url); };
-  // da Sacerdotisa e do Necromante não há roupa de baixo à parte
-  const falta = (cls, c) => SEM_PECA[cls]?.includes(c) || (['priestess', 'necromancer'].includes(cls) && c.startsWith('forro-'));
+  // da Sacerdotisa, do Necromante e do Paladino não há roupa de baixo à parte
+  const falta = (cls, c) => SEM_PECA[cls]?.includes(c) || (['priestess', 'necromancer', 'paladin'].includes(cls) && c.startsWith('forro-'));
   for (const cls of CLASSES) for (const c of CAMADAS) if (!falta(cls, c)) pedir(vestida(cls, c, 1));
   for (const { de, lugar, n } of roupas) {
     const ja = cedo(`${de}-${lugar}-${n}`);
     pedir(vestida(de, lugar, n), ja); pedir(`icone-${vestida(de, lugar, n)}`, ja);
-    if (lugar === 'pernas') pedir(vestida(de, 'forro-pernas', n), ja);
+    if (lugar === 'pernas' && !falta(de, 'forro-pernas')) pedir(vestida(de, 'forro-pernas', n), ja);
   }
 }
 
 // As mãos do boneco, em px da folha das roupas: a da arma (à esquerda na tela) e a outra.
-const MAOS = { warrior: [[37, 180], [148, 176]], mage: [[42, 178], [146, 174]], rogue: [[36, 176], [147, 175]], dwarf: [[40, 167], [165, 165]], priestess: [[68, 171], [160, 168]], necromancer: [[72, 172], [157, 172]] };
+const MAOS = { warrior: [[37, 180], [148, 176]], mage: [[42, 178], [146, 174]], rogue: [[36, 176], [147, 175]], dwarf: [[40, 167], [165, 165]], priestess: [[68, 171], [160, 168]], necromancer: [[72, 172], [157, 172]], paladin: [[60, 170], [162, 163]] };
 // Como cada tipo é segurado: `lado` é o maior lado da arte, `punho` o ponto dela na mão (0 a 1), `ponta` para onde aponta na mão da
 // arma, em graus (0 = direita, 90 = cima; na outra mão é o espelho), `dx`/`dy` o deslocamento. `frente`: por cima do corpo.
 // `manto`: por cima do corpo também, com a mão pintada de novo por cima do cabo; atrás, o manto do Mago escondia o cajado e a varinha.
@@ -142,7 +142,7 @@ function nasMaos(scene, cls, equipado) {
     const arte = como && it.img + (como.arte ?? ''); // a lanterna em pé é outra arte: girada, a pendurada ficaria torta
     if (!como || !scene.textures.exists(arte)) return [];
     const [mx, my] = MAOS[cls][k], espelho = k === 1 && !como.frente;
-    const im = scene.add.image(mx - 95 + (como.dx ?? 0), my - 290 + (como.dy ?? 0), arte).setData('frente', !!como.frente).setData('mao', como.manto && [mx, my]);
+    const im = scene.add.image(mx - 95 + (como.dx ?? 0), my - 290 + (como.dy ?? 0), arte).setData('frente', !!como.frente).setData('mao', (como.manto || (cls === 'paladin' && !como.frente)) && [mx, my]); // a capa do Paladino também esconderia a espada
     im.setScale(como.lado / Math.max(im.width, im.height));
     if (como.punho) im.setOrigin(espelho ? 1 - como.punho[0] : como.punho[0], como.punho[1]).setFlipX(espelho).setAngle(espelho ? como.ponta - 45 : 45 - como.ponta);
     return [im];

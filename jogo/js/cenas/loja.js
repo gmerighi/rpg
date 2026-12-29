@@ -226,7 +226,7 @@ export class Loja extends Phaser.Scene {
     const it = ITENS[foco.id], r = RARIDADE[foco.r];
     if (r.marcas > 2) this.por(fumaca(this, 490, y - 20, foco.r, 90, 0.8));
     this.por(casaItem(this, 490, y, { lado: 108, img: it.img, raridade: foco.r }));
-    const dono = exclusivoDe(foco.id), meio = y + (dono ? 2 : 20); // com a terceira linha, as outras sobem
+    const dono = exclusivoDe(foco.id, jogo.liberados), meio = y + (dono ? 2 : 20); // com a terceira linha, as outras sobem
     this.linha(562, y - (dono ? 36 : 24), nomeDe(foco), 29, { titulo: true, color: r.cor });
     if (dono) this.linha(562, y + 36, dono, 24);
     const v = this.linha(562, meio, `${it.dado} ${valorDe(foco)}`), dif = diferenca(foco); // comparado com o que o herói veste

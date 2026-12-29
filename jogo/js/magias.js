@@ -44,6 +44,12 @@ const LISTA = [
   // Último favor: o esqueleto dá `vezes` golpes de corte com `mult` do ataque dele, o primeiro na hora e os outros ao fim das vezes seguintes
   { cls: 'necromancer', id: 'dreno', nome: 'Dreno', nivel: 1, acoes: 2, custo: 8, mult: 2.6, golpes: 1, dreno: 0.5, icone: 'fogo' },
   { cls: 'necromancer', id: 'favor', nome: 'Último favor', nivel: 3, custo: 12, em: 'si', vezes: 3, mult: 1, icone: 'levantar' },
+
+  // Guardar: os golpes mirados no amigo vão para o Paladino, com `corte` a menos; no tabuleiro, com os dois a até `casas`
+  { cls: 'paladin', id: 'golpe-de-luz', nome: 'Golpe de luz', nivel: 1, acoes: 2, custo: 7, mult: 2.8, golpes: 1, osso: 1.3, icone: 'runa-luz' },
+  { cls: 'paladin', id: 'guardar', nome: 'Guardar', nivel: 3, custo: 6, em: 'amigo', turnos: 2, corte: 0.5, casas: 3, outro: true, icone: 'muralha' },
+  { cls: 'paladin', id: 'escudada', nome: 'Escudada', livro: true, nivel: 5, acoes: 2, custo: 8, mult: 2.2, golpes: 1, atrasa: true, icone: 'escudo' },
+  { cls: 'paladin', id: 'clarao', nome: 'Clarão', livro: true, nivel: 9, acoes: 2, custo: 12, mult: 1.5, golpes: 1, todos: true, osso: 1.3, tatico: { mult: 1.5, area: 'si', raio: 2 }, icone: 'runa-luz' },
 ];
 export const MAGIAS = Object.fromEntries(LISTA.map((m) => [m.id, m]));
 export const doHeroi = (cls) => LISTA.filter((m) => m.cls === cls);
@@ -82,7 +88,8 @@ export function descricaoDe(m, { tatico = false } = {}) {
   const num = (n) => String(Math.round(n * 100) / 100).replace('.', ','), pct = (n) => `${Math.round(n * 100)}%`;
   const turnos = (n) => `${n} ${n === 1 ? 'turno' : 'turnos'}`, por = `por ${turnos(m.turnos)}`;
   const golpe = `${num(tatico && m.tatico ? m.tatico.mult : m.mult)}x o ataque`;
-  if (m.todos) return `${golpe} ${tatico ? 'na área, aliados também' : 'em todos os monstros'}`;
+  const osso = m.osso ? `; ${pct(m.osso - 1)} a mais em esqueleto` : '';
+  if (m.todos) return `${golpe} ${tatico ? 'na área, aliados também' : 'em todos os monstros'}${osso}`;
   const um = `${golpe} em um monstro`;
   return {
     'golpe-forte': () => um, lanca: () => um,
@@ -105,7 +112,9 @@ export function descricaoDe(m, { tatico = false } = {}) {
     levantar: () => `Um herói caído volta com ${pct(m.volta)} da vida, uma vez por luta`,
     bencao: () => `O grupo recupera ${pct(m.cura)} da vida por turno, ${turnos(m.turnos)}`,
     purificar: () => `Tira ácido e atordoamento de um herói e impede por ${turnos(m.turnos)}`,
-    luz: () => `${um}; ${pct(m.osso - 1)} a mais em esqueleto`,
+    luz: () => um + osso, 'golpe-de-luz': () => um + osso,
+    guardar: () => `Recebe os golpes de outro herói${tatico ? `, a até ${m.casas} casas,` : ''} com ${pct(m.corte)} menos dano ${por}`,
+    escudada: () => `${um}, que passa a agir por último`,
     dreno: () => `${um}; ${m.dreno === 0.5 ? 'metade' : pct(m.dreno)} vira vida`,
     favor: () => `Um esqueleto dá ${m.vezes} golpes por você`,
   }[m.id]();

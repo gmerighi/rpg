@@ -45,10 +45,17 @@ for (const de of ['warrior', 'mage', 'dwarf']) {
   for (const [n, nome, v] of [[5, 'Escudo de aço', 8], [10, 'Escudo ornado', 13], [15, 'Escudo da geada', 15], [20, 'Escudo do sol', 17], [25, 'Escudo de osso', 19], [30, 'Escudo celeste', 21]]) ITENS[`${de}-escudo-${n}`] = mao(de, 'apoio', nome, v, `escudo-${n}`, { n, dado: 'Armadura', deFrente: true });
 }
 // Quem pode levar uma segunda arma de uma mão na outra mão.
-export const DUAS_ARMAS = ['warrior', 'dwarf'];
+export const DUAS_ARMAS = ['warrior', 'dwarf', 'paladin'];
+// Quem usa: o dono da peça ou, sem dono, qualquer um. O Paladino usa também as espadas e os escudos do Guerreiro.
+export const serveEm = (id, cls) => {
+  const it = ITENS[id];
+  return it.de === null ? !!cls : it.de === cls || (cls === 'paladin' && it.de === 'warrior' && (it.lugar === 'arma' || it.lugar === 'apoio'));
+};
+// Para quem vai a peça pedida para `cls`: ele mesmo, se lhe serve; senão o dono dela (null: sem dono e sem herói).
+export const quemUsa = (id, cls) => (cls && serveEm(id, cls) ? cls : ITENS[id].de);
 export const cabeEm = (id, cls, lugar) => {
   const it = ITENS[id];
-  return (it.de === null ? !!cls : it.de === cls) && (it.lugar === lugar || (lugar === 'apoio' && it.lugar === 'arma' && !it.duas && DUAS_ARMAS.includes(cls)));
+  return serveEm(id, cls) && (it.lugar === lugar || (lugar === 'apoio' && it.lugar === 'arma' && !it.duas && DUAS_ARMAS.includes(cls)));
 };
 // Roupas: `n` é o conjunto da arte (5, 10, 15 ou 25); o id é herói-lugar-conjunto.
 const conjunto = (de, n, pecas) => {
@@ -78,6 +85,11 @@ conjunto('priestess', 15, { corpo: ['Vestes de prata', 9], maos: ['Manoplas de p
 conjunto('priestess', 25, { cabeca: ['Tiara da alvorada', 3], corpo: ['Vestes da alvorada', 9], maos: ['Manoplas da alvorada', 3], pes: ['Botas da alvorada', 3] });
 conjunto('necromancer', 15, { corpo: ['Casaco de cristal', 6], maos: ['Braçadeiras de cristal', 2], pes: ['Grevas de cristal', 2] });
 conjunto('necromancer', 25, { corpo: ['Casaco da meia-noite', 8], maos: ['Braçadeiras da meia-noite', 3], pes: ['Grevas da meia-noite', 3] });
+// O Paladino não tem peça de cabeça; os valores são os do Guerreiro.
+conjunto('paladin', 5, { corpo: ['Peitoral de guarda', 6], maos: ['Manoplas de guarda', 2], pernas: ['Joelheiras de guarda', 2], pes: ['Grevas de guarda', 2] });
+conjunto('paladin', 10, { corpo: ['Peitoral do posto', 9], maos: ['Manoplas do posto', 3], pernas: ['Joelheiras do posto', 3], pes: ['Grevas do posto', 3] });
+conjunto('paladin', 15, { corpo: ['Peitoral do turno', 11], maos: ['Manoplas do turno', 4], pernas: ['Joelheiras do turno', 4], pes: ['Grevas do turno', 4] });
+conjunto('paladin', 25, { corpo: ['Peitoral da vigília', 14], maos: ['Manoplas da vigília', 5], pernas: ['Joelheiras da vigília', 5], pes: ['Grevas da vigília', 5] });
 // Amuleto e fivela: sem dono (`de: null`), servem em qualquer herói e não aparecem no corpo. Não vão à forja.
 const acessorio = (lugar, dado, pecas) => {
   for (const [n, nome, v] of pecas) ITENS[`${lugar}-${n}`] = { nome, de: null, n, v, img: `${lugar}-${n}`, tipo: 'Acessórios', lugar, dado };
@@ -86,7 +98,7 @@ acessorio('amuleto', 'MP', [[5, 'Amuleto de osso', 6], [10, 'Amuleto de prata', 
 acessorio('fivela', 'Vida', [[5, 'Fivela de ferro', 10], [10, 'Fivela de bronze', 20], [20, 'Fivela de ouro', 40]]);
 export const ROUPAS = Object.values(ITENS).filter((i) => i.tipo === 'Roupas');
 
-export const ARMA_INICIAL = { warrior: 'espada-gasta', mage: 'cajado-galho', rogue: 'arco-simples', dwarf: 'martelo-pedra', priestess: 'cetro-ferro', necromancer: 'lanterna-mina' };
+export const ARMA_INICIAL = { warrior: 'espada-gasta', mage: 'cajado-galho', rogue: 'arco-simples', dwarf: 'martelo-pedra', priestess: 'cetro-ferro', necromancer: 'lanterna-mina', paladin: 'espada-gasta' };
 // Lugares em que existe item. `apoio` é a segunda mão.
 export const LUGARES_EM_USO = ['cabeca', 'corpo', 'maos', 'pernas', 'pes', 'arma', 'apoio', 'amuleto', 'fivela'];
 
@@ -109,7 +121,7 @@ export const somaDe = (veste, dado, perto = false) => Object.entries(veste ?? {}
 // `cls`: quem veste o item sem dono; nos outros vale o dono.
 export function aoVestir(veste, bolsa, item, mao, cls) {
   const it = ITENS[item.id], lugar = mao ?? it.lugar;
-  if (!cabeEm(item.id, it.de ?? cls, lugar)) return null;
+  if (!cabeEm(item.id, quemUsa(item.id, cls), lugar)) return null;
   const nova = { ...veste, [lugar]: item }, saem = veste[lugar] ? [veste[lugar]] : [];
   if (lugar === 'arma' && it.duas && veste.apoio) { delete nova.apoio; saem.push(veste.apoio); }
   if (lugar === 'apoio' && veste.arma && ITENS[veste.arma.id].duas) {

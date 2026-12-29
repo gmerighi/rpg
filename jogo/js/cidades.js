@@ -107,6 +107,7 @@ export const CIDADES = {
     inicio: [916, 486], // do lado de dentro do portão
     moradores: { sineiro: [760, 366], hospedeira: [466, 408], ervanaria: [898, 458], armeira: [540, 338] },
     forja: { brasa: 4, em: [1030, 280], apagada: 'cidade-montanha-forja-apagada' },
+    chega: { quem: 'paladin', em: [852, 460] }, // de guarda junto à estrada, até entrar para o grupo (a missão dele em missoes.js)
   },
   arcana: {
     arte: 'cidade-arcana', alt: 80, escala: 1.7,

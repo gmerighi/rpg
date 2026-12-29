@@ -15,7 +15,7 @@ const SAIDA = { necromancer: { x: 62, y: 135 }, priestess: { x: 76, y: 139 }, ma
 export const EFEITO_DE = {
   warrior: { nome: 'corte', escala: 0.9 }, mage: { nome: 'explosao-fogo', escala: 1 },
   rogue: { nome: 'faisca-flecha', escala: 0.7 }, dwarf: { nome: 'impacto-chao', escala: 0.9, chao: true },
-  priestess: { nome: 'faisca-flecha', escala: 0.9 },
+  priestess: { nome: 'faisca-flecha', escala: 0.9 }, paladin: { nome: 'corte', escala: 0.9 },
   necromancer: { nome: 'explosao-azul', escala: 1 },
   alma: { nome: 'explosao-azul', escala: 1 }, // o estouro do fogo azul do Esqueleto Mago
   clarao: { nome: 'explosao-verde', escala: 1 }, // e o do fogo verde do Orc Xamã
@@ -214,7 +214,7 @@ export async function golpear(scene, u, alvos, aoAcertar, avanco = null, som = n
   else await espera(scene, 90);
   q(5);
   if (som) som();
-  else if (PROJETIL_DE[cls] || cls === 'warrior') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', priestess: 'sino-lanca', necromancer: 'lanterna' }[cls]);
+  else if (PROJETIL_DE[cls] || cls === 'warrior' || cls === 'paladin') tocar(scene, { mage: 'fogo', rogue: 'flecha', warrior: 'espada', paladin: 'espada', priestess: 'sino-lanca', necromancer: 'lanterna' }[cls]);
   const golpes = alvos.map(async (a) => {
     const x = a.spr.x, y = a.spr.y - a.alt / 2;
     if (PROJETIL_DE[cls]) await projetil(scene, PROJETIL_DE[cls], spr.x + lado * SAIDA[cls].x * esc, spr.y - SAIDA[cls].y * esc, x, y, u.alt / 122);

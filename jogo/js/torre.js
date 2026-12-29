@@ -138,7 +138,7 @@ export const torre = {
     aparo?.anel(650);
     await espera(this, 400);
     await this.flecha(alvo.spr.x, alvo.spr.y - alvo.alt / 2);
-    if (!aparo?.aparou()) await ferir(this, alvo, rolar(this.chefe.atk, this.cfg.basico.mult));
+    if (!aparo?.aparou()) await this.golpeDoMonstro(alvo, rolar(this.chefe.atk, this.cfg.basico.mult));
     this.relaxar();
     this.autor = alvo; this.adaga = dist(alvo, this.chefe) === 1; // o revide de quem está encostado é de adaga
     await aparo?.revidar();

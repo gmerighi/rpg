@@ -327,7 +327,7 @@ export class Mapa extends Phaser.Scene {
   // O item pula do baú e pousa abaixo dele, como no catálogo.
   revelar(item) {
     const it = ITENS[item.id], c = casaItem(this, L / 2, 230, { lado: 130, img: it.img, raridade: item.r }).setScale(0.2).setDepth(8002);
-    const dono = exclusivoDe(item.id), nome = texto(this, L / 2, dono ? 553 : 562, dono ? `${it.nome}\n${dono}` : it.nome, dono ? 26 : 34, { color: RARIDADE[item.r].cor, align: 'center' }).setAlpha(0).setDepth(8002);
+    const dono = exclusivoDe(item.id, jogo.liberados), nome = texto(this, L / 2, dono ? 553 : 562, dono ? `${it.nome}\n${dono}` : it.nome, dono ? 26 : 34, { color: RARIDADE[item.r].cor, align: 'center' }).setAlpha(0).setDepth(8002);
     this.tweens.chain({ targets: c, tweens: [{ y: 135, scale: 1, duration: 380, ease: 'Back.easeOut' }, { y: 465, delay: 350, duration: 380, ease: 'Quad.easeInOut' }] });
     this.tweens.add({ targets: nome, alpha: 1, delay: 1050, duration: 250 });
     this.camada.push(fixar(c), fixar(nome));

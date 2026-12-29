@@ -10,7 +10,8 @@ EFEITOS.push(...[...new Set(Object.values(SOM_DE))].flatMap((n) => ['ataque', 'd
 // Uma por magia (`som-m-<id>`); as que não têm arquivo próprio usam o de outra, em outro tom.
 const DAS_MAGIAS = ['golpe-forte', 'muralha', 'provocar', 'quebra-guarda', 'redemoinho', 'chama', 'lanca', 'manto', 'furia', 'meteoro', 'fumaca', 'flecha-dupla', 'veneno', 'sombras', 'marcar', 'chuva',
   'martelada', 'casca', 'abalo', 'reforjar', 'terremoto', 'cura', 'levantar', 'luz', 'dreno'];
-const EMPRESTADO = { fonte: ['cura', 0.9], bencao: ['cura', 1.12], purificar: ['cura', 1.25], favor: ['dreno', 0.82] };
+const EMPRESTADO = { fonte: ['cura', 0.9], bencao: ['cura', 1.12], purificar: ['cura', 1.25], favor: ['dreno', 0.82],
+  'golpe-de-luz': ['luz', 1.1], guardar: ['muralha', 1.12], escudada: ['quebra-guarda', 0.88], clarao: ['luz', 0.85] };
 const FINAIS = ['vitoria', 'derrota'], VERSOES = 3; // músicas da tela de resultado
 const REGIOES = { floresta: [72, 72, 72], ruinas: [68.57, 54.86, 54.86] }, VOLTAS = 2; // região com música própria: duração do laço de cada uma, em s, e quantas voltas até sortear outra
 const VOLUME = 0.5, FADE = 1400; // ms para uma camada entrar ou sair por completo

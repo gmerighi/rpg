@@ -1,5 +1,5 @@
 // Luta em turnos: ao lado do golpe anunciado, o dano médio que o alvo levaria agora. Vermelho quando derruba.
-import { GOLPES, danoEm, ataqueDe } from './dados.js';
+import { GOLPES, danoEm, ataqueDe, quemLeva } from './dados.js';
 import { COR } from './cores.js';
 import { prepara } from './monstros.js';
 import { texto } from './interface.js';
@@ -14,7 +14,8 @@ export function danoPrevisto(e, golpe, livres, antes = []) {
     if (GOLPES[id].quebraDefesa) alvo.defendendo = false;
     if (id === 'acido' && !alvo.defendendo) alvo.acido = true;
   }
-  return danoEm(alvo, Math.max(1, Math.round(ataqueDe(e) * cfg.mult)), cfg) * (cfg.golpes ?? 1); // as mesmas contas de `rolar` no sorteio do meio
+  const [quem, k] = quemLeva(golpe.alvo); // Guardar: o número é o que o Paladino leva
+  return danoEm(quem === golpe.alvo ? alvo : quem, Math.max(1, Math.round(ataqueDe(e) * cfg.mult)) * k, cfg) * (cfg.golpes ?? 1); // as mesmas contas de `rolar` no sorteio do meio
 }
 
 // `x` e `y`: os mesmos dos ícones do golpe, em `avisos`.
@@ -24,7 +25,7 @@ export function mostrarPrevisto(scene, e, golpe, x, y) {
   const livres = golpe?.alvo ? scene.livres() : [];
   if (!golpe?.alvo || !livres.includes(golpe.alvo)) { e.previsto?.setVisible(false); return; }
   e.previsto ??= texto(scene, 0, 0, '', 26).setDepth(5002);
-  const dano = danoPrevisto(e, golpe, livres.length), cor = dano >= golpe.alvo.vida ? '#ff5a4a' : COR.osso;
+  const dano = danoPrevisto(e, golpe, livres.length), cor = dano >= quemLeva(golpe.alvo)[0].vida ? '#ff5a4a' : COR.osso;
   e.previsto.setVisible(true).setText(String(dano));
   if (e.previsto.style.color !== cor) e.previsto.setColor(cor);
   // depois do retrato; se passaria da borda com a câmera perto, vai para cima dele
@@ -56,7 +57,7 @@ export function mostrarSeguintes(scene, sinais, e, primeiro, x) {
     const soma = dano + (prepara(golpe) ? 0 : antes.reduce((n, g, i) => n + (g.alvo === golpe.alvo ? danoPrevisto(e, g, livres.length, antes.slice(0, i)) : 0), 0));
     rosto.setPosition(x0 + 53, y).setTexture(`retrato-${golpe.alvo.cls}`).setDisplaySize(32, 32);
     conta.setPosition(x0 + 73, y).setText(String(dano));
-    const cor = soma >= golpe.alvo.vida ? '#ff5a4a' : COR.osso;
+    const cor = soma >= quemLeva(golpe.alvo)[0].vida ? '#ff5a4a' : COR.osso;
     if (conta.style.color !== cor) conta.setColor(cor);
   });
 }

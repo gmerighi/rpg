@@ -12,7 +12,7 @@ const K = 0.6, LARG = 1613, ALT = 907;
 const pes = (i) => [((i % 5) * 537 + 268) * K, (Math.floor(i / 5) * 504 + 480) * K + 2];
 const POSES = ['idle-1', 'idle-2', 'walk-1', 'walk-2', 'walk-3', 'golpe-1', 'golpe-2', 'golpe-3', 'golpe-4', 'golpe-5', 'golpe-6', 'defend-1', 'defend-2'];
 // [largura, altura] da pose parada e da de golpe, em px: a altura da parada define a escala do herói na tela
-const TELA = { warrior: [[214, 209], [256, 246]], mage: [[211, 202], [234, 259]], rogue: [[190, 211], [195, 216]], dwarf: [[198, 202], [257, 259]], priestess: [[204, 208], [224, 260]], necromancer: [[190, 216], [240, 270]] };
+const TELA = { warrior: [[214, 209], [256, 246]], mage: [[211, 202], [234, 259]], rogue: [[190, 211], [195, 216]], dwarf: [[198, 202], [257, 259]], priestess: [[204, 208], [224, 260]], necromancer: [[190, 216], [240, 270]], paladin: [[214, 209], [256, 246]] };
 const ORDEM = ['pernas', 'pes', 'corpo', 'cabeca', 'maos', 'arma']; // de baixo para cima
 // Braço livre emprestado da pose walk-1 para as poses em que o braço só existia atrás do escudo (apagado da folha de arma).
 // `forma`: o braço, em px a partir dos pés; pose -> [dx, dy, apagar o que estava no lugar (senão entra por trás do corpo)].
@@ -27,6 +27,8 @@ const BRACO = {
     defesa: { forma: [[8, -162], [52, -162], [78, -130], [88, -100], [90, -72], [73, -50], [54, -52], [44, -78], [36, -90], [8, -94]],
       contorno: [[22, -122], [54, -122], [54, -84], [22, -84]], poses: { 11: [-11, 13], 12: [-21, 14] } } },
 };
+// o Paladino foi desenhado sobre o boneco do Guerreiro: o mesmo braço emprestado
+BRACO.paladin = BRACO.warrior;
 // A folha da segunda mão leva o nome do item: escudo-5, orbe, warrior-1...
 const nomeApoio = (id) => ITENS[id].img.replace('arma-', '');
 
@@ -84,8 +86,8 @@ function emprestarOmbro(f, cls, passo) {
 const chaveDe = (cls, lugar, n) => `vestido-${cls}-${lugar}-${n}`;
 const semPeca = (cls, lugar) => !!SEM_PECA[cls]?.includes(lugar);
 // A folha da arma na mão leva o nome do item (`1`, `5`, `10`, `duas`, `varinha-1`...): ferramentas/arma_vestida.py
-const nomeArma = (id, cls) => ITENS[id].img.replace('arma-', '').replace(`${cls}-`, '');
-const pecaDe = (cls, lugar, veste) => (lugar === 'arma' ? chaveDe(cls, 'punho', nomeArma(veste.arma?.id ?? ARMA_INICIAL[cls], cls)) : chaveDe(cls, lugar, ITENS[veste[lugar]?.id]?.n ?? 1));
+const nomeArma = (id) => ITENS[id].img.replace('arma-', '').replace(`${ITENS[id].de}-`, ''); // a do Guerreiro também vale no Paladino
+const pecaDe = (cls, lugar, veste) => (lugar === 'arma' ? chaveDe(cls, 'punho', nomeArma(veste.arma?.id ?? ARMA_INICIAL[cls])) : chaveDe(cls, lugar, ITENS[veste[lugar]?.id]?.n ?? 1));
 
 // ---- o que fica para depois do título ----
 // Na abertura vem o que não tem nível ou vai até o 10, mais o que os heróis vestem ou têm na bolsa. O resto é baixado em segundo plano,
@@ -130,7 +132,7 @@ export function carregarVestido(scene, cedo = () => true) {
     if (ja) scene.load.binary(chave, url); else adiar(chave, url, 'binario');
   };
   for (const c of CLASSES) for (const l of ORDEM) if (l !== 'arma' && !semPeca(c, l)) pedir(c, l, 1);
-  for (const c of CLASSES) for (const id of Object.keys(ITENS)) if (cabeEm(id, c, 'arma')) pedir(c, 'punho', nomeArma(id, c), cedo(id));
+  for (const c of CLASSES) for (const id of Object.keys(ITENS)) if (cabeEm(id, c, 'arma')) pedir(c, 'punho', nomeArma(id), cedo(id));
   for (const { de, lugar, n } of ROUPAS) pedir(de, lugar, n, cedo(`${de}-${lugar}-${n}`));
   const apoios = new Map(); // `herói folha` -> algum item que a usa já é da abertura
   for (const c of CLASSES) for (const id of Object.keys(ITENS)) if (cabeEm(id, c, 'apoio')) apoios.set(`${c} ${nomeApoio(id)}`, apoios.get(`${c} ${nomeApoio(id)}`) || cedo(id));

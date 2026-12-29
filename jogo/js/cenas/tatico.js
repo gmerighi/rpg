@@ -13,7 +13,7 @@ import { carregarFolhas } from '../folhas.js';
 import { criarHeroi, criarInimigo, posar, pular, ferir, numero, golpear, adagar, projetil, efeito, aDistancia, auraDeItem, dispensar } from '../combate.js';
 import { clima, tocar, botaoSom } from '../som.js';
 import { COLS, LINHAS, C, OX, OY, chave, casas, dist } from '../grade.js';
-import { habilidades, temPocao, atkDe, rapido, passarPocoes, pulsar, iconesPocao, magiasDe, esqueleto, favorPronto, golpeDoFavor, herdar, carregarAuras, pintarAura, doVeneno, erra } from '../habilidades.js';
+import { habilidades, temPocao, atkDe, rapido, passarPocoes, pulsar, iconesPocao, magiasDe, esqueleto, favorPronto, golpeDoFavor, herdar, carregarAuras, pintarAura, doVeneno, erra, interceptar } from '../habilidades.js';
 import { comecarLuta, terminarLuta } from '../partidas.js';
 import { chicotear, erguerMartelo, martelar, punho, chover, soprar, facada, duplo, agachar, saltar, erguerCajado, atirarFogo, montante, varrida, girar, correr, convocar, fogoDe, socar, pisar, desviar } from '../golpes.js';
 import { icone, porIcone } from '../icones.js';
@@ -483,6 +483,11 @@ export class Tatico extends Phaser.Scene {
   vaiReforcar() { const { reforco } = this.cfg; return !!reforco && !this.reforcou && this.chefe.vivo && this.chefe.vida <= this.chefe.max * reforco.com; }
   // Cargas do chefe que não viram pancada nesta vez: anunciar o próximo golpe gasta uma, e chamar reforço, outra.
   reservadas() { return (this.rodada % 2) + this.vaiReforcar(); }
+  // Golpe de monstro num herói (ou na obra): com Guardar, quem leva é o Paladino.
+  golpeDoMonstro(mirado, dano) {
+    const [h, k] = interceptar(this, mirado);
+    return ferir(this, h, dano * k);
+  }
   // Golpe de um alvo só: dá para aparar (aparo.js).
   async bater(e, alvo) {
     if (this.obra && INIMIGOS[e.tex].golpes.includes('salto')) return this.baterSaltando(e, alvo);
@@ -494,7 +499,7 @@ export class Tatico extends Phaser.Scene {
     const comEspada = this.obra && INIMIGOS[e.tex].golpes.includes('espadada') ? GOLPES.espadada.mult : 1;
     const acertar = async (h) => {
       if (errou) { if (h !== this.obra) await desviar(this, h); }
-      else if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, e === this.chefe ? basico?.mult : comEspada));
+      else if (!aparo.aparou()) await this.golpeDoMonstro(h, rolar(e.atk, e === this.chefe ? basico?.mult : comEspada));
     };
     const { corpo } = INIMIGOS[e.tex];
     if (e !== this.chefe) {
@@ -527,7 +532,7 @@ export class Tatico extends Phaser.Scene {
     const { mult } = GOLPES[pulo ? 'salto' : 'duplo'];
     const acertar = async (h) => {
       if (errou) { if (h !== this.obra) await desviar(this, h); }
-      else if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, mult));
+      else if (!aparo.aparou()) await this.golpeDoMonstro(h, rolar(e.atk, mult));
     };
     aparo.investida(pulo ? 'salto' : 'duplo');
     await (pulo ? saltar(this, e, alvo, acertar) : duplo(this, e, alvo, acertar, alvo === this.obra ? 90 : undefined));
@@ -539,7 +544,7 @@ export class Tatico extends Phaser.Scene {
     const errou = erra(e), aparo = errou || alvo === this.obra ? SEM_APARO : armarAparo(this, e, alvo);
     const acertar = async (h) => {
       if (errou) { if (h !== this.obra) await desviar(this, h); }
-      else if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, GOLPES.martelo.mult));
+      else if (!aparo.aparou()) await this.golpeDoMonstro(h, rolar(e.atk, GOLPES.martelo.mult));
     };
     aparo.punho();
     await martelar(this, e, alvo, acertar);
@@ -554,7 +559,7 @@ export class Tatico extends Phaser.Scene {
     const nome = cai ? 'montante' : 'varrida', outro = cai ? null : this.noAlcance(e).find((h) => h !== alvo) ?? null;
     const acertar = async (h) => {
       if (errou) { if (h !== this.obra) await desviar(this, h); }
-      else if (!aparo.aparou()) await ferir(this, h, rolar(e.atk, GOLPES[nome].mult));
+      else if (!aparo.aparou()) await this.golpeDoMonstro(h, rolar(e.atk, GOLPES[nome].mult));
     };
     aparo.investida(nome);
     await (cai ? montante(this, e, alvo, acertar) : varrida(this, e, alvo, outro, acertar));
