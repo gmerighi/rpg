@@ -40,6 +40,7 @@ else if (modo === 'medir') {
   const guardado = new Map();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v) } });
   const seis = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer'];
+  const sete = [...seis, 'paladin'];
   // um jogo salvo da versão 5, no nível 9, com a chave antiga gravada antes de o jogo abrir
   const cinco = JSON.stringify({ versao: 5, liberados: seis, grupo: seis.slice(0, 4), etapa: 24, brasas: 6, moedas: 4321, xp: Object.fromEntries(seis.map((c) => [c, 2600])),
     veste: { warrior: { arma: { id: 'espada-aco', r: 'raro', m: 3 } } }, bolsa: [{ id: 'escudo-que-nao-ha', r: 'comum' }, { id: 'espadao', r: 'epico' }], vida: { warrior: 7 }, pocoes: { 'pocao-vida': 4 }, abates: { 'green-slime': 12 } });
@@ -47,8 +48,8 @@ else if (modo === 'medir') {
   const P = await import('../jogo/js/progresso.js'), I = await import('../jogo/js/itens.js'), D = await import('../jogo/js/dados.js');
   const { MAGIAS } = await import('../jogo/js/magias.js'), { trocarSorte } = await import('../jogo/js/sorte.js'), M = await import('../jogo/js/melhor.js');
   const J = () => P.jogo;
-  const abrir = (d) => P.trazer(P.lerArquivo(JSON.stringify({ versao: 6, liberados: seis, grupo: seis.slice(0, 4), etapa: 24, brasas: 6, ...d })));
-  const xp = (nivel) => Object.fromEntries(seis.map((c) => [c, D.XP_NIVEL[nivel - 1]]));
+  const abrir = (d) => P.trazer(P.lerArquivo(JSON.stringify({ versao: 6, liberados: sete, grupo: seis.slice(0, 4), etapa: 24, brasas: 6, ...d })));
+  const xp = (nivel) => Object.fromEntries(sete.map((c) => [c, D.XP_NIVEL[nivel - 1]]));
   const i = (id, r = 'comum', m) => ({ id, r, ...(m && { m }) });
   const usa = (cls) => P.magiasEmUso(cls).map((m) => m.id);
   const casos = {
@@ -137,7 +138,7 @@ else if (modo === 'medir') {
     sorteio() {
       const maior = (regiao) => {
         const vistos = new Map();
-        for (let k = 0; k < 4000; k++) { trocarSorte(() => k / 4000); const { id } = I.sortearItem(undefined, seis, regiao); vistos.set(id, (vistos.get(id) ?? 0) + 1); }
+        for (let k = 0; k < 4000; k++) { trocarSorte(() => k / 4000); const { id } = I.sortearItem(undefined, sete, regiao); vistos.set(id, (vistos.get(id) ?? 0) + 1); }
         assert.ok([...vistos.keys()].every((id) => !I.ITENS[id].deLoja), 'arma de loja no sorteio');
         return [Math.max(...[...vistos.keys()].map((id) => I.ITENS[id].n ?? 0)), vistos];
       };
@@ -168,13 +169,13 @@ else if (modo === 'medir') {
       for (const [cidade, niveis] of [['vila', [0, 5, 10]], ['ruinas', [10]], ['mina', [10, 15]], ['montanha', [10, 15, 20]], ['arcana', [10, 15, 20, 25]]]) {
         const vistos = new Set();
         trocarSorte(acaso(11));
-        for (let k = 0; k < 800; k++) for (const { id } of I.sortearBanca(cidade, seis)) { assert.ok(!I.ITENS[id].deLoja); vistos.add(I.ITENS[id].n ?? 0); }
+        for (let k = 0; k < 800; k++) for (const { id } of I.sortearBanca(cidade, sete)) { assert.ok(!I.ITENS[id].deLoja); vistos.add(I.ITENS[id].n ?? 0); }
         assert.deepEqual([...vistos].sort((a, b) => a - b), niveis, cidade);
       }
     },
     acessorio() {
-      for (const cls of seis) {
-        abrir({ liberados: seis, xp: xp(5), bolsa: [i('amuleto-5'), i('fivela-20', 'raro')] });
+      for (const cls of sete) {
+        abrir({ liberados: sete, xp: xp(5), bolsa: [i('amuleto-5'), i('fivela-20', 'raro')] });
         const antes = D.atributos(cls, 5, J().veste[cls]), [a, f] = J().bolsa;
         assert.equal(P.equipar(a), false);
         assert.equal(P.podeEquipar(a, undefined, 'deus'), false);

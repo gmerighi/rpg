@@ -1824,7 +1824,46 @@ def montar(T):
         assert b.pg.evaluate("cena('Turnos').luta.capitao") == {'v': 1, 'n': 1}
         m.fechar()
 
-    partes = {'capitao-conta': capitao, 'capitao-conta-outro': capitao_outro, 'conta-criar': criar, 'conta-outro-aparelho': outro_aparelho, 'conta-premio-sem-rede': premio_sem_rede, 'conta-resposta-perdida': resposta_perdida,
+    def paladino(p, pasta, largura=1280, altura=720):
+        """Quem leva para a conta um progresso com o Paladino o acha no outro aparelho, com a roupa dele, e a conta abre nas duas larguras."""
+        veste = {'paladin': {'arma': {'id': 'espada-gasta', 'r': 'comum'}, 'corpo': {'id': 'paladin-corpo-5', 'r': 'comum'}}}
+        m = Mundo(p, pasta)
+        m.conta()
+        tela = {'viewport': {'width': largura, 'height': altura}}
+        a = m.aparelho(T.com_paladino(etapa=26, veste=veste), **tela)
+        def toque(ap, x, y):  # no ponto do jogo, onde quer que o canvas esteja na tela
+            box = ap.pg.locator('canvas').bounding_box()
+            ap.pg.mouse.click(box['x'] + x * box['width'] / 1280, box['y'] + y * box['width'] / 1280)
+
+        def entra(ap):
+            toque(ap, 100, 50)
+            ap.pg.fill('.conta input[name=email]', 'brasa@exemplo.com')
+            ap.pg.fill('.conta input[name=senha]', SENHA)
+            ap.pg.click('.conta button[type=submit]')
+
+        entra(a)
+        a.entrou(levar=True)
+        s = m.salvo()
+        assert 'paladin' in s['liberados'] and 'paladin' in s['grupo'] and s['veste']['paladin']['corpo']['id'] == 'paladin-corpo-5', s
+        b = m.aparelho(**tela)
+        entra(b)
+        b.entrou()
+        j = b.js('return P.jogo;')
+        assert 'paladin' in j['grupo'] and j['veste']['paladin']['corpo']['id'] == 'paladin-corpo-5', j['grupo']
+        b.ir('Grupo')
+        b.pg.wait_for_timeout(700)
+        toque(b, *b.pg.evaluate("(() => { const b = cena('Grupo').children.list.find((o) => o.list?.some((x) => x.text === '›')); return [b.x, b.y]; })()"))
+        b.pg.wait_for_timeout(900)
+        b.foto(f'pal-conta-grupo-{largura}')
+        b.ir('Titulo')
+        b.pg.wait_for_timeout(500)
+        toque(b, 170, 50)
+        b.pg.wait_for_selector('.conta .email')
+        b.pg.wait_for_timeout(600)
+        b.foto(f'pal-conta-{largura}')
+        m.fechar()
+
+    partes = {'conta-paladino': paladino, 'conta-paladino-844': partial(paladino, largura=844, altura=390), 'capitao-conta': capitao, 'capitao-conta-outro': capitao_outro, 'conta-criar': criar, 'conta-outro-aparelho': outro_aparelho, 'conta-premio-sem-rede': premio_sem_rede, 'conta-resposta-perdida': resposta_perdida,
               'conta-aba-fechada-gravado': partial(aba_fechada, modo='perder'), 'conta-aba-fechada-sem-gravar': partial(aba_fechada, modo='cair'),
               'conta-503': partial(ocupado, modo='503'), 'conta-429': partial(ocupado, modo='429'), 'conta-fora-da-luta': cai_fora_da_luta,
               'conta-meio-da-luta': meio_da_luta, 'conta-dois-aparelhos': dois_aparelhos, 'conta-dois-no-premio': dois_no_premio, 'conta-sessao': sessao,

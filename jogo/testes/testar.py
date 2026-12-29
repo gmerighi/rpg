@@ -9039,14 +9039,14 @@ def com_paladino(etapa=2, nivel_xp=9950, **k):
                     'fim2Contado': True, 'fim3Contado': True, 'fim4Contado': True, **k})
 
 
-def pal_missao(p, pasta, cheio=False):
+def pal_missao(p, pasta, cheio=False, larg=1280, alto=720):
     """Na praça da Montanha só com a 4ª brasa; o Sineiro, depois o Guarda na vila; entra no nível do grupo, no grupo ou, cheio, na taverna; a Hospedeira conta do pão."""
     NA_PRACA = "cena('Cidade').pontos.some((o) => o.quem === 'paladin')"
     base = dict(versao=6, brasas=4, etapa=26, xp=9950, mapaLargo=True, fim2Contado=True, fim3Contado=True, fim4Contado=True, fim5Contado=True, fim6Contado=True,
                 bandos={'ruinas': [0, 1, 2], 'mina': [0, 1, 2]}, ouvidas=[*REVELADO, 'coveira2', 'coveira3', 'sineiro'],
                 liberados=list(GRUPO), grupo=GRUPO if cheio else GRUPO[:3])
     base['xp'] = {c: 9950 if c == 'warrior' else 8250 for c in GRUPO}
-    t = Tela(p, pasta, salvo(**base))
+    t = Tela(p, pasta, salvo(**base), viewport={'width': larg, 'height': alto})
     t.pg.evaluate("Promise.all([import('/js/missoes.js'), import('/js/progresso.js')]).then(([{ MISSOES }, { jogo, salvar }]) => { for (const id in MISSOES) if (id !== 'troca') jogo.missoes.pessoas[id] = { p: {}, feita: true }; salvar(); })")
 
     def ir(c):
@@ -9056,9 +9056,9 @@ def pal_missao(p, pasta, cheio=False):
         t.cena('Cidade')
         t.pg.wait_for_timeout(350)
 
-    def fala(q):
+    def fala(q, foto=None):
         t.pg.evaluate("q => { acelerar(4); const s = cena('Cidade'); s.agir(s.pontos.find((o) => o.quem === q)); }", q)
-        falas = [f for _, f in ouvir_tudo(t)]
+        falas = [f for _, f in ouvir_tudo(t, foto=foto and f'pal-conversa-{foto}-{larg}', quais=(1, 4))]
         t.pg.wait_for_timeout(500)
         if t.pg.evaluate("ativa('Loja')"):
             t.pg.evaluate("jogo.scene.stop('Loja'); 0")
@@ -9069,11 +9069,14 @@ def pal_missao(p, pasta, cheio=False):
     assert t.pg.evaluate(f"(() => {{ {s} return [s.livre(o.x, o.y), !!o.sinal]; }})()") == [True, True]
     t.pg.evaluate(f"(() => {{ {s} s.passeio.lider.spr.setPosition(o.x - 90, o.y + 10); }})()")
     t.pg.wait_for_timeout(700)
-    t.foto(f'pal-praca-{int(cheio)}')
-    assert fala('paladin')[0].startswith('Alto. Este é o meu posto')
+    t.foto(f'pal-praca-{int(cheio)}-{larg}')
+    assert fala('paladin', None if cheio else 'pede')[0].startswith('Alto. Este é o meu posto')
     assert fala('paladin') == ['Perguntem ao sineiro se a estrada está segura. Eu espero. É o que faço.']
     ir('montanha')
-    assert fala('sineiro')[0].startswith('Ele está ali há semanas')
+    if not cheio:  # o objetivo aceito: o sinal sobre quem se deve procurar
+        ir('montanha')
+        t.foto(f'pal-objetivo-{larg}')
+    assert fala('sineiro', None if cheio else 'passo')[0].startswith('Ele está ali há semanas')
     ir('montanha')
     assert fala('paladin') == ['Falta um guarda que aceite o turno. Guarda de verdade. Com apito, de preferência.']
     t.ir('Vila')
@@ -9084,7 +9087,7 @@ def pal_missao(p, pasta, cheio=False):
     ir('montanha')
     antes = t.dados()
     assert 'paladin' not in antes['liberados'] and antes['xp']['paladin'] == 0
-    assert fala('paladin')[0].startswith('Posto passado')
+    assert fala('paladin', None if cheio else 'entrega')[0].startswith('Posto passado')
     j = t.dados()
     assert 'paladin' in j['liberados'] and ('paladin' in j['grupo']) == (not cheio) and j['missoes']['pessoas']['troca']['feita'], j['grupo']
     assert j['xp']['paladin'] == 9950 and j['moedas'] == antes['moedas'] + 20, (j['xp'], antes['moedas'], j['moedas'])
@@ -9093,7 +9096,11 @@ def pal_missao(p, pasta, cheio=False):
     assert fala('hospedeira')[0].startswith('Achei um pão')
     ir('montanha')
     t.pg.wait_for_timeout(500)
-    t.foto(f'pal-fim-{int(cheio)}')
+    t.foto(f'pal-fim-{int(cheio)}-{larg}')
+    if not cheio:  # entrou no grupo
+        t.ir('Grupo')
+        t.pg.wait_for_timeout(700)
+        t.foto(f'pal-entrou-{larg}')
     t.fechar()
 
 
@@ -9133,8 +9140,20 @@ def pal_turnos(p, pasta):
     # quem não é o guardado apanha como sempre
     outro = t.pg.evaluate(GOLPE, ['dwarf', 'chicote'])
     assert outro['dwarf'] > 0 and outro['paladin'] == 0, outro
-    t.pg.evaluate("S.avisos()")
+    # o anúncio mostra o retrato de quem leva, e a marca do guardado fica inteira na tela, mesmo com a câmera perto
+    r = t.pg.evaluate("""(() => { const e = S.inimigos[0]; e.golpe = { id: 'chicote', alvo: h.mage }; e.depois = [{ id: 'acido', alvo: h.mage }]; S.ativo = h.warrior; S.fim = false; S.avisos();
+      return [e.rosto.texture.key, e.menores[0].rosto.texture.key]; })()""")
+    assert r == ['retrato-paladin', 'retrato-paladin'], r
+    for perto in (False, True):
+        t.pg.evaluate("p => S.palco.focar(p ? { x: 170, y: 58, zoom: 1.25 } : {}, 1)", perto)
+        t.pg.wait_for_timeout(300)
+        r = t.pg.evaluate("""(() => { const v = S.cameras.main.worldView, m = S.children.list.filter((o) => o.visible && o.texture?.key === 'luta-guardar');
+          return m.map((o) => [o.x - o.displayWidth / 2 - v.x, v.right - o.x - o.displayWidth / 2]); })()""")
+        assert len(r) == 1 and min(r[0]) >= 0, (perto, r)
+    t.pg.wait_for_timeout(500)
+    assert t.pg.evaluate("h.mage.aura?.id") == 'guardar'
     t.foto('pal-turnos-guardando')
+    t.pg.evaluate("S.palco.focar({}, 1)")
     # um amigo por vez
     t.pg.evaluate("vez('paladin')")
     t.pg.evaluate("(async () => { S.esconder(); await S.apoiar(S.ativo.apoios[0], h.dwarf); })()")
@@ -9164,7 +9183,7 @@ def pal_turnos(p, pasta):
     r = t.pg.evaluate("""(async () => { const { MAGIAS } = await import('/js/magias.js'), h_ = await import('/js/habilidades.js'); const e = S.inimigos[0];
       return [h_.noOsso(MAGIAS['golpe-de-luz'], { tex: 'skeleton-warrior' }), h_.noOsso(MAGIAS.clarao, { tex: 'skeleton-warrior' }), h_.noOsso(MAGIAS['golpe-de-luz'], e), MAGIAS.escudada.atrasa]; })()""")
     assert r == [1.3, 1.3, 1, True], r
-    assert not t.erros, t.erros
+    assert not [e for e in t.erros if 'favicon' not in e], t.erros
     t.fechar()
 
 
@@ -9191,6 +9210,7 @@ def pal_tatico(p, pasta):
     t.pg.wait_for_function('() => !S.ocupado && !!h.mage.guarda', timeout=8000)
     assert t.pg.evaluate("[h.mage.guarda.turnos, h.paladin.mp]") == [2, 93]
     t.pg.wait_for_timeout(600)
+    assert t.pg.evaluate("[h.mage.selo?.visible, h.mage.selo?.texture.key, h.mage.aura?.id]") == [True, 'luta-guardar', 'guardar']
     t.foto('pal-tatico-guardando')
     GOLPE_T = """(async () => { acelerar(4); const v = [h.mage.vida, h.paladin.vida]; await S.golpeDoMonstro(h.mage, 100); return [v[0] - h.mage.vida, v[1] - h.paladin.vida]; })()"""
     assert t.pg.evaluate(GOLPE_T) == [0, 50]
@@ -9213,7 +9233,7 @@ def pal_tatico(p, pasta):
     r = t.pg.evaluate("""(async () => { acelerar(4); const { MAGIAS } = await import('/js/magias.js'); const m = MAGIAS.clarao; S.sel = h.paladin; S.mira = { hab: m }; const alvos = S.naArea(h.paladin, [4, 3]);
       const v = [h.mage.vida, h.warrior.vida, h.paladin.vida, e.vida]; await S.usarHab(alvos, [4, 3], m); return [alvos.map((a) => a.cls ?? a.tex).sort(), v[0] - h.mage.vida, v[1] - h.warrior.vida, v[2] - h.paladin.vida, v[3] - e.vida]; })()""")
     assert 'mage' in r[0] and r[1] > 0 and r[2] == 0 and r[3] == 0 and r[4] > 0, r
-    assert not t.erros, t.erros
+    assert not [e for e in t.erros if 'favicon' not in e], t.erros
     t.fechar()
 
 
@@ -9288,6 +9308,130 @@ def pal_salvo(p, pasta):
         t.fechar()
 
 
+def pal_loja(p, pasta, larg=1280, alto=720):
+    """Espada e escudo do Guerreiro mostram os dois retratos na banca e na loja de armas só depois que o Paladino entra."""
+    for entrou in (False, True):
+        herois = GRUPO + (['paladin'] if entrou else [])
+        t = Tela(p, pasta, com_paladino(etapa=26, liberados=herois, grupo=GRUPO, xp=dict.fromkeys(herois, 9950), moedas=5000), viewport={'width': larg, 'height': alto})
+        rostos = """(() => { const l = []; const anda = (o) => { if (o.texture?.key?.startsWith('retrato-')) l.push([o.texture.key, o.getBounds().centerX > 800 && o.getBounds().centerY > 590 ? 'foco' : 'lista']); o.list?.forEach(anda); }; anda(cena('Loja').conteudo); return l; })()"""
+        t.pg.evaluate("jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Loja', { quem: 'mercadora' }), 80); 0")
+        t.cena('Loja')
+        t.pg.wait_for_timeout(500)
+        t.pg.evaluate("(() => { const s = cena('Loja'); s.estado.foco = { id: 'warrior-escudo-5', r: 'comum' }; jogo.scene.getScene('Loja'); import('/js/progresso.js').then((m) => { m.jogo.banca.itens[0] = s.estado.foco = { id: 'warrior-escudo-5', r: 'raro' }; s.desenhar(); }); })()")
+        t.pg.wait_for_timeout(500)
+        foco = sorted(k for k, onde in t.pg.evaluate(rostos) if onde == 'foco')
+        assert foco == (['retrato-paladin', 'retrato-warrior'] if entrou else ['retrato-warrior']), (entrou, foco)
+        if entrou:
+            t.foto(f'pal-loja-banca-{larg}')
+        t.pg.evaluate("jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Loja', { quem: 'ferreira' }), 80); 0")
+        t.cena('Loja')
+        t.pg.wait_for_timeout(600)
+        lista = [k for k, _ in t.pg.evaluate(rostos)]
+        assert 'retrato-warrior' in lista and lista.count('retrato-paladin') == (lista.count('retrato-warrior') if entrou else 0), (entrou, lista)
+        if entrou:
+            t.foto(f'pal-loja-armas-{larg}')
+        assert not [e for e in t.erros if 'favicon' not in e], t.erros
+        t.fechar()
+
+
+def lutar_magia(t, modo, magia):
+    """Lança `magia` do Paladino na luta já aberta em `modo`, sem esperar o fim."""
+    if modo == 'Turnos':
+        t.pg.evaluate("""async (id) => { const { MAGIAS } = await import('/js/magias.js'), m = MAGIAS[id]; S.ativo = h.paladin; h.paladin.cargas = h.paladin.cargasMax; h.paladin.mp = 99; S.esconder();
+          window.pronto = false; (id === 'guardar' ? S.apoiar(m, h.mage) : S.agir(h.paladin, id === 'clarao' ? S.vivos(false) : [S.inimigos[0]], m)).then(() => { window.pronto = true; }); }""", magia)
+    else:
+        t.pg.evaluate("""async (id) => { const { MAGIAS } = await import('/js/magias.js'), m = MAGIAS[id]; const c = id === 'clarao';
+          por(h.paladin, 4, 3); por(e, c ? 6 : 5, 3); por(h.mage, 2, 3); por(h.warrior, 0, 0); por(h.dwarf, 11, 6);
+          S.sel = h.paladin; h.paladin.cargas = h.paladin.cargasMax; h.paladin.agiu = false; h.paladin.mp = 99; h.mage.guarda = null; window.pronto = false;
+          let fim; if (id === 'guardar') fim = S.usarApoio(m, [h.mage]); else { S.mira = { hab: m }; fim = S.usarHab(c ? S.naArea(h.paladin, [4, 3], m) : [e], c ? [4, 3] : null, m); }
+          fim.then(() => { window.pronto = true; }); }""", magia)
+
+
+def abrir_luta(t, modo):
+    t.ir(modo)
+    if modo == 'Turnos':
+        t.pg.evaluate(TURNOS_0)
+    else:
+        t.pg.evaluate("""(() => { const s = window.S = cena('Tatico'); window.h = Object.fromEntries(s.vivos(true).map((u) => [u.cls, u])); window.e = s.vivos(false)[0];
+          window.por = (u, c, r) => { u.c = c; u.r = r; const p = s.pe(u, c, r); u.spr.setPosition(p.x, p.y).setDepth(p.y); }; })()""")
+    t.pg.wait_for_timeout(900)
+    t.pg.evaluate("(() => { for (const u of S.vivos(false)) u.vida = u.max = 9000; for (const u of S.vivos(true)) { u.vida = u.max = 900; u.mp = u.mpMax = 99; } })()")
+
+
+MAGIAS_PAL = ('golpe-de-luz', 'guardar', 'escudada', 'clarao')
+# no meio do efeito: o quadro cheio do golpe, ou a aura do Guardar já acesa; para o relógio do jogo para a foto
+NO_MEIO = """([modo, id]) => { const s = jogo.scene.getScene(modo);
+  const achou = id === 'guardar' ? (modo === 'Turnos' ? s.herois : s.vivos(true)).some((u) => u.aura?.id === 'guardar' && u.aura.im.anims?.currentAnim?.key === 'aura-guardar-fica')
+    : s.children.list.find((o) => o.anims?.currentAnim?.key === 'fx-' + id && o.anims.currentFrame.index >= 3);
+  if (!achou) return false; window.fx = achou === true ? null : { x: achou.x, y: achou.y, w: achou.displayWidth, px: modo === 'Turnos' ? h.paladin.spr.x : null }; jogo.loop.sleep(); return true; }"""
+
+
+def pal_magias(p, pasta, larg=1280, alto=720):
+    """As quatro magias com ícone e efeito próprios, nos dois modos; o Clarão nasce em volta do Paladino e, no tabuleiro, cobre a área de raio 2."""
+    for modo in ('Turnos', 'Tatico'):
+        t = Tela(p, pasta, com_paladino(etapa=2 if modo == 'Turnos' else 3), viewport={'width': larg, 'height': alto})
+        for id in MAGIAS_PAL:
+            abrir_luta(t, modo)
+            t.pg.evaluate("jogo.anims.globalTimeScale = 0.35; 0")
+            lutar_magia(t, modo, id)
+            t.pg.wait_for_function(NO_MEIO, arg=[modo, id], timeout=9000, polling=16)
+            t.foto(f'pal-magia-{id}-{modo.lower()}-{larg}')
+            fx = t.pg.evaluate('window.fx')
+            t.pg.evaluate("jogo.loop.wake(); jogo.anims.globalTimeScale = 1; 0")
+            if id == 'clarao' and modo == 'Turnos':
+                assert abs(fx['x'] - fx['px']) < 2, fx  # no chão, em volta dele, sem sair do lugar
+            if id == 'clarao' and modo == 'Tatico':
+                assert fx['w'] >= 5 * 64, fx
+            t.pg.wait_for_function('() => window.pronto', timeout=15000)
+        assert not [e for e in t.erros if 'favicon' not in e], t.erros
+        t.fechar()
+
+
+def pal_cenas(p, pasta, larg=1280, alto=720):
+    """Telas para conferir: os livros nas Magias, golpe nele e queda, duas armas, os três quadros da caminhada e a luta com ele vestido."""
+    veste = {'paladin': {'corpo': {'id': 'paladin-corpo-15', 'r': 'raro'}, 'maos': {'id': 'paladin-maos-15', 'r': 'raro'}, 'pernas': {'id': 'paladin-pernas-15', 'r': 'raro'}, 'pes': {'id': 'paladin-pes-15', 'r': 'raro'},
+                         'arma': {'id': 'espada-aco', 'r': 'comum'}, 'apoio': {'id': 'espada-aco', 'r': 'raro'}}}
+    livros = {'paladin': {'livros': {'escudada': 1, 'clarao': 1}, 'uso': ['golpe-de-luz', 'guardar'], 'minimo': 9}}
+    t = Tela(p, pasta, com_paladino(veste=veste, magias=livros, etapa=26, bandos={'ruinas': [0, 1, 2], 'mina': [0, 1, 2]}), viewport={'width': larg, 'height': alto})
+    assert t.pg.evaluate("import('/js/progresso.js').then((m) => { m.continuar(); return [m.jogo.veste.paladin.arma.id, m.jogo.veste.paladin.apoio?.id]; })") == ['espada-aco', 'espada-aco']
+    t.ir('Mochila')
+    t.pg.evaluate("(() => { const s = cena('Mochila'); s.estado.cls = 'paladin'; s.scene.restart(s.estado); })()")
+    t.pg.wait_for_timeout(1500)
+    t.foto(f'pal-duas-armas-{larg}')
+    t.pg.evaluate("jogo.scene.getScenes(true).forEach((s) => s.scene.stop()); setTimeout(() => jogo.scene.start('Magias', { cls: 'paladin', volta: {} }), 80); 0")
+    t.cena('Magias')
+    t.pg.wait_for_timeout(600)
+    t.pg.evaluate("(() => { const s = cena('Magias'); Object.assign(s.estado, { foco: 'clarao', entra: 'clarao', sai: 'guardar' }); s.desenhar(); })()")
+    t.pg.wait_for_timeout(500)
+    t.foto(f'pal-magias-livros-{larg}')
+    abrir_luta(t, 'Turnos')
+    t.pg.wait_for_timeout(600)
+    t.pg.evaluate("S.ativo = h.paladin; h.paladin.cargas = 2; S.menu(); 0")
+    t.pg.wait_for_timeout(700)
+    t.foto(f'pal-luta-vestido-{larg}')
+    t.pg.evaluate("import('/js/combate.js').then((m) => { S.esconder(); S.palco.focar(); m.ferir(S, h.paladin, 120); }); 0")
+    t.pg.wait_for_timeout(250)
+    t.foto(f'pal-levando-golpe-{larg}')
+    t.pg.wait_for_timeout(700)
+    t.pg.evaluate("import('/js/combate.js').then((m) => m.ferir(S, h.paladin, 99999)); 0")
+    t.pg.wait_for_timeout(1300)
+    assert t.pg.evaluate('h.paladin.vivo') is False
+    t.foto(f'pal-caido-{larg}')
+    abrir_luta(t, 'Turnos')
+    t.pg.evaluate("S.esconder(); S.palco.focar(); h.paladin.spr.stop(); 0")
+    for n in (1, 2, 3):
+        t.pg.evaluate("n => { h.paladin.spr.setTexture(`paladin-walk-${n}`); }", n)
+        t.pg.wait_for_timeout(200)
+        # de perto: a tela inteira deixaria o passo miúdo
+        x, y, w, z = t.pg.evaluate("(() => { const v = S.cameras.main.worldView, b = h.paladin.spr.getBounds(), c = jogo.canvas.getBoundingClientRect(), k = c.width / 1280, z = S.cameras.main.zoom; return [c.x + (b.centerX - v.x) * z * k, c.y + (b.centerY - v.y) * z * k, c.width, z * k]; })()")
+        t.pg.screenshot(path=str(t.pasta / f'pal-caminhada-{n}-{larg}.png'), clip={'x': x - 80 * z, 'y': y - 85 * z, 'width': 160 * z, 'height': 170 * z})
+    assert not [e for e in t.erros if 'favicon' not in e], t.erros
+    t.fechar()
+
+
+PARTES.update({'pal-magias': pal_magias, 'pal-magias-844': partial(pal_magias, larg=844, alto=390), 'pal-cenas': pal_cenas, 'pal-cenas-844': partial(pal_cenas, larg=844, alto=390),
+               'pal-missao-844': partial(pal_missao, larg=844, alto=390)})
+PARTES.update({'pal-loja': pal_loja, 'pal-loja-844': partial(pal_loja, larg=844, alto=390)})
 PARTES.update({'pal-missao': pal_missao, 'pal-missao-cheio': partial(pal_missao, cheio=True), 'pal-turnos': pal_turnos, 'pal-tatico': pal_tatico, 'pal-roupas': pal_roupas,
                'pal-844x390': pal_telas, 'pal-667x375': partial(pal_telas, larg=667, alto=375), 'pal-salvo': pal_salvo})
 

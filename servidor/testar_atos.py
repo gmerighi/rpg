@@ -1060,14 +1060,14 @@ def montanha():
     print('Montanha: ok')
 
 
-SEIS = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer']
+SETE = ['warrior', 'mage', 'rogue', 'dwarf', 'priestess', 'necromancer', 'paladin']
 
 
 def com_tudo(nome, brasas=6, nivel_xp=2600, **k):
-    "Uma conta com os seis heróis no nível 9, as cidades abertas e livres."
+    "Uma conta com os sete heróis no nível 9, as cidades abertas e livres."
     j = Jogador(nome)
-    salvo = {'versao': 6, 'liberados': SEIS, 'grupo': SEIS[:4], 'etapa': 24, 'brasas': brasas, 'torre': 'aberta', 'bandos': {'ruinas': [0, 1, 2]}, 'moedas': 5000,
-             'xp': {c: nivel_xp for c in SEIS}, **k}
+    salvo = {'versao': 6, 'liberados': SETE, 'grupo': SETE[:4], 'etapa': 24, 'brasas': brasas, 'torre': 'aberta', 'bandos': {'ruinas': [0, 1, 2]}, 'moedas': 5000,
+             'xp': {c: nivel_xp for c in SETE}, **k}
     assert j.post('salvo', {'salvo': salvo}).status_code == 200
     return j
 
@@ -1128,23 +1128,23 @@ def regras():
 
 
 def vestir():
-    """Amuleto e fivela nos seis heróis, pelo servidor."""
-    a = com_tudo('Vera', bolsa=[{'id': 'amuleto-5', 'r': 'comum'}] * 6 + [{'id': 'fivela-20', 'r': 'raro'}, {'id': 'espadao', 'r': 'raro'}])
+    """Amuleto e fivela nos sete heróis, pelo servidor."""
+    a = com_tudo('Vera', bolsa=[{'id': 'amuleto-5', 'r': 'comum'}] * 7 + [{'id': 'fivela-20', 'r': 'raro'}, {'id': 'espadao', 'r': 'raro'}])
     amuleto = {'i': 0, 'id': 'amuleto-5', 'r': 'comum'}
     a.recusa('heroi', ('equipar', amuleto))  # sem dizer quem
     for ruim in ('deus', 'constructor', '', None, 1, ['mage']):
         a.recusa('campos', ('equipar', {**amuleto, 'cls': ruim}))
-    a.recusa('campos', ('equipar', {'i': 7, 'id': 'espadao', 'r': 'raro', 'cls': 'mage'}))  # o item com dono não muda de dono
+    a.recusa('campos', ('equipar', {'i': 8, 'id': 'espadao', 'r': 'raro', 'cls': 'mage'}))  # o item com dono não muda de dono
     a.recusa('regra', ('equipar', {**amuleto, 'cls': 'mage', 'mao': 'apoio'}))
-    for cls in SEIS:
+    for cls in SETE:
         a.faz(('equipar', {**amuleto, 'cls': cls}))
     d = a.salvo()
-    assert all(d['veste'][c]['amuleto']['id'] == 'amuleto-5' for c in SEIS) and 'amuleto' not in str(d['bolsa']), d['veste']
+    assert all(d['veste'][c]['amuleto']['id'] == 'amuleto-5' for c in SETE) and 'amuleto' not in str(d['bolsa']), d['veste']
     a.recusa('item', ('equipar', {**amuleto, 'cls': 'mage'}))  # o pedido repetido não acha mais o item
     a.faz(('desequipar', {'cls': 'mage', 'lugar': 'amuleto'}))
     a.recusa('regra', ('desequipar', {'cls': 'mage', 'lugar': 'amuleto'}))
     # herói que não entrou não veste
-    c = com_tudo('Vania', liberados=SEIS[:4], grupo=SEIS[:4], bolsa=[{'id': 'fivela-20', 'r': 'raro'}])
+    c = com_tudo('Vania', liberados=SETE[:4], grupo=SETE[:4], bolsa=[{'id': 'fivela-20', 'r': 'raro'}])
     c.recusa('heroi', ('equipar', {'i': 0, 'id': 'fivela-20', 'r': 'raro', 'cls': 'priestess'}))
     print('amuleto e fivela: ok')
 
@@ -1178,7 +1178,7 @@ def forja():
         b.recusa('lugar', sobe('arma', cidade))
     c = com_tudo('Cercada', brasas=1, veste=veste, bandos={})
     c.recusa('lugar', sobe('arma', 'ruinas'))
-    s = com_tudo('Sem', liberados=SEIS[:4], grupo=SEIS[:4])
+    s = com_tudo('Sem', liberados=SETE[:4], grupo=SETE[:4])
     s.recusa('heroi', sobe('arma', 'mina', 'priestess'))
     # dois pedidos ao mesmo tempo, com dinheiro para um: paga uma vez
     p = com_tudo('Pouco', veste=veste, moedas=50)
@@ -1233,7 +1233,7 @@ def tenda():
     a.campo(SOLTA, sorteia=True)
     a.recusa('em_luta', troca('mage', 'lanca', 'furia'))
     a.recusa('em_luta', livro('quebra-guarda'))
-    s = com_tudo('Sem2', liberados=SEIS[:4], grupo=SEIS[:4])
+    s = com_tudo('Sem2', liberados=SETE[:4], grupo=SETE[:4])
     s.recusa('regra', livro('luz'))  # a Sacerdotisa não entrou
     s.recusa('regra', troca('priestess', 'cura', 'fonte'))
     x = com_tudo('Longe', brasas=1, bandos={})
