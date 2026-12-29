@@ -26,9 +26,10 @@ FOLHAS = {
     'shadow-stalker': ('acoes-inimigos-espectros.jpeg', 2, 'escuro'),
     'fire-elemental': ('acoes-inimigos-fogo.jpeg', 0, 'b'),
     'blue-flame-elemental': ('acoes-inimigos-fogo.jpeg', 2, 'r'),
+    'glacial-golem': ('acoes-inimigos-gelo.jpeg', 2, 'r'),  # o chefe da Montanha
 }
 # Todo monstro olha para a esquerda, onde ficam os heróis; estas poses vieram olhando para a direita.
-VIRADAS = {'dark-knight': ('', 'dano'), **{m: ('dano',) for m in ('ice-elemental', 'shadow-stalker', 'fire-elemental', 'blue-flame-elemental')}}
+VIRADAS = {'dark-knight': ('', 'dano'), **{m: ('dano',) for m in ('ice-elemental', 'shadow-stalker', 'fire-elemental', 'blue-flame-elemental', 'glacial-golem')}}
 ROXO = np.array([122, 66, 226.])  # os símbolos do peito do Cavaleiro, que vieram no magenta do fundo
 SOMBRA = {('fire-elemental', 'caido'), ('blue-flame-elemental', 'caido')}  # a sombra do chão veio pintada por cima do magenta
 
@@ -127,6 +128,43 @@ def recortar(nome):
         print(nome, pose or 'parado', tela.size)
 
 
+# Retratos da conversa, em fração da figura parada: esquerda, topo e lado (pela largura).
+BUSTOS = {'glacial-golem': (0.14, 0.0, 0.66), 'ghost-wraith': (0.2, 0.0, 0.62)}
+# O gelo do chefe da Montanha sai do que o jogo já tem: a pedra que cai e o punho de ferro em tons de gelo, e o chão com os cristais
+# do Elemental de Gelo caído.
+GELO = ((0, (20, 35, 70)), (110, (110, 175, 215)), (255, (240, 252, 255)))
+
+
+def retrato(nome):
+    f = Image.open(D / f'{nome}.webp').convert('RGBA')
+    x, y, lado = BUSTOS[nome]
+    caixa = (round(x * f.width), round(y * f.height), round((x + lado) * f.width), round(y * f.height + lado * f.width))
+    f.crop(caixa).resize((280, 280), Image.LANCZOS).save(R / f'jogo/img/npcs/retrato-{nome}.webp', quality=90, method=4)
+
+
+def gelar(im, brilho=1.0):
+    px = np.asarray(im.convert('RGBA')).astype(float)
+    luz = px[..., :3] @ np.array([.3, .59, .11])
+    cor = np.dstack([np.interp(luz, [p for p, _ in GELO], [c[i] for _, c in GELO]) for i in range(3)])
+    return Image.fromarray(np.dstack([(cor * brilho).clip(0, 255), px[..., 3]]).round().astype(np.uint8), 'RGBA')
+
+
+def gelo():
+    E = R / 'jogo/img/efeitos'
+    cristais = Image.open(D / 'ice-elemental-caido.webp').convert('RGBA')
+    cristais = cristais.crop(cristais.getchannel('A').getbbox())
+    cristais = cristais.resize((116, round(cristais.height * 116 / cristais.width)), Image.LANCZOS)
+    for i, brilho in enumerate((1.0, 1.06, 1.12, 1.06), 1):
+        gelar(Image.open(E / f'fx-pedra-{i}.webp')).save(E / f'fx-lasca-{i}.webp', quality=90, method=6)
+        gelar(Image.open(E / f'fx-punho-ferro-{i}.webp')).save(E / f'fx-punho-gelo-{i}.webp', quality=90, method=6)
+        tela = Image.new('RGBA', (120, 184))
+        tela.paste(gelar(cristais, brilho), (2, 184 - cristais.height))
+        tela.save(E / f'fx-geada-{i}.webp', quality=90, method=6)
+
+
 if __name__ == '__main__':
     with Pool(3) as todos:
         todos.map(recortar, sys.argv[1:] or FOLHAS)
+    for nome in BUSTOS:
+        retrato(nome)
+    gelo()
