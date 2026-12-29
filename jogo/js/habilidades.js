@@ -473,8 +473,8 @@ export const habilidades = {
   desenharEfeitos(g) {
     for (const u of this.todos) {
       const guardado = u.vivo && u.heroi && quemLeva(u)[0] !== u; // o selo do Guardar, o mesmo ícone da magia
-      if (guardado && !u.selo) u.selo = caber(this.add.image(0, 0, textura('guardar')), 34).setDepth(5001);
-      u.selo?.setVisible(guardado).setPosition(u.spr.x + 40, u.spr.y + 2); // à direita, como nos turnos
+      if (guardado && !u.selo) u.selo = caber(this.add.image(0, 0, textura('guardar')), 28).setDepth(5001);
+      u.selo?.setVisible(guardado).setPosition(u.spr.x + 18, u.spr.y - 15); // à direita, como nos turnos, mas dentro da casa: a barra ao lado é do vizinho
       if (!u.vivo) continue;
       if (u.armadura) { // azul: Muralha
         const x = u.spr.x - 38, y = u.spr.y + 3;

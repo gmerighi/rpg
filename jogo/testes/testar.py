@@ -9152,6 +9152,10 @@ def pal_turnos(p, pasta):
       e.golpe = g1; e.depois = [g2]; const d1 = danoPrevisto(e, g1, 4), d2 = danoPrevisto(e, g2, 4, [g1]), cor = (vida) => { h.paladin.vida = vida; S.avisos(); return e.menores[0].dano.style.color; };
       const r = [d1, d2, cor(d1 + d2), cor(d1 + d2 + 1)]; h.paladin.vida = 900; g1.alvo = h.mage; S.avisos(); return r; }""")
     assert r[0] > 0 and r[1] > 0 and r[2] == '#ff5a4a' and r[3] != '#ff5a4a', r
+    # golpe sem alvo (grito, musgo, escudo) antes de um com alvo: o anúncio segue, e o sem alvo não soma
+    r = t.pg.evaluate("""() => { const e = S.inimigos[0], antes = [e.golpe, e.depois]; e.golpe = { id: 'musgo' }; e.depois = [{ id: 'cipo', alvo: h.mage }]; S.avisos();
+      const r = [e.menores[0].rosto.visible, e.menores[0].rosto.texture.key]; [e.golpe, e.depois] = antes; S.avisos(); return r; }""")
+    assert r[0] and r[1].startswith('retrato-'), r
     for perto in (False, True):
         t.pg.evaluate("p => S.palco.focar(p ? { x: 170, y: 58, zoom: 1.25 } : {}, 1)", perto)
         t.pg.wait_for_timeout(300)
@@ -9220,6 +9224,8 @@ def pal_tatico(p, pasta):
     t.pg.wait_for_timeout(600)
     assert t.pg.evaluate("[h.mage.selo?.visible, h.mage.selo?.texture.key, h.mage.aura?.id]") == [True, 'luta-guardar', 'guardar']
     assert t.pg.evaluate("h.mage.selo.x > h.mage.spr.x")  # à direita, como nos turnos
+    # não passa da casa dele nem desce para as barras, que podem ser do vizinho
+    assert t.pg.evaluate("[h.mage.selo.x + h.mage.selo.displayWidth / 2 <= h.mage.spr.x + 32, h.mage.selo.y + h.mage.selo.displayHeight / 2 <= h.mage.spr.y + 1]") == [True, True]
     t.foto('pal-tatico-guardando')
     GOLPE_T = """(async () => { acelerar(4); const v = [h.mage.vida, h.paladin.vida]; await S.golpeDoMonstro(h.mage, 100); return [v[0] - h.mage.vida, v[1] - h.paladin.vida]; })()"""
     assert t.pg.evaluate(GOLPE_T) == [0, 50]

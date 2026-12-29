@@ -54,7 +54,7 @@ export function mostrarSeguintes(scene, sinais, e, primeiro, x) {
     if (!mira) return;
     // o que só se prepara nesta vez não soma com os de antes: o golpe dele cai na seguinte. Soma por quem leva: o golpe guardado cai no Paladino
     const antes = golpes.slice(0, k + 1), dano = danoPrevisto(e, golpe, livres.length, antes);
-    const soma = dano + (prepara(golpe) ? 0 : antes.reduce((n, g, i) => n + (quemLeva(g.alvo)[0] === quemLeva(golpe.alvo)[0] ? danoPrevisto(e, g, livres.length, antes.slice(0, i)) : 0), 0));
+    const soma = dano + (prepara(golpe) ? 0 : antes.reduce((n, g, i) => n + (g.alvo && quemLeva(g.alvo)[0] === quemLeva(golpe.alvo)[0] ? danoPrevisto(e, g, livres.length, antes.slice(0, i)) : 0), 0));
     rosto.setPosition(x0 + 53, y).setTexture(`retrato-${quemLeva(golpe.alvo)[0].cls}`).setDisplaySize(32, 32);
     conta.setPosition(x0 + 73, y).setText(String(dano));
     const cor = soma >= quemLeva(golpe.alvo)[0].vida ? '#ff5a4a' : COR.osso;
