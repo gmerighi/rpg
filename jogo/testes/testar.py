@@ -8521,11 +8521,11 @@ def montanha_chefe(p, pasta):
             t.foto('neve-golem-gelo-no-chao')
             t.pg.evaluate("(async () => { await S.queimar(); await S.queimar(); S.acender(); })()")
             assert t.pg.evaluate("S.fogo") is None
-    # ninguém a até 3 casas: ele anda de volta para o posto
-    t.pg.evaluate("por(S.chefe, 4, 2); for (const u of S.vivos(true)) por(u, 0, u === h.warrior ? 1 : u === h.mage ? 3 : u === h.rogue ? 5 : 6); S.marca = null; 0")
+    # ninguém a até 5 casas: ele anda de volta para o posto
+    t.pg.evaluate("por(S.chefe, 6, 2); for (const u of S.vivos(true)) por(u, 0, u === h.warrior ? 1 : u === h.mage ? 3 : u === h.rogue ? 5 : 6); S.marca = null; 0")
     t.pg.evaluate(ANDA % "S.vezDosInimigos()")
     t.pg.wait_for_function('() => window.pronto === 1', timeout=15000)
-    assert t.pg.evaluate("S.chefe.c") > 4
+    assert t.pg.evaluate("[S.chefe.c, S.chefe.r]") == [8, 2]
     t.pg.evaluate("S.chefe.vida = Math.floor(S.chefe.max / 2); 0")
     assert t.pg.evaluate("S.vaiReforcar()")
     t.pg.evaluate(ANDA % "S.reforcar()")

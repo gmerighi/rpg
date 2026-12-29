@@ -88,7 +88,7 @@ export const INIMIGOS = {
   'iron-golem': { nome: 'Golem de Ferro', moedas: 140, vida: 3700, atk: 35, vel: 6, alt: 190, chefe: true, forte: 'corte', corpo: true, macico: true },
   'orc-shaman': { nome: 'Orc Xamã', moedas: 170, vida: 2700, atk: 44, vel: 8, alt: 165, chefe: true, forte: 'fogo', corpo: true },
   // o chefe da Montanha (vida e ataque propostos, à espera do ok). `macico`: pisa, soca e ergue os braços como o de Ferro (golpes.js e tatico.js)
-  'glacial-golem': { nome: 'Golem Glacial', moedas: 200, vida: 6500, atk: 52, vel: 6, alt: 196, chefe: true, forte: 'corte', corpo: true, macico: true },
+  'glacial-golem': { nome: 'Golem Glacial', moedas: 200, vida: 6000, atk: 48, vel: 6, alt: 196, chefe: true, forte: 'corte', corpo: true, macico: true },
   // a torre da ponte e as barricadas dela (torre.js): não são bichos. `dobra`: o tipo de dano que rende o dobro nelas
   'torre-arco': { nome: 'Torre de arco', moedas: 100, vida: 1000, atk: 26, vel: 0, alt: 336, chefe: true, dobra: 'impacto' },
   barricada: { nome: 'Barricada', moedas: 0, vida: 60, atk: 0, vel: 0, alt: 66, dobra: 'impacto' },
@@ -185,9 +185,9 @@ export const LUTAS = [
   { inimigos: ['orc-warrior', 'orc-berserker', 'orc-warrior'], xp: 590, vida: 2.15, atk: 2.3 },
   { inimigos: ['orc-berserker', 'orc-warrior', 'orc-berserker'], xp: 640, vida: 1.95, atk: 2.15 },
   // Montanha: fase 7, os mortos da neve (números propostos, à espera do ok)
-  { inimigos: ['ghost-wraith', 'ghost-wraith'], xp: 700, vida: 0.9, atk: 7 },
-  { inimigos: ['ghost-wraith', 'ice-elemental', 'ghost-wraith'], xp: 760, vida: 0.8, atk: 4.8 },
-  { inimigos: ['ice-elemental', 'ghost-wraith', 'ice-elemental'], xp: 820, vida: 0.8, atk: 6 },
+  { inimigos: ['ghost-wraith', 'ghost-wraith'], xp: 700, vida: 0.9, atk: 8 },
+  { inimigos: ['ghost-wraith', 'ice-elemental', 'ghost-wraith'], xp: 760, vida: 0.5, atk: 8.5 },
+  { inimigos: ['ice-elemental', 'ghost-wraith', 'ice-elemental'], xp: 820, vida: 0.5, atk: 12 },
 ];
 
 // O campo das lutas táticas, em casas [coluna, linha], e onde cada herói começa.
@@ -281,7 +281,7 @@ export const CHEFES = {
 // `guarda`: sem herói a até tantas casas, o chefe volta para onde começou em vez de perseguir. `peito`: onde a brasa brilha nele, em fração da figura.
 // O Golem Glacial guarda a estrada do sino. `requer` da etapa dele está em ETAPAS.
 CHEFES['glacial-golem'] = {
-  tex: 'glacial-golem', modo: 'chefe-7', xp: 1100, brasa: 4, tam: 2, mov: 2, guarda: 3, em: [8, 2], obst: [], nivelBase: 18, vidaPorNivel: 0.15, peito: [0.5, 0.56],
+  tex: 'glacial-golem', modo: 'chefe-7', xp: 1100, brasa: 4, tam: 2, mov: 3, guarda: 5, em: [8, 2], obst: [], nivelBase: 18, vidaPorNivel: 0.15, peito: [0.5, 0.56],
   reforco: { com: 0.5, tex: 'ghost-wraith', quantos: 1, em: [[11, 1], [11, 5], [11, 3]] }, // um só, na primeira casa livre
   marcas: ['punho', 'cruz', 'giro', 'chuva'],
   golpes: {
