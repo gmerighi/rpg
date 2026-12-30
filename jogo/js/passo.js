@@ -41,11 +41,11 @@ const RIG = {
   mage: { // de manto: o mesmo trote dos outros, com o pano deformado por linhas (`fazerManto`), sem pernas de calça
     vao: [[-24, -46], [12, -46], [12, -26], [-24, -26]], // o que a bota tapava na barra
     trote: {
-      manto: true, passada: 63, apoio: 0.3, partida: 2, inclina: 0.12, folga: 50, // com 50, o quadro não passa do tamanho do do Ladino
-      quadril: { perto: [-14, -64], longe: [8, -68] }, chao: { perto: -8, longe: -12 }, coxa: 30, canela: 28,
+      manto: true, sola: -10, giroMax: 0.75, apara: [[-12, -35, 1, -19], [27, -23, 34, -16]], cano: [2, 15, -36], boca: -36, passada: 63, apoio: 0.3, partida: 2, inclina: 0.12, folga: 50, // com 50, o quadro não passa do tamanho do do Ladino
+      quadril: { perto: [-14, -64], longe: [8, -68] }, chao: { perto: -8, longe: -16 }, coxa: 30, canela: 28,
       // o pé no ar, quadro a quadro: [fase do ar (0 a 1), x a partir do quadril, altura, giro]. Baixo, perto da barra e sem salto
       voo: {
-        perto: [[0.048, -32, -28, 0.7], [0.167, -25, -30, 1.3], [0.286, -17, -32, 1.4], [0.405, -8, -34, 1.2], [0.524, 2, -41, 0.9], [0.643, 14, -37, 0.3], [0.762, 20, -33, 0.15], [0.881, 23, -24, 0]],
+        perto: [[0.048, -32, -28, 0.7], [0.167, -25, -30, 1.3], [0.286, -17, -32, 1.4], [0.405, -8, -32, 1.2], [0.524, 2, -32, 0.9], [0.643, 14, -33, 0.3], [0.762, 20, -33, 0.15], [0.881, 23, -24, 0]],
         longe: [[0.048, -33, -27, 0.8], [0.167, -27, -29, 1.2], [0.286, -20, -30, 1.3], [0.405, -11, -31, 1.1], [0.524, -2, -30, 0.8], [0.643, 6, -28, 0.4], [0.762, 12, -26, 0.1], [0.881, 16, -24, 0]],
       },
       sobe: 4, avanco: 4, ponta: 21, calcanhar: 0.75, eixo: -8, folgaTopo: 3, topo: 24, cintura: -100, bainha: -24, // `folgaTopo`: o capuz não passa do alto do quadro
@@ -134,8 +134,8 @@ const RIG = {
   priestess: { // de manto como o Mago, ereta e serena: passada curta, saia larga, os braços quietos junto do corpo
     vao: [[-28, -48], [14, -48], [14, -30], [-28, -30]],
     trote: {
-      manto: true, passada: 56, apoio: 0.31, partida: 2, inclina: 0.035, folga: 50,
-      quadril: { perto: [-10, -64], longe: [2, -68] }, chao: { perto: -8, longe: -12 }, coxa: 30, canela: 28, toco: 20,
+      manto: true, boca: -30, passada: 56, apoio: 0.31, partida: 2, inclina: 0.035, folga: 50,
+      quadril: { perto: [-10, -64], longe: [2, -68] }, chao: { perto: -8, longe: -16 }, coxa: 30, canela: 28, toco: 20,
       voo: {
         perto: [[0.034, -46, -23, 0.4], [0.155, -40, -25, 0.8], [0.275, -32, -26, 0.9], [0.396, -23, -27, 0.8], [0.517, -13, -28, 0.6], [0.638, -3, -28, 0.35], [0.758, 5, -26, 0.15], [0.879, 10, -22, 0]],
         longe: [[0.034, -46, -26, 0.4], [0.155, -40, -28, 0.7], [0.275, -32, -28, 0.8], [0.396, -23, -29, 0.7], [0.517, -13, -29, 0.5], [0.638, -3, -28, 0.3], [0.758, 5, -26, 0.1], [0.879, 10, -24, 0]],
@@ -152,8 +152,8 @@ const RIG = {
   },
   necromancer: { // curvado, o manto pesado arrastando atrás, a lanterna recolhida
     trote: {
-      manto: true, forro: [-13, 13, -31], apara: [[-70, -90, 70, -34]], passada: 62, apoio: 0.34, partida: 2, inclina: 0.19, folga: 52,
-      quadril: { perto: [-10, -64], longe: [2, -68] }, chao: { perto: -8, longe: -12 }, coxa: 30, canela: 28, toco: 24,
+      manto: true, forro: [-13, 13, -31], apara: [[-12, -33, -3, -20]], boca: -34, passada: 62, apoio: 0.34, partida: 2, inclina: 0.19, folga: 52,
+      quadril: { perto: [-10, -64], longe: [2, -68] }, chao: { perto: -8, longe: -16 }, coxa: 30, canela: 28, toco: 10,
       voo: {
         perto: [[0.05, -50, -23, 0.5], [0.16, -44, -24, 0.9], [0.27, -36, -25, 1], [0.39, -26, -26, 0.9], [0.52, -15, -26, 0.6], [0.64, -4, -26, 0.35], [0.76, 6, -24, 0.15], [0.88, 12, -21, 0]],
         longe: [[0.05, -50, -26, 0.5], [0.16, -44, -27, 0.8], [0.27, -36, -28, 0.9], [0.39, -26, -28, 0.8], [0.52, -15, -28, 0.5], [0.64, -4, -27, 0.3], [0.76, 6, -26, 0.1], [0.88, 12, -23, 0]],
@@ -163,7 +163,7 @@ const RIG = {
       pano: { joelho: 4, ergue: 4, barra: [1, 2], voo: [12, 3], cabeca: 0.75 },
       nuca: [-8, -146], gola: [-148, -166],
       mao: { em: [-37, -86], raio: 34, leva: [3, 0], vai: 3 },
-      arma: { pega: [38, -116], raio: 28, leva: [4, 4], vai: [2, 1], giro: 0.36, inclina: 0.46, chao: -18, tapado: [26, 18, 9], cabo: [0, 9] },
+      arma: { pega: [38, -116], raio: 28, leva: [4, 4], vai: [2, 1], giro: 0.46, inclina: 0.46, mao: [[-4, -11], [11, -11], [11, 10], [-1, 10], [-5, 3], [-5, -5]], chao: -18, tapado: [26, 18, 9], cabo: [0, 9] },
     },
   },
 };
@@ -1037,7 +1037,8 @@ function peManto(t, q, chao, voo) {
   if (q < t.apoio) return peTrote(t, q, chao);
   const sai = peTrote(t, t.apoio - 1e-6, chao), pisa = peTrote(t, 0, chao);
   const [x, y, giro] = curva([[0, ...sai], ...voo, [1, ...pisa]], (q - t.apoio) / (1 - t.apoio));
-  return [x, Math.min(y, chao - Math.max(0, 22 * Math.sin(giro) + 10 * Math.cos(giro) - 10) - 10), giro];
+  const g = Math.min(giro, t.giroMax ?? giro), sola = t.sola ?? chao; // o pé no ar passa rente à linha da frente, para se ver abaixo da barra
+  return [x, Math.min(y, sola - Math.max(0, 22 * Math.sin(g) + 10 * Math.cos(g) - 10) - 8), giro];
 }
 
 // Onde a bota cobria o manto, a arte termina num degrau reto. O lado de baixo desce em rampa até o de cima, com o traço da beira.
@@ -1170,7 +1171,7 @@ function taparFuro(c) {
   return true;
 }
 
-// A canela escura e a bota, que o manto cobre até a barra.
+// A canela escura e a bota, que o manto cobre até a barra. A bota gira inteira, em volta do tornozelo, com o volume do parado.
 function pernaManto(g, w, h, a, t, lado, [px, ay, giro]) {
   const [hx, hy] = t.quadril[lado.nome], quadril = [hx, hy + lado.sobe], pe = [hx + px, ay], solto = joelho(quadril, pe, t.coxa, t.canela);
   const inclina = Math.max(-0.87, Math.min(0.87, Math.atan2(solto[0] - pe[0], pe[1] - solto[1])));
@@ -1184,16 +1185,33 @@ function pernaManto(g, w, h, a, t, lado, [px, ay, giro]) {
     gomo(g, P(quadril), 10, P(k), 8.5, '#140e0c'); gomo(g, P(k), 8.5, P(pe), 7.5, '#140e0c');
     gomo(g, P(quadril), 8, P(k), 6.5, tom([62, 46, 38], 1)); gomo(g, P(k), 6.5, P(pe), 5.5, tom([72, 54, 44], 1));
   }
-  g.fillStyle = tom(a.couro, 0.75);
-  g.beginPath(); g.arc(...P(pe), 7, 0, 2 * Math.PI); g.fill();
-  const [ax, ayA] = a.tornozelo, canela = Math.atan2(k[0] - pe[0], pe[1] - k[1]);
-  const por = (ang, clip) => {
-    g.save(); g.translate(...P(pe)); g.rotate(ang); g.translate(...P(a.tornozelo).map((v) => -v));
-    g.beginPath(); clip(); g.clip(); g.drawImage(lado.bota, 0, 0); g.restore();
-  };
-  const disco = (raio) => { g.moveTo(...P([ax + raio, ayA])); g.arc(...P(a.tornozelo), raio, 0, 2 * Math.PI); };
-  por(giro, () => { g.rect(0, h + ayA, w, -ayA); disco(11); });
-  por(canela * 0.6, () => { g.rect(0, 0, w, h + ayA - 4); disco(8); });
+  g.save(); g.translate(...P(pe)); g.rotate(Math.min(giro, t.giroMax ?? giro)); g.translate(...P(a.tornozelo).map((v) => -v)); g.drawImage(lado.bota, 0, 0); g.restore();
+}
+
+// A boca do cano arredondada: o cano alto e aberto da folha sobraria ao lado do manto num corte reto ou em bico.
+function abocar(bota, alto) {
+  const { width: w, height: h } = bota, g = ctx(bota), im = g.getImageData(0, 0, w, h), d = im.data;
+  const linha = h + alto;
+  let soma_ = 0, n = 0;
+  for (let x = 0; x < w; x++) if (d[((linha + 5) * w + x) * 4 + 3] > 128) { soma_ += x; n++; }
+  if (!n) return;
+  const meio = soma_ / n;
+  for (let x = 0; x < w; x++) {
+    const corte = Math.round(linha + Math.min(7, ((x - meio) / 8) ** 2 * 4));
+    for (let y = 0; y < corte; y++) d[(y * w + x) * 4 + 3] = 0;
+    for (let y = corte; y < corte + 2; y++) for (let c = 0; c < 3; c++) d[(y * w + x) * 4 + c] *= 0.5; // o traço da beira
+  }
+  g.putImageData(im, 0, 0);
+}
+
+// Sapato baixo: sozinho, fora da barra, girado vira uma lâmina. O tornozelo sobe esticando o próprio desenho e dá o volume do parado.
+function erguerCano(bota, [de, ate, alto]) {
+  const { width: w, height: h } = bota, g = ctx(bota), d = g.getImageData(0, 0, w, h).data, meio = w >> 1;
+  for (let x = meio + de; x <= meio + ate; x++) {
+    let y = h + alto;
+    while (y < h && d[(y * w + x) * 4 + 3] < 200) y++;
+    if (y < h - 12 && y > h + alto) g.drawImage(bota, x, y + 2, 1, 4, x, h + alto, 1, y + 3 - (h + alto));
+  }
 }
 
 function fazerManto(textures, cls, r, rig) {
@@ -1204,6 +1222,8 @@ function fazerManto(textures, cls, r, rig) {
   // a bota da direita da pose, que já está de perfil; a de trás vai na sombra
   const bota = novo(metade(botas, -12, false));
   catar(bota);
+  if (t.cano) erguerCano(bota, t.cano);
+  if (t.boca) abocar(bota, t.boca);
   const bp = ctx(bota).getImageData(0, 0, w, h), [, , , fim] = caixa(bp, 0);
   let soma_ = 0, n = 0;
   for (let x = 0; x < w; x++) if (bp.data[((fim - 14) * w + x) * 4 + 3] > 128) { soma_ += x; n++; }
@@ -1233,6 +1253,16 @@ function fazerManto(textures, cls, r, rig) {
   }
   catar(manto, h - 40, false, 120);
   if (t.forro) descerForro(manto, t.forro);
+  // a mão que segura o cajado inclinado é uma peça só com ele: sai do manto e gira junto com o cabo, fechada
+  let punhoFechado = null;
+  if (A.mao) {
+    const contorno_ = (g, desde) => { g.beginPath(); A.mao.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](w / 2 + A.pega[0] + Math.max(x, desde), h + A.pega[1] + y)); g.closePath(); };
+    punhoFechado = novo(tela(w, h));
+    const gp = ctx(punhoFechado), gm = ctx(manto);
+    gp.save(); contorno_(gp, -9); gp.clip(); gp.drawImage(manto, 0, 0); gp.restore();
+    // do pano sai um pouco menos do que a peça leva: o punho fica emendado, sem fresta
+    gm.save(); gm.globalCompositeOperation = 'destination-out'; contorno_(gm, -1); gm.fill(); gm.restore();
+  }
   const pxManto = ctx(manto).getImageData(0, 0, w, h), pano = novo(tela(w + 2 * t.folga, h));
   // o cajado comprido corre pela mão para cima, para o pé dele não arrastar no chão
   const pd = ctx(punho).getImageData(0, 0, w, h + T).data;
@@ -1296,6 +1326,7 @@ function fazerManto(textures, cls, r, rig) {
     cortarNaBarra(pernas, pano);
     g.drawImage(pernas, -t.folga, 0);
     g.drawImage(pano, -t.folga, 0);
+    if (punhoFechado) { g.save(); g.translate(...P(mao)); g.rotate(q.cajado); g.translate(...P(A.pega).map((v) => -v)); g.drawImage(punhoFechado, 0, 0); g.restore(); }
     if (L) {
       const ombroL = noCorpo(L.ombro);
       bracoSolto(pxBraco, ctx(solto), L, q, ombroL, t.folga);
