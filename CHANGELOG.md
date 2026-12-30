@@ -2,6 +2,10 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.18.0 (30/12/2026)
+
+- Andar novo do Mago, da Sacerdotisa e do Necromante
+
 ## 0.17.0 (30/12/2026)
 
 - Montanha: a fase 7, com um chefe novo e a quarta brasa
