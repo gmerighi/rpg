@@ -147,7 +147,7 @@ const RIG = {
       cordoes: { x: 8, y: -98, largo: 10, fim: -55, giro: 0.06 }, // a ponta da faixa
       // as duas mãos não saem do manto: a manga é a da arte, levada junto com a mão
       mao: { em: [-40, -88], raio: 30, leva: [2, -1], vai: 5 },
-      arma: { pega: [39, -116], raio: 28, leva: [4, 2], vai: [2, 1], giro: 0.2, inclina: 0.4, chao: -18, tapado: [26, 18, 9], cabo: 4 },
+      arma: { pega: [39, -116], raio: 28, leva: [4, 2], vai: [2, 1], giro: 0.2, inclina: 0.4, chao: -18, tapado: [26, 18, 9], cabo: [2, 4.5] },
     },
   },
   necromancer: { // curvado, o manto pesado arrastando atrás, a lanterna recolhida
@@ -163,7 +163,7 @@ const RIG = {
       pano: { joelho: 4, ergue: 4, barra: [1, 2], voo: [12, 3], cabeca: 0.75 },
       nuca: [-8, -146], gola: [-148, -166],
       mao: { em: [-37, -86], raio: 34, leva: [3, 0], vai: 3 },
-      arma: { pega: [38, -116], raio: 28, leva: [4, 4], vai: [2, 1], giro: 0.36, inclina: 0.46, chao: -18, tapado: [26, 18, 9], cabo: 9 },
+      arma: { pega: [38, -116], raio: 28, leva: [4, 4], vai: [2, 1], giro: 0.36, inclina: 0.46, chao: -18, tapado: [26, 18, 9], cabo: [0, 9] },
     },
   },
 };
@@ -1241,16 +1241,21 @@ function fazerManto(textures, cls, r, rig) {
   const suba = Math.max(0, fimCajado - T - h - A.chao);
   // o trecho que a mão tapava na pose é completado com o pedaço de cabo logo abaixo dela
   const [mx, my] = [w / 2 + A.pega[0], h + T + A.pega[1]], hg = ctx(punho), cabo = novo(tela(w, h + T));
-  ctx(cabo).drawImage(punho, 0, 0);
-  hg.save(); hg.globalCompositeOperation = 'destination-over';
   const [alto, ...menos_] = A.tapado ?? [15, 8];
-  const meia = alto - 4;
-  hg.beginPath();
-  if (A.cabo) { // só na linha do cabo: a folha deixa lascas da mão em volta dele
-    hg.moveTo(mx + meia * 0.09 - A.cabo, my - meia); hg.lineTo(mx + meia * 0.09 + A.cabo, my - meia);
-    hg.lineTo(mx - meia * 0.09 + A.cabo, my + meia); hg.lineTo(mx - meia * 0.09 - A.cabo, my + meia);
-  } else hg.rect(mx - 16, my - meia, 32, 2 * meia);
-  hg.clip();
+  // só a linha do cabo, no que se copia e onde se cola: a folha deixa lascas da mão em volta dele
+  const faixa = (g, meia) => {
+    g.beginPath();
+    if (A.cabo) {
+      const [meio, larg] = A.cabo, cx = mx + meio, inc = meia * 0.11;
+      g.moveTo(cx + inc - larg, my - meia); g.lineTo(cx + inc + larg, my - meia);
+      g.lineTo(cx - inc + larg, my + meia); g.lineTo(cx - inc - larg, my + meia);
+    } else g.rect(0, 0, w, h + T);
+    g.clip();
+  };
+  faixa(ctx(cabo), 60); ctx(cabo).drawImage(punho, 0, 0);
+  hg.save(); hg.globalCompositeOperation = 'destination-over';
+  if (A.cabo) faixa(hg, alto - 4);
+  else { hg.beginPath(); hg.rect(mx - 16, my - alto + 4, 32, 2 * alto - 8); hg.clip(); }
   for (const sobe of [alto, ...menos_]) hg.drawImage(cabo, sobe * 0.09, -sobe);
   hg.restore();
   const haste = novo(tela(w + 2 * t.folga, h)), pernas = novo(tela(w + 2 * t.folga, h)), solto = novo(tela(w + 2 * t.folga, h));
