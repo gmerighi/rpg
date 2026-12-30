@@ -985,27 +985,33 @@ function capaCaida(c, { forma, amostra, funde }) {
 }
 
 // Quanto o manto sai do lugar no quadro: os joelhos empurram a frente, a barra vai atrás e sobe do lado da perna de trás.
-function deformarManto(px, para, t, q) {
-  const { width: w, height: h, data: s } = px, fora = para.createImageData(para.canvas.width, h), d = fora.data;
-  const [x0, y0, x1, y1] = caixa(px, 0), alto = t.bainha - t.cintura;
+function deformarManto(px, para, t, q, [x0, y0, x1, y1]) {
+  const { width: w, height: h, data: s } = px, largo = para.canvas.width, fora = para.createImageData(largo, h), d = fora.data;
+  const alto = t.bainha - t.cintura;
   const sino = (v, largo) => Math.exp(-((v / largo) ** 2));
+  // o que só depende da coluna ou da linha se conta uma vez: são 15 quadros por herói, e o jogo os monta ao abrir
+  const deX = Math.max(-t.folga, x0 - 40), ateX = Math.min(w + t.folga, x1 + 40);
+  const colunas = Array.from({ length: Math.max(0, ateX - deX) }, (_, i) => i + deX - w / 2);
+  const barra = colunas.map((X) => q.ergue * sino(X - q.ergueEm, 24) + q.barraSobe * sino(X + 30, 30));
+  const joelhosX = q.joelhos.map(([cx, forca]) => colunas.map((X) => forca * sino(X - cx, 32)));
   for (let y = Math.max(0, y0 - 20); y < Math.min(h, y1 + 20); y++) {
-    for (let x = Math.max(-t.folga, x0 - 40); x < Math.min(w + t.folga, x1 + 40); x++) {
-      const X = x - w / 2, Y = y - h - q.desce, k = preso((Y - t.cintura) / alto);
-      // acima da cintura, o tronco inclina
-      const ang = -q.inclina * suave(preso((t.cintura + 10 - Y) / 20)), c = Math.cos(ang), se = Math.sin(ang), rx = X - t.eixo, ry = Y - t.cintura;
+    const Y = y - h - q.desce, k = preso((Y - t.cintura) / alto), voo = q.voo * k ** 1.7, joelhoY = sino(Y + 50, 32);
+    // acima da cintura, o tronco inclina
+    const ang = -q.inclina * suave(preso((t.cintura + 10 - Y) / 20)), c = Math.cos(ang), se = Math.sin(ang), ry = Y - t.cintura;
+    for (let x = deX; x < ateX; x++) {
+      const X = x - w / 2, rx = X - t.eixo;
       let sx = t.eixo + rx * c - ry * se, sy = t.cintura + rx * se + ry * c;
       if (k > 0) {
         let joelhos = 0; // um deslocamento largo e pequeno, que leva as dobras junto
-        for (const [cx, forca] of q.joelhos) joelhos += forca * sino(X - cx, 32) * sino(Y + 50, 32);
-        sy += (q.ergue * sino(X - q.ergueEm, 24) + q.barraSobe * sino(X + 30, 30)) * k * k * k;
-        sx -= joelhos - q.voo * k ** 1.7;
+        for (let n = 0; n < joelhosX.length; n++) joelhos += joelhosX[n][x - deX] * joelhoY;
+        sy += barra[x - deX] * k * k * k;
+        sx -= joelhos - voo;
       }
       const C = t.cordoes;
       if (C && Y > C.y && Y < C.fim + 14) sx += q.cordao * (Y - C.y) * sino(X - C.x, C.largo) * preso((C.fim + 14 - Y) / 14);
       // cada mão leva a manga junto, num pano só com o tronco
       for (const [M, raio, mx, my, ang] of q.maos) {
-        if (Math.hypot(sx - M[0], sy - M[1]) >= raio * 1.5) continue;
+        if (Math.abs(sx - M[0]) >= raio * 1.5 || Math.hypot(sx - M[0], sy - M[1]) >= raio * 1.5) continue;
         let ux = sx, uy = sy;
         for (let volta = 0; volta < 4; volta++) {
           const peso = suave(preso(1.5 - 1.5 * Math.hypot(ux - M[0], uy - M[1]) / raio)), co = Math.cos(peso * ang), se = Math.sin(peso * ang);
@@ -1025,7 +1031,7 @@ function deformarManto(px, para, t, q) {
         r += s[o] * peso; g += s[o + 1] * peso; b += s[o + 2] * peso; a += peso;
       }
       if (a < 1) continue;
-      const o = (y * para.canvas.width + x + t.folga) * 4;
+      const o = (y * largo + x + t.folga) * 4;
       d[o] = r / a; d[o + 1] = g / a; d[o + 2] = b / a; d[o + 3] = a;
     }
   }
@@ -1111,6 +1117,7 @@ function desdobrar([cx, cy], cima, frente, ang, folga = 0.45) {
 function bracoSolto(arte, para, L, q, ombro, folga) {
   const { width: w, height: h } = arte;
   const gira_ = (x, y, [cx, cy], a) => { const c = Math.cos(a), n = Math.sin(a), rx = x - cx, ry = y - cy; return [cx + rx * c - ry * n, cy + rx * n + ry * c]; };
+  const ox = folga + w / 2 + ombro[0], oy = h + ombro[1]; // o ombro no quadro: o braço não passa de 90 px dele
   const cotovelo = desdobrar(L.cotovelo, L.ombro, L.mao, q.dobraLivre);
   amostrar(arte, para, (x, y) => {
     const [px, py] = gira_(x - folga - w / 2 - ombro[0] + L.ombro[0], y - h - ombro[1] + L.ombro[1], L.ombro, -q.inclina);
@@ -1118,14 +1125,16 @@ function bracoSolto(arte, para, L, q, ombro, folga) {
     const [cx, cy] = gira_(px, py, L.ombro, -q.livre * suave(preso((Math.hypot(px - L.ombro[0], py - L.ombro[1]) - 5) / 30)));
     const [sx, sy] = cotovelo(cx, cy);
     return [sx + w / 2, sy + h];
-  });
+  }, [ox - 92, oy - 92, ox + 93, oy + 93]);
 }
 
 // Preenche `para` buscando em `arte`, ponto a ponto: `de(x, y)` diz de onde vem o meio do ponto (x, y), ou nada.
-function amostrar(arte, para, de) {
+// `area` [x0, y0, x1, y1] é onde a arte pode cair: fora dela nem se pergunta.
+function amostrar(arte, para, de, area) {
   const { width: w, height: h, data: s } = arte, largo = para.canvas.width, fora = para.createImageData(largo, h), d = fora.data;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < largo; x++) {
+  const [x0, y0, x1, y1] = area.map(Math.floor);
+  for (let y = Math.max(0, y0); y < Math.min(h, y1); y++) {
+    for (let x = Math.max(0, x0); x < Math.min(largo, x1); x++) {
       const p = de(x + 0.5, y + 0.5);
       if (!p) continue;
       const fx0 = p[0] - 0.5, fy0 = p[1] - 0.5, ix = Math.floor(fx0), iy = Math.floor(fy0), fx = fx0 - ix, fy = fy0 - iy;
@@ -1294,6 +1303,7 @@ function fazerManto(textures, cls, r, rig) {
   hg.restore();
   const haste = novo(tela(w + 2 * t.folga, h)), pernas = novo(tela(w + 2 * t.folga, h)), solto = novo(tela(w + 2 * t.folga, h));
   const pxBraco = bracoL && ctx(bracoL).getImageData(0, 0, w, h), pxCabeca = ctx(cabeca).getImageData(0, 0, w, h);
+  const caixaManto = caixa(pxManto, 0), caixaCabeca = caixa(pxCabeca, 0);
   const desenhar = (chave, q) => {
     const tex = textures.get(chave), g = tex.getContext();
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -1304,7 +1314,7 @@ function fazerManto(textures, cls, r, rig) {
     const noCorpo = (p, desce = q.desce) => soma(soma(pivo, [0, desce]), gira(menos(p, pivo), q.inclina));
     q.maos = [[A.pega, A.raio, q.maoX, q.maoY, q.maoGiro]];
     if (t.mao) q.maos.push([t.mao.em, t.mao.raio, q.outraX, q.outraY, 0]);
-    deformarManto(pxManto, ctx(pano), t, q);
+    deformarManto(pxManto, ctx(pano), t, q, caixaManto);
     const mao = noCorpo([A.pega[0] + q.maoX, A.pega[1] + q.maoY]);
     // o cajado, seguro pelo meio: abaixo do cinto, só aparece à direita da beira da frente do manto
     const hc = ctx(haste);
@@ -1344,13 +1354,15 @@ function fazerManto(textures, cls, r, rig) {
     }
     // a cabeça e a gola são uma peça só: a gola vai presa ao tronco, o rosto compensa metade da inclinação, e entre os dois a passagem é lisa
     const [nx, ny] = t.nuca, presa = noCorpo(t.nuca), erguida = noCorpo(t.nuca, q.cabeca), [de, ate] = t.gola;
-    const volta = (X, Y, em, ang) => { const [rx, ry] = gira([X - em[0], Y - em[1]], -ang); return [nx + rx, ny + ry]; };
+    const volta = (em, ang) => { const c = Math.cos(-ang), s = Math.sin(-ang); return (X, Y) => { const x = X - em[0], y = Y - em[1]; return [nx + (x * c - y * s), ny + (x * s + y * c)]; }; };
+    const noTronco = volta(presa, q.inclina), noRosto = volta(erguida, q.inclina * t.pano.cabeca);
+    const [ax, ay, bx, by] = caixaCabeca, dx = t.folga + presa[0] - nx, dy = presa[1] - ny, sobra = 40; // a folga cobre o giro e a subida da cabeça
     amostrar(pxCabeca, ctx(solto), (x, y) => {
-      const X = x - t.folga - w / 2, Y = y - h, baixo = volta(X, Y, presa, q.inclina), cima = volta(X, Y, erguida, q.inclina * t.pano.cabeca);
+      const X = x - t.folga - w / 2, Y = y - h, baixo = noTronco(X, Y), cima = noRosto(X, Y);
       let k = suave(preso((de - cima[1]) / (de - ate)));
       for (let n = 0; n < 2; n++) k = suave(preso((de - baixo[1] - (cima[1] - baixo[1]) * k) / (de - ate)));
       return [w / 2 + baixo[0] + (cima[0] - baixo[0]) * k, h + baixo[1] + (cima[1] - baixo[1]) * k];
-    });
+    }, [ax + dx - sobra, ay + dy - sobra, bx + dx + sobra, by + dy + sobra]);
     g.drawImage(solto, -t.folga, 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
     tex.refresh();
