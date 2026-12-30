@@ -3617,7 +3617,10 @@ def a_retomar_solta(p, pasta):
 def a_tentar(p, pasta):
     """Derrota na luta da história: "Tentar de novo" volta com a vida e o MP de antes, sem devolver a poção gasta; na solta, não há o botão."""
     t = Tela(p, pasta, salvo(**FOTO_DE_ANTES, mapa=[400, 1210]))
+    # só se cai na vez de alguém: antes do menu, a primeira vez ainda está a caminho e a luta acabaria duas vezes
+    menu = lambda: t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
     t.ir('Turnos')
+    menu()
     t.clicar(640, 30)  # o som só abre depois do primeiro toque
     antes = t.pg.evaluate(NA_LUTA)
     t.pg.evaluate(GASTAR)
@@ -3627,7 +3630,7 @@ def a_tentar(p, pasta):
     t.foto('a6-derrota')
     t.clicar(460, 430, 900)
     t.cena('Turnos')
-    t.pg.wait_for_function("() => cena('Turnos').bs?.[0].visible", timeout=9000)
+    menu()
     t.pg.wait_for_timeout(1200)
     d = t.dados()
     assert t.pg.evaluate(NA_LUTA) == antes and d['pocoes']['pocao-mana'] == 1 and d['mapa'] == [580, 1210] and d['luta']['pocoes']['pocao-mana'] == 1, (t.pg.evaluate(NA_LUTA), d)
@@ -3640,6 +3643,7 @@ def a_tentar(p, pasta):
     # luta solta: só "Continuar"
     t.pg.evaluate("import('/js/dados.js').then((m) => { jogo.scene.getScene('Cidade').scene.start('Turnos', { solta: m.lutaSolta(['green-slime']) }); })")
     t.cena('Turnos')
+    menu()
     t.pg.evaluate(CAIR)
     t.pg.wait_for_timeout(700)
     assert t.pg.evaluate(BOTOES_DA_DERROTA, 'Turnos') == ['Continuar']
