@@ -136,7 +136,8 @@ def metade(arte, o, v, antes):
 
 
 def reta(arte, it, i, pose):
-    if it.get('teto'):
+    """Espada, martelo e haste."""
+    if it.get('teto') and i != 7:  # na 7 a madeira fica dentro do fogo pintado: mais curta, ela apareceria entre as chamas
         P, T = z(i, pose[0]), z(i, pose[1])
         u, sem = (T - P) / np.linalg.norm(T - P), {k: v for k, v in it.items() if k != 'teto'}
         alto, desce = pes(i)[1] - 201, 0  # a primeira linha do quadro, com 1 px de folga
@@ -146,7 +147,6 @@ def reta(arte, it, i, pose):
             if not caixa or caixa[1] >= alto or u[1] > -.7:  # deitado (golpes), quem manda é a pose
                 return fim
             desce += 1
-    """Espada, martelo e haste."""
     P, T = z(i, pose[0]), z(i, pose[1])
     p, t = np.array(it['p'], float), np.array(it['t'], float)
     v = T - P
