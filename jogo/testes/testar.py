@@ -11422,6 +11422,60 @@ def andar_passo(p, pasta):
     t.fechar()
 
 
+def andar_golpe(p, pasta):
+    """Andar e, sem pausa, golpear, defender, apanhar ou cair, como nos turnos: o desfazer do trote não passa por cima da pose nova."""
+    t = Tela(p, pasta, salvo(etapa=3))
+    t.ir('Vila')
+    casos = [(c, 'golpe') for c in ('warrior', 'paladin', 'dwarf', 'rogue', 'mage')] + [('rogue', 'adaga')] \
+        + [(c, a) for c in ('warrior', 'paladin', 'rogue', 'dwarf') for a in ('defesa', 'dano', 'queda')]
+    falhas = []
+    for cls, acao in casos:
+        r = t.pg.evaluate("""async ([cls, acao]) => {
+          const { criarHeroi, golpear, adagar, ferir } = await import('/js/combate.js');
+          const s = cena('Vila'), h = criarHeroi(s, cls, 500, 500, 125), spr = h.spr;
+          const u = Object.assign(h, { vivo: true, vida: 100, max: 100, heroi: true });
+          const alvo = { spr: { x: 700, y: 500 }, alt: 100, tex: 'slime' }, vistos = [];
+          const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
+          const ver = () => vistos.push(spr.texture.key);
+          spr.play(cls + '-walk'); await um(); await um();
+          await new Promise((ok) => s.tweens.add({ targets: spr, x: 640, duration: 420, ease: 'Sine.easeInOut', onComplete: ok }));
+          spr.play(cls + '-idle'); // daqui em diante é o que turnos.js faz logo depois de caminhar
+          let fim;
+          if (acao === 'golpe') fim = golpear(s, u, [alvo], async () => {}, { dx: 30, dy: 0 });
+          else if (acao === 'adaga') fim = adagar(s, u, alvo, async () => {}, { dx: 30, dy: 0 });
+          else if (acao === 'defesa') spr.play(cls + '-defend');
+          else if (acao === 'dano') { await um(); fim = ferir(s, u, 1); }
+          else fim = ferir(s, u, 1e6);
+          s.events.on('postupdate', ver);
+          if (acao === 'golpe' || acao === 'adaga') {
+            let acabou = false; fim.then(() => { acabou = true; s.events.off('postupdate', ver); });
+            while (!acabou) await um();
+          } else await new Promise((ok) => setTimeout(ok, 450));
+          s.events.off('postupdate', ver);
+          const no_fim = spr.texture.key;
+          spr.destroy();
+          return { vistos, no_fim };
+        }""", [cls, acao])
+        v = r['vistos']
+        # o último quadro do golpe já pode ser o parado, quando a pose acaba
+        while v and '-idle-' in v[-1] and acao in ('golpe', 'adaga'):
+            v = v[:-1]
+        if acao == 'golpe':
+            ruins = [k for k in v if not k.startswith(f'{cls}-golpe-')]
+        elif acao == 'adaga':
+            ruins = [k for k in v if not k.startswith('rogue-defend-')]
+        elif acao == 'defesa':
+            ruins = [k for k in v if not k.startswith(f'{cls}-defend')]
+        elif acao == 'queda':
+            ruins = [k for k in v if '-passo-' in k]
+        else:  # quem só apanha termina o trote e volta a respirar
+            ruins = [r['no_fim']] if '-idle-' not in r['no_fim'] else []
+        if ruins or not v:
+            falhas.append((cls, acao, ruins[:4], len(ruins)))
+    assert not falhas, falhas
+    t.fechar()
+
+
 # ---- postos: a ronda dos soldados no mapa (ronda.js) ----
 TIME_DE_PE = [{'tipo': t, 'dePe': True} for t in ('guerreiro', 'arqueiro', 'anao', 'mago')]
 # Para os saltos dos slimes (a briga espera o pulo acabar) e oferece: o relógio adiantado, a ronda sem esperar quadro e o ataque a um grupo.
@@ -12780,6 +12834,7 @@ PARTES.update({f'novos-selos-{r}': partial(novos_selos, regiao=r) for r in ('arc
 
 # As jornadas da conta, com o serviço de verdade (jornada_conta.py).
 PARTES['andar-passo'] = andar_passo
+PARTES['andar-golpe'] = andar_golpe
 PARTES['heroi-emendas'] = emendas
 # ---- postos das Ruínas (região `ruinas`, lugares 8, 9 e 11 a 15) ----
 NO_LUGAR.update({8: (819, 440), 9: (972, 320), 11: (587, 250), 12: (384, 175), 13: (232, 275), 14: (218, 415), 15: (380, 340)})  # mapa.json

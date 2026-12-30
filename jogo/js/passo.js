@@ -894,7 +894,14 @@ export function fazerPasso(textures, cls, r) {
 // Liga o quadro à distância: enquanto a animação de andar está no sprite, quem manda no quadro é o caminho feito.
 export function andarPorDistancia(scene, spr, cls) {
   const chave = `${cls}-walk`, rig = RIG[cls], partida = (rig.trote ?? rig).partida;
-  let andando = false, ux = 0, uy = 0, d = 0, d0 = 0, assenta = null;
+  let andando = false, ux = 0, uy = 0, d = 0, d0 = 0, assenta = null, cortar = null;
+  // Golpe, queda ou outra pose param a animação: o desfazer do trote sai da frente. Se ninguém trocou o desenho, fica o parado.
+  const largar = () => {
+    assenta?.remove();
+    if (cortar) spr.off('animationstop', cortar);
+    cortar = null;
+  };
+  const parado = () => { const q = spr.anims.currentFrame; if (q && spr.texture.key.startsWith(`${cls}-passo-`)) spr.setTexture(q.textureKey, q.textureFrame); };
   const passo = () => {
     if (!spr.active) return;
     const anim = spr.anims.currentAnim;
@@ -902,27 +909,28 @@ export function andarPorDistancia(scene, spr, cls) {
       if (!andando) return;
       andando = false;
       if (anim?.key !== `${cls}-idle`) return;
+      if (!spr.anims.isPlaying) { parado(); return; } // pararam a animação logo depois do andar: é o golpe ou a queda
       // ao parar, junta os pés por um instante antes de voltar a respirar
       spr.anims.pause();
       const voltar = () => {
         spr.anims.resume();
         if (rig.trote) spr.anims.setCurrentFrame(spr.anims.currentFrame); // sem esperar o próximo quadro do parado, que demora
       };
+      let posto = null; // o quadro que este desfazer pôs: com outro no lugar, alguém já mandou no desenho
+      cortar = () => { largar(); parado(); };
+      spr.on('animationstop', cortar);
+      const meu = () => spr.active && spr.anims.currentAnim === anim && spr.texture.key === posto;
+      const por = (key, ms, depois) => { spr.setTexture(posto = key); assenta = scene.time.delayedCall(ms, () => { if (meu()) depois(); else largar(); }); };
+      const fim = () => { largar(); voltar(); };
       // quem trota desfaz o trote em quadros de 50 ms; os outros ficam 70 ms na passagem
-      const descer = (k) => {
-        if (!spr.active || spr.anims.currentAnim !== anim) return;
-        if (!k) { voltar(); return; }
-        spr.setTexture(vira(cls, k));
-        assenta = scene.time.delayedCall(50, () => descer(k - 1));
-      };
-      if (rig.trote) { descer(Math.min(VIRAS, Math.round((d - d0) * PASSOS) + 1)); return; }
-      spr.setTexture(nome(cls, partida));
-      assenta = scene.time.delayedCall(70, () => { if (spr.active && spr.anims.currentAnim === anim) voltar(); });
+      const descer = (k) => (k ? por(vira(cls, k), 50, () => descer(k - 1)) : fim());
+      if (rig.trote) descer(Math.min(VIRAS, Math.round((d - d0) * PASSOS) + 1));
+      else por(nome(cls, partida), 70, fim);
       return;
     }
     if (!andando) {
       andando = true;
-      assenta?.remove();
+      largar();
       d = partida / PASSOS; // começa na passagem, a pose mais parecida com a de parado
       d0 = d;
       ux = spr.x; uy = spr.y;
