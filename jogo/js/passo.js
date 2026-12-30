@@ -41,7 +41,7 @@ const RIG = {
   mage: { // de manto: o mesmo trote dos outros, com o pano deformado por linhas (`fazerManto`), sem pernas de calça
     vao: [[-24, -46], [12, -46], [12, -26], [-24, -26]], // o que a bota tapava na barra
     trote: {
-      manto: true, sola: -10, giroMax: 0.75, apara: [[-12, -35, 1, -19], [27, -23, 34, -16]], cano: [2, 15, -36], boca: -36, passada: 63, apoio: 0.3, partida: 2, inclina: 0.12, folga: 50, // com 50, o quadro não passa do tamanho do do Ladino
+      manto: true, sola: -10, giroMax: 0.75, apara: [[-12, -35, 1, -19], [27, -23, 34, -16]], cano: [2, 15, -36], boca: -36, teto: -34, passada: 63, apoio: 0.3, partida: 2, inclina: 0.12, folga: 50, // com 50, o quadro não passa do tamanho do do Ladino
       quadril: { perto: [-14, -64], longe: [8, -68] }, chao: { perto: -8, longe: -16 }, coxa: 30, canela: 28,
       // o pé no ar, quadro a quadro: [fase do ar (0 a 1), x a partir do quadril, altura, giro]. Baixo, perto da barra e sem salto
       voo: {
@@ -1062,17 +1062,21 @@ function chanfrar(manto) {
 }
 
 // Da perna só aparece o que está abaixo da barra: coluna a coluna sob o manto e, fora da largura dele, abaixo da ponta da barra daquele lado.
-function cortarNaBarra(perna, manto) {
+function cortarNaBarra(perna, manto, teto = 0) {
   const { width: w, height: h } = manto, d = ctx(manto).getImageData(0, 0, w, h).data, g = ctx(perna), fundo = new Int16Array(w).fill(-1);
   for (let x = 0; x < w; x++) for (let y = h - 1; y > h - 52; y--) if (d[(y * w + x) * 4 + 3] > 128) { fundo[x] = y; break; }
   const de = fundo.findIndex((y) => y >= 0), ate = w - 1 - [...fundo].reverse().findIndex((y) => y >= 0);
   if (de < 0) return;
   const ponta = (a, b) => Math.max(...fundo.slice(a, b));
-  const atras = ponta(de, de + 12), frente = ponta(ate - 11, ate + 1);
+  const atras = ponta(de, de + 12), frente = Math.min(ponta(ate - 11, ate + 1), h + teto);
   // de cada canto para fora, o corte desce em rampa até a ponta da barra: segue a curva do pano, sem degrau no cano da bota
-  const canto = 6, linha = (x) => (x < de + canto ? Math.min(atras, fundo[de + canto] + (de + canto - x) * 0.6) : x > ate - canto ? Math.min(frente, fundo[ate - canto] + (x - ate + canto) * 0.6) : fundo[x]);
+  const canto = 6, linha = (x) => (x < de + canto ? Math.min(atras, fundo[de + canto] + (de + canto - x) * 0.6) : x > ate - canto ? Math.min(frente, fundo[ate - canto] + (x - ate + canto) * 0.6) + (teto && Math.max(0, x - ate - 6) * 0.45) : fundo[x]);
   const meio = fundo.filter((y) => y >= 0).sort(), piso = meio[meio.length >> 1] - 7; // nem onde o manto recorta para cima a perna passa daqui
   for (let x = 0; x < w; x++) g.clearRect(x, 0, 1, Math.max(piso, linha(x)) + 1);
+  if (!teto) return;
+  g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(12, 8, 6, 0.6)'; // sapato baixo: o que passa da frente do manto ganha o traço da boca
+  for (let x = ate + 1; x < w; x++) g.fillRect(x, Math.round(Math.max(piso, linha(x))) + 1, 1, 2);
+  g.restore();
 }
 
 // Casaco aberto na frente: o forro parava no alto das botas da folha; desce até a barra esticando o próprio desenho.
@@ -1323,7 +1327,7 @@ function fazerManto(textures, cls, r, rig) {
       pernaManto(pg, w, h, a, t, lados[nome], q.pes[nome]);
     }
     pg.setTransform(1, 0, 0, 1, 0, 0);
-    cortarNaBarra(pernas, pano);
+    cortarNaBarra(pernas, pano, t.teto);
     g.drawImage(pernas, -t.folga, 0);
     g.drawImage(pano, -t.folga, 0);
     if (punhoFechado) { g.save(); g.translate(...P(mao)); g.rotate(q.cajado); g.translate(...P(A.pega).map((v) => -v)); g.drawImage(punhoFechado, 0, 0); g.restore(); }
