@@ -75,13 +75,14 @@ FICA = {'warrior': {8, 9}, 'dwarf': {8, 9}, 'mage': {7, 8, 9, 11, 12}, 'priestes
 
 # ---- as artes: pontos na arte do item (px). `k`: escala da arte; sem ela, a arma estica inteira entre os dois pontos da pose.
 # `colo`: onde a haste vira cabeça; a cabeça mantém a proporção e só o cabo estica. `longa`: quanto a de duas mãos passa da ponta.
+# `teto`: a cabeça não passa do alto do quadro que o jogo copia; o cabo encurta o que for preciso, e ela desce inteira.
 ITENS = {
     'warrior': {'1': dict(arte='warrior-1', p=(15, 234), t=(235, 3)), '10': dict(arte='warrior-10', p=(14, 240), t=(246, 3)),
                 'duas': dict(arte='warrior-duas', p=(10, 239), t=(198, 2), longa=1.2, largo=1.2)},
     'dwarf': {'1': dict(arte='dwarf-1', p=(14, 214), t=(159, 70), colo=(122, 107), k=.40),
               '10': dict(arte='dwarf-10', p=(13, 223), t=(160, 88), colo=(125, 120), k=.40),
               'duas': dict(arte='dwarf-duas', p=(15, 229), t=(150, 66), colo=(116, 106), k=.45, longa=1.1)},
-    'mage': {'1': dict(arte='mage-1', p=(13, 237), t=(205, 25), colo=(150, 100), k=.42),
+    'mage': {'1': dict(arte='mage-1', p=(13, 237), t=(205, 25), colo=(150, 100), k=.42, teto=True),
              '10': dict(arte='mage-10', p=(15, 232), t=(230, 9), colo=(135, 108), k=.36),
              'varinha-1': dict(arte='varinha-1', p=(8, 239), t=(177, 9), k=.33, curta=True),
              'varinha-5': dict(arte='varinha-5', p=(7, 242), t=(201, 2), k=.31, curta=True)},
@@ -135,6 +136,16 @@ def metade(arte, o, v, antes):
 
 
 def reta(arte, it, i, pose):
+    if it.get('teto'):
+        P, T = z(i, pose[0]), z(i, pose[1])
+        u, sem = (T - P) / np.linalg.norm(T - P), {k: v for k, v in it.items() if k != 'teto'}
+        alto, desce = pes(i)[1] - 201, 0  # a primeira linha do quadro, com 1 px de folga
+        while True:
+            fim = reta(arte, sem, i, (pose[0], tuple(np.array(pose[1]) - u * desce * 3)))
+            caixa = fim.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox()
+            if not caixa or caixa[1] >= alto or u[1] > -.7:  # deitado (golpes), quem manda é a pose
+                return fim
+            desce += 1
     """Espada, martelo e haste."""
     P, T = z(i, pose[0]), z(i, pose[1])
     p, t = np.array(it['p'], float), np.array(it['t'], float)

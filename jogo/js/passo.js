@@ -45,11 +45,12 @@ const RIG = {
       quadril: { perto: [-14, -64], longe: [8, -68] }, chao: { perto: -8, longe: -12 }, coxa: 30, canela: 28,
       // o pé no ar, quadro a quadro: [fase do ar (0 a 1), x a partir do quadril, altura, giro]. Baixo, perto da barra e sem salto
       voo: {
-        perto: [[0.048, -32, -26, 0.6], [0.167, -32, -29, 1.6], [0.286, -30, -30, 1.9], [0.405, -28, -30, 1.8], [0.524, -18, -31, 1.4], [0.643, -6, -32, 0.9], [0.762, 7, -28, 0.35], [0.881, 20, -23, 0]],
-        longe: [[0.048, -42, -28, 0.8], [0.167, -37, -30, 1.3], [0.286, -26, -31, 1.4], [0.405, -12, -31, 1.1], [0.524, 0, -30, 0.7], [0.643, 8, -28, 0.3], [0.762, 13, -26, 0], [0.881, 15, -24, 0]],
+        perto: [[0.048, -32, -28, 0.7], [0.167, -25, -30, 1.3], [0.286, -17, -32, 1.4], [0.405, -8, -34, 1.2], [0.524, 2, -41, 0.9], [0.643, 14, -37, 0.3], [0.762, 20, -33, 0.15], [0.881, 23, -24, 0]],
+        longe: [[0.048, -33, -27, 0.8], [0.167, -27, -29, 1.2], [0.286, -20, -30, 1.3], [0.405, -11, -31, 1.1], [0.524, -2, -30, 0.8], [0.643, 6, -28, 0.4], [0.762, 12, -26, 0.1], [0.881, 16, -24, 0]],
       },
       sobe: 4, avanco: 4, ponta: 21, calcanhar: 0.75, eixo: -8, folgaTopo: 3, topo: 24, cintura: -100, bainha: -24, // `folgaTopo`: o capuz não passa do alto do quadro
       parado: { perto: [-12, -16, 0], longe: [10, -20, 0] },
+      nuca: [-8, -132], gola: [-142, -158], // a cabeça: abaixo da primeira altura a gola vai com o tronco, acima da segunda o rosto compensa
       cordoes: { x: 8, y: -97, largo: 14, fim: -52, giro: 0.105 }, // o que pende do cinto balança atrasado
       apara: [[27, -21, 34, -14], [-6, -34, 9, -24]], // sobras do corte do cajado na bota
       // o braço livre: sai do manto inteiro; abaixo do cotovelo vão o punho da manga e a mão, e o pano solto fica com o de cima
@@ -57,8 +58,8 @@ const RIG = {
         ombro: [-35, -132], cotovelo: [-44, -103], mao: [-39, -80], pescoco: [-30, -126],
         forma: [[-46, -146], [-28, -135], [-26, -110], [-29, -96], [-33, -90], [-32, -78], [-35, -69], [-47, -69], [-51, -76], [-62, -76], [-68, -92], [-56, -118]], // o pano comprido que pende abaixo da manga fica no manto
         justa: [[-46, -146], [-28, -135], [-26, -110], [-29, -96], [-32.5, -91], [-34.5, -87], [-34.2, -79], [-35.5, -73.5], [-37.5, -70.5], [-41, -70], [-45, -73], [-47.5, -78], [-51, -76], [-62, -76], [-68, -92], [-56, -118]], // o que anda com o braço: rente à mão, sem levar manto junto
-        baixo: [[-72, -106], [-24, -106], [-24, -58], [-56, -62], [-72, -74]],
         gira: 0.08, vai: 0.24, dobra: -0.85,
+        beira: [[-39, -90], -50], // abaixo da mão, o manto desce reto daqui até essa altura
       },
       // o braço do cajado não sai do manto: a manga é a da arte, levada junto com a mão (`em`), que gira um pouco com o cajado
       arma: { pega: [41, -116], raio: 30, leva: [5, 3], vai: [3, 1.5], giro: 0.25, inclina: 0.48, chao: -18 }, // `chao`: até onde o pé do cajado desce
@@ -916,6 +917,22 @@ function contornar(c, formas) {
   m.width = m.height = 0;
 }
 
+// A beira de trás do manto, por baixo da mão que saiu: o recorte deixava degraus e tocos, e ali o pano desce numa linha reta até a barra.
+function retaNaBeira(manto, [[x0, y0], y1]) {
+  const { width: w, height: h } = manto, meio = w >> 1, g = ctx(manto), im = g.getImageData(0, 0, w, h), d = im.data;
+  const cheio = (x, y) => d[(y * w + x) * 4 + 3] > 128;
+  const borda = (y) => { let x = meio - 70; while (x < meio && !cheio(x, y)) x++; return x; };
+  const fim = borda(h + y1), ini = meio + x0;
+  for (let y = h + y0; y < h + y1; y++) {
+    const alvo = Math.round(ini + (fim - ini) * (y - h - y0) / (y1 - y0)), agora = borda(y);
+    if (Math.abs(agora - alvo) > 14) continue;
+    for (let x = meio - 70; x < alvo; x++) d[(y * w + x) * 4 + 3] = 0;
+    const pano = d.slice((y * w + Math.max(agora, alvo) + 4) * 4, (y * w + Math.max(agora, alvo) + 4) * 4 + 4);
+    for (let x = alvo; x < Math.max(agora, alvo) + 3; x++) d.set(x < alvo + 2 ? [34, 24, 22, 255] : pano, (y * w + x) * 4);
+  }
+  g.putImageData(im, 0, 0);
+}
+
 // O pano comprido atrás da mão (roupa 15), num tom só: as dobras sobem da própria capa, de baixo do trecho tapado.
 function capaCaida(c, { forma, amostra, funde }) {
   const { width: w, height: h } = c, g = ctx(c), m = tela(w, h), mg = ctx(m);
@@ -1032,49 +1049,64 @@ function cortarNaBarra(perna, manto) {
   if (de < 0) return;
   const ponta = (a, b) => Math.max(...fundo.slice(a, b));
   const atras = ponta(de, de + 12), frente = ponta(ate - 11, ate + 1);
+  // de cada canto para fora, o corte desce em rampa até a ponta da barra: segue a curva do pano, sem degrau no cano da bota
+  const canto = 6, linha = (x) => (x < de + canto ? Math.min(atras, fundo[de + canto] + (de + canto - x) * 0.6) : x > ate - canto ? Math.min(frente, fundo[ate - canto] + (x - ate + canto) * 0.6) : fundo[x]);
   const meio = fundo.filter((y) => y >= 0).sort(), piso = meio[meio.length >> 1] - 7; // nem onde o manto recorta para cima a perna passa daqui
-  for (let x = 0; x < w; x++) g.clearRect(x, 0, 1, Math.max(piso, x < de ? atras : x > ate ? frente : fundo[x]) + 1);
+  for (let x = 0; x < w; x++) g.clearRect(x, 0, 1, Math.max(piso, linha(x)) + 1);
+}
+
+// Dobra contínua em volta de uma junta: o pano do lado do braço fica, o do antebraço gira `ang`, e o do meio vai aos poucos, sem
+// quina nem emenda. Devolve de onde vem o ponto (x, y).
+function desdobrar([cx, cy], cima, frente, ang, folga = 0.45) {
+  const volta = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const de = Math.atan2(cima[1] - cy, cima[0] - cx), ate = volta(Math.atan2(frente[1] - cy, frente[0] - cx) - de);
+  // [ângulo na arte, a partir do braço; ângulo no quadro]
+  const nos = [[-folga, -folga], [folga, folga], [ate - folga, ate - folga + ang], [ate + folga, ate + folga + ang], [2 * Math.PI - folga, 2 * Math.PI - folga]];
+  return (x, y) => {
+    const r = Math.hypot(x - cx, y - cy);
+    let a = volta(Math.atan2(y - cy, x - cx) - de);
+    if (a > 2 * Math.PI - folga) a -= 2 * Math.PI;
+    let i = 0;
+    while (i < nos.length - 2 && a > nos[i + 1][1]) i++;
+    const [o0, d0] = nos[i], [o1, d1] = nos[i + 1], o = de + o0 + (o1 - o0) * (a - d0) / (d1 - d0);
+    return [cx + r * Math.cos(o), cy + r * Math.sin(o)];
+  };
 }
 
 // Uma arte, uma transformação só: cada ponto do quadro busca de onde vem no braço da folha (ombro que curva aos poucos, cotovelo que dobra).
 function bracoSolto(arte, para, L, q, ombro, folga) {
-  const { width: w, height: h, data: s } = arte, fora = para.createImageData(para.canvas.width, h), d = fora.data;
-  const dentro = (x, y) => L.baixo.reduce((r, [ax, ay], i) => { const [bx, by] = L.baixo[(i + 1) % L.baixo.length]; return ay > y !== by > y && x < ax + (bx - ax) * (y - ay) / (by - ay) ? !r : r; }, false);
+  const { width: w, height: h } = arte;
   const gira_ = (x, y, [cx, cy], a) => { const c = Math.cos(a), n = Math.sin(a), rx = x - cx, ry = y - cy; return [cx + rx * c - ry * n, cy + rx * n + ry * c]; };
-  const amostra = (x, y) => {
-    const fx0 = x + w / 2, fy0 = y + h, ix = Math.floor(fx0), iy = Math.floor(fy0), fx = fx0 - ix, fy = fy0 - iy;
-    let r = 0, g = 0, b = 0, a = 0;
-    for (let n = 0; n < 4; n++) {
-      const cx = ix + (n & 1), cy = iy + (n >> 1);
-      if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
-      const o = (cy * w + cx) * 4, peso = ((n & 1) ? fx : 1 - fx) * ((n >> 1) ? fy : 1 - fy) * s[o + 3];
-      if (!peso) continue;
-      r += s[o] * peso; g += s[o + 1] * peso; b += s[o + 2] * peso; a += peso;
-    }
-    return a < 1 ? null : [r / a, g / a, b / a, a / 255];
-  };
+  const cotovelo = desdobrar(L.cotovelo, L.ombro, L.mao, q.dobraLivre);
+  amostrar(arte, para, (x, y) => {
+    const [px, py] = gira_(x - folga - w / 2 - ombro[0] + L.ombro[0], y - h - ombro[1] + L.ombro[1], L.ombro, -q.inclina);
+    if (Math.hypot(px - L.ombro[0], py - L.ombro[1]) > 90) return null;
+    const [cx, cy] = gira_(px, py, L.ombro, -q.livre * suave(preso((Math.hypot(px - L.ombro[0], py - L.ombro[1]) - 5) / 30)));
+    const [sx, sy] = cotovelo(cx, cy);
+    return [sx + w / 2, sy + h];
+  });
+}
+
+// Preenche `para` buscando em `arte`, ponto a ponto: `de(x, y)` diz de onde vem o meio do ponto (x, y), ou nada.
+function amostrar(arte, para, de) {
+  const { width: w, height: h, data: s } = arte, largo = para.canvas.width, fora = para.createImageData(largo, h), d = fora.data;
   for (let y = 0; y < h; y++) {
-    for (let x = 0; x < para.canvas.width; x++) {
-      const [px, py] = gira_(x - folga - w / 2 + 0.5 - ombro[0] + L.ombro[0], y - h + 0.5 - ombro[1] + L.ombro[1], L.ombro, -q.inclina);
-      if (Math.hypot(px - L.ombro[0], py - L.ombro[1]) > 90) continue;
-      const [cx, cy] = gira_(px, py, L.ombro, -q.livre * suave(preso((Math.hypot(px - L.ombro[0], py - L.ombro[1]) - 5) / 30)));
-      const X = cx - 0.5, Y = cy - 0.5, dobrado = gira_(X, Y, L.cotovelo, -q.dobraLivre);
-      // de cima para baixo: o pano de cima, o antebraço (só do cotovelo para a mão, sem quina para trás) e, no vão que sobra, a emenda do cotovelo
-      const camadas = [
-        !dentro(cx, cy) && amostra(X, Y),
-        dentro(...dobrado) && (dobrado[0] - L.cotovelo[0]) * (L.mao[0] - L.cotovelo[0]) + (dobrado[1] - L.cotovelo[1]) * (L.mao[1] - L.cotovelo[1]) > 0 && amostra(...dobrado),
-        Math.hypot(cx - L.cotovelo[0], cy - L.cotovelo[1]) <= 12 && amostra(...gira_(X, Y, L.cotovelo, -q.dobraLivre / 2)),
-      ];
+    for (let x = 0; x < largo; x++) {
+      const p = de(x + 0.5, y + 0.5);
+      if (!p) continue;
+      const fx0 = p[0] - 0.5, fy0 = p[1] - 0.5, ix = Math.floor(fx0), iy = Math.floor(fy0), fx = fx0 - ix, fy = fy0 - iy;
+      if (ix < -1 || iy < -1 || ix >= w || iy >= h) continue;
       let r = 0, g = 0, b = 0, a = 0;
-      for (const c of camadas) {
-        if (!c) continue;
-        const peso = c[3] * (1 - a);
-        r += c[0] * peso; g += c[1] * peso; b += c[2] * peso; a += peso;
-        if (a > 0.99) break;
+      for (let n = 0; n < 4; n++) {
+        const cx = ix + (n & 1), cy = iy + (n >> 1);
+        if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
+        const o = (cy * w + cx) * 4, peso = ((n & 1) ? fx : 1 - fx) * ((n >> 1) ? fy : 1 - fy) * s[o + 3];
+        if (!peso) continue;
+        r += s[o] * peso; g += s[o + 1] * peso; b += s[o + 2] * peso; a += peso;
       }
-      if (!a) continue;
-      const o = (y * para.canvas.width + x) * 4;
-      d[o] = r / a; d[o + 1] = g / a; d[o + 2] = b / a; d[o + 3] = a * 255;
+      if (a < 1) continue;
+      const o = (y * largo + x) * 4;
+      d[o] = r / a; d[o + 1] = g / a; d[o + 2] = b / a; d[o + 3] = a;
     }
   }
   para.putImageData(fora, 0, 0);
@@ -1158,6 +1190,7 @@ function fazerManto(textures, cls, r, rig) {
   chanfrar(manto);
   ctx(manto).drawImage(novo(recorte(torso, t.ombros)), 0, 0); // o alto dos ombros fica no manto: o braço que gira não abre fresta ali
   if (comCapa) capaCaida(manto, t.caido);
+  else retaNaBeira(manto, L.beira);
   catar(manto, h - 40, false, 120);
   const pxManto = ctx(manto).getImageData(0, 0, w, h), pano = novo(tela(w + 2 * t.folga, h));
   // o cajado comprido corre pela mão para cima, para o pé dele não arrastar no chão
@@ -1173,21 +1206,15 @@ function fazerManto(textures, cls, r, rig) {
   for (const sobe of [15, 8]) hg.drawImage(cabo, sobe * 0.09, -sobe);
   hg.restore();
   const haste = novo(tela(w + 2 * t.folga, h)), pernas = novo(tela(w + 2 * t.folga, h)), solto = novo(tela(w + 2 * t.folga, h));
-  const pxBraco = ctx(bracoL).getImageData(0, 0, w, h);
+  const pxBraco = ctx(bracoL).getImageData(0, 0, w, h), pxCabeca = ctx(cabeca).getImageData(0, 0, w, h);
   const desenhar = (chave, q) => {
     const tex = textures.get(chave), g = tex.getContext();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, tex.width, h);
     g.setTransform(1, 0, 0, 1, t.folga, 0);
-    const P = ([x, y]) => [w / 2 + x, h + y], pivo = [t.eixo, t.cintura];
+    const pivo = [t.eixo, t.cintura];
+    const P = ([x, y]) => [w / 2 + x, h + y];
     const noCorpo = (p, desce = q.desce) => soma(soma(pivo, [0, desce]), gira(menos(p, pivo), q.inclina));
-    const por = (img, naArte, em, ang, clip = null) => {
-      g.save();
-      g.translate(...P(em)); g.rotate(ang); g.translate(...P(naArte).map((v) => -v));
-      if (clip) { g.beginPath(); clip(); g.clip('evenodd'); }
-      g.drawImage(img, 0, 0);
-      g.restore();
-    };
     deformarManto(pxManto, ctx(pano), t, q);
     const mao = noCorpo([A.pega[0] + q.maoX, A.pega[1] + q.maoY]);
     // o cajado, seguro pelo meio: abaixo do cinto, só aparece à direita da beira da frente do manto
@@ -1223,10 +1250,16 @@ function fazerManto(textures, cls, r, rig) {
     if (comFuro) segura();
     g.drawImage(solto, -t.folga, 0);
     if (!comFuro) segura();
-    // a cabeça vai presa ao pescoço e compensa metade da inclinação; a base fica presa ao tronco, para o atraso não abrir um vão
-    const nuca = [-8, -132];
-    por(cabeca, nuca, noCorpo(nuca), q.inclina, () => g.rect(0, h + nuca[1] - 24, w, 58));
-    por(cabeca, nuca, noCorpo(nuca, q.cabeca), q.inclina * 0.5);
+    // a cabeça e a gola são uma peça só: a gola vai presa ao tronco, o rosto compensa metade da inclinação, e entre os dois a passagem é lisa
+    const [nx, ny] = t.nuca, presa = noCorpo(t.nuca), erguida = noCorpo(t.nuca, q.cabeca), [de, ate] = t.gola;
+    const volta = (X, Y, em, ang) => { const [rx, ry] = gira([X - em[0], Y - em[1]], -ang); return [nx + rx, ny + ry]; };
+    amostrar(pxCabeca, ctx(solto), (x, y) => {
+      const X = x - t.folga - w / 2, Y = y - h, baixo = volta(X, Y, presa, q.inclina), cima = volta(X, Y, erguida, q.inclina * 0.5);
+      let k = suave(preso((de - cima[1]) / (de - ate)));
+      for (let n = 0; n < 2; n++) k = suave(preso((de - baixo[1] - (cima[1] - baixo[1]) * k) / (de - ate)));
+      return [w / 2 + baixo[0] + (cima[0] - baixo[0]) * k, h + baixo[1] + (cima[1] - baixo[1]) * k];
+    });
+    g.drawImage(solto, -t.folga, 0);
     g.setTransform(1, 0, 0, 1, 0, 0);
     tex.refresh();
   };
