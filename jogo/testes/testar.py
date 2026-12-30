@@ -11387,7 +11387,7 @@ def andar_passo(p, pasta):
         }""", [cls, x])
         v = r['vistos']
         assert r['parado_no_lugar'] == v[0], (cls, 'o quadro andou sem o herói sair do lugar', r)
-        if cls in ('warrior', 'paladin', 'rogue', 'dwarf'):  # o trote: sai do parado em três quadros de passagem, e o ciclo segue deles
+        if cls in ('warrior', 'paladin', 'rogue', 'dwarf', 'mage'):  # o trote: sai do parado em três quadros de passagem, e o ciclo segue deles
             assert v[:3] == ['vira-1', 'vira-2', 'vira-3'] and r['parando'] == f'{cls}-passo-vira-3', (cls, r)
             assert v[3:] == [(2 + i) % 12 for i in range(3, 13)], (cls, v)
             assert r['salto'] == (2 + 15) % 12, (cls, r)
@@ -11404,10 +11404,10 @@ def andar_passo(p, pasta):
     t.ir('Mapa')
     q = t.pg.evaluate("""async () => {
       const { criarHeroi } = await import('/js/combate.js'), { CICLO_NO_MAPA, PASSOS } = await import('/js/passo.js');
-      const s = cena('Mapa'), u = criarHeroi(s, 'mage', 300, 300, 66), spr = u.spr;
+      const s = cena('Mapa'), u = criarHeroi(s, 'priestess', 300, 300, 66), spr = u.spr;
       const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
       const quadro = () => Number(spr.texture.key.split('-passo-')[1]);
-      spr.play('mage-walk'); await um(); await um();
+      spr.play('priestess-walk'); await um(); await um();
       const v = [quadro()];
       for (let i = 0; i < 4; i++) { spr.x += CICLO_NO_MAPA / PASSOS; await um(); v.push(quadro()); }
       spr.destroy();
@@ -11431,7 +11431,7 @@ def andar_golpe(p, pasta):
     t = Tela(p, pasta, salvo(etapa=3))
     t.ir('Vila')
     casos = [(c, 'golpe') for c in ('warrior', 'paladin', 'dwarf', 'rogue', 'mage')] + [('rogue', 'adaga')] \
-        + [(c, a) for c in ('warrior', 'paladin', 'rogue', 'dwarf') for a in ('defesa', 'dano', 'queda')]
+        + [(c, a) for c in ('warrior', 'paladin', 'rogue', 'dwarf', 'mage') for a in ('defesa', 'dano', 'queda')]
     falhas = []
     for cls, acao in casos:
         r = t.pg.evaluate("""async ([cls, acao]) => {

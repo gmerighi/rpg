@@ -38,14 +38,35 @@ const RIG = {
       },
     },
   },
-  mage: {
-    passada: 46, sobe: 9, joelhoAbre: 3, corpo: 2.5, partida: 9, eixo: -8,
-    perto: { quadril: [-20, -48], joelho: [-27, -32], tornozelo: [-33, -18], canela: true },
-    longe: { quadril: [5, -48], joelho: [9, -32], tornozelo: [11, -18], baixa: 2, canela: true },
-    divisa: -12,
-    maoLivre: { em: [-38, -80], raio: 32, vai: 9 }, maoArma: { em: [40, -113], raio: 26, vai: 4.5, balanca: 0.05 }, barra: 4.5, ergue: 5, // a barra sobe um pouco ao andar, e as botas aparecem
+  mage: { // de manto: o mesmo trote dos outros, com o pano deformado por linhas (`fazerManto`), sem pernas de calça
     vao: [[-24, -46], [12, -46], [12, -26], [-24, -26]], // o que a bota tapava na barra
-    apara: [[27, -21, 34, -14], [-6, -34, 1, -21]], // sobras do corte do cajado na bota
+    trote: {
+      manto: true, passada: 63, apoio: 0.3, partida: 2, inclina: 0.12, folga: 50, // com 50, o quadro não passa do tamanho do do Ladino
+      quadril: { perto: [-14, -64], longe: [0, -68] }, chao: { perto: -8, longe: -12 }, coxa: 30, canela: 28,
+      sobe: 4, avanco: 4, ponta: 21, calcanhar: 0.75, eixo: -8, folgaTopo: 3, cintura: -100, bainha: -24, // `folgaTopo`: o capuz não passa do alto do quadro
+      parado: { perto: [-12, -16, 0], longe: [10, -20, 0] },
+      aparece: [[-110, -64], [-30, -64], [-24, -36], [110, -36], [110, 8], [-110, 8]],
+      apara: [[27, -21, 34, -14], [-6, -34, 9, -24]], // sobras do corte do cajado na bota
+      // o braço livre: sai do manto inteiro; abaixo do cotovelo vão o punho da manga e a mão, e o pano solto fica com o de cima
+      livre: {
+        ombro: [-35, -132], cotovelo: [-44, -103], mao: [-39, -80], pescoco: [-30, -126],
+        forma: [[-46, -146], [-28, -135], [-26, -110], [-28, -92], [-31, -66], [-45, -63], [-55, -70], [-68, -76], [-68, -92], [-56, -118]], // o pano comprido que pende abaixo da manga fica no manto
+        baixo: [[-72, -106], [-24, -106], [-24, -58], [-56, -62], [-72, -74]],
+        gira: 0.2, vai: 0.33, dobra: -0.85,
+      },
+      // o braço do cajado: o cotovelo desce e o antebraço vai à frente, com o cajado seguro pelo meio
+      arma: {
+        ombro: [20, -130], cotovelo: [30, -106], mao: [42, -117], pega: [41, -116],
+        forma: [[14, -141], [26, -131], [34, -124], [54, -128], [54, -104], [43, -89], [30, -91], [22, -99], [17, -112]],
+        baixo: [[27, -134], [58, -134], [58, -86], [28, -86], [25, -100]],
+        gira: -0.2, dobra: 0.36, vai: 0.07, inclina: 0.48, chao: -18, // `chao`: até onde o pé do cajado desce na pose
+      },
+      // o pano comprido da manga (roupa 15): se ele aparece abaixo do braço (`olha`), completa o que a manga tapava
+      caido: { olha: [-72, -60, -50, -30], forma: [[-44, -128], [-36, -128], [-36, -52], [-60, -52], [-64, -66], [-60, -84], [-50, -112]] },
+      // o torso que o braço tapava, completado com o pano do lado
+      ombros: [[-46, -146], [-26, -146], [-28, -130], [-42, -124]],
+      axila: [[[-36, -134], [-22, -128], [-22, -66], [-34, -60], [-44, -60], [-40, -96]], [[10, -134], [22, -132], [23, -100], [20, -94], [10, -96]]],
+    },
   },
   rogue: { // passo leve e comprido, o braço da adaga solto
     passada: 56, sobe: 12, joelhoAbre: 7, corpo: 3.5, partida: 3, eixo: -10,
@@ -877,6 +898,225 @@ function fazerTrote(textures, cls, r, rig, capa) {
   r.soltar();
 }
 
+// ---- o trote de quem usa manto: o pano é um só, deformado por linhas; as pernas só aparecem da barra para baixo ----
+
+// Contorno escuro na beira do que foi completado, dentro das formas.
+function contornar(c, formas) {
+  const { width: w, height: h } = c, m = tela(w, h), mg = ctx(m);
+  for (const forma of formas) { poligono(mg, forma, w, h); mg.fill(); }
+  const dentro = mg.getImageData(0, 0, w, h).data, g = ctx(c), im = g.getImageData(0, 0, w, h), d = im.data, de = d.slice();
+  for (let i = w; i < w * h - w; i++) if (dentro[i * 4 + 3] > 127 && de[i * 4 + 3] > 200 && [i - 1, i + 1, i - 2, i + 2].some((j) => de[j * 4 + 3] < 40)) d.set([34, 24, 22, 255], i * 4);
+  g.putImageData(im, 0, 0);
+  m.width = m.height = 0;
+}
+
+// Quanto o manto sai do lugar no quadro: os joelhos empurram a frente, a barra vai atrás e sobe do lado da perna de trás.
+function deformarManto(px, para, t, q) {
+  const { width: w, height: h, data: s } = px, fora = para.createImageData(para.canvas.width, h), d = fora.data;
+  const [x0, y0, x1, y1] = caixa(px, 0), alto = t.bainha - t.cintura;
+  const sino = (v, largo) => Math.exp(-((v / largo) ** 2));
+  for (let y = Math.max(0, y0 - 20); y < Math.min(h, y1 + 20); y++) {
+    for (let x = Math.max(-t.folga, x0 - 40); x < Math.min(w + t.folga, x1 + 40); x++) {
+      const X = x - w / 2, Y = y - h - q.desce, k = preso((Y - t.cintura) / alto);
+      // acima da cintura, o tronco inclina
+      const ang = -q.inclina * suave(preso((t.cintura + 10 - Y) / 20)), c = Math.cos(ang), se = Math.sin(ang), rx = X - t.eixo, ry = Y - t.cintura;
+      let sx = t.eixo + rx * c - ry * se, sy = t.cintura + rx * se + ry * c, luz = 1;
+      if (k > 0) {
+        let joelhos = 0;
+        for (const [cx, forca] of q.joelhos) joelhos += forca * sino(X - cx, 25) * sino(Y + 52, 22);
+        const lado = sino(X - q.ergueEm, 24), sobe = (q.ergue * lado + q.barraSobe) * k * k * k;
+        const atras = q.voo * k ** 1.7;
+        sx -= joelhos - atras;
+        sy += sobe;
+        // o volume: claro onde o joelho estica o pano, sombra logo atrás dele e na barra levantada
+        let sombra = 0;
+        for (const [cx, forca] of q.joelhos) { luz += 0.008 * forca * sino(X - cx - 4, 10) * sino(Y + 52, 30); sombra += 0.014 * forca * sino(X - cx + 18 + (Y + 52) * 0.2, 7) * sino(Y + 42, 24); }
+        luz -= sombra + 0.008 * q.ergue * lado * k * k;
+      }
+      const fx0 = sx + w / 2, fy0 = sy + h, ix = Math.floor(fx0), iy = Math.floor(fy0), fx = fx0 - ix, fy = fy0 - iy;
+      if (ix < -1 || iy < -1 || ix >= w || iy >= h) continue;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let n = 0; n < 4; n++) {
+        const cx = ix + (n & 1), cy = iy + (n >> 1);
+        if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
+        const o = (cy * w + cx) * 4, peso = ((n & 1) ? fx : 1 - fx) * ((n >> 1) ? fy : 1 - fy) * s[o + 3];
+        if (!peso) continue;
+        r += s[o] * peso; g += s[o + 1] * peso; b += s[o + 2] * peso; a += peso;
+      }
+      if (a < 1) continue;
+      const o = (y * para.canvas.width + x + t.folga) * 4;
+      d[o] = r / a * luz; d[o + 1] = g / a * luz; d[o + 2] = b / a * luz; d[o + 3] = a;
+    }
+  }
+  para.putImageData(fora, 0, 0);
+}
+
+// A canela escura e a bota, que o manto cobre até a barra.
+function pernaManto(g, w, h, a, t, lado, [px, ay, giro]) {
+  const [hx, hy] = t.quadril[lado.nome], quadril = [hx, hy + lado.sobe], pe = [hx + px, ay], k = joelho(quadril, pe, t.coxa, t.canela);
+  const P = ([x, y]) => [w / 2 + x, h + y], f = 1 - lado.sombra;
+  const tom = (cor, m) => `rgb(${cor.map((v) => Math.round(v * m * f)).join(',')})`;
+  gomo(g, P(quadril), 10, P(k), 8.5, '#140e0c'); gomo(g, P(k), 8.5, P(pe), 7.5, '#140e0c');
+  gomo(g, P(quadril), 8, P(k), 6.5, tom([62, 46, 38], 1)); gomo(g, P(k), 6.5, P(pe), 5.5, tom([72, 54, 44], 1));
+  g.fillStyle = tom(a.couro, 0.75);
+  g.beginPath(); g.arc(...P(pe), 7, 0, 2 * Math.PI); g.fill();
+  const [ax, ayA] = a.tornozelo, canela = Math.atan2(k[0] - pe[0], pe[1] - k[1]);
+  const por = (ang, clip) => {
+    g.save(); g.translate(...P(pe)); g.rotate(ang); g.translate(...P(a.tornozelo).map((v) => -v));
+    g.beginPath(); clip(); g.clip(); g.drawImage(lado.bota, 0, 0); g.restore();
+  };
+  const disco = (raio) => { g.moveTo(...P([ax + raio, ayA])); g.arc(...P(a.tornozelo), raio, 0, 2 * Math.PI); };
+  por(giro, () => { g.rect(0, h + ayA, w, -ayA); disco(11); });
+  por(canela * 0.6, () => { g.rect(0, 0, w, h + ayA - 4); disco(8); });
+}
+
+function fazerManto(textures, cls, r, rig) {
+  const t = rig.trote, { w, h } = r, lixo = [];
+  const novo = (c) => { lixo.push(c); return c; };
+  const torso = r.em('corpo'), cabeca = r.em('cabeca'), botas = r.em('botas'), punho = r.em('punho'), apoio = r.em('apoio');
+  for (const [x0, y0, x1, y1] of t.apara) ctx(botas).clearRect(w / 2 + x0, h + y0, x1 - x0, y1 - y0);
+  // a bota da direita da pose, que já está de perfil; a de trás vai na sombra
+  const bota = novo(metade(botas, -12, false));
+  catar(bota);
+  const bp = ctx(bota).getImageData(0, 0, w, h), [, , , fim] = caixa(bp, 0);
+  let soma_ = 0, n = 0;
+  for (let x = 0; x < w; x++) if (bp.data[((fim - 14) * w + x) * 4 + 3] > 128) { soma_ += x; n++; }
+  const a = { tornozelo: [n ? soma_ / n - w / 2 - 3 : 8, fim - h - 10], couro: corDoMeio(bp.data) ?? [80, 56, 40] };
+  const botaLonge = novo(tela(w, h));
+  ctx(botaLonge).drawImage(bota, 0, 0); escurecer(botaLonge, 0.4);
+  const lados = { perto: { nome: 'perto', bota, sombra: 0 }, longe: { nome: 'longe', bota: botaLonge, sombra: 0.4 } };
+  // o manto sem os braços, completado onde eles o tapavam
+  const L = t.livre, A = t.arma;
+  const bracoL = novo(recorte(torso, L.forma)), bracoA = novo(recorte(torso, A.forma));
+  catar(bracoL, h, false, 120); catar(bracoA, h, false, 120);
+  const manto = novo(recorte(novo(recorte(torso, L.forma, true)), A.forma, true));
+  const [cx0, cy0, cx1, cy1] = t.caido.olha, caido = ctx(manto).getImageData(w / 2 + cx0, h + cy0, cx1 - cx0, cy1 - cy0).data;
+  if (caido.filter((v, i) => i % 4 === 3 && v > 200).length > 80) { // o forro, liso e na sombra
+    const tons = [];
+    for (let o = 0; o < caido.length; o += 4) if (caido[o + 3] > 230 && caido[o] + caido[o + 1] + caido[o + 2] > 90) tons.push([caido[o], caido[o + 1], caido[o + 2]]);
+    tons.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]);
+    const mg = ctx(manto), antes = mg.getImageData(0, 0, w, h).data;
+    inteirar(manto, t.caido.forma, { come: 0, cor: tons[tons.length >> 2] ?? [62, 56, 88] });
+    const im = mg.getImageData(0, 0, w, h), d = im.data; // as dobras do forro, só no que foi preenchido
+    for (let i = 0; i < w * h; i++) {
+      if (antes[i * 4 + 3] > 230 || d[i * 4 + 3] <= 230 || d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] < 100) continue;
+      const dobra = 1 + 0.14 * Math.sin((i % w) * 0.55 + Math.floor(i / w) * 0.13);
+      for (let n = 0; n < 3; n++) d[i * 4 + n] *= dobra;
+    }
+    mg.putImageData(im, 0, 0);
+  }
+  for (const forma of t.axila) sombrear(manto, forma, 0.8);
+  contornar(manto, t.axila);
+  ctx(manto).drawImage(novo(recorte(torso, t.ombros)), 0, 0); // o alto dos ombros fica no manto: o braço que gira não abre fresta ali
+  catar(manto, h - 40, false, 120);
+  const pxManto = ctx(manto).getImageData(0, 0, w, h), pano = novo(tela(w + 2 * t.folga, h));
+  // o cajado comprido corre pela mão para cima, para o pé dele não arrastar no chão
+  const pd = ctx(punho).getImageData(0, 0, w, h).data;
+  let fimCajado = 0;
+  for (let i = 3; i < pd.length; i += 4) if (pd[i] > 120) fimCajado = (i >> 2) / w | 0;
+  const suba = Math.max(0, fimCajado - h - A.chao);
+  // o trecho que a mão tapava na pose é completado com o pedaço de cabo logo abaixo dela
+  const [mx, my] = [w / 2 + A.pega[0], h + A.pega[1]], hg = ctx(punho), cabo = novo(tela(w, h));
+  ctx(cabo).drawImage(punho, 0, 0);
+  hg.save(); hg.globalCompositeOperation = 'destination-over';
+  hg.beginPath(); hg.rect(mx - 16, my - 11, 32, 22); hg.clip();
+  for (const sobe of [15, 8]) hg.drawImage(cabo, sobe * 0.09, -sobe);
+  hg.restore();
+
+  const desenhar = (chave, q) => {
+    const tex = textures.get(chave), g = tex.getContext();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, tex.width, h);
+    g.setTransform(1, 0, 0, 1, t.folga, 0);
+    const P = ([x, y]) => [w / 2 + x, h + y], pivo = [t.eixo, t.cintura];
+    const noCorpo = (p, desce = q.desce) => soma(soma(pivo, [0, desce]), gira(menos(p, pivo), q.inclina));
+    const por = (img, naArte, em, ang, clip = null) => {
+      g.save();
+      g.translate(...P(em)); g.rotate(ang); g.translate(...P(naArte).map((v) => -v));
+      if (clip) { g.beginPath(); clip(); g.clip('evenodd'); }
+      g.drawImage(img, 0, 0);
+      g.restore();
+    };
+    // um braço em duas partes que giram no cotovelo, com um disco em comum
+    const braco = (img, b, giro, dobra) => {
+      const ombro = noCorpo(b.ombro), ang = q.inclina + giro, cot = soma(ombro, gira(menos(b.cotovelo, b.ombro), ang));
+      const disco = () => { g.moveTo(...P([b.cotovelo[0] + 12, b.cotovelo[1]])); g.arc(...P(b.cotovelo), 12, 0, 2 * Math.PI); };
+      const mao = soma(cot, gira(menos(b.mao, b.cotovelo), ang + dobra));
+      return {
+        ombro, cot, mao, ang: ang + dobra,
+        cima: () => {
+          por(img, b.ombro, ombro, ang, () => { g.rect(0, 0, w, h); contorno(g, b.baixo, w, h); });
+          g.save(); g.beginPath(); g.arc(...P(cot), 11, 0, 2 * Math.PI); g.clip(); por(img, b.cotovelo, cot, ang); g.restore();
+        },
+        baixo: () => por(img, b.cotovelo, cot, ang + dobra, () => contorno(g, b.baixo, w, h)),
+        junta: () => { g.save(); g.beginPath(); g.arc(...P(cot), 9, 0, 2 * Math.PI); g.clip(); por(img, b.cotovelo, cot, ang + dobra, disco); g.restore(); },
+      };
+    };
+    // atrás do corpo: o braço do cajado e o cajado, seguro pelo meio
+    const arma = braco(bracoA, A, q.armaGira, q.armaDobra);
+    // o braço de cima, quase todo atrás do corpo, é um pedaço liso na cor da manga; a arte vai do cotovelo para a mão
+    const manga = corDoMeio(ctx(bracoA).getImageData(w / 2 + 20, h - 122, 16, 24).data) ?? [120, 100, 80];
+    gomo(g, P(arma.ombro), 10, P(arma.cot), 11, '#2e201e'); gomo(g, P(arma.ombro), 8.5, P(arma.cot), 9.5, `rgb(${manga.map((v) => Math.round(v * 0.82)).join(',')})`);
+    const eixoManga = Math.atan2(arma.cot[1] - arma.ombro[1], arma.cot[0] - arma.ombro[0]);
+    g.save(); g.beginPath(); // e, dentro dele, a arte da manga
+    g.arc(...P(arma.ombro), 8.5, eixoManga + Math.PI / 2, eixoManga - Math.PI / 2); g.arc(...P(arma.cot), 9.5, eixoManga - Math.PI / 2, eixoManga + Math.PI / 2); g.closePath(); g.clip();
+    por(bracoA, A.ombro, arma.ombro, q.inclina + q.armaGira);
+    g.restore();
+    g.save(); g.translate(...P(arma.mao)); g.rotate(q.cajado); g.translate(...P(A.pega).map((v) => -v)); g.translate(0, -q.suba);
+    g.drawImage(punho, 0, 0);
+    g.restore();
+    arma.baixo();
+    g.save(); poligono(g, t.aparece, w, h); g.clip(); // a perna só aparece da barra para baixo (atrás, onde ela sobe, um pouco mais)
+    for (const nome of ['longe', 'perto']) {
+      lados[nome].sobe = q.desce;
+      pernaManto(g, w, h, a, t, lados[nome], q.pes[nome]);
+    }
+    g.restore();
+    deformarManto(pxManto, ctx(pano), t, q);
+    g.drawImage(pano, -t.folga, 0);
+    const livre = braco(bracoL, L, q.livre, q.dobraLivre);
+    livre.baixo(); livre.cima();
+    // o que a mão livre segura (orbe, livro, escudo) vai com ela
+    g.save(); g.translate(...P(livre.mao)); g.rotate(q.inclina * 0.5 + 0.15 * q.livre); g.translate(...P(L.mao).map((v) => -v)); g.drawImage(apoio, 0, 0); g.restore();
+    // a cabeça vai presa ao pescoço e compensa metade da inclinação; a base fica presa ao tronco, para o atraso não abrir um vão
+    const nuca = [-8, -132];
+    por(cabeca, nuca, noCorpo(nuca), q.inclina, () => g.rect(0, h + nuca[1] - 24, w, 58));
+    por(cabeca, nuca, noCorpo(nuca, q.cabeca), q.inclina * 0.5);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    tex.refresh();
+  };
+
+  const correndo = (f) => {
+    const vai = Math.cos(2 * Math.PI * (f - 0.03)), sobe = (x) => quadrilTrote(t, x) - t.quadril.perto[1];
+    const pes = { perto: peTrote(t, f, t.chao.perto), longe: peTrote(t, (f + 0.5) % 1, t.chao.longe) };
+    // o joelho que passa à frente do quadril empurra o pano
+    const joelhos = ['perto', 'longe'].map((n) => {
+      const [hx, hy] = t.quadril[n], [px, ay] = pes[n], k = joelho([hx, hy + sobe(f)], [hx + px, ay], t.coxa, t.canela);
+      return [k[0] + 10, 13 * preso((k[0] - hx - 3) / (t.coxa * 0.7))];
+    });
+    // a barra responde um quarto de ciclo depois: sobe onde está o pé que foi para trás
+    const antes = [peTrote(t, (f + 0.92) % 1, t.chao.perto), peTrote(t, (f + 0.42) % 1, t.chao.longe)];
+    const atras = antes.map(([px, ay], i) => preso(-px / 34) * (0.55 + 0.45 * preso((-ay - 18) / 22)));
+    const qual = atras[0] > atras[1] ? 0 : 1, onda = Math.sin(4 * Math.PI * f - Math.PI / 2);
+    return {
+      pes, joelhos, desce: sobe(f) + t.folgaTopo, cabeca: sobe(f - 1 / PASSOS) + t.folgaTopo, inclina: t.inclina,
+      ergue: 20 * atras[qual], ergueEm: [-30, -14][qual], barraSobe: 2.5 + 1.5 * onda, voo: 9 + 4 * onda,
+      livre: L.gira + L.vai * vai, dobraLivre: L.dobra - 0.15 * vai,
+      armaGira: A.gira - A.vai * vai, armaDobra: A.dobra, cajado: A.inclina + 0.05 * vai, suba,
+    };
+  };
+  for (let i = 0; i < PASSOS; i++) desenhar(nome(cls, i), correndo(i / PASSOS));
+  for (let k = 1; k <= VIRAS; k++) {
+    const q = correndo((t.partida + k - 1) / PASSOS), v = k / (VIRAS + 1);
+    for (const n of ['desce', 'cabeca', 'inclina', 'ergue', 'barraSobe', 'voo', 'livre', 'dobraLivre', 'armaGira', 'armaDobra', 'cajado', 'suba']) q[n] *= v;
+    q.joelhos = q.joelhos.map(([x, f]) => [x, f * v]);
+    for (const n of ['perto', 'longe']) q.pes[n] = q.pes[n].map((x, j) => t.parado[n][j] + (x - t.parado[n][j]) * v);
+    desenhar(vira(cls, k), q);
+  }
+  for (const c of lixo) c.width = c.height = 0;
+  r.soltar();
+}
+
 // Refaz os 12 quadros com as peças recolhidas.
 export function fazerPasso(textures, cls, r) {
   const rig = RIG[cls], { w, h } = r;
@@ -913,7 +1153,7 @@ export function fazerPasso(textures, cls, r) {
   for (const [x0, y0, x1, y1] of rig.apara ?? []) ctx(pernas).clearRect(X(x0), Y(y0), x1 - x0, y1 - y0);
   if (rig.virilha) { const [x0, y0, x1, y1] = rig.virilha; ctx(pernas).clearRect(X(x0), Y(y0), x1 - x0, y1 - y0); } // fiapos entre as pernas
   catar(torso, rig.barra ? h - 30 : h);
-  if (rig.trote) { fazerTrote(textures, cls, r, rig, capa); return; }
+  if (rig.trote) { (rig.trote.manto ? fazerManto : fazerTrote)(textures, cls, r, rig, capa); return; }
   const pes = [['longe', false], ['perto', true]].map(([k, esquerda]) => {
     const p = rig[k], c = metade(pernas, rig.divisa, esquerda);
     if (p.coxa) { ctx(c).clearRect(0, 0, w, Y(rig.quadrilTapado)); inteirar(c, p.coxa, { sombra: 0.94, claro: rig.claro, cor: rig.pano && corDoPano(c, rig.pano) }); catar(c); }
