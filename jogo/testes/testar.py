@@ -11387,13 +11387,10 @@ def andar_passo(p, pasta):
         }""", [cls, x])
         v = r['vistos']
         assert r['parado_no_lugar'] == v[0], (cls, 'o quadro andou sem o herói sair do lugar', r)
-        if cls in ('warrior', 'paladin', 'rogue', 'dwarf', 'mage'):  # o trote: sai do parado em três quadros de passagem, e o ciclo segue deles
-            assert v[:3] == ['vira-1', 'vira-2', 'vira-3'] and r['parando'] == f'{cls}-passo-vira-3', (cls, r)
-            assert v[3:] == [(2 + i) % 12 for i in range(3, 13)], (cls, v)
-            assert r['salto'] == (2 + 15) % 12, (cls, r)
-        else:
-            assert v == [(v[0] + i) % 12 for i in range(13)], (cls, v)
-            assert r['salto'] == (v[0] + 3) % 12, (cls, r)
+        # o trote: sai do parado em três quadros de passagem, e o ciclo segue deles
+        assert v[:3] == ['vira-1', 'vira-2', 'vira-3'] and r['parando'] == f'{cls}-passo-vira-3', (cls, r)
+        assert v[3:] == [(2 + i) % 12 for i in range(3, 13)], (cls, v)
+        assert r['salto'] == (2 + 15) % 12, (cls, r)
         assert r['depois'].startswith(f'{cls}-idle-1-parado-'), (cls, r['depois'])
     # andando pela vila de verdade, o líder passa pelos quadros e volta a parar
     t.pg.evaluate("(() => { const q = cena('Vila').passeio; q.destino = { x: q.x + 150, y: q.y }; })()")
@@ -11408,6 +11405,7 @@ def andar_passo(p, pasta):
       const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
       const quadro = () => Number(spr.texture.key.split('-passo-')[1]);
       spr.play('priestess-walk'); await um(); await um();
+      for (let i = 0; i < 3; i++) { spr.x += CICLO_NO_MAPA / PASSOS; await um(); } // os três quadros de passagem
       const v = [quadro()];
       for (let i = 0; i < 4; i++) { spr.x += CICLO_NO_MAPA / PASSOS; await um(); v.push(quadro()); }
       spr.destroy();
@@ -11428,56 +11426,57 @@ def andar_passo(p, pasta):
 
 def andar_golpe(p, pasta):
     """Andar e, sem pausa, golpear, defender, apanhar ou cair, como nos turnos: o desfazer do trote não passa por cima da pose nova."""
-    t = Tela(p, pasta, salvo(etapa=3))
-    t.ir('Vila')
-    casos = [(c, 'golpe') for c in ('warrior', 'paladin', 'dwarf', 'rogue', 'mage')] + [('rogue', 'adaga')] \
-        + [(c, a) for c in ('warrior', 'paladin', 'rogue', 'dwarf', 'mage') for a in ('defesa', 'dano', 'queda')]
     falhas = []
-    for cls, acao in casos:
-        r = t.pg.evaluate("""async ([cls, acao]) => {
-          const { criarHeroi, golpear, adagar, ferir } = await import('/js/combate.js');
-          const s = cena('Vila'), h = criarHeroi(s, cls, 500, 500, 125), spr = h.spr;
-          const u = Object.assign(h, { vivo: true, vida: 100, max: 100, heroi: true });
-          const alvo = { spr: { x: 700, y: 500 }, alt: 100, tex: 'slime' }, vistos = [];
-          const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
-          const ver = () => vistos.push(spr.texture.key);
-          spr.play(cls + '-walk'); await um(); await um();
-          await new Promise((ok) => s.tweens.add({ targets: spr, x: 640, duration: 420, ease: 'Sine.easeInOut', onComplete: ok }));
-          spr.play(cls + '-idle'); // daqui em diante é o que turnos.js faz logo depois de caminhar
-          let fim;
-          if (acao === 'golpe') fim = golpear(s, u, [alvo], async () => {}, { dx: 30, dy: 0 });
-          else if (acao === 'adaga') fim = adagar(s, u, alvo, async () => {}, { dx: 30, dy: 0 });
-          else if (acao === 'defesa') spr.play(cls + '-defend');
-          else if (acao === 'dano') { await um(); fim = ferir(s, u, 1); }
-          else fim = ferir(s, u, 1e6);
-          s.events.on('postupdate', ver);
-          if (acao === 'golpe' || acao === 'adaga') {
-            let acabou = false; fim.then(() => { acabou = true; s.events.off('postupdate', ver); });
-            while (!acabou) await um();
-          } else await new Promise((ok) => setTimeout(ok, 450));
-          s.events.off('postupdate', ver);
-          const no_fim = spr.texture.key;
-          spr.destroy();
-          return { vistos, no_fim };
-        }""", [cls, acao])
-        v = r['vistos']
-        # o último quadro do golpe já pode ser o parado, quando a pose acaba
-        while v and '-idle-' in v[-1] and acao in ('golpe', 'adaga'):
-            v = v[:-1]
-        if acao == 'golpe':
-            ruins = [k for k in v if not k.startswith(f'{cls}-golpe-')]
-        elif acao == 'adaga':
-            ruins = [k for k in v if not k.startswith('rogue-defend-')]
-        elif acao == 'defesa':
-            ruins = [k for k in v if not k.startswith(f'{cls}-defend')]
-        elif acao == 'queda':
-            ruins = [k for k in v if '-passo-' in k]
-        else:  # quem só apanha termina o trote e volta a respirar
-            ruins = [r['no_fim']] if '-idle-' not in r['no_fim'] else []
-        if ruins or not v:
-            falhas.append((cls, acao, ruins[:4], len(ruins)))
+    # em duas janelas: numa só, a bateria passa dos 30 s e o Chrome fecha a página
+    for herois in (('warrior', 'paladin', 'dwarf', 'rogue'), ('mage', 'priestess', 'necromancer')):
+        t = Tela(p, pasta, salvo(etapa=3))
+        t.ir('Vila')
+        casos = [(c, 'golpe') for c in herois] + [('rogue', 'adaga')] * ('rogue' in herois) + [(c, a) for c in herois for a in ('defesa', 'dano', 'queda')]
+        for cls, acao in casos:
+            r = t.pg.evaluate("""async ([cls, acao]) => {
+              const { criarHeroi, golpear, adagar, ferir } = await import('/js/combate.js');
+              const s = cena('Vila'), h = criarHeroi(s, cls, 500, 500, 125), spr = h.spr;
+              const u = Object.assign(h, { vivo: true, vida: 100, max: 100, heroi: true });
+              const alvo = { spr: { x: 700, y: 500 }, alt: 100, tex: 'slime' }, vistos = [];
+              const um = () => new Promise((ok) => s.events.once('postupdate', () => setTimeout(ok, 0)));
+              const ver = () => vistos.push(spr.texture.key);
+              spr.play(cls + '-walk'); await um(); await um();
+              await new Promise((ok) => s.tweens.add({ targets: spr, x: 640, duration: 420, ease: 'Sine.easeInOut', onComplete: ok }));
+              spr.play(cls + '-idle'); // daqui em diante é o que turnos.js faz logo depois de caminhar
+              let fim;
+              if (acao === 'golpe') fim = golpear(s, u, [alvo], async () => {}, { dx: 30, dy: 0 });
+              else if (acao === 'adaga') fim = adagar(s, u, alvo, async () => {}, { dx: 30, dy: 0 });
+              else if (acao === 'defesa') spr.play(cls + '-defend');
+              else if (acao === 'dano') { await um(); fim = ferir(s, u, 1); }
+              else fim = ferir(s, u, 1e6);
+              s.events.on('postupdate', ver);
+              if (acao === 'golpe' || acao === 'adaga') {
+                let acabou = false; fim.then(() => { acabou = true; s.events.off('postupdate', ver); });
+                while (!acabou) await um();
+              } else await new Promise((ok) => setTimeout(ok, 450));
+              s.events.off('postupdate', ver);
+              const no_fim = spr.texture.key;
+              spr.destroy();
+              return { vistos, no_fim };
+            }""", [cls, acao])
+            v = r['vistos']
+            # o último quadro do golpe já pode ser o parado, quando a pose acaba
+            while v and '-idle-' in v[-1] and acao in ('golpe', 'adaga'):
+                v = v[:-1]
+            if acao == 'golpe':
+                ruins = [k for k in v if not k.startswith(f'{cls}-golpe-')]
+            elif acao == 'adaga':
+                ruins = [k for k in v if not k.startswith('rogue-defend-')]
+            elif acao == 'defesa':
+                ruins = [k for k in v if not k.startswith(f'{cls}-defend')]
+            elif acao == 'queda':
+                ruins = [k for k in v if '-passo-' in k]
+            else:  # quem só apanha termina o trote e volta a respirar
+                ruins = [r['no_fim']] if '-idle-' not in r['no_fim'] else []
+            if ruins or not v:
+                falhas.append((cls, acao, ruins[:4], len(ruins)))
+        t.fechar()
     assert not falhas, falhas
-    t.fechar()
 
 
 # ---- postos: a ronda dos soldados no mapa (ronda.js) ----
