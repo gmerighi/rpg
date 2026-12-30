@@ -99,7 +99,7 @@ const RIG = {
       barra: [[-36, -92], [30, -92], [30, -66], [18, -52], [0, -48], [-16, -52], [-34, -62]], // abaixo dela, só perna
       braco: { gira: 0.2, vai: 0.22, dobra: -0.35 }, livre: { gira: 0.1, vai: -0.28, dobra: -0.8 },
       arma: { de: 'punho', pega: [-50, -71], cabo: [[-70, -78], [-36, -65]], gira: 2.2 },
-      outra: { de: 'apoio', pega: [49, -72], cabo: [[46, -85], [57, -58]], gira: 1.1 },
+      outra: { de: 'apoio', pega: [49, -72], cabo: [[46, -85], [57, -58]], gira: -0.2 },
       outro: {
         ombro: [23, -126], cotovelo: [39, -104], mao: [49, -74], corta: [[31, -138], [75, -138], [75, -55], [34, -55], [31, -90]],
         ombreira: [[24, -170], [75, -170], [75, -126], [24, -126]],
@@ -294,7 +294,7 @@ function fazerCapa(torso, { asa }) {
     while (x1 < w && d[(y * w + x1) * 4 + 3] >= 200) x1++;
     if (x1 - x0 > 12) linhas.push([y, x0 + 2, x1 - 2]); // sem o contorno: o da capa é desenhado depois
   }
-  if (linhas.length <= 12) return null;
+  if (linhas.length <= 12) { c.width = c.height = 0; return null; }
   const meio = (i) => linhas.map((l) => l[i]).sort((a, b) => a - b)[linhas.length >> 1]; // a mesma largura em todas: a dobra não serrilha
   return { c, linhas, x0: meio(1), x1: meio(2) };
 }
@@ -565,7 +565,12 @@ function pecasDaPerna(calca, botas, rig) {
   const coxa = metade(calca, rig.divisa, true);
   ctx(coxa).clearRect(0, 0, w, h + rig.quadrilTapado);
   const pintado = ctx(coxa).getImageData(0, 0, w, h).data;
-  const tecido = rig.trote.textura ? amostra(metade(calca, rig.divisa, true)) : null;
+  let tecido = null;
+  if (rig.trote.textura) {
+    const m = metade(calca, rig.divisa, true);
+    tecido = amostra(m);
+    m.width = m.height = 0;
+  }
   inteirar(coxa, p.coxa, { sombra: 0.94, claro: rig.claro }); catar(coxa);
   alisar(coxa, pintado);
   const pano = corDoMeio(ctx(coxa).getImageData(0, 0, w, h).data) ?? [80, 62, 50];
@@ -644,10 +649,10 @@ function fazerTrote(textures, cls, r, rig, capa) {
   const t = rig.trote, o = t.outro, { w, h } = r;
   const torso = r.em('corpo'), maos = r.em('maos'), cabeca = r.em('cabeca'), calca = r.em('calca'), botas = r.em('botas');
   const folhas = { punho: r.em('punho'), apoio: r.em('apoio') };
-  const lixo = capa ? [capa] : [];
+  const lixo = capa ? [capa.c] : [];
   const novo = (c) => { lixo.push(c); return c; };
   const a = pecasDaPerna(calca, botas, rig);
-  lixo.push(a.coxa, a.bota);
+  lixo.push(a.coxa, a.bota, ...(a.tecido ? [a.tecido] : []));
   const sombra = (c) => { const n = novo(tela(w, h)); ctx(n).drawImage(c, 0, 0); return escurecer(n, 0.4); };
   const lados = {
     perto: { nome: 'perto', coxa: a.coxa, bota: a.bota, sombra: 0 },
@@ -798,7 +803,8 @@ function fazerTrote(textures, cls, r, rig, capa) {
     const naFrente = q.frente && !A.espada; // ao começar e parar, o martelo passa por cima da perna, e não por trás
     if (!naFrente) arma();
     // a segunda mão: o braço e o que ela segura
-    const giroEspelho = q.inclina + (escudo ? -0.15 : 0) + q.livre * (escudo ? 0.12 : 0.55);
+    const segunda = !escudo && r.nivel[B.de] ? -0.25 * q.quanto : 0; // com dois martelos, a mão de trás abre para a frente, ou some atrás das pernas
+    const giroEspelho = q.inclina + (escudo ? -0.15 : 0) + segunda + q.livre * (escudo ? 0.12 : 1.1);
     const espelhado = () => por(inteiroEspelho, [-t.ombro[0], t.ombro[1]], solto.ombro, giroEspelho);
     if (B.de === 'apoio' && escudo) { // o escudo onde a pose o mostra, junto do corpo, com o braço por trás
       espelhado();
@@ -966,17 +972,11 @@ export function fazerPasso(textures, cls, r) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) pesos.set([suave(preso((y - (h - 80)) / 55)), perto(ml, x, y), perto(ma, x, y)], (y * w + x) * 3);
   }
 
-  const pxCapa = capa && ctx(capa).getImageData(0, 0, w, h), caixaCapa = capa && caixa(pxCapa, 12);
   for (let i = 0; i < PASSOS; i++) {
     const fase = i / PASSOS, t = textures.get(nome(cls, i)), g = t.getContext();
     const sobe = rig.corpo * Math.cos(4 * Math.PI * fase); // baixo no contato, alto na passagem
     const vai = Math.cos(2 * Math.PI * (fase + 0.04)); // +1: perna de perto na frente; o braço do mesmo lado vai atrás
     g.clearRect(0, 0, w, h);
-    if (capa) { // presa nos ombros, a barra vai e volta atrasada em relação ao passo
-      const onda = rig.capa.balanca * Math.sin(4 * Math.PI * fase - 1.8);
-      mover(pxCapa, tg, (x, y, q) => { const peso = suave(preso((y - Y(-110)) / 80)); q[0] = x - onda * peso; q[1] = y - sobe; }, caixaCapa);
-      g.drawImage(tmp, 0, 0);
-    }
     for (const arte of pes) {
       perna(arte, tg, rig, arte.p, pe(rig, (fase + arte.fase) % 1), sobe);
       g.drawImage(tmp, 0, 0);
@@ -1018,7 +1018,7 @@ export function fazerPasso(textures, cls, r) {
     }
     t.refresh();
   }
-  for (const c of [capa, corpo, tmp, braco, livre, costas, maoDeFora, maoDaArma, pendurado]) if (c) c.width = c.height = 0;
+  for (const c of [corpo, tmp, braco, livre, costas, maoDeFora, maoDaArma, pendurado]) if (c) c.width = c.height = 0;
   r.soltar();
 }
 
