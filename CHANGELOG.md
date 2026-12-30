@@ -2,6 +2,15 @@
 
 O número segue `maior.menor.correção`: o do meio sobe com novidade no jogo, o último só com correção. A `1.0.0` é o jogo completo, com as dez fases.
 
+## 0.17.0 (30/12/2026)
+
+- Montanha: a fase 7, com um chefe novo e a quarta brasa
+- Herói novo: o Paladino, com quatro magias e roupas até o nível 25
+- Postos nas Ruínas: construa a Pedreira e use a pedra nos consertos
+- Andar novo do Guerreiro, do Paladino, do Ladino e do Anão
+- Slime Vermelho e golens de Musgo, de Cinzas e de Ferro com movimento próprio
+- Golpe das raízes refeito
+
 ## 0.16.0 (28/12/2026)
 
 - Seis monstros novos, cada um com seus golpes e sons
