@@ -124,6 +124,34 @@ r = c.get('/api/painel').json()
 assert r['agora'] == 1 and r['total']['partidas'] == 1 and r['total']['terminadas'] == 1 and [m['modo'] for m in r['modos']] == ['luta-1']
 print('partidas ok')
 
+# números da página inicial: só os dois totais, iguais aos do painel, e guardados por um minuto
+from fastapi import FastAPI  # noqa: E402
+
+import partidas  # noqa: E402
+
+r = c.get('/api/numeros')
+total = c.get('/api/painel').json()['total']
+assert r.status_code == 200 and r.json() == {'partidas': total['partidas'], 'segundos': total['segundos']}
+assert r.headers['cache-control'] == 'public, max-age=60' and c.post('/api/numeros').status_code == 405
+arq = os.path.join(tempfile.mkdtemp(), 'n.db')
+
+
+def novo_site():  # outro app no mesmo banco, sem nada guardado
+    outro = FastAPI()
+    partidas.montar(outro, lambda: sqlite3.connect(arq), modos=('luta-1',), fora=('explorar',))
+    return TestClient(outro)
+
+
+n = novo_site()
+assert n.get('/api/numeros').json() == {'partidas': 0, 'segundos': 0}
+for letra, modo in (('1', 'luta-1'), ('2', 'luta-1'), ('3', 'explorar')):
+    assert n.post('/api/partida', json={'id': letra * 32, 'visita': '4' * 32, 'modo': modo}).status_code == 204
+with closing(sqlite3.connect(arq)) as con, con:
+    con.execute('UPDATE partidas SET segundos = 100')
+assert n.get('/api/numeros').json() == {'partidas': 0, 'segundos': 0}  # ainda o guardado
+assert novo_site().get('/api/numeros').json() == {'partidas': 2, 'segundos': 300}  # 'explorar' conta no tempo, não nas partidas
+print('números ok')
+
 # aparelho: um por visita, lista fechada, e o modelo que chega depois completa sem apagar
 AP = dict(sistema='Android', versao='15', modelo='', navegador='Chrome')
 novo = dict(id='e' * 32, visita='f' * 32, modo='luta-1')

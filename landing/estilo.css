@@ -67,6 +67,14 @@ a:focus-visible { outline: 3px solid var(--ouro); outline-offset: 4px; }
 .acoes { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; }
 .capa .acoes { justify-content: flex-start; }
 
+/* partidas e tempo jogado */
+.numeros { display: grid; grid-template-columns: 1fr 1fr; padding: 1.3rem var(--margem); border-block: 1px solid rgb(242 196 107 / .25); background: var(--carvao); text-align: center; }
+.numeros[hidden] { display: none; }
+.numeros div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: .25rem; min-width: 0; padding: 0 .5rem; }
+.numeros div + div { border-left: 1px solid rgb(242 196 107 / .25); }
+.numeros dt { font-size: 1rem; line-height: 1.2; }
+.numeros dd { font: 400 clamp(1.8rem, 1rem + 3vw, 3.2rem)/1.1 var(--titulo); color: var(--ouro); text-wrap: balance; }
+
 /* jogo: fotos em carrossel e o vídeo */
 .carrossel { position: relative; }
 .fotos { display: flex; gap: 1rem; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
